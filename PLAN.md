@@ -100,7 +100,7 @@ neither).
   make the library about three times its 550 KB. FlatGeobuf has no C++
   release, so its generated headers would come from a git commit, with the
   flatbuffers headers (Apache-2.0), and ArcGIS Pro writes it only through
-  GDAL-based tools.
+  GDAL-based tools or the Data Interoperability extension.
 - **MODFLOW-USG DISU** (#58): the command line writes IVSD 0, so
   MODFLOW-USG takes each connection to a later layer as vertical, and FAHL
   as each face's area, a horizontal face's width times the mean thickness of
