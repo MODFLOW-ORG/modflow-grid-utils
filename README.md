@@ -105,6 +105,15 @@ In Python, the layers' `cells_at_points()` and `cells_along_line()` give the
 layer, cell, and DISU node of each, and their `cellids()` give them as FloPy's
 DISV or DISU cellids, zero based or one based; a feature's `z` holds its
 elevations.
+`triangle_utils_layers_ghost_node_count()` and
+`triangle_utils_layers_ghost_nodes()` give the ghost nodes of the GNC
+package for a grid whose centers are not on lines normal to their faces, as
+in a triangle grid on centroids: one for each such horizontal connection
+between active cells, in one of its cells, on the line through the other
+center normal to the face, with two contributing cells and their weights,
+so the flow of a linear head is exact. A Voronoi grid needs none. In
+Python, the layers' `ghost_nodes()` gives them, and its `gncdata()` gives
+the rows of FloPy's GNC package.
 `triangle_utils_grid_create()` makes a grid from a caller's
 arrays. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run
@@ -191,7 +200,10 @@ IDOMAIN, and `-m` a minimum thickness. `disu` writes the same layers as a
 MODFLOW 6 DISU file, or a MODFLOW-USG DISU file (`-f usg`) that
 MODFLOW-USG-Transport also reads, with one steady-state stress period and
 each horizontal face's area (width times the mean thickness of its two
-cells), and each node's layer and cell to `<base>.nodes`.
+cells), and each node's layer and cell to `<base>.nodes`. With `-n`,
+`disv` and `disu` write the grid's ghost nodes to `<base>.gnc`, as a
+MODFLOW 6 GNC file, or for `disu -f usg` as MODFLOW-USG GNC data; the GNC
+package is implicit, which in MODFLOW 6 needs BICGSTAB.
 
 ```shell
 triangle-utils disu -t land.txt -b -5 -b clay.txt -b base.txt -m 1 valley.2

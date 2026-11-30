@@ -10,6 +10,7 @@ values to values.tex, so the guide rebuilds from the repository alone.
 import ast
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import flopy.plot.styles as styles
@@ -24,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import triangle_utils as tu  # noqa: E402
+import uniform_flow  # noqa: E402
 from valley import (  # noqa: E402
     AQUIFER,
     BASE_EAST,
@@ -61,6 +63,7 @@ from valley import (  # noqa: E402
     boundary_cells,
     connections,
     delaunay_refined,
+    ghost_nodes,
     grid,
     improved,
     layers,
@@ -69,6 +72,7 @@ from valley import (  # noqa: E402
     revised,
     screens,
     stream_cells,
+    triangle_layers,
     well_cells,
 )
 
@@ -162,6 +166,9 @@ EXCERPTS = {
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
     "screens": ("valley.py", "screens = [", "screens = ["),
+    "ghostnodes": ("valley.py", "triangles = tu.triangle_grid(", "gncdata ="),
+    "uniformgrid": ("uniform_flow.py", "geometry = tu.Geometry()", "ghost_nodes ="),
+    "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -655,12 +662,14 @@ CONNECTION_POINT = (3000.0, 3000.0)
 FACE_COLOR = "#e6550d"
 DISTANCE_COLOR = "#2171b5"
 CONNECTED_CELL_COLOR = "#c6dbef"
+GHOST_NODE_COLOR = "#6a3d9a"
 
 
-def draw_connections(ax, grid, connections, cell, window):
+def draw_connections(ax, grid, connections, cell, window, ghosts=None):
     """Draw the grid in a window around a cell, with each face the cell
     shares, the distance from its center to the face, the face's normal, and
-    the line to the other cell's center."""
+    the line to the other cell's center, and with the ghost nodes of its
+    faces if given."""
     colors = ["#f0ece0"] * len(grid.cells)
     colors[cell] = CONNECTED_CELL_COLOR
     ax.add_collection(
@@ -692,11 +701,42 @@ def draw_connections(ax, grid, connections, cell, window):
         )
         ax.plot(*np.array([center, grid.centers[other]]).T, color="0.3", lw=0.5, ls=":")
         ax.plot(*grid.centers[other], marker=".", color="0.2", ms=3, ls="none")
+    if ghosts is not None:
+        draw_ghost_nodes(ax, grid, ghosts, cell)
     ax.plot(*center, marker=".", color="0.2", ms=3, ls="none")
     ax.xaxis.set_major_formatter(THOUSANDS)
     ax.yaxis.set_major_formatter(THOUSANDS)
     ax.set_aspect("equal")
     zoom(ax, window)
+
+
+def draw_ghost_nodes(ax, grid, ghosts, cell):
+    """Draw the ghost node of each face of a cell, in the cell or the one
+    beside it, with the line to the other cell's center, perpendicular to the
+    face."""
+    for cells, weights in zip(ghosts.cells, ghosts.weights, strict=True):
+        if cell not in cells[:2]:
+            continue
+        # where the ghost node's linear interpolation is exact
+        own = 1.0 - weights.sum()
+        point = own * grid.centers[cells[0]] + weights @ grid.centers[cells[2:]]
+        ax.plot(
+            *np.array([point, grid.centers[cells[1]]]).T,
+            color=GHOST_NODE_COLOR,
+            lw=0.6,
+            ls="--",
+        )
+        ax.plot(
+            *point,
+            marker="o",
+            mfc="white",
+            mec=GHOST_NODE_COLOR,
+            mew=0.8,
+            ms=4.5,
+            ls="none",
+            # above the normals' arrows
+            zorder=5,
+        )
 
 
 def connections_figure(grid, triangles):
@@ -706,8 +746,8 @@ def connections_figure(grid, triangles):
         fig, axd = plt.subplot_mosaic(
             [["A", "B"]], figsize=(6.7, 3.9), layout="constrained"
         )
-        # both panels show the window twice the size of the Voronoi cell
-        # nearest the point, so the triangles' corners are the cells' centers
+        # a window twice the size of the Voronoi cell nearest the point, around
+        # it in B and around the triangle in A
         voronoi_cell = int(np.argmin(np.hypot(*(grid.centers - CONNECTION_POINT).T)))
         center = grid.centers[voronoi_cell]
         extent = np.ptp(grid.vertices[grid.cells[voronoi_cell]], axis=0).max()
@@ -720,7 +760,12 @@ def connections_figure(grid, triangles):
             # the triangle whose centroid is nearest the Voronoi cell's center,
             # one of its corners
             cell = int(np.argmin(np.hypot(*(g.centers - center).T)))
-            draw_connections(axd[letter], g, g_connections, cell, window)
+            # the ghost nodes of the triangles, in one layer
+            ghosts = None if g is grid else tu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
+            # the triangle centered in its panel, so its neighbors and their
+            # ghost nodes show
+            panel = window if g is grid else (*g.centers[cell], window[2])
+            draw_connections(axd[letter], g, g_connections, cell, panel, ghosts)
             styles.heading(ax=axd[letter], letter=letter, heading=heading)
             styles.xlabel(ax=axd[letter], label="x, in meters")
         styles.ylabel(ax=axd["A"], label="y, in meters")
@@ -742,6 +787,18 @@ def connections_figure(grid, triangles):
             ),
             plt.Line2D(
                 [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+            plt.Line2D(
+                [],
+                [],
+                color=GHOST_NODE_COLOR,
+                lw=0.6,
+                ls="--",
+                marker="o",
+                mfc="white",
+                mew=0.8,
+                ms=4.5,
+                label="Ghost node and line to other center",
             ),
         ]
         explanation(fig, handles, columns=3)
@@ -938,6 +995,134 @@ def signed(value):
     return f"{value:g}".replace("-", "$-$")
 
 
+# the cells whose specific discharge is drawn: those nearest a lattice of
+# points this many across and down the aquifer
+ARROW_COLUMNS, ARROW_ROWS = 12, 4
+
+
+def uniform_flow_figure(results):
+    """The direction of flow in each triangle of the aquifer of uniform flow,
+    without and with ghost nodes, with the specific discharge in some."""
+    grid = uniform_flow.grid
+    fixed = np.zeros(len(grid.cells), dtype=bool)
+    fixed[uniform_flow.ends] = True
+    directions = {
+        gnc: np.degrees(np.arctan2(discharge[:, 1], discharge[:, 0]))
+        for gnc, (_, discharge, _) in results.items()
+    }
+    limit = np.ceil(np.abs(directions[False][~fixed]).max())
+    lattice = np.stack(
+        np.meshgrid(
+            (np.arange(ARROW_COLUMNS) + 0.5) * uniform_flow.LENGTH / ARROW_COLUMNS,
+            (np.arange(ARROW_ROWS) + 0.5) * uniform_flow.WIDTH / ARROW_ROWS,
+        ),
+        axis=-1,
+    ).reshape(-1, 2)
+    arrows = [int(np.argmin(np.hypot(*(grid.centers - p).T))) for p in lattice]
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A"], ["B"]], figsize=(6.7, 5.4), layout="constrained"
+        )
+        for letter, gnc, heading in (
+            ("A", False, "Without ghost-node correction"),
+            ("B", True, "With ghost-node correction"),
+        ):
+            ax = axd[letter]
+            values = np.where(fixed, np.nan, directions[gnc])
+            shading = PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                array=values,
+                cmap="RdBu_r",
+                edgecolors="0.45",
+                linewidths=0.25,
+            )
+            shading.set_clim(-limit, limit)
+            shading.cmap.set_bad("0.8")
+            ax.add_collection(shading)
+            discharge = results[gnc][1][arrows]
+            ax.quiver(
+                *grid.centers[arrows].T,
+                *discharge.T,
+                angles="xy",
+                pivot="middle",
+                color="black",
+                width=0.003,
+            )
+            ax.set_aspect("equal")
+            ax.set_xlim(0, uniform_flow.LENGTH)
+            ax.set_ylim(0, uniform_flow.WIDTH)
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.ylabel(ax=ax, label="y, in meters")
+        styles.xlabel(ax=axd["B"], label="x, in meters")
+        bar = fig.colorbar(
+            shading, ax=list(axd.values()), location="bottom", shrink=0.6, pad=0.02
+        )
+        bar.set_label("Direction of flow, in degrees counterclockwise from the x axis")
+        handles = [
+            Patch(facecolor="0.8", edgecolor="0.45", label="Fixed-head cell"),
+            plt.Line2D(
+                [],
+                [],
+                color="black",
+                marker=r"$\rightarrow$",
+                ms=8,
+                ls="none",
+                label="Specific discharge",
+            ),
+        ]
+        explanation(fig, handles, columns=2)
+        save(fig, "uniform_flow.pdf")
+        plt.close(fig)
+    return limit
+
+
+def up(value, digits=1):
+    """A largest value rounded up, so the text's bound stays true."""
+    scale = 10.0**digits
+    return f"{np.ceil(value * scale) / scale:.{digits}f}"
+
+
+def uniform_flow_values(results, direction_limit):
+    """The values the text quotes of the aquifer of uniform flow."""
+    interior = np.setdiff1d(np.arange(len(uniform_flow.grid.cells)), uniform_flow.ends)
+    values = {
+        "uflength": f"{uniform_flow.LENGTH:,.0f}",
+        "ufwidth": f"{uniform_flow.WIDTH:,.0f}",
+        "ufthickness": f"{uniform_flow.THICKNESS:g}",
+        "ufconductivity": f"{uniform_flow.CONDUCTIVITY:g}",
+        "ufwesthead": f"{uniform_flow.WEST_HEAD:g}",
+        "ufeasthead": f"{uniform_flow.EAST_HEAD:g}",
+        "ufarea": f"{uniform_flow.MAXIMUM_AREA:,.0f}",
+        "ufrefineangle": f"{uniform_flow.REFINE_ANGLE:g}",
+        "ufimproveangle": f"{uniform_flow.IMPROVE_ANGLE:g}",
+        "uftriangles": f"{len(uniform_flow.grid.cells):,}",
+        "ufghostnodes": f"{len(uniform_flow.ghost_nodes.weights):,}",
+        "ufexactinflow": f"{uniform_flow.exact_inflow:.2f}",
+        "ufdirectionlimit": f"{direction_limit:g}",
+    }
+    for gnc, name in ((False, "none"), (True, "gnc")):
+        heads, discharge, inflow = results[gnc]
+        direction = np.degrees(
+            np.arctan2(discharge[interior, 1], discharge[interior, 0])
+        )
+        # in millimeters, degrees, and percent
+        errors = {
+            "headerror": 1000 * np.abs(heads - uniform_flow.exact_heads).max(),
+            "direction": np.abs(direction).max(),
+            "inflowerror": 100
+            * abs(inflow - uniform_flow.exact_inflow)
+            / uniform_flow.exact_inflow,
+        }
+        values[f"uf{name}inflow"] = f"{inflow:.2f}"
+        for key, error in errors.items():
+            # with ghost nodes, the power of ten the error is below
+            values[f"uf{name}{key}"] = (
+                int(np.ceil(np.log10(error))) if gnc else up(error)
+            )
+    return values
+
+
 def main():
     check_names()
     FIGURES.mkdir(exist_ok=True)
@@ -984,6 +1169,12 @@ def main():
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
     connections_figure(grid, tu.triangle_grid(delaunay))
+    with tempfile.TemporaryDirectory() as workspace:
+        flow = {
+            gnc: uniform_flow.run(Path(workspace) / str(gnc), gnc)
+            for gnc in (False, True)
+        }
+    direction_limit = uniform_flow_figure(flow)
     layers_figure(grid, delaunay, layers)
     cover_figure(refined)
     # the class puts this page in place of the agency logo on the cover
@@ -1121,6 +1312,10 @@ def main():
         "screenupper": f"{screens[1].lengths[0]:.1f}",
         "screenclay": f"{screens[1].lengths[1]:.1f}",
         "screenlower": f"{screens[1].lengths[2]:.1f}",
+        # the faces between active cells in the triangles' layers
+        "trianglefaces": f"{int((triangle_layers.disu.ihc == 1).sum()) // 2:,}",
+        "ghostnodes": f"{len(ghost_nodes.weights):,}",
+        **uniform_flow_values(flow, direction_limit),
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],
         "triangleversion": tu.version()[1],

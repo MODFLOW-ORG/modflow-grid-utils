@@ -62,6 +62,10 @@ Cases:
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.
+  - test_ghost_nodes   : disv and disu with -n write no GNC file for a Voronoi
+                         grid; for a triangle grid on centroids, a MODFLOW 6
+                         GNC file of active cells, the same ghost nodes as
+                         DISU nodes, and the same as MODFLOW-USG data.
   - test_cells         : a line across the box and the box's boundary print
                          their cells, numbered from 1, whose lengths sum to
                          the line's length in the box and to the boundary's,
@@ -795,6 +799,68 @@ def test_disu_errors(tmp_path):
     assert "layer 1 has no active cells, which MODFLOW-USG needs" in errors
     assert Path(f"{base}.disu").read_text() == "kept"
     assert not Path(f"{base}.nodes").exists()
+
+
+def read_gnc(name):
+    """The NUMGNC and NUMALPHAJ of a MODFLOW 6 GNC file, and its rows."""
+    lines = [line.split() for line in open(name) if line.strip() and line[0] != "#"]
+    dimensions = {
+        line[0]: int(line[1]) for line in lines if line[0] in ("NUMGNC", "NUMALPHAJ")
+    }
+    start = lines.index(["BEGIN", "GNCDATA"]) + 1
+    end = lines.index(["END", "GNCDATA"])
+    return dimensions, lines[start:end]
+
+
+def test_ghost_nodes(tmp_path):
+    base, _, options = layer_files(tmp_path)
+    status, output, _ = run("disv", "-n", *options, base)
+    assert status == 0
+    assert output.endswith(f"{base}.gnc: not written, no ghost nodes, 0 left out\n")
+    assert not os.path.exists(f"{base}.gnc")
+
+    # the triangles' own middle layer cut out of the northeast corner
+    assert run("disv", "-g", "centroid", base)[0] == 0
+    centers = [(cell[1], cell[2]) for cell in read_disv(f"{base}.disv")[2]]
+    cut = [0 if x > 2.5 and y > 2.5 else 1 for x, y in centers]
+    (tmp_path / "triangles.txt").write_text(" ".join(map(str, cut)))
+    options = [*options[:2], "-b", "5", "-b", "3", "-b", "0", "-i", "1", "-i"]
+    options += [str(tmp_path / "triangles.txt"), "-i", "1"]
+    status, output, _ = run("disv", "-g", "centroid", "--ghost-nodes", *options, base)
+    assert status == 0
+    dimensions, rows = read_gnc(f"{base}.gnc")
+    count = dimensions["NUMGNC"]
+    assert output.endswith(f"{base}.gnc: {count} ghost nodes, 0 left out\n")
+    assert dimensions["NUMALPHAJ"] == 2
+    assert len(rows) == count > 0
+    # each in a layer and with its cells active in it
+    idomain = read_arrays(f"{base}.disv")["IDOMAIN"]
+    for row in rows:
+        cellids = [(int(row[i]), int(row[i + 1])) for i in range(0, 8, 2)]
+        assert len({layer for layer, _ in cellids}) == 1
+        for layer, cell in cellids:
+            # a CONSTANT layer has one value
+            values = idomain[layer - 1]
+            assert values[0 if len(values) == 1 else cell - 1] > 0
+        assert 0.0 <= float(row[8]) + float(row[9]) <= 1.0 + 1e-12
+
+    status, output, _ = run("disu", "-g", "centroid", "-n", *options, base)
+    assert status == 0
+    assert output.endswith(f"{base}.gnc: {count} ghost nodes, 0 left out\n")
+    node_rows = [line.split() for line in open(f"{base}.nodes")][2:]
+    nodes = {(int(r[1]), int(r[2])): int(r[0]) for r in node_rows}
+    as_nodes = [
+        [str(nodes[(int(row[i]), int(row[i + 1]))]) for i in range(0, 8, 2)] + row[8:]
+        for row in rows
+    ]
+    assert read_gnc(f"{base}.gnc") == ({"NUMGNC": count, "NUMALPHAJ": 2}, as_nodes)
+
+    status, output, _ = run("disu", "-g", "centroid", "-f", "usg", "-n", *options, base)
+    assert status == 0
+    lines = [line.split() for line in open(f"{base}.gnc")]
+    assert lines[0][0] == "#"
+    assert lines[1] == ["0", "0", str(count), "2", "0", "0", "0"]
+    assert lines[2:] == as_nodes
 
 
 def read_cells(output):

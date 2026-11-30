@@ -1,5 +1,6 @@
 """
-Tests the user guide's example, doc/UserGuide/valley.py and valley_gis.py.
+Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py, and
+uniform_flow.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -15,9 +16,13 @@ Cases:
                    same mesh as its coordinates, and the library's reader
                    gives the streams geopandas does (skipped without
                    geopandas).
+  - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
+                   direction, and inflow without ghost nodes and gives them
+                   with them (skipped without mf6).
 """
 
 import runpy
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -109,3 +114,24 @@ def test_gis(monkeypatch):
             other.spacing,
         )
         np.testing.assert_array_equal(feature.points, other.points)
+
+
+def test_uniform_flow(tmp_path):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    example = runpy.run_path(str(GUIDE / "uniform_flow.py"))
+    exact = example["exact_discharge"]
+    interior = np.setdiff1d(np.arange(len(example["grid"].cells)), example["ends"])
+    for gnc in (False, True):
+        heads, discharge, inflow = example["run"](tmp_path / str(gnc), gnc)
+        head_error = np.abs(heads - example["exact_heads"]).max()
+        discharge_error = np.abs(discharge[interior] - [exact, 0.0]).max()
+        inflow_error = abs(inflow - example["exact_inflow"])
+        if gnc:
+            assert head_error < 1e-7
+            assert discharge_error < 1e-6 * exact
+            assert inflow_error < 1e-6
+        else:
+            assert head_error > 1e-3
+            assert discharge_error > 1e-2 * exact
+            assert inflow_error > 0.1

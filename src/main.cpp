@@ -185,11 +185,19 @@ thinner than the minimum thickness becomes a pass-through cell, and a bottom
 above its top moves up to it; otherwise an active cell not thicker than 0
 is an error.
 
+With -n, the ghost nodes of the GNC package are written to <output>.gnc,
+one for each horizontal connection between active cells whose centers are
+not on a line normal to their face, as in a triangle grid on centroids; a
+Voronoi grid needs none, and no file is written. Each ghost node's head is
+interpolated from its cell's and two cells sharing a corner with it. The
+GNC package is implicit, which needs BICGSTAB in MODFLOW 6's IMS.
+
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
   -g, --grid <g>          voronoi (default), or centroid or circumcenter
                           for the triangles centered on either
+  -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -214,7 +222,9 @@ steady-state stress period, with a length of 1, and leaves the time and
 length units undefined. The angles of the horizontal connections, which
 anisotropy and dispersion need, go in MODFLOW-USG's flow and transport
 packages, in radians, rather than in DISU; ANGLDEGX of the MODFLOW 6 file
-gives them in degrees.
+gives them in degrees. With -n, the ghost nodes are written to
+<output>.gnc, as disv writes them, with nodes for cellids, in the format of
+the DISU file.
 
 Options:
   -h, --help              show this help
@@ -222,6 +232,7 @@ Options:
   -g, --grid <g>          voronoi (default), or centroid or circumcenter
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
+  -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -1058,11 +1069,59 @@ int pass_through_count(const std::vector<int> & idomain)
         std::count_if(idomain.begin(), idomain.end(), [](int value) { return value < 0; }));
 }
 
+// Write the ghost nodes of the layers to <output>.gnc, with DISV cellids, or
+// DISU nodes for MODFLOW 6 (mf6) or MODFLOW-USG (usg), and say how many; with
+// none, write no file.
+void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayers * layers,
+                       int layer_count, int cell_count, const std::string & format)
+{
+    int count = 0, left_out = 0;
+    check_status(triangle_utils_layers_ghost_node_count(layers, &count, &left_out));
+    const std::string name = output_base + ".gnc";
+    if (count == 0)
+    {
+        std::cout << name << ": not written, no ghost nodes, " << left_out << " left out\n";
+        return;
+    }
+    std::vector<int> cells(4 * static_cast<std::size_t>(count));
+    triangle_utils::GncFile gnc;
+    gnc.weights.resize(2 * static_cast<std::size_t>(count));
+    check_status(
+        triangle_utils_layers_ghost_nodes(layers, count, cells.data(), gnc.weights.data()));
+    if (format == "disv")
+    {
+        for (const int cell : cells)
+        {
+            gnc.cellids.push_back(cell / cell_count);
+            gnc.cellids.push_back(cell % cell_count);
+        }
+    }
+    else
+    {
+        std::vector<int> nodes(static_cast<std::size_t>(layer_count) * cell_count);
+        check_status(
+            triangle_utils_layers_cell_nodes(layers, static_cast<int>(nodes.size()), nodes.data()));
+        gnc.cellid_size = 1;
+        for (const int cell : cells) gnc.cellids.push_back(nodes[cell]);
+    }
+    // written in full before the file is opened, so an error leaves it as it was
+    std::ostringstream text;
+    if (format == "usg")
+        triangle_utils::write_usg_gnc(text, gnc);
+    else
+        triangle_utils::write_gnc(text, gnc);
+    std::ofstream file = open_output(name);
+    file << text.str();
+    if (!file) throw triangle_utils::Error("the GNC file could not be written");
+    std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
+}
+
 int disv_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
     std::string grid_name = "voronoi";
     LayerOptions layer_options;
+    bool ghost_nodes = false;
     std::vector<std::string> bases;
     Options options("disv", arguments);
     while (options.next())
@@ -1076,6 +1135,8 @@ int disv_command(const std::vector<std::string> & arguments)
             output_base = options.value();
         else if (options.is("-g", "--grid"))
             grid_name = options.value();
+        else if (options.is_flag("-n", "--ghost-nodes"))
+            ghost_nodes = true;
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1115,6 +1176,8 @@ int disv_command(const std::vector<std::string> & arguments)
               << disv.grid.vertices.size() << " vertices in " << disv.layer_count
               << (disv.layer_count == 1 ? " layer" : " layers") << ", "
               << pass_through_count(disv.idomain) << " pass-through\n";
+    if (ghost_nodes)
+        write_ghost_nodes(output_base, built.layers.get(), disv.layer_count, cell_count, "disv");
     return EXIT_OK;
 }
 
@@ -1124,6 +1187,7 @@ int disu_command(const std::vector<std::string> & arguments)
     std::string grid_name = "voronoi";
     std::string format = "mf6";
     LayerOptions layer_options;
+    bool ghost_nodes = false;
     std::vector<std::string> bases;
     Options options("disu", arguments);
     while (options.next())
@@ -1139,6 +1203,8 @@ int disu_command(const std::vector<std::string> & arguments)
             grid_name = options.value();
         else if (options.is("-f", "--format"))
             format = options.value();
+        else if (options.is_flag("-n", "--ghost-nodes"))
+            ghost_nodes = true;
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1209,6 +1275,8 @@ int disu_command(const std::vector<std::string> & arguments)
               << " connections in " << disu.layer_count
               << (disu.layer_count == 1 ? " layer" : " layers") << " of " << cell_count
               << " cells, " << pass_through_count(built.idomain) << " pass-through\n";
+    if (ghost_nodes)
+        write_ghost_nodes(output_base, built.layers.get(), disu.layer_count, cell_count, format);
     return EXIT_OK;
 }
 

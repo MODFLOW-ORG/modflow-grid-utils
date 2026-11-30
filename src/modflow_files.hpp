@@ -54,6 +54,19 @@ struct DisuFile
     std::vector<double> angles;
 };
 
+// Ghost-node correction data, with two contributing cells for each ghost
+// node.
+struct GncFile
+{
+    // 2 for DISV, a layer and a cell, or 1 for DISU, a node
+    int cellid_size = 2;
+    // for each ghost node, the cellids of its cell, the cell connected to
+    // it, and its two contributing cells
+    std::vector<int> cellids;
+    // the two contributing weights of each ghost node
+    std::vector<double> weights;
+};
+
 // Write a MODFLOW 6 DISV file. Throws Error if a cell refers to a vertex
 // that does not exist or the counts do not match.
 void write_disv(std::ostream & output, const DisvFile & disv);
@@ -65,6 +78,14 @@ void write_disu(std::ostream & output, const DisuFile & disu);
 // Write a MODFLOW-USG DISU file, with one steady-state stress period.
 // Throws Error if the counts do not match or a layer has no nodes.
 void write_usg_disu(std::ostream & output, const DisuFile & disu);
+
+// Write a MODFLOW 6 GNC file, implicit. Throws Error if the counts do not
+// match or there are no ghost nodes.
+void write_gnc(std::ostream & output, const GncFile & gnc);
+
+// Write a MODFLOW-USG GNC file, implicit. Throws Error if the counts do not
+// match, the cellids are not nodes, or there are no ghost nodes.
+void write_usg_gnc(std::ostream & output, const GncFile & gnc);
 
 } // namespace triangle_utils
 

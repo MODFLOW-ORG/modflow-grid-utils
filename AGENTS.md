@@ -75,7 +75,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   marked segments, and in layers of points and lines with elevations),
   `connections.hpp` and `.cpp` (the faces cells share, for DISU),
   `layers.hpp` and `.cpp` (layers of a grid, their DISU nodes and
-  connections, and values at cell centers), `shapefile.hpp` and `.cpp`
+  connections, and values at cell centers), `ghost_nodes.hpp` and `.cpp`
+  (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
   Triangle and throws its reason for an error), and `error.hpp` (the one
   error type it throws, and `message()`); the C API: `triangle_utils.h`,
@@ -85,7 +86,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   reads files into the core's types and calls only the C API for the rest,
   `triangle_files.hpp` and `.cpp`, which read and write Triangle's files, and
   `modflow_files.hpp` and `.cpp`,
-  which write MODFLOW 6's DISV and DISU files and MODFLOW-USG's DISU file.
+  which write MODFLOW 6's DISV, DISU, and GNC files and MODFLOW-USG's DISU
+  and GNC files.
 - `python/triangle_utils/` — the Python module over the C API, meshes in
   and out as NumPy arrays (`_library.py` declares the C functions for
   ctypes, and `_features.py` reads features with geopandas, an optional
@@ -95,16 +97,19 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   example, which meshes the valley and builds its grid; `valley_gis.py`,
   which builds the valley's geometry from shapefiles; `valley_files.py` and
   `valley_commands.txt`, the command-line example's files, with the valley's
-  surfaces at a mesh's vertices, and commands; and
+  surfaces at a mesh's vertices, and commands; `uniform_flow.py`, the
+  example of uniform flow through triangles, which runs MODFLOW 6 (from
+  conda-forge in the `doc` environment) without and with ghost nodes; and
   `make_figures.py`, which writes the figures from `valley.py` and
-  `values.tex`, the numbers the text quotes and the lines of each excerpt.
+  `uniform_flow.py`, and `values.tex`, the numbers the text quotes and the
+  lines of each excerpt.
 - `test/` — the GoogleTest tests; `test_c_header.c`, which builds the API
   header as C; and `python/`, the pytest tests of the C API through
   `ctypes` (declared in `python/triangle_utils/_library.py`), of the Python
   module, of reading features (`test_features.py`, skipped without
   geopandas), of the installed package (`test_package.py`), of the user
-  guide's example (`test_example.py`, which runs `doc/UserGuide/valley.py`
-  and `valley_gis.py`), and of the program (`test_command_line.py`, which
+  guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
+  `valley_gis.py`, and `uniform_flow.py`), and of the program (`test_command_line.py`, which
   also runs the guide's commands), which `meson test` runs except under the
   sanitizers; the wheels run all but the program's and MODFLOW 6's.
 - `src/shapelib/` — shapelib, vendored unmodified from a release archive

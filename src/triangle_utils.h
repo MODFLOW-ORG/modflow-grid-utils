@@ -564,6 +564,27 @@ int triangle_utils_layers_disu_connections(const TriangleUtilsLayers * layers, i
                                            int * directions, double * distances, double * widths,
                                            double * angles);
 
+/* The number of ghost nodes for the GNC package, and of those left out. A
+   horizontal connection between active cells whose centers are not on a
+   line normal to their face gets one, in one of its cells, on the line
+   through the other cell's center normal to the face, as far from the face
+   as its own cell's center. Its head is interpolated linearly from its
+   cell's and those of two active cells sharing a corner with it, choosing
+   the cell and the triangle that hold it with the largest weight of its own
+   cell, or extrapolated, with no weight below -0.5, where none holds it; one
+   that cannot be is left out. A Voronoi grid has none. The first call
+   connects the grid's cells, as the first DISU call does. */
+int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
+                                           int * ghost_node_count, int * left_out);
+
+/* For each ghost node, four cells in the layers (layer * cell_count +
+   cell): the cell it is in, the cell connected to it, and the two
+   contributing cells; and two weights, those of the contributing cells,
+   the cell's own being 1 less their sum. cells has 4 values and weights 2
+   for each ghost node, ordered by layer. */
+int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
+                                      int * cells, double * weights);
+
 #ifdef __cplusplus
 }
 #endif

@@ -69,6 +69,8 @@ CXX = "g++"
 # (MODFLOW-ORG/usgslatex) installed outside pixi
 [feature.doc.dependencies]
 matplotlib-base = "*"
+# runs the guide's example of uniform flow
+modflow6 = "*"
 
 [feature.doc.tasks]
 build-guide = { cmd = "python make_figures.py && latexmk -pdf -interaction=nonstopmode -halt-on-error triangle-utils.tex", cwd = "doc/UserGuide" }

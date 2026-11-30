@@ -237,3 +237,20 @@ screens = [
     layers.cells_along_line([(x, y, SCREEN_TOP), (x, y, SCREEN_BOTTOM)])
     for x, y in WELLS
 ]
+
+# the same layers of the mesh's triangles, centered on their centroids, and
+# the ghost nodes that correct the flow across their faces, as the rows of
+# FloPy's ModflowGwfgnc
+triangles = tu.triangle_grid(delaunay_refined, "centroid")
+triangle_layers = tu.layer_grid(
+    triangles,
+    tu.values_at_centers(triangles, delaunay_refined, land_surface),
+    [
+        UPPER_BOTTOM,
+        tu.values_at_centers(triangles, delaunay_refined, clay_base),
+        tu.values_at_centers(triangles, delaunay_refined, aquifer_base),
+    ],
+    minimum_thickness=MINIMUM_THICKNESS,
+)
+ghost_nodes = triangle_layers.ghost_nodes()
+gncdata = ghost_nodes.gncdata()

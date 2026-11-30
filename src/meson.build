@@ -38,6 +38,7 @@ core_lib = static_library(
   'connections.cpp',
   'features.cpp',
   'geometry.cpp',
+  'ghost_nodes.cpp',
   'grid.cpp',
   'improve.cpp',
   'layers.cpp',

@@ -48,6 +48,10 @@ Cases:
                          layers and the nodes of those cells, -1 outside;
                          wrong counts and null pointers are invalid
                          arguments, and the result is null.
+  - test_ghost_nodes   : three cells side by side, the middle one's center
+                         lowered, put a ghost node for each connection in the
+                         middle cell, halfway between the outer centers; a
+                         wrong count and null pointers are invalid arguments.
   - test_vertex_values : values at a square's corners give the plane's value
                          at each triangle's centroid; a wrong count is an
                          invalid argument.
@@ -795,7 +799,7 @@ def test_layers(library):
             )
             assert status == ERROR
             assert library.triangle_utils_last_error().startswith(
-                b"the layers' DISU connections: the center of cell 0 is not on its side"
+                b"the layers' connections: the center of cell 0 is not on its side"
             )
         finally:
             library.triangle_utils_layers_free(layers)
@@ -868,6 +872,65 @@ def test_layer_cells(library):
             library.triangle_utils_layers_free(layers)
     finally:
         library.triangle_utils_grid_free(grid)
+
+
+def test_ghost_nodes(library):
+    # the unit square as three cells side by side, the middle one centered
+    # below the others
+    xy = (ctypes.c_double * 16)(
+        0, 0, 1 / 3, 0, 2 / 3, 0, 1, 0, 1, 1, 2 / 3, 1, 1 / 3, 1, 0, 1
+    )
+    offsets = (ctypes.c_int * 4)(0, 4, 8, 12)
+    corners = (ctypes.c_int * 12)(0, 7, 6, 1, 1, 6, 5, 2, 2, 5, 4, 3)
+    centers = (ctypes.c_double * 6)(1 / 6, 0.5, 0.5, 0.3, 5 / 6, 0.5)
+    grid = GRID_POINTER()
+    status = library.triangle_utils_grid_create(
+        8, xy, 3, offsets, 12, corners, centers, ctypes.byref(grid)
+    )
+    assert status == OK
+    try:
+        top = (ctypes.c_double * 3)(1, 1, 1)
+        bottoms = (ctypes.c_double * 3)(0, 0, 0)
+        layers = LAYERS_POINTER()
+        status = library.triangle_utils_grid_layers(
+            grid, 1, 3, top, bottoms, None, 0.0, ctypes.byref(layers)
+        )
+        assert status == OK
+    finally:
+        library.triangle_utils_grid_free(grid)
+    try:
+        count, left_out = ctypes.c_int(-1), ctypes.c_int(-1)
+        status = library.triangle_utils_layers_ghost_node_count(
+            layers, ctypes.byref(count), ctypes.byref(left_out)
+        )
+        assert status == OK
+        assert (count.value, left_out.value) == (2, 0)
+        cells = (ctypes.c_int * 8)()
+        weights = (ctypes.c_double * 4)()
+        status = library.triangle_utils_layers_ghost_nodes(layers, 2, cells, weights)
+        assert status == OK
+        # in the middle cell, for its connection to each outer cell, at
+        # (0.5, 0.5), halfway between them
+        assert list(cells) == [1, 0, 0, 2, 1, 2, 0, 2]
+        assert list(weights) == pytest.approx([0.5] * 4)
+        for arguments in (
+            (None, 2, cells, weights),
+            (layers, 1, cells, weights),
+            (layers, 2, None, weights),
+            (layers, 2, cells, None),
+        ):
+            status = library.triangle_utils_layers_ghost_nodes(*arguments)
+            assert status == INVALID_ARGUMENT
+        count_pointer, left_out_pointer = ctypes.byref(count), ctypes.byref(left_out)
+        for arguments in (
+            (None, count_pointer, left_out_pointer),
+            (layers, None, left_out_pointer),
+            (layers, count_pointer, None),
+        ):
+            status = library.triangle_utils_layers_ghost_node_count(*arguments)
+            assert status == INVALID_ARGUMENT
+    finally:
+        library.triangle_utils_layers_free(layers)
 
 
 def test_vertex_values(library):
