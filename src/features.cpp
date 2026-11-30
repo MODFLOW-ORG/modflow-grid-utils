@@ -318,19 +318,25 @@ void add_parts(CellFinder & finder, const Point & p, const Point & q, double dis
     }
 }
 
-// The layer of a cell that holds an elevation, the first whose top is not
-// below it and whose bottom is not above it, or -1.
+// The layer of a cell that holds an elevation, the first with thickness
+// whose top is not below it and whose bottom is not above it, or else the
+// first without; -1 if none holds it.
 int layer_at(const Layers & layers, int cell, double z)
 {
     double top = layers.top[cell];
+    int thin = -1;
     for (int layer = 0; layer < layers.layer_count; layer++)
     {
         const double bottom =
             layers.bottoms[static_cast<std::size_t>(layer) * layers.cell_count + cell];
-        if (z <= top && z >= bottom) return layer;
+        if (z <= top && z >= bottom)
+        {
+            if (bottom < top) return layer;
+            if (thin < 0) thin = layer;
+        }
         top = bottom;
     }
-    return -1;
+    return thin;
 }
 
 // Add the parts of a straight piece of line in a cell, from elevation za to

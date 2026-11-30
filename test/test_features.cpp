@@ -1,6 +1,7 @@
 // Tests mapping lines and marked segments to cells: the lengths sum to the
 // line's or segments' length, and the cells are in order along the line;
-// points and lines with elevations are also in the layer that holds them.
+// points and lines with elevations are also in the layer that holds them,
+// with thickness where one without it shares their elevation.
 
 #include <array>
 #include <cmath>
@@ -496,6 +497,42 @@ TEST(Features, LineWithElevationsJoinsPartsInOneCell)
     const double back = std::hypot(0.1, 2.0);
     EXPECT_NEAR(parts[2].start, std::hypot(0.3, 1.0) + 9.0 + 0.5 * back, TOLERANCE);
     EXPECT_NEAR(parts[2].length, 0.5 * back, TOLERANCE);
+}
+
+TEST(Features, LayerWithoutThicknessHoldsNoPart)
+{
+    const Grid grid = squares(2);
+    // a first layer of no thickness, passed through, at the land surface
+    const Layers layers =
+        layer_grid(grid, 2, std::vector<double>(4, 10.0),
+                   {10.0, 10.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0}, {-1, -1, -1, -1, 1, 1, 1, 1}, 0.0);
+    EXPECT_EQ(layer_cells_at_points(grid, layers, {{0.5, 0.5, 10.0}}), (std::vector<int>{4}));
+    // a line along the land surface is in the layer below it
+    const auto parts = layer_cells_along_line(grid, layers, {{0.2, 0.5, 10.0}, {0.8, 0.5, 10.0}});
+    ASSERT_EQ(cells_of(parts), (std::vector<int>{4}));
+    EXPECT_NEAR(parts[0].length, 0.6, TOLERANCE);
+}
+
+TEST(Features, VerticalLineOnAFaceIsInTheLowestNumberedCell)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    // on the face between cells 0 and 1
+    const auto parts = layer_cells_along_line(grid, layers, {{1.0, 0.5, 8.0}, {1.0, 0.5, 2.0}});
+    EXPECT_EQ(cells_of(parts), (std::vector<int>{0, 4}));
+}
+
+TEST(Features, LineWithElevationsLeavesAndReturnsToTheGrid)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    // east out of the grid, north, and back west into it
+    const auto parts = layer_cells_along_line(
+        grid, layers, {{0.5, 0.5, 7.0}, {3.0, 0.5, 7.0}, {3.0, 1.5, 7.0}, {0.5, 1.5, 7.0}});
+    ASSERT_EQ(cells_of(parts), (std::vector<int>{0, 1, 3, 2}));
+    EXPECT_NEAR(parts[2].start, 4.5, TOLERANCE);
+    EXPECT_NEAR(parts[3].start, 5.5, TOLERANCE);
+    EXPECT_NEAR(parts[3].length, 0.5, TOLERANCE);
 }
 
 TEST(Features, ErrorsWithElevationsGiveTheReason)

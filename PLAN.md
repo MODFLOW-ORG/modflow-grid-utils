@@ -102,7 +102,8 @@ elevations).
   flatbuffers headers (Apache-2.0), and ArcGIS Pro writes it only through
   GDAL-based tools or the Data Interoperability extension.
 - **Points and lines with elevations** (#66): a point is in the layer whose
-  top and bottom bound its z, the upper one on a shared bottom, and a line
+  top and bottom bound its z, the upper one with thickness on a shared
+  bottom, and a line
   is split where it crosses a bottom, with lengths in three dimensions; a
   part above the top or below the last bottom is left out, and one in a
   cell that is not active is kept, without a DISU node, for the caller to

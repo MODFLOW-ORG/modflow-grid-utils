@@ -985,7 +985,8 @@ class Layers:
     def cells_at_points(self, points):
         """The cells in the layers of (x, y, z) points, such as well screens'
         ends; a point on a face or corner is in the lowest-numbered cell
-        there, and one on a bottom in the layer above it."""
+        there, and one on a bottom in the layer above it, unless that layer
+        has no thickness."""
         xyz, point_pointer = _doubles(_rows(points, 3, "points", np.float64))
         found, found_pointer = _ints(np.zeros(len(xyz)))
         api = _api()
