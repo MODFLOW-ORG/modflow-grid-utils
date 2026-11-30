@@ -658,12 +658,14 @@ CONNECTION_POINT = (3000.0, 3000.0)
 FACE_COLOR = "#e6550d"
 DISTANCE_COLOR = "#2171b5"
 CONNECTED_CELL_COLOR = "#c6dbef"
+GHOST_NODE_COLOR = "#6a3d9a"
 
 
-def draw_connections(ax, grid, connections, cell, window):
+def draw_connections(ax, grid, connections, cell, window, ghost_nodes=None):
     """Draw the grid in a window around a cell, with each face the cell
     shares, the distance from its center to the face, the face's normal, and
-    the line to the other cell's center."""
+    the line to the other cell's center, and with the ghost nodes of its
+    faces if given."""
     colors = ["#f0ece0"] * len(grid.cells)
     colors[cell] = CONNECTED_CELL_COLOR
     ax.add_collection(
@@ -695,11 +697,42 @@ def draw_connections(ax, grid, connections, cell, window):
         )
         ax.plot(*np.array([center, grid.centers[other]]).T, color="0.3", lw=0.5, ls=":")
         ax.plot(*grid.centers[other], marker=".", color="0.2", ms=3, ls="none")
+    if ghost_nodes is not None:
+        draw_ghost_nodes(ax, grid, ghost_nodes, cell)
     ax.plot(*center, marker=".", color="0.2", ms=3, ls="none")
     ax.xaxis.set_major_formatter(THOUSANDS)
     ax.yaxis.set_major_formatter(THOUSANDS)
     ax.set_aspect("equal")
     zoom(ax, window)
+
+
+def draw_ghost_nodes(ax, grid, ghost_nodes, cell):
+    """Draw the ghost node of each face of a cell, in the cell or the one
+    beside it, with the line to the other cell's center, perpendicular to the
+    face."""
+    for cells, weights in zip(ghost_nodes.cells, ghost_nodes.weights, strict=True):
+        if cell not in cells[:2]:
+            continue
+        # where the ghost node's linear interpolation is exact
+        own = 1.0 - weights.sum()
+        point = own * grid.centers[cells[0]] + weights @ grid.centers[cells[2:]]
+        ax.plot(
+            *np.array([point, grid.centers[cells[1]]]).T,
+            color=GHOST_NODE_COLOR,
+            lw=0.6,
+            ls="--",
+        )
+        ax.plot(
+            *point,
+            marker="o",
+            mfc="white",
+            mec=GHOST_NODE_COLOR,
+            mew=0.8,
+            ms=4.5,
+            ls="none",
+            # above the normals' arrows
+            zorder=5,
+        )
 
 
 def connections_figure(grid, triangles):
@@ -723,7 +756,14 @@ def connections_figure(grid, triangles):
             # the triangle whose centroid is nearest the Voronoi cell's center,
             # one of its corners
             cell = int(np.argmin(np.hypot(*(g.centers - center).T)))
-            draw_connections(axd[letter], g, g_connections, cell, window)
+            # the ghost nodes of the triangles, in one layer
+            ghost_nodes = (
+                None if g is grid else tu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
+            )
+            # the triangle centered in its panel, so its neighbors and their
+            # ghost nodes show
+            panel = window if g is grid else (*g.centers[cell], window[2])
+            draw_connections(axd[letter], g, g_connections, cell, panel, ghost_nodes)
             styles.heading(ax=axd[letter], letter=letter, heading=heading)
             styles.xlabel(ax=axd[letter], label="x, in meters")
         styles.ylabel(ax=axd["A"], label="y, in meters")
@@ -745,6 +785,18 @@ def connections_figure(grid, triangles):
             ),
             plt.Line2D(
                 [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+            plt.Line2D(
+                [],
+                [],
+                color=GHOST_NODE_COLOR,
+                lw=0.6,
+                ls="--",
+                marker="o",
+                mfc="white",
+                mew=0.8,
+                ms=4.5,
+                label="Ghost node and line to other center",
             ),
         ]
         explanation(fig, handles, columns=3)
