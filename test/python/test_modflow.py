@@ -28,6 +28,10 @@ Cases:
                          with -n, in DISV and DISU, it gives the linear head,
                          and so does the MODFLOW-USG GNC file in mfusg and
                          mfusgt, where installed.
+  - test_ghost_nodes_uniform_flow : a refined and improved triangle grid on
+                         centroids misses the uniform specific discharge and
+                         the inflow without ghost nodes, and gives them, and
+                         the linear head, with them.
 """
 
 import itertools
@@ -430,9 +434,10 @@ def run_usg(workspace, layers, disu_file, program_name):
 
 
 def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
-    """The heads of a steady one-layer model of the layers between fixed
-    linear heads in the cells on the ends, in DISV or DISU, with the ghost
-    nodes of gncdata if given; files replace FloPy's, by extension."""
+    """The heads, specific discharge, and inflow through the west end of a
+    steady one-layer model of the layers between fixed linear heads in the
+    cells on the ends, in DISV or DISU, with the ghost nodes of gncdata if
+    given; files replace FloPy's, by extension."""
     centers = layers.grid.centers
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
@@ -444,18 +449,19 @@ def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
         inner_maximum=500,
         linear_acceleration="bicgstab",
     )
-    model = flopy.mf6.ModflowGwf(simulation, modelname="triangles")
+    model = flopy.mf6.ModflowGwf(simulation, modelname="triangles", save_flows=True)
     if disu:
         flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
     else:
         flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
-    flopy.mf6.ModflowGwfnpf(model, k=1.0)
+    flopy.mf6.ModflowGwfnpf(model, k=1.0, save_specific_discharge=True)
     flopy.mf6.ModflowGwfic(model, strt=0.5)
+    ends = end_cells(layers.grid)
     flopy.mf6.ModflowGwfchd(
         model,
         stress_period_data=[
             [(cell,) if disu else (0, cell), linear_head(centers[cell, 0])]
-            for cell in end_cells(layers.grid)
+            for cell in ends
         ],
     )
     if gncdata is not None:
@@ -463,14 +469,25 @@ def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
             model, numgnc=len(gncdata), numalphaj=2, gncdata=gncdata
         )
     flopy.mf6.ModflowGwfoc(
-        model, head_filerecord="triangles.hds", saverecord=[("HEAD", "ALL")]
+        model,
+        head_filerecord="triangles.hds",
+        budget_filerecord="triangles.cbc",
+        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
     simulation.write_simulation(silent=True)
     for extension, name in files:
         shutil.copy(name, workspace / f"triangles.{extension}")
     success, _ = simulation.run_simulation(silent=True)
     assert success
-    return model.output.head().get_data().ravel()
+    budget = model.output.budget()
+    discharge = budget.get_data(text="DATA-SPDIS")[0]
+    fixed = budget.get_data(text="CHD")[0]
+    west = [cell for cell in ends if centers[cell, 0] < LENGTH / 2]
+    return (
+        model.output.head().get_data().ravel(),
+        np.column_stack([discharge["qx"], discharge["qy"]]),
+        fixed["q"][np.isin(fixed["node"] - 1, west)].sum(),
+    )
 
 
 def linear_head(x):
@@ -555,12 +572,12 @@ def test_ghost_nodes_run(tmp_path):
     grid = tu.triangle_grid(read_mesh(base), "centroid")
     layers = tu.layer_grid(grid, 1.0, [0.0])
     expected = linear_head(grid.centers[:, 0])
-    heads = run_triangles(tmp_path / "none", layers)
+    heads = run_triangles(tmp_path / "none", layers)[0]
     assert np.max(np.abs(heads - expected)) > 1e-3
 
     found = layers.ghost_nodes()
     assert found.left_out == 0
-    heads = run_triangles(tmp_path / "python", layers, gncdata=found.gncdata())
+    heads = run_triangles(tmp_path / "python", layers, gncdata=found.gncdata())[0]
     np.testing.assert_allclose(heads, expected, atol=1e-8)
     options = ["-g", "centroid", "-n", "-t", "1", "-b", "0"]
     for command in ("disv", "disu"):
@@ -574,7 +591,7 @@ def test_ghost_nodes_run(tmp_path):
             disu,
             found.gncdata(command),
             [(command, f"{base}.{command}"), ("gnc", f"{base}.gnc")],
-        )
+        )[0]
         np.testing.assert_allclose(heads, expected, atol=1e-8)
     for program_name in ("mfusg", "mfusgt"):
         if shutil.which(program_name) is None:
@@ -592,3 +609,27 @@ def test_ghost_nodes_run(tmp_path):
             program_name,
         )
         np.testing.assert_allclose(heads, expected, atol=1e-6)
+
+
+def test_ghost_nodes_uniform_flow(tmp_path):
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
+    mesh = tu.generate(geometry, maximum_area=0.2, minimum_angle=28)
+    refined = tu.refine(mesh, minimum_angle=28, maximum_angle=100)
+    improved = tu.improve(refined, maximum_angle=90)
+    layers = tu.layer_grid(tu.triangle_grid(improved, "centroid"), 1.0, [0.0])
+    interior = np.setdiff1d(np.arange(len(layers.grid.cells)), end_cells(layers.grid))
+    # Darcy's law with a hydraulic conductivity of 1 and a thickness of 1
+    gradient = (WEST_HEAD - EAST_HEAD) / LENGTH
+    exact = np.tile([gradient, 0.0], (len(interior), 1))
+    _, discharge, inflow = run_triangles(tmp_path / "none", layers)
+    assert np.abs(discharge[interior] - exact).max() > 1e-2
+    assert abs(inflow - gradient * WIDTH) > 1e-3
+    found = layers.ghost_nodes()
+    assert found.left_out == 0
+    heads, discharge, inflow = run_triangles(
+        tmp_path / "gnc", layers, gncdata=found.gncdata()
+    )
+    np.testing.assert_allclose(heads, linear_head(layers.grid.centers[:, 0]), atol=1e-8)
+    np.testing.assert_allclose(discharge[interior], exact, atol=1e-8)
+    assert inflow == pytest.approx(gradient * WIDTH, abs=1e-8)
