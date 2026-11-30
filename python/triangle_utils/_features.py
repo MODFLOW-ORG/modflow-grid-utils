@@ -17,7 +17,8 @@ KINDS = ("polygon", "hole_polygon", "line", "point")
 @dataclass(eq=False)
 class Feature:
     """One part of a feature: its kind (one of KINDS), its (x, y) points, the
-    row of the source it came from, and its values."""
+    row of the source it came from, its values, and the elevation of each
+    point, or None if the source has none."""
 
     kind: str
     points: np.ndarray
@@ -26,6 +27,7 @@ class Feature:
     spacing: float = 0.0
     attribute: float = 0.0
     area_limit: float = 0.0
+    z: np.ndarray | None = None
 
 
 def _frame(source, layer):
@@ -93,22 +95,28 @@ def _number(value, name, whole):
     return number
 
 
+def _coordinates(geometry):
+    """A geometry's points, (x, y) or, if it has z, (x, y, z)."""
+    import shapely
+
+    return shapely.get_coordinates(geometry, include_z=geometry.has_z)
+
+
 def _ring(ring):
     """A ring's points, counterclockwise from its first, without the last,
     which repeats the first."""
-    import shapely
-
-    points = shapely.get_coordinates(ring)[:-1]
+    points = _coordinates(ring)[:-1]
     # relative to the first point, so the area of a small ring far from the
     # origin keeps its sign
-    x, y = (points - points[:1]).T
+    x, y = (points[:, :2] - points[:1, :2]).T
     if np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y) < 0:
         points = np.vstack([points[:1], points[:0:-1]])
     return points
 
 
 def _parts(geometry):
-    """The (kind, points) of each part of a geometry; nothing if it is empty."""
+    """The (kind, points) of each part of a geometry, with z if it has it;
+    nothing if it is empty."""
     import shapely
 
     if geometry is None:
@@ -125,9 +133,9 @@ def _parts(geometry):
         for ring in geometry.interiors:
             yield "hole_polygon", _ring(ring)
     elif kind in ("LineString", "LinearRing"):
-        yield "line", shapely.get_coordinates(geometry)
+        yield "line", _coordinates(geometry)
     elif kind == "Point":
-        yield "point", shapely.get_coordinates(geometry)
+        yield "point", _coordinates(geometry)
     elif hasattr(geometry, "geoms"):
         for part in geometry.geoms:
             yield from _parts(part)
@@ -144,8 +152,9 @@ def read_features(
 
     Each value is a number or, for a file or GeoDataFrame, the name of the
     column that holds it. A polygon's holes are hole polygons with its values,
-    every polygon is counterclockwise, empty and null shapes are skipped, and
-    a feature's row is its position in the source. A geographic CRS raises
+    every polygon is counterclockwise, empty and null shapes are skipped, a
+    feature's row is its position in the source, and its z is that of its
+    points if the source has it. A geographic CRS raises
     ValueError; a source without a CRS is taken to be projected."""
     frame = _frame(source, layer)
     crs = getattr(frame, "crs", None)
@@ -173,7 +182,13 @@ def read_features(
         if parts:
             row_values = [value(row) for value in values]
             features.extend(
-                Feature(kind, np.array(points), row, *row_values)
+                Feature(
+                    kind,
+                    np.array(points[:, :2]),
+                    row,
+                    *row_values,
+                    z=np.array(points[:, 2]) if points.shape[1] == 3 else None,
+                )
                 for kind, points in parts
             )
     return features

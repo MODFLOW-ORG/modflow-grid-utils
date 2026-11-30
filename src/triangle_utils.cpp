@@ -315,6 +315,17 @@ void check_matches(int given, std::size_t actual, const char * name, const char 
     }
 }
 
+// Copy point_count points from x, y, and z in turn.
+std::vector<triangle_utils::Point3> copy_points3(int point_count, const double * point_xyz)
+{
+    check_count(point_count, "point");
+    if (point_count > 0) check_pointer(point_xyz, "point coordinate");
+    std::vector<triangle_utils::Point3> points(static_cast<std::size_t>(point_count));
+    for (std::size_t point = 0; point < points.size(); point++)
+        points[point] = {point_xyz[3 * point], point_xyz[3 * point + 1], point_xyz[3 * point + 2]};
+    return points;
+}
+
 // Copy point_count points from x and y in turn.
 std::vector<triangle_utils::Point> copy_points(int point_count, const double * point_xy)
 {
@@ -645,6 +656,28 @@ int triangle_utils_features(const TriangleUtilsFeatures * features, int feature_
                 }
             }
             offsets[features->features.size()] = offset;
+        });
+}
+
+int triangle_utils_features_z(const TriangleUtilsFeatures * features, int feature_count,
+                              int * has_z, int point_count, double * point_z)
+{
+    return call(
+        [&]
+        {
+            check_pointer(features, "features");
+            check_matches(feature_count, features->features.size(), "feature", "features");
+            check_matches(point_count, point_total(features), "point", "features");
+            if (feature_count > 0) check_pointer(has_z, "has z");
+            if (point_count > 0) check_pointer(point_z, "z");
+            std::size_t offset = 0;
+            for (std::size_t i = 0; i < features->features.size(); i++)
+            {
+                const auto & feature = features->features[i];
+                has_z[i] = feature.z.empty() ? 0 : 1;
+                for (std::size_t point = 0; point < feature.points.size(); point++)
+                    point_z[offset++] = feature.z.empty() ? 0.0 : feature.z[point];
+            }
         });
 }
 
@@ -1410,6 +1443,53 @@ int triangle_utils_layers_disu_nodes(const TriangleUtilsLayers * layers, int nod
             std::copy(d.top.begin(), d.top.end(), top);
             std::copy(d.bottom.begin(), d.bottom.end(), bottom);
             std::copy(d.area.begin(), d.area.end(), area);
+        });
+}
+
+int triangle_utils_layers_cell_nodes(const TriangleUtilsLayers * layers, int value_count,
+                                     int * nodes)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & idomain = layers->layers.idomain;
+            check_matches(value_count, idomain.size(), "cell", "layers");
+            if (value_count > 0) check_pointer(nodes, "node");
+            // nodes are the active cells, numbered layer by layer
+            int node = 0;
+            for (std::size_t cell = 0; cell < idomain.size(); cell++)
+                nodes[cell] = idomain[cell] > 0 ? node++ : -1;
+        });
+}
+
+int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int point_count,
+                                      const double * point_xyz, int * cells)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto points = copy_points3(point_count, point_xyz);
+            if (point_count > 0) check_pointer(cells, "cell");
+            const auto found =
+                triangle_utils::layer_cells_at_points(layers->grid, layers->layers, points);
+            std::copy(found.begin(), found.end(), cells);
+        });
+}
+
+int triangle_utils_layers_line_cells(const TriangleUtilsLayers * layers, int point_count,
+                                     const double * point_xyz,
+                                     TriangleUtilsCellLengths ** cell_lengths)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_lengths, "cell lengths");
+            *cell_lengths = nullptr;
+            check_pointer(layers, "layers");
+            *cell_lengths = store(triangle_utils::layer_cells_along_line(
+                layers->grid, layers->layers, copy_points3(point_count, point_xyz)));
         });
 }
 

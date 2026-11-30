@@ -68,6 +68,16 @@ Cases:
                          and points print their cells, 0 outside the box.
   - test_cells_errors  : a bad line file and a marker no segment has exit 1
                          with the reason.
+  - test_layer_cells   : with the layers of test_disv_layers, a well through
+                         a column prints a part in each layer, with its DISU
+                         node from the .nodes file, and the thickness of
+                         each layer as its length; points print their layer, cell, and
+                         node, 0 for an inactive cell and 0 0 0 outside.
+  - test_layer_cells_errors : a line file without z exits 1 with the reason,
+                         and both -l and -p, or neither, exit 2.
+  - test_layer_cells_shapefile : a shapefile's lines and points with z print
+                         as the same coordinates do from a file; one without
+                         z exits 1 (skipped without geopandas).
   - test_generate_shapefiles : polygons with a hole, a line, regions, and
                          wells in shapefiles, with values from fields and
                          numbers for the next shapefile only, mesh as the
@@ -79,8 +89,9 @@ Cases:
                          boundary not closed and a missing file are errors
                          (1).
   - test_guide_commands : the guide's commands, with valley.py's values, give
-                         the valley's mesh, grid, cells, and layers from the
-                         files valley_files.py writes.
+                         the valley's mesh, grid, cells, layers, and the cells
+                         of a well's screen from the files valley_files.py
+                         writes.
 """
 
 import itertools
@@ -839,6 +850,128 @@ def test_cells_errors(tmp_path):
     assert "no segment of the mesh has marker 7" in errors
 
 
+def node_numbers(base):
+    """The DISU node of each (layer, cell) in a .nodes file."""
+    rows = [line.split() for line in open(f"{base}.nodes")][2:]
+    return {(int(r[1]), int(r[2])): int(r[0]) for r in rows}
+
+
+def test_layer_cells(tmp_path):
+    base, centers, options = layer_files(tmp_path)
+    assert run("disv", *options, base)[0] == 0
+    assert run("disu", *options, base)[0] == 0
+    nodes = node_numbers(base)
+    top = read_arrays(f"{base}.disv")["TOP"]
+    # a cell outside the thin band and the cut corner, and one in the corner
+    cell = next(i for i, (x, y) in enumerate(centers) if 1.2 < x < 2.2 and y < 0.9)
+    corner = next(i for i, (x, y) in enumerate(centers) if x > 2.7 and y > 2.7)
+    x, y = centers[cell]
+    (tmp_path / "well.txt").write_text(f"{x} {y} {top[cell] + 1}\n{x} {y} -1\n")
+    status, output, _ = run(
+        "layer-cells", *options, "-l", str(tmp_path / "well.txt"), base
+    )
+    assert status == 0
+    lines = output.splitlines()
+    assert (
+        lines[0]
+        == f"# layer, cell, node, start, and length along {tmp_path / 'well.txt'}"
+    )
+    parts = [line.split() for line in lines[1:]]
+    assert [(int(p[0]), int(p[1])) for p in parts] == [(k, cell + 1) for k in (1, 2, 3)]
+    assert [int(p[2]) for p in parts] == [nodes[(k, cell + 1)] for k in (1, 2, 3)]
+    starts = [float(p[3]) for p in parts]
+    lengths = [float(p[4]) for p in parts]
+    assert starts[0] == pytest.approx(1.0)
+    assert lengths == pytest.approx([top[cell] - 5.0, 2.0, 3.0])
+
+    cx, cy = centers[corner]
+    (tmp_path / "points.txt").write_text(
+        f"{x} {y} 5\n{cx} {cy} 4\n{x} {y} {top[cell] + 0.5}\n9 9 1\n"
+    )
+    status, output, _ = run(
+        "layer-cells", *options, "-p", str(tmp_path / "points.txt"), base
+    )
+    assert status == 0
+    rows = [line.split() for line in output.splitlines()[1:]]
+    assert rows == [
+        ["1", "1", str(cell + 1), str(nodes[(1, cell + 1)])],
+        ["2", "2", str(corner + 1), "0"],
+        ["3", "0", "0", "0"],
+        ["4", "0", "0", "0"],
+    ]
+
+
+def test_layer_cells_errors(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.1", "-D", base)[0] == 0
+    (tmp_path / "flat.txt").write_text("0.5 0.5\n1 1\n")
+    status, _, errors = run(
+        "layer-cells", "-l", str(tmp_path / "flat.txt"), f"{base}.1"
+    )
+    assert status == 1
+    assert "flat.txt line 1: expected x, y, and z" in errors
+    for options in ([], ["-l", "a.txt", "-p", "b.txt"]):
+        status, _, errors = run("layer-cells", *options, f"{base}.1")
+        assert status == 2
+        assert "layer-cells: give one of -l and -p" in errors
+
+
+def test_layer_cells_shapefile(tmp_path):
+    geopandas = pytest.importorskip("geopandas")
+    from shapely.geometry import LineString, Point
+
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.1", "-q", "28", "-D", base)[0] == 0
+    options = ["-t", "10", "-b", "5", "-b", "0"]
+    lines = [[(0.5, 0.5, 9.0), (2.5, 0.7, 2.0)], [(2.2, 2.6, 11.0), (2.2, 2.6, 1.0)]]
+    points = [(0.5, 0.5, 9.0), (2.5, 0.7, 2.0), (2.2, 2.6, 5.0)]
+    crs = "EPSG:26916"
+    geopandas.GeoDataFrame(
+        geometry=[LineString(line) for line in lines], crs=crs
+    ).to_file(tmp_path / "wells.shp")
+    geopandas.GeoDataFrame(geometry=[Point(p) for p in points], crs=crs).to_file(
+        tmp_path / "ends.shp"
+    )
+    for i, line in enumerate(lines):
+        text = "\n".join(" ".join(map(str, p)) for p in line)
+        (tmp_path / f"line{i}.txt").write_text(text)
+    (tmp_path / "ends.txt").write_text("\n".join(" ".join(map(str, p)) for p in points))
+
+    status, output, _ = run(
+        "layer-cells", *options, "-l", str(tmp_path / "wells.shp"), f"{base}.1"
+    )
+    assert status == 0
+    sections = output.split("# ")[1:]
+    assert len(sections) == 2
+    for i, section in enumerate(sections):
+        heading, *rows = section.splitlines()
+        assert heading.endswith(f"wells.shp line {i + 1}, from row {i}")
+        status, text, _ = run(
+            "layer-cells", *options, "-l", str(tmp_path / f"line{i}.txt"), f"{base}.1"
+        )
+        assert status == 0
+        assert rows == text.splitlines()[1:]
+    status, output, _ = run(
+        "layer-cells", *options, "-p", str(tmp_path / "ends.shp"), f"{base}.1"
+    )
+    assert status == 0
+    status, text, _ = run(
+        "layer-cells", *options, "-p", str(tmp_path / "ends.txt"), f"{base}.1"
+    )
+    assert output.splitlines()[1:] == text.splitlines()[1:]
+
+    geopandas.GeoDataFrame(geometry=[Point(1, 1)], crs=crs).to_file(
+        tmp_path / "flat.shp"
+    )
+    status, _, errors = run(
+        "layer-cells", "-p", str(tmp_path / "flat.shp"), f"{base}.1"
+    )
+    assert status == 1
+    assert "flat.shp has no z, which layer-cells needs" in errors
+
+
 def test_guide_commands(tmp_path):
     guide = Path(__file__).resolve().parents[2] / "doc" / "UserGuide"
     valley = runpy.run_path(str(guide / "valley.py"))
@@ -898,6 +1031,18 @@ def test_guide_commands(tmp_path):
         if w
     }
     assert all(vertices[well] == 1 for well in valley["WELLS"])
+    # the second well's screen, in each of the three layers, as in valley.py
+    screen = [
+        line.split()
+        for line in outputs[" ".join(commands[-1][1:])].splitlines()
+        if line[:1] != "#"
+    ]
+    assert commands[-1][1] == "layer-cells"
+    assert [int(row[0]) for row in screen] == [1, 2, 3]
+    assert [float(row[4]) for row in screen] == pytest.approx(
+        valley["screens"][1].lengths.tolist()
+    )
+    assert all(int(row[2]) > 0 for row in screen)
     ele = [line.split() for line in (tmp_path / "valley.1.ele").read_text().split("\n")]
     assert ele[0][2] == "1"
     attributes = {float(w[4]) for w in ele[1:] if w}
@@ -919,6 +1064,8 @@ def test_guide_commands(tmp_path):
     assert int(options["cells", "-m"]) == valley["BOUNDARY_MARKER"]
     assert float(disu[disu.index("-b") + 1]) == valley["UPPER_BOTTOM"]
     assert float(options["disu", "-m"]) == valley["MINIMUM_THICKNESS"]
+    # layer-cells uses the layers of disu
+    assert commands[-1][2 : commands[-1].index("-l")] == disu[2:-1]
 
 
 def test_generate_shapefiles(tmp_path):

@@ -6,10 +6,19 @@
 #include <vector>
 
 #include "grid.hpp"
+#include "layers.hpp"
 #include "mesh.hpp"
 
 namespace triangle_utils
 {
+
+// A point with an elevation.
+struct Point3
+{
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
 
 // The part of a line in one cell: where it starts along the line, and its
 // length.
@@ -41,6 +50,26 @@ std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, 
 // point on a face or corner is in the lowest-numbered cell there. Throws
 // Error if a point is not finite.
 std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & points);
+
+// The cell in the layers (layer * cell_count + cell) containing each point
+// with an elevation, or -1 outside the grid or the layers; a point on a
+// face or corner is in the lowest-numbered cell there, and one on a bottom
+// in the layer above it; a layer without thickness holds it only where no
+// layer with thickness does. Throws Error if the layers are not of the grid
+// or a point is not finite.
+std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
+                                       const std::vector<Point3> & points);
+
+// The cells in the layers (layer * cell_count + cell) along a line of
+// points with elevations, in order, with where each part starts along the
+// line and its length, both in three dimensions. A line crosses into the
+// next layer at a bottom, and a vertical part on a face or corner is in the
+// lowest-numbered cell there; otherwise as cells_along_line(). Parts
+// outside the grid or the layers are left out. Throws Error if the layers
+// are not of the grid, or the line has fewer than 2 points or a point not
+// finite.
+std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
+                                               const std::vector<Point3> & line);
 
 } // namespace triangle_utils
 

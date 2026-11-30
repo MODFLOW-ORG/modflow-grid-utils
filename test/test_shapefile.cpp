@@ -2,7 +2,8 @@
 // shapelib: polygons with several outer rings and holes, made
 // counterclockwise; multi-part lines and points; null shapes skipped; values
 // from integer, double, and text fields or numbers; multipatch rings, and
-// multipatch triangles an error; the errors of fields and files; and adding
+// multipatch triangles an error; z kept with its points, and none from a
+// shape without it; the errors of fields and files; and adding
 // the features to geometry, which meshes as the same coordinates do.
 
 #include <cstdio>
@@ -195,6 +196,10 @@ TEST(Shapefile, RingsAreClassifiedInXAndY)
     EXPECT_EQ(features[3].points[0].x, 11.0);
     EXPECT_EQ(features[3].points[1].x, 12.0);
     EXPECT_EQ(features[3].points[1].y, 1.0);
+    // z turned and closed with the points
+    EXPECT_EQ(features[0].z, (std::vector<double>{0.0, 1.5, 1.0, 0.5}));
+    EXPECT_EQ(features[1].z, (std::vector<double>{2.5, 3.0, 3.5, 4.0}));
+    EXPECT_EQ(features[3].z, (std::vector<double>(4, 0.0)));
 }
 
 TEST(Shapefile, FieldErrors)
@@ -261,7 +266,7 @@ TEST(Shapefile, LinesAndPoints)
     const Folder folder("lines");
     const std::string lines = folder / "lines";
     SHPHandle file = SHPCreate(lines.c_str(), SHPT_ARCZ);
-    write_shape(file, SHPT_ARCZ, {{{0, 0}, {1, 1}, {2, 0}}, {{5, 5}, {6, 6}}});
+    write_shape(file, SHPT_ARCZ, {{{0, 0}, {1, 1}, {2, 0}}, {{5, 5}, {6, 6}}}, {}, 1.0);
     write_shape(file, SHPT_ARCZ, {{{9, 9}, {8, 8}}});
     SHPClose(file);
     const auto line_features = read_shapefile(lines, fields("", "", "", 0.0));
@@ -271,6 +276,8 @@ TEST(Shapefile, LinesAndPoints)
     EXPECT_EQ(line_features[1].row, 0);
     // a line keeps its direction
     EXPECT_EQ(line_features[2].points[0].x, 9.0);
+    EXPECT_EQ(line_features[0].z, (std::vector<double>{0.0, 1.0, 2.0}));
+    EXPECT_EQ(line_features[1].z, (std::vector<double>{3.0, 4.0}));
 
     const std::string points = folder / "points";
     file = SHPCreate(points.c_str(), SHPT_MULTIPOINT);
@@ -281,6 +288,7 @@ TEST(Shapefile, LinesAndPoints)
     EXPECT_EQ(point_features[2].kind, FeatureKind::POINT);
     EXPECT_EQ(point_features[2].points.size(), 1u);
     EXPECT_EQ(point_features[2].points[0].x, 3.0);
+    EXPECT_TRUE(point_features[2].z.empty());
 }
 
 TEST(Shapefile, Multipatch)

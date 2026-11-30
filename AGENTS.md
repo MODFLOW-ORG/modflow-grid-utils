@@ -72,8 +72,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `.cpp` (refines by area and angle), `improve.hpp` and `.cpp` (moves vertices
   and flips edges), `grid.hpp` and `.cpp` (Voronoi and triangle grids for
   DISV), `features.hpp` and `.cpp` (the cells of points, and along a line or
-  marked segments), `connections.hpp` and `.cpp` (the faces cells share, for
-  DISU), `layers.hpp` and `.cpp` (layers of a grid, their DISU nodes and
+  marked segments, and in layers of points and lines with elevations),
+  `connections.hpp` and `.cpp` (the faces cells share, for DISU),
+  `layers.hpp` and `.cpp` (layers of a grid, their DISU nodes and
   connections, and values at cell centers), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
   Triangle and throws its reason for an error), and `error.hpp` (the one
@@ -222,7 +223,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 ## Command line
 
 - **Form:** `triangle-utils <command> [options]`, with one command per
-  utility (`generate`, `refine`, `improve`, `disv`, `disu`, `cells`), and
+  utility (`generate`, `refine`, `improve`, `disv`, `disu`, `cells`,
+  `layer-cells`), and
   `check`, which checks a mesh in Triangle's files.
 - **Information:** `-h` and `--help`, for the program and for each command;
   `--version`, which prints the triangle-utils version, Triangle's version,

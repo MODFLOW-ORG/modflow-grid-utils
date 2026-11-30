@@ -43,6 +43,11 @@ Cases:
                          connected has layers, and an error for DISU; new
                          elevations make a thin cell pass-through, and the
                          first elevations restore it.
+  - test_layer_cells   : points and a line with elevations in two layers of
+                         two cells, one inactive, give their cells in the
+                         layers and the nodes of those cells, -1 outside;
+                         wrong counts and null pointers are invalid
+                         arguments, and the result is null.
   - test_vertex_values : values at a square's corners give the plane's value
                          at each triangle's centroid; a wrong count is an
                          invalid argument.
@@ -792,6 +797,73 @@ def test_layers(library):
             assert library.triangle_utils_last_error().startswith(
                 b"the layers' DISU connections: the center of cell 0 is not on its side"
             )
+        finally:
+            library.triangle_utils_layers_free(layers)
+    finally:
+        library.triangle_utils_grid_free(grid)
+
+
+def test_layer_cells(library):
+    grid = two_cells(library)
+    try:
+        # the second cell of the lower layer is not active
+        status, layers = make_layers(library, grid, (5, 5, 0, 0), idomain=(1, 1, 1, 0))
+        assert status == OK
+        try:
+            nodes = (ctypes.c_int * 4)()
+            assert library.triangle_utils_layers_cell_nodes(layers, 4, nodes) == OK
+            assert list(nodes) == [0, 1, 2, -1]
+            assert library.triangle_utils_layers_cell_nodes(layers, 3, nodes) == (
+                INVALID_ARGUMENT
+            )
+            # in each layer, on the middle bottom, above the top, and outside
+            xyz = (ctypes.c_double * 15)(
+                0.25, 0.5, 7, 0.75, 0.5, 2, 0.25, 0.5, 5, 0.25, 0.5, 11, 2, 0.5, 2
+            )
+            cells = (ctypes.c_int * 5)()
+            status = library.triangle_utils_layers_point_cells(layers, 5, xyz, cells)
+            assert status == OK
+            assert list(cells) == [0, 3, 0, -1, -1]
+            for arguments in ((None, 5, xyz, cells), (layers, -1, xyz, cells)):
+                status = library.triangle_utils_layers_point_cells(*arguments)
+                assert status == INVALID_ARGUMENT
+
+            # down through the first cell, then across into the second
+            line = (ctypes.c_double * 9)(0.25, 0.5, 12, 0.25, 0.5, 4, 0.75, 0.5, 4)
+            result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+            status = library.triangle_utils_layers_line_cells(
+                layers, 3, line, ctypes.byref(result)
+            )
+            assert status == OK
+            try:
+                count = ctypes.c_int()
+                assert library.triangle_utils_cell_lengths_count(result, count) == OK
+                assert count.value == 3
+                found = (ctypes.c_int * 3)()
+                starts, lengths = ((ctypes.c_double * 3)() for _ in range(2))
+                status = library.triangle_utils_cell_lengths(
+                    result, 3, found, starts, lengths
+                )
+                assert status == OK
+                assert list(found) == [0, 2, 3]
+                assert list(starts) == pytest.approx([2, 7, 8.25])
+                assert list(lengths) == pytest.approx([5, 1.25, 0.25])
+            finally:
+                library.triangle_utils_cell_lengths_free(result)
+            # a line of one point is an error; null pointers are invalid
+            for arguments, expected in (
+                ((None, 3, line), INVALID_ARGUMENT),
+                ((layers, 1, line), ERROR),
+                ((layers, 3, None), INVALID_ARGUMENT),
+            ):
+                result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+                status = library.triangle_utils_layers_line_cells(
+                    *arguments, ctypes.byref(result)
+                )
+                assert status == expected
+                assert not result
+            status = library.triangle_utils_layers_line_cells(layers, 3, line, None)
+            assert status == INVALID_ARGUMENT
         finally:
             library.triangle_utils_layers_free(layers)
     finally:

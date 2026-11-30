@@ -10,3 +10,4 @@ triangle-utils cells -l river.txt valley.2
 triangle-utils cells -l tributary.txt valley.2
 triangle-utils cells -m 1 valley.2
 triangle-utils cells -p wells.txt valley.2
+triangle-utils layer-cells -t land.txt -b -5 -b clay.txt -b base.txt -m 1 -l screen.txt valley.2

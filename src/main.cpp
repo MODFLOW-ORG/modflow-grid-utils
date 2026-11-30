@@ -44,6 +44,8 @@ Commands:
   disv      write a layered MODFLOW 6 DISV grid of a mesh in Triangle's files
   disu      write a layered MODFLOW 6 or MODFLOW-USG DISU grid of a mesh
   cells     find the cells a line or marked segments pass through
+  layer-cells  find the layer, cell, and DISU node of points and lines
+               with elevations
 
 Options:
   -h, --help    show this help
@@ -253,6 +255,40 @@ Options:
   -p, --points <file>     points: x and y of a point on each line of the
                           file, with # comments, or a shapefile's points
   -m, --marker <m>        the segments of <base>.poly with marker m
+)";
+
+constexpr const char * LAYER_CELLS_USAGE = R"(usage: triangle-utils layer-cells [options] <base>
+
+Find the cells in the layers of the grid of the mesh in <base>.node and
+<base>.ele that points with elevations contain, such as the ends of well
+screens, or that a line with elevations passes through, such as a screen or
+a horizontal well. The grid and layers are those disv and disu build from the
+same options. Each cell is printed as its layer, its cell, numbered as in the
+DISV file, and its DISU node, numbered as in the DISU file, or 0 for a cell
+that is not active; a point outside the grid, above the top, or below the
+last bottom prints 0 0 0. A point on a face or corner is in the
+lowest-numbered cell there, and one on a bottom in the layer above it; a
+layer without thickness holds it only where no layer with thickness does.
+
+For points, print each point's number and its cell. For a line, print each
+cell, where its part starts along the line, and its length, both in three
+dimensions, in order; the line crosses into the next layer at a bottom, and
+parts outside the grid or the layers are left out. A .shp file of lines with
+z prints the cells of each line in turn, and one of points with z those of
+its points.
+
+Options:
+  -h, --help              show this help
+  -g, --grid <g>          voronoi (default), or centroid or circumcenter
+  -l, --line <file>       a line: x, y, and z of a point on each line of the
+                          file, with # comments, or a shapefile's lines
+  -p, --points <file>     points: x, y, and z of a point on each line of the
+                          file, with # comments, or a shapefile's points
+  -t, --top <top>         the top of the first layer (default 1)
+  -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
+  -i, --idomain <i>       the idomain of a layer (default 1)
+  -m, --minimum-thickness <t>
+                          the thinnest active cell (default 0, none)
 )";
 
 // A command line that cannot be run as given.
@@ -1288,11 +1324,14 @@ FeatureData feature_data(const TriangleUtilsFeatures * features)
     return data;
 }
 
-// The points of a line file: x and y on each line, with # comments.
-std::vector<double> read_line(const std::string & name)
+// The points of a file: x and y, or x, y, and z if with_z, on each line,
+// with # comments.
+std::vector<double> read_line(const std::string & name, bool with_z = false)
 {
     std::ifstream file = open_input(name);
-    std::vector<double> xy;
+    const char * expected = with_z ? ": expected x, y, and z" : ": expected x and y";
+    const int columns = with_z ? 3 : 2;
+    std::vector<double> values;
     std::string text;
     int number = 0;
     while (std::getline(file, text))
@@ -1300,22 +1339,53 @@ std::vector<double> read_line(const std::string & name)
         number++;
         const std::size_t comment = text.find('#');
         if (comment != std::string::npos) text.erase(comment);
+        if (text.find_first_not_of(" \t\r") == std::string::npos) continue;
         std::istringstream words(text);
-        double x = 0.0, y = 0.0;
         std::string extra;
-        if (!(words >> x))
+        for (int column = 0; column < columns; column++)
         {
-            if (text.find_first_not_of(" \t\r") == std::string::npos) continue;
-            throw triangle_utils::Error(
-                triangle_utils::message(name, " line ", number, ": expected x and y"));
+            double value = 0.0;
+            if (!(words >> value))
+                throw triangle_utils::Error(
+                    triangle_utils::message(name, " line ", number, expected));
+            values.push_back(value);
         }
-        if (!(words >> y) || (words >> extra))
-            throw triangle_utils::Error(
-                triangle_utils::message(name, " line ", number, ": expected x and y"));
-        xy.push_back(x);
-        xy.push_back(y);
+        if (words >> extra)
+            throw triangle_utils::Error(triangle_utils::message(name, " line ", number, expected));
     }
-    return xy;
+    return values;
+}
+
+// The x, y, and z of each point of the features of a kind in a shapefile,
+// where each feature's points start, and its row; an error if there are
+// none, or a feature has no z.
+std::vector<double> shapefile_xyz(const std::string & name, int kind, std::vector<int> & starts,
+                                  std::vector<int> & rows)
+{
+    const FeaturesHandle features = read_shapefile(name, {});
+    const FeatureData data = feature_data(features.get());
+    const std::size_t feature_count = data.kinds.size();
+    std::vector<int> has_z(feature_count);
+    std::vector<double> z(data.xy.size() / 2);
+    check_status(triangle_utils_features_z(features.get(), static_cast<int>(feature_count),
+                                           has_z.data(), static_cast<int>(z.size()), z.data()));
+    std::vector<double> xyz;
+    for (std::size_t i = 0; i < feature_count; i++)
+    {
+        if (data.kinds[i] != kind) continue;
+        if (!has_z[i])
+            throw triangle_utils::Error(
+                triangle_utils::message(name, " has no z, which layer-cells needs"));
+        starts.push_back(static_cast<int>(xyz.size() / 3));
+        rows.push_back(data.rows[i]);
+        for (int point = data.offsets[i]; point < data.offsets[i + 1]; point++)
+            xyz.insert(xyz.end(), {data.xy[2 * point], data.xy[2 * point + 1], z[point]});
+    }
+    if (xyz.empty())
+        throw triangle_utils::Error(triangle_utils::message(
+            name, kind == TRIANGLE_UTILS_POINT ? " has no points" : " has no lines"));
+    starts.push_back(static_cast<int>(xyz.size() / 3));
+    return xyz;
 }
 
 int cells_command(const std::vector<std::string> & arguments)
@@ -1432,6 +1502,102 @@ int cells_command(const std::vector<std::string> & arguments)
         check_status(triangle_utils_grid_line_cells(grid.get(), static_cast<int>(xy.size() / 2),
                                                     xy.data(), &found));
         print(found, line_name);
+    }
+    return EXIT_OK;
+}
+
+int layer_cells_command(const std::vector<std::string> & arguments)
+{
+    std::string grid_name = "voronoi";
+    std::string line_name;
+    std::string points_name;
+    LayerOptions layer_options;
+    std::vector<std::string> bases;
+    Options options("layer-cells", arguments);
+    while (options.next())
+    {
+        if (options.is_flag("-h", "--help"))
+        {
+            std::cout << LAYER_CELLS_USAGE;
+            return EXIT_OK;
+        }
+        if (options.is("-g", "--grid"))
+            grid_name = options.value();
+        else if (options.is("-l", "--line"))
+            line_name = options.value();
+        else if (options.is("-p", "--points"))
+            points_name = options.value();
+        else if (layer_options.take(options))
+            continue;
+        else if (options.is_option())
+            options.unknown();
+        else
+            bases.push_back(options.argument());
+    }
+    if (bases.size() != 1) throw UsageError("layer-cells: give one <base>");
+    check_grid_name("layer-cells", grid_name);
+    if (line_name.empty() == points_name.empty())
+        throw UsageError("layer-cells: give one of -l and -p");
+    layer_options.check("layer-cells");
+    const std::string & base = bases[0];
+
+    triangle_utils::VertexFile vertices;
+    const MeshHandle mesh = read_mesh(base, vertices, false);
+    const GridHandle grid = build_grid(mesh.get(), grid_name);
+    int vertex_count = 0, cell_count = 0, corner_count = 0;
+    check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
+    const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
+    std::vector<int> nodes(built.idomain.size());
+    check_status(triangle_utils_layers_cell_nodes(built.layers.get(),
+                                                  static_cast<int>(nodes.size()), nodes.data()));
+    // the layer, cell, and node of a cell in the layers, numbered from 1,
+    // with 0 for none
+    const auto describe = [&](int found)
+    {
+        if (found < 0) return std::string("0 0 0");
+        return triangle_utils::message(found / cell_count + 1, " ", found % cell_count + 1, " ",
+                                       nodes[static_cast<std::size_t>(found)] + 1);
+    };
+    std::cout.precision(std::numeric_limits<double>::max_digits10);
+    const std::string & name = points_name.empty() ? line_name : points_name;
+    std::vector<int> starts, rows;
+    std::vector<double> xyz;
+    if (is_shapefile(name))
+        xyz = shapefile_xyz(name, points_name.empty() ? TRIANGLE_UTILS_LINE : TRIANGLE_UTILS_POINT,
+                            starts, rows);
+    else
+    {
+        xyz = read_line(name, true);
+        starts = {0, static_cast<int>(xyz.size() / 3)};
+    }
+    if (!points_name.empty())
+    {
+        std::vector<int> found(xyz.size() / 3);
+        check_status(triangle_utils_layers_point_cells(
+            built.layers.get(), static_cast<int>(found.size()), xyz.data(), found.data()));
+        std::cout << "# point, layer, cell, and node of " << name << "\n";
+        for (std::size_t point = 0; point < found.size(); point++)
+            std::cout << point + 1 << " " << describe(found[point]) << "\n";
+        return EXIT_OK;
+    }
+    for (std::size_t line = 0; line + 1 < starts.size(); line++)
+    {
+        TriangleUtilsCellLengths * result = nullptr;
+        check_status(triangle_utils_layers_line_cells(built.layers.get(),
+                                                      starts[line + 1] - starts[line],
+                                                      xyz.data() + 3 * starts[line], &result));
+        const std::unique_ptr<TriangleUtilsCellLengths, CellLengthsFree> found(result);
+        int count = 0;
+        check_status(triangle_utils_cell_lengths_count(found.get(), &count));
+        std::vector<int> cells(static_cast<std::size_t>(count));
+        std::vector<double> part_starts(cells.size()), lengths(cells.size());
+        check_status(triangle_utils_cell_lengths(found.get(), count, cells.data(),
+                                                 part_starts.data(), lengths.data()));
+        std::cout << "# layer, cell, node, start, and length along " << name;
+        if (!rows.empty()) std::cout << " line " << line + 1 << ", from row " << rows[line];
+        std::cout << "\n";
+        for (std::size_t i = 0; i < cells.size(); i++)
+            std::cout << describe(cells[i]) << " " << part_starts[i] << " " << lengths[i] << "\n";
     }
     return EXIT_OK;
 }
@@ -1620,6 +1786,7 @@ int run(const std::vector<std::string> & arguments)
     if (first == "disv") return disv_command(rest);
     if (first == "disu") return disu_command(rest);
     if (first == "cells") return cells_command(rest);
+    if (first == "layer-cells") return layer_cells_command(rest);
     if (!first.empty() && first[0] == '-')
         throw UsageError(triangle_utils::message("unknown option ", first));
     throw UsageError(triangle_utils::message("unknown command ", first));

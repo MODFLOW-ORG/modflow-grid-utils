@@ -49,6 +49,8 @@ from valley import (  # noqa: E402
     RIVER_MARKER,
     RIVER_MOUTH_ELEVATION,
     RIVER_SPACING,
+    SCREEN_BOTTOM,
+    SCREEN_TOP,
     TRIBUTARY,
     UPPER_BOTTOM,
     WELL_AREA,
@@ -65,6 +67,7 @@ from valley import (  # noqa: E402
     mesh,
     refined,
     revised,
+    screens,
     stream_cells,
     well_cells,
 )
@@ -158,6 +161,7 @@ EXCERPTS = {
     "surfaces": ("valley.py", "def surfaces(", "def surfaces("),
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
+    "screens": ("valley.py", "screens = [", "screens = ["),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -1111,6 +1115,12 @@ def main():
         "clayraise": f"{CLAY_RAISE:g}",
         "revisedpassthrough": f"{int((revised.idomain < 0).sum()):,}",
         "revisednodes": f"{len(revised.disu.cells):,}",
+        "screentop": signed(SCREEN_TOP),
+        "screenbottom": signed(SCREEN_BOTTOM),
+        # the second well's screen in each layer
+        "screenupper": f"{screens[1].lengths[0]:.1f}",
+        "screenclay": f"{screens[1].lengths[1]:.1f}",
+        "screenlower": f"{screens[1].lengths[2]:.1f}",
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],
         "triangleversion": tu.version()[1],

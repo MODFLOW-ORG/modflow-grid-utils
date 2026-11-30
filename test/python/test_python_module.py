@@ -38,6 +38,15 @@ Cases:
                          a thinned cell passes through and the first
                          elevations restore it; another layer count raises
                          ValueError.
+  - test_layer_cells   : points with elevations are in the layer that holds
+                         them, with their DISU node, or -1 above the top or
+                         outside; a well through a column has a part in each
+                         layer, an inactive one without a node, and a
+                         sloping line's parts follow it without gaps, each
+                         in the cell and layer of its middle;
+                         their DISV and DISU cellids are zero or one based,
+                         None without a cell or node; points without z and
+                         another discretization raise ValueError.
   - test_shapes        : arrays of the wrong shape, length, or range, and
                          values too large for an int, raise ValueError before
                          the library reads them.
@@ -362,6 +371,72 @@ def test_layers_with_elevations():
     assert_layers_equal(changed.with_elevations(10.0, [5.0, 3.0, 0.0]), layers)
     with pytest.raises(ValueError, match="botm must have 3 layers, as the layers do"):
         layers.with_elevations(10.0, [5.0, 0.0])
+
+
+def test_layer_cells():
+    mesh = tu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    grid = tu.voronoi(mesh)
+    x = grid.centers[:, 0]
+    idomain = np.ones((3, len(x)), dtype=int)
+    idomain[1, 0] = 0
+    # the middle layer 0.2 m thick, and pass-through, west of x = 5
+    botm = [5.0, np.where(x < 5.0, 4.8, 3.0), 0.0]
+    layers = tu.layer_grid(grid, 10.0, botm, idomain, 0.5)
+    count = len(x)
+    cells = np.arange(count)
+    found = layers.cells_at_points(np.column_stack([grid.centers, np.full(count, 7.0)]))
+    np.testing.assert_array_equal(found.layers, 0)
+    np.testing.assert_array_equal(found.cells, cells)
+    np.testing.assert_array_equal(found.nodes, layers.nodes[0])
+    found = layers.cells_at_points([(*grid.centers[0], 4.9), (5, 5, 10.5), (20, 5, 1)])
+    np.testing.assert_array_equal(found.layers, [1, -1, -1])
+    np.testing.assert_array_equal(found.cells, [0, -1, -1])
+    np.testing.assert_array_equal(found.nodes, [-1, -1, -1])
+
+    # a well through cell 0, from above the top to below the bottom
+    well = layers.cells_along_line([(*grid.centers[0], 12.0), (*grid.centers[0], -1.0)])
+    np.testing.assert_array_equal(well.layers, [0, 1, 2])
+    np.testing.assert_array_equal(well.cells, [0, 0, 0])
+    np.testing.assert_array_equal(
+        well.nodes, [layers.nodes[0, 0], -1, layers.nodes[2, 0]]
+    )
+    np.testing.assert_allclose(well.starts, [2.0, 7.0, 7.2])
+    np.testing.assert_allclose(well.lengths, [5.0, 0.2, 4.8])
+    assert well.cellids() == [(0, 0), (1, 0), (2, 0)]
+    assert well.cellids(one_based=True) == [(1, 1), (2, 1), (3, 1)]
+    top_node, bottom_node = int(layers.nodes[0, 0]), int(layers.nodes[2, 0])
+    assert well.cellids("disu") == [(top_node,), None, (bottom_node,)]
+    assert well.cellids("disu", one_based=True) == [
+        (top_node + 1,),
+        None,
+        (bottom_node + 1,),
+    ]
+    assert found.cellids() == [(1, 0), None, None]
+    assert found.cellids("disu") == [None, None, None]
+    with pytest.raises(ValueError, match="discretization must be disv or disu"):
+        well.cellids("dis")
+
+    line = np.array([(0.5, 1.0, 9.0), (9.5, 1.0, 1.0)])
+    parts = layers.cells_along_line(line)
+    length = np.linalg.norm(line[1] - line[0])
+    assert parts.lengths.sum() == pytest.approx(length)
+    np.testing.assert_allclose(parts.starts[1:], parts.starts[:-1] + parts.lengths[:-1])
+    middles = line[0] + np.outer(
+        (parts.starts + 0.5 * parts.lengths) / length, line[1] - line[0]
+    )
+    np.testing.assert_array_equal(parts.cells, tu.cells_at_points(grid, middles[:, :2]))
+    tops = np.vstack([layers.top, layers.botm[:-1]])
+    assert (tops[parts.layers, parts.cells] >= middles[:, 2]).all()
+    assert (layers.botm[parts.layers, parts.cells] <= middles[:, 2]).all()
+    np.testing.assert_array_equal(parts.nodes, layers.nodes[parts.layers, parts.cells])
+    assert set(parts.layers) == {0, 1, 2}
+
+    with pytest.raises(ValueError, match="points must have 3 columns"):
+        layers.cells_at_points([(1, 1)])
+    with pytest.raises(ValueError, match="line must have 3 columns"):
+        layers.cells_along_line([(1, 1), (2, 2)])
 
 
 def test_shapes():

@@ -12,8 +12,9 @@ Cases:
   - test_parts         : multi-part features and collections give one feature
                          per part with their row's values, a polygon's holes
                          are hole polygons, rings are counterclockwise, z is
-                         dropped, and null and empty shapes are skipped, even
-                         with missing values.
+                         kept with its points and None for a part without
+                         it, and null and empty shapes are skipped, even with
+                         missing values.
   - test_points        : point features are added as vertices of the mesh or
                          as holes.
   - test_files         : a GeoPackage layer, GeoJSON, and a shapefile with a
@@ -23,13 +24,15 @@ Cases:
   - test_crs           : a geographic CRS raises ValueError; a projected one
                          or none is read.
   - test_read_shapefile : the library's reader gives the features geopandas
-                         does from shapefiles of polygons with holes, lines
-                         with z, and points, with integer, decimal, and text
-                         fields and null shapes, and from multipatch rings;
+                         does, with their z, from shapefiles of polygons with
+                         holes, lines with z, and points, with integer,
+                         decimal, and text fields and null shapes, and from
+                         multipatch rings;
                          a missing field or file, a marker that is not whole,
                          and a multipatch of triangles raise.
-  - test_c_api_features : the C API reads a shapefile's points and values
-                         and adds them to geometry; wrong counts, null
+  - test_c_api_features : the C API reads a shapefile's points, values, and
+                         z, none for a shapefile without it, and adds them to
+                         geometry; wrong counts, null
                          pointers, and a missing file are errors.
   - test_bad_values    : a missing column or value, a value that is not a
                          finite number, a marker that is not a whole number,
@@ -197,6 +200,11 @@ def test_parts():
     np.testing.assert_array_equal(features[0].points, square)
     np.testing.assert_array_equal(features[1].points, [hole[0], *hole[:0:-1]])
     np.testing.assert_array_equal(features[3].points, [(0, 0), (1, 1)])
+    np.testing.assert_array_equal(features[3].z, [5, 5])
+    assert features[4].z is None
+    # z turns with a clockwise ring
+    draped = tu.read_features(Polygon([(0, 0, 1), (0, 10, 2), (10, 10, 3), (10, 0, 4)]))
+    np.testing.assert_array_equal(draped[0].z, [1, 4, 3, 2])
     # a clockwise outer boundary, as a shapefile stores it
     clockwise = tu.read_features(Polygon(square[::-1]))
     np.testing.assert_array_equal(clockwise[0].points, [square[-1], *square[:-1]])
@@ -398,6 +406,10 @@ def assert_same_features(features, expected):
             other.area_limit,
         )
         np.testing.assert_array_equal(feature.points, other.points)
+        if other.z is None:
+            assert feature.z is None
+        else:
+            np.testing.assert_array_equal(feature.z, other.z)
 
 
 def test_read_shapefile(tmp_path):
@@ -515,6 +527,13 @@ def test_c_api_features(library, tmp_path):
         assert list(markers) == [2, 2]
         assert list(attributes) == [4, 5]
         assert list(limits) == [9, 9]
+        has_z = (ctypes.c_int * 2)(9, 9)
+        z = (ctypes.c_double * 2)(9, 9)
+        assert library.triangle_utils_features_z(features, 2, has_z, 2, z) == ok
+        assert list(has_z) == [0, 0]
+        assert list(z) == [0, 0]
+        assert library.triangle_utils_features_z(features, 2, has_z, 3, z) == invalid
+        assert library.triangle_utils_features_z(features, 2, None, 2, z) == invalid
         assert library.triangle_utils_features(features, 3, *arguments) == invalid
         assert (
             library.triangle_utils_features(
@@ -547,3 +566,19 @@ def test_c_api_features(library, tmp_path):
         == invalid
     )
     assert read(name, None, 0, None, 0, None, 0, None, 0, None) == invalid
+
+    # points with z
+    geopandas.GeoDataFrame(
+        geometry=[Point(1, 2, 3), Point(4, 5, 6)], crs="EPSG:26916"
+    ).to_file(tmp_path / "wells.shp")
+    features = FEATURES_POINTER()
+    name = str(tmp_path / "wells.shp").encode()
+    assert read(name, None, 0, None, 0, None, 0, None, 0, ctypes.byref(features)) == ok
+    try:
+        has_z = (ctypes.c_int * 2)()
+        z = (ctypes.c_double * 2)()
+        assert library.triangle_utils_features_z(features, 2, has_z, 2, z) == ok
+        assert list(has_z) == [1, 1]
+        assert list(z) == [3, 6]
+    finally:
+        library.triangle_utils_features_free(features)

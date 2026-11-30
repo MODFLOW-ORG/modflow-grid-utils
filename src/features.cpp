@@ -262,47 +262,123 @@ private:
     unsigned m_stamp = 0;
 };
 
+// The cell the part of the segment from p to q between parameters a and b
+// is in: the cell on its left, or on its right where none is on the left;
+// -1 if neither.
+int part_cell(const CellFinder & finder, const Point & p, const Point & q, double a, double b)
+{
+    const double length = std::hypot(q.x - p.x, q.y - p.y);
+    // the unit normal to the segment's left
+    const double nx = -(q.y - p.y) / length, ny = (q.x - p.x) / length;
+    const double middle = 0.5 * (a + b);
+    const Point m{p.x + middle * (q.x - p.x), p.y + middle * (q.y - p.y)};
+    const double part = (b - a) * length;
+    // the offset is a small fraction of the part, but more than rounding
+    // of the coordinates; smaller in turn, for a cell thinner than it
+    const double least = SIDE_STEPS * std::numeric_limits<double>::epsilon() *
+                         std::max(std::abs(m.x), std::abs(m.y));
+    int cell = -1;
+    for (double offset = std::max(SIDE_FRACTION * part, least); cell < 0;
+         offset = std::max(offset * SIDE_SHRINK, least))
+    {
+        cell = finder.cell_at({m.x + offset * nx, m.y + offset * ny});
+        if (cell < 0) cell = finder.cell_at({m.x - offset * nx, m.y - offset * ny});
+        if (offset == least) break;
+    }
+    return cell;
+}
+
+// Add the part to parts, joined to the one before if it is in the same cell
+// and none of the line between them is outside, which outside records.
+void add_part(const CellLength & part, std::vector<CellLength> & parts, bool & outside)
+{
+    if (!parts.empty() && parts.back().cell == part.cell && !outside)
+        parts.back().length += part.length;
+    else
+        parts.push_back(part);
+    outside = false;
+}
+
 // Add the parts of the segment from p to q, which starts at distance along
-// the line, to parts. A part joins the one before if it is in the same cell
-// and none of the line between them is outside the grid, which outside
-// records.
+// the line, to parts.
 void add_parts(CellFinder & finder, const Point & p, const Point & q, double distance,
                std::vector<CellLength> & parts, bool & outside)
 {
     const double length = std::hypot(q.x - p.x, q.y - p.y);
     if (length == 0.0) return;
-    // the unit normal to the segment's left
-    const double nx = -(q.y - p.y) / length, ny = (q.x - p.x) / length;
     const auto at = finder.breakpoints(p, q);
     for (std::size_t i = 0; i + 1 < at.size(); i++)
     {
-        const double middle = 0.5 * (at[i] + at[i + 1]);
-        const Point m{p.x + middle * (q.x - p.x), p.y + middle * (q.y - p.y)};
-        const double part = (at[i + 1] - at[i]) * length;
-        // the offset is a small fraction of the part, but more than rounding
-        // of the coordinates; smaller in turn, for a cell thinner than it
-        const double least = SIDE_STEPS * std::numeric_limits<double>::epsilon() *
-                             std::max(std::abs(m.x), std::abs(m.y));
-        int cell = -1;
-        for (double offset = std::max(SIDE_FRACTION * part, least); cell < 0;
-             offset = std::max(offset * SIDE_SHRINK, least))
-        {
-            // the cell on the left, or on the right where none is on the left
-            cell = finder.cell_at({m.x + offset * nx, m.y + offset * ny});
-            if (cell < 0) cell = finder.cell_at({m.x - offset * nx, m.y - offset * ny});
-            if (offset == least) break;
-        }
+        const int cell = part_cell(finder, p, q, at[i], at[i + 1]);
         if (cell < 0)
-        {
             outside = true;
-            continue;
-        }
-        if (!parts.empty() && parts.back().cell == cell && !outside)
-            parts.back().length += part;
         else
-            parts.push_back({cell, distance + at[i] * length, part});
-        outside = false;
+            add_part({cell, distance + at[i] * length, (at[i + 1] - at[i]) * length}, parts,
+                     outside);
     }
+}
+
+// The layer of a cell that holds an elevation, the first with thickness
+// whose top is not below it and whose bottom is not above it, or else the
+// first without; -1 if none holds it.
+int layer_at(const Layers & layers, int cell, double z)
+{
+    double top = layers.top[cell];
+    int thin = -1;
+    for (int layer = 0; layer < layers.layer_count; layer++)
+    {
+        const double bottom =
+            layers.bottoms[static_cast<std::size_t>(layer) * layers.cell_count + cell];
+        if (z <= top && z >= bottom)
+        {
+            if (bottom < top) return layer;
+            if (thin < 0) thin = layer;
+        }
+        top = bottom;
+    }
+    return thin;
+}
+
+// Add the parts of a straight piece of line in a cell, from elevation za to
+// zb, which starts at distance along the line, to parts, split where it
+// crosses the top or a bottom of the cell.
+void add_layer_parts(const Layers & layers, int cell, double za, double zb, double distance,
+                     double length, std::vector<CellLength> & parts, bool & outside)
+{
+    std::vector<double> at{0.0, 1.0};
+    if (za != zb)
+    {
+        const auto crossing = [&](double z)
+        {
+            const double t = (z - za) / (zb - za);
+            if (t > 0.0 && t < 1.0) at.push_back(t);
+        };
+        crossing(layers.top[cell]);
+        for (int layer = 0; layer < layers.layer_count; layer++)
+            crossing(layers.bottoms[static_cast<std::size_t>(layer) * layers.cell_count + cell]);
+        std::sort(at.begin(), at.end());
+    }
+    for (std::size_t i = 0; i + 1 < at.size(); i++)
+    {
+        // a bottom at the same elevation as the one before adds no part
+        if (at[i + 1] - at[i] <= SAME_FRACTION) continue;
+        const int layer = layer_at(layers, cell, za + 0.5 * (at[i] + at[i + 1]) * (zb - za));
+        if (layer < 0)
+            outside = true;
+        else
+            add_part({layer * layers.cell_count + cell, distance + at[i] * length,
+                      (at[i + 1] - at[i]) * length},
+                     parts, outside);
+    }
+}
+
+// Throw Error if the layers are not of the grid.
+void check_layers(const Grid & grid, const Layers & layers)
+{
+    check_grid(grid);
+    if (static_cast<std::size_t>(layers.cell_count) != grid.cells.size())
+        throw Error(message("the layers have ", layers.cell_count, " cells, but the grid has ",
+                            grid.cells.size()));
 }
 
 } // namespace
@@ -480,6 +556,73 @@ std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & p
     std::vector<int> cells;
     for (const Point & point : points) cells.push_back(finder.lowest_cell_at(point));
     return cells;
+}
+
+std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
+                                       const std::vector<Point3> & points)
+{
+    check_layers(grid, layers);
+    for (std::size_t point = 0; point < points.size(); point++)
+        if (!std::isfinite(points[point].x) || !std::isfinite(points[point].y) ||
+            !std::isfinite(points[point].z))
+            throw Error(message("point ", point, " is not finite"));
+    const CellFinder finder(grid);
+    std::vector<int> cells;
+    for (const Point3 & point : points)
+    {
+        const int cell = finder.lowest_cell_at({point.x, point.y});
+        const int layer = cell < 0 ? -1 : layer_at(layers, cell, point.z);
+        cells.push_back(layer < 0 ? -1 : layer * layers.cell_count + cell);
+    }
+    return cells;
+}
+
+std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
+                                               const std::vector<Point3> & line)
+{
+    check_layers(grid, layers);
+    if (line.size() < 2)
+        throw Error(message("the line has ", line.size(), " points, but it needs at least 2"));
+    for (std::size_t point = 0; point < line.size(); point++)
+        if (!std::isfinite(line[point].x) || !std::isfinite(line[point].y) ||
+            !std::isfinite(line[point].z))
+            throw Error(message("point ", point, " of the line is not finite"));
+    CellFinder finder(grid);
+    std::vector<CellLength> parts;
+    double distance = 0.0;
+    bool outside = true;
+    for (std::size_t i = 0; i + 1 < line.size(); i++)
+    {
+        const Point3 & p = line[i];
+        const Point3 & q = line[i + 1];
+        const double dz = q.z - p.z;
+        const double length = std::hypot(q.x - p.x, q.y - p.y, dz);
+        if (std::hypot(q.x - p.x, q.y - p.y) == 0.0)
+        {
+            // vertical, such as a well screen
+            const int cell = finder.lowest_cell_at({p.x, p.y});
+            if (cell < 0)
+                outside = true;
+            else if (length > 0.0)
+                add_layer_parts(layers, cell, p.z, q.z, distance, length, parts, outside);
+        }
+        else
+        {
+            const auto at = finder.breakpoints({p.x, p.y}, {q.x, q.y});
+            for (std::size_t j = 0; j + 1 < at.size(); j++)
+            {
+                const int cell = part_cell(finder, {p.x, p.y}, {q.x, q.y}, at[j], at[j + 1]);
+                if (cell < 0)
+                    outside = true;
+                else
+                    add_layer_parts(layers, cell, p.z + at[j] * dz, p.z + at[j + 1] * dz,
+                                    distance + at[j] * length, (at[j + 1] - at[j]) * length, parts,
+                                    outside);
+            }
+        }
+        distance += length;
+    }
+    return parts;
 }
 
 } // namespace triangle_utils
