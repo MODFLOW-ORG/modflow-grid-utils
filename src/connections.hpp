@@ -26,8 +26,6 @@ struct Connections
     // the direction of the face's normal out of the cell, in degrees
     // counterclockwise from the x axis, 0 up to 360 (ANGLDEGX)
     std::vector<double> angles;
-    // the midpoint of the face
-    std::vector<Point> middles;
 };
 
 // The connections of a grid's cells; cells that share a face share its two

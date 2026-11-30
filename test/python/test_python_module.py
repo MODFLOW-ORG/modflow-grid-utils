@@ -322,7 +322,7 @@ def test_layers():
         np.array([(0.0, 0.0), (4.0, 0.0), (2.0, 2.0 / np.sqrt(3.0)), (2.0, -5.0)]),
         np.array([(0, 1, 2), (1, 0, 3)]),
     )
-    with pytest.raises(tu.Error, match="the layers' DISU connections: the center"):
+    with pytest.raises(tu.Error, match="the layers' connections: the center"):
         tu.layer_grid(tu.triangle_grid(obtuse, center="circumcenter"), 10.0, 0.0)
     with pytest.raises(ValueError, match="botm must be"):
         tu.layer_grid(grid, 10.0, np.zeros((2, 3)))

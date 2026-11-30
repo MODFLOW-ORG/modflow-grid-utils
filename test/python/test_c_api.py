@@ -799,7 +799,7 @@ def test_layers(library):
             )
             assert status == ERROR
             assert library.triangle_utils_last_error().startswith(
-                b"the layers' DISU connections: the center of cell 0 is not on its side"
+                b"the layers' connections: the center of cell 0 is not on its side"
             )
         finally:
             library.triangle_utils_layers_free(layers)

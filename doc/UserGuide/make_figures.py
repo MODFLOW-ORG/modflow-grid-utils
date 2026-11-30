@@ -1127,7 +1127,6 @@ def main():
         # the faces between active cells in the triangles' layers
         "trianglefaces": f"{int((triangle_layers.disu.ihc == 1).sum()) // 2:,}",
         "ghostnodes": f"{len(ghost_nodes.weights):,}",
-        "ghostleftout": ghost_nodes.left_out,
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],
         "triangleversion": tu.version()[1],

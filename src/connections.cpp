@@ -181,7 +181,6 @@ Connections connect_cells(const Grid & grid)
         connections.widths.push_back(face.width);
         // + 0.0 turns -0.0 into 0.0
         connections.angles.push_back(angle + 0.0);
-        connections.middles.push_back({face.middle_x / face.width, face.middle_y / face.width});
     }
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         connections.offsets[cell + 1] += connections.offsets[cell];

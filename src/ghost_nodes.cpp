@@ -130,8 +130,7 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                              const Layers & layers)
 {
     const std::size_t cell_count = grid.cells.size();
-    if (connections.offsets.size() != cell_count + 1 ||
-        connections.middles.size() != connections.cells.size())
+    if (connections.offsets.size() != cell_count + 1)
         throw Error(message("the connections do not match the grid's ", cell_count, " cells"));
     if (layers.cell_count != static_cast<int>(cell_count))
         throw Error(message("the layers have ", layers.cell_count, " cells, but the grid has ",

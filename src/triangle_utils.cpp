@@ -1339,7 +1339,7 @@ const triangle_utils::Connections & layers_connections(const TriangleUtilsLayers
         catch (const triangle_utils::Error & error)
         {
             throw triangle_utils::Error(
-                triangle_utils::message("the layers' DISU connections: ", error.what()));
+                triangle_utils::message("the layers' connections: ", error.what()));
         }
     }
     return *layers->connections;
