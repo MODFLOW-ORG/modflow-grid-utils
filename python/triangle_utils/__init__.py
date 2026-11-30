@@ -886,6 +886,20 @@ class Disu:
     angldegx: np.ndarray
 
 
+def _cellids(layers, cells, nodes, discretization, one_based):
+    """The cellid of each cell for DISV, (layer, cell), or DISU, (node,), or
+    None for one without."""
+    if discretization not in ("disv", "disu"):
+        raise ValueError(f"discretization must be disv or disu, not {discretization!r}")
+    first = 1 if one_based else 0
+    if discretization == "disv":
+        return [
+            (int(k) + first, int(c) + first) if c >= 0 else None
+            for k, c in zip(layers, cells, strict=True)
+        ]
+    return [(int(n) + first,) if n >= 0 else None for n in nodes]
+
+
 @dataclass(eq=False)
 class LayerCells:
     """The cells in layers of points with elevations; indices are zero based,
@@ -896,6 +910,13 @@ class LayerCells:
     cells: np.ndarray
     # the DISU node of its cell, or -1 if the cell is not active
     nodes: np.ndarray
+
+    def cellids(self, discretization="disv", one_based=False):
+        """The cellid of each point, (layer, cell) for "disv" or (node,) for
+        "disu", zero based as FloPy takes them, or one based as MODFLOW
+        input files have them; None outside the grid or the layers, and for
+        DISU in a cell that is not active."""
+        return _cellids(self.layers, self.cells, self.nodes, discretization, one_based)
 
 
 @dataclass(eq=False)
@@ -912,6 +933,12 @@ class LayerCellLengths:
     # dimensions
     starts: np.ndarray
     lengths: np.ndarray
+
+    def cellids(self, discretization="disv", one_based=False):
+        """The cellid of each part, (layer, cell) for "disv" or (node,) for
+        "disu", zero based as FloPy takes them, or one based as MODFLOW
+        input files have them; None for DISU in a cell that is not active."""
+        return _cellids(self.layers, self.cells, self.nodes, discretization, one_based)
 
 
 @dataclass(eq=False)

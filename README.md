@@ -102,7 +102,9 @@ a line split at each bottom with lengths in three dimensions, and
 `triangle_utils_layers_cell_nodes()` gives each cell's DISU node;
 `triangle_utils_features_z()` gives the elevations of a shapefile's features.
 In Python, the layers' `cells_at_points()` and `cells_along_line()` give the
-layer, cell, and DISU node of each, and a feature's `z` holds its elevations.
+layer, cell, and DISU node of each, and their `cellids()` give them as FloPy's
+DISV or DISU cellids, zero based or one based; a feature's `z` holds its
+elevations.
 `triangle_utils_grid_create()` makes a grid from a caller's
 arrays. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run

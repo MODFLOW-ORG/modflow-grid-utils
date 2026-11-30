@@ -44,7 +44,9 @@ Cases:
                          layer, a pass-through or inactive one without a
                          node, and a sloping line's parts follow it without
                          gaps, each in the cell and layer of its middle;
-                         points without z raise ValueError.
+                         their DISV and DISU cellids are zero or one based,
+                         None without a cell or node; points without z and
+                         another discretization raise ValueError.
   - test_shapes        : arrays of the wrong shape, length, or range, and
                          values too large for an int, raise ValueError before
                          the library reads them.
@@ -402,6 +404,19 @@ def test_layer_cells():
     )
     np.testing.assert_allclose(well.starts, [2.0, 7.0, 7.2])
     np.testing.assert_allclose(well.lengths, [5.0, 0.2, 4.8])
+    assert well.cellids() == [(0, 0), (1, 0), (2, 0)]
+    assert well.cellids(one_based=True) == [(1, 1), (2, 1), (3, 1)]
+    top_node, bottom_node = int(layers.nodes[0, 0]), int(layers.nodes[2, 0])
+    assert well.cellids("disu") == [(top_node,), None, (bottom_node,)]
+    assert well.cellids("disu", one_based=True) == [
+        (top_node + 1,),
+        None,
+        (bottom_node + 1,),
+    ]
+    assert found.cellids() == [(1, 0), None, None]
+    assert found.cellids("disu") == [None, None, None]
+    with pytest.raises(ValueError, match="discretization must be disv or disu"):
+        well.cellids("dis")
 
     line = np.array([(0.5, 1.0, 9.0), (9.5, 1.0, 1.0)])
     parts = layers.cells_along_line(line)
