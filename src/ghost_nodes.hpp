@@ -35,15 +35,8 @@ struct GhostNodes
 };
 
 // The ghost nodes of the horizontal connections between active cells whose
-// centers are not on a line normal to their face, one for each: in one of
-// its cells, on the line through the other cell's center normal to the face,
-// as far from the face as its own cell's center, so the flow between it and
-// the other center is that of a linear head. Its head is interpolated from
-// its cell's and two active cells sharing a corner with it, choosing the
-// cell and the triangle that hold it with the largest weight of its own
-// cell, or extrapolated, with no weight below -0.5, where none holds it. A
-// Voronoi grid has none. Throws Error if the connections or layers do not
-// match the grid.
+// centers are not on a line normal to their face, one for each. Throws Error
+// if the connections or layers do not match the grid.
 GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                              const Layers & layers);
 

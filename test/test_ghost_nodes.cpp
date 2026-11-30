@@ -1,8 +1,10 @@
 // Tests the ghost nodes of layers: a Voronoi grid and a triangle grid on
 // circumcenters need none, a triangle grid on centroids gets ghost nodes that
 // make the flow of a linear head field exact on every connection, they skip
-// inactive cells and interpolate only from active ones, and a ghost node
-// without two cells to interpolate from is counted as left out.
+// inactive cells and interpolate only from active ones, a ghost node is
+// extrapolated with no weight below -0.5, and one without two cells to
+// interpolate from is counted as left out; a connection without its reverse
+// is an error.
 
 #include <algorithm>
 #include <cmath>
@@ -72,6 +74,20 @@ Grid two_triangles(bool centroids)
     return grid;
 }
 
+// Three cells side by side in the unit square, the middle one centered at
+// (0.5, 0.3) and the last at (5/6, last_y), so the middle cell's ghost nodes
+// are interpolated from the outer cells.
+Grid three_cells(double last_y)
+{
+    Grid grid;
+    grid.vertices = {{0.0, 0.0}, {1.0 / 3.0, 0.0}, {2.0 / 3.0, 0.0}, {1.0, 0.0},
+                     {1.0, 1.0}, {2.0 / 3.0, 1.0}, {1.0 / 3.0, 1.0}, {0.0, 1.0}};
+    grid.cells = {{0, 7, 6, 1}, {1, 6, 5, 2}, {2, 5, 4, 3}};
+    grid.centers = {{1.0 / 6.0, 0.5}, {0.5, 0.3}, {5.0 / 6.0, last_y}};
+    grid.sources = {0, 1, 2};
+    return grid;
+}
+
 Layers flat_layers(const Grid & grid, int layer_count, const std::vector<int> & idomain = {})
 {
     std::vector<double> bottoms;
@@ -138,6 +154,25 @@ TEST(GhostNodes, CentroidsWithoutCellsAroundAreLeftOut)
         layer_ghost_nodes(grid, connect_cells(grid), flat_layers(grid, 2));
     EXPECT_TRUE(ghost_nodes.nodes.empty());
     // the ghost node of their connection, in each layer
+    EXPECT_EQ(ghost_nodes.left_out, 2);
+}
+
+TEST(GhostNodes, ExtrapolatesNoFurtherThanTheLowestWeight)
+{
+    // the ghost node toward the first cell is just outside the triangle of
+    // centers, with its own cell's weight -1/7
+    Grid grid = three_cells(0.45);
+    GhostNodes ghost_nodes = layer_ghost_nodes(grid, connect_cells(grid), flat_layers(grid, 1));
+    ASSERT_EQ(ghost_nodes.nodes.size(), 2u);
+    EXPECT_EQ(ghost_nodes.left_out, 0);
+    const GhostNode & node = ghost_nodes.nodes[0];
+    EXPECT_EQ(node.cell, 1);
+    EXPECT_EQ(node.other, 0);
+    EXPECT_NEAR(1.0 - node.weights[0] - node.weights[1], -1.0 / 7.0, TOLERANCE);
+    // farther outside, its own weight -3 and the other's -1, both are left out
+    grid = three_cells(0.2);
+    ghost_nodes = layer_ghost_nodes(grid, connect_cells(grid), flat_layers(grid, 1));
+    EXPECT_TRUE(ghost_nodes.nodes.empty());
     EXPECT_EQ(ghost_nodes.left_out, 2);
 }
 
@@ -221,4 +256,11 @@ TEST(GhostNodes, ErrorsGiveTheReason)
     EXPECT_NE(error_of([&] { layer_ghost_nodes(other, connections, flat_layers(other, 1)); })
                   .find("the connections do not match the grid's 2 cells"),
               std::string::npos);
+    // the middle cell's connection back to the first made a second one to
+    // the last
+    const Grid three = three_cells(0.45);
+    Connections one_way = connect_cells(three);
+    one_way.cells[one_way.offsets[1]] = 2;
+    EXPECT_EQ(error_of([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
+              "cell 0 connects to cell 1, but cell 1 does not connect to it");
 }

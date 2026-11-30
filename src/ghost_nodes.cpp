@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -99,12 +100,11 @@ std::vector<Pair> pairs_around(const Grid & grid, int cell, const std::vector<in
     return pairs;
 }
 
-// Pairs, those whose triangle holds the ghost node first, with the largest
-// weight of the ghost node's own cell, which changes its row least, then
-// those it is nearest outside; then by the cells, so the choice does not
-// depend on the sort.
+// Sort pairs into the order they are chosen in.
 void sort_pairs(std::vector<Pair> & pairs)
 {
+    // those whose triangle holds the ghost node, the most weight on its own
+    // cell first, which changes its row least; then the nearest outside
     const auto key = [](const Pair & p)
     {
         const bool inside = p.smallest >= -INSIDE_TOLERANCE;
@@ -115,14 +115,29 @@ void sort_pairs(std::vector<Pair> & pairs)
               [&](const Pair & p, const Pair & q) { return key(p) < key(q); });
 }
 
-// A connection that needs a ghost node, with the pairs, in either of its
-// cells, that can interpolate it.
+// A connection that needs a ghost node, with where it would be in each of
+// its cells and the pair chosen when every cell is active.
 struct Corrected
 {
     int cell = 0;
     int other = 0;
-    std::vector<Pair> pairs;
+    Point ghost;
+    Point other_ghost;
+    bool has_pair = false;
+    Pair best;
 };
+
+// The pairs, in either cell of a connection, that can interpolate its ghost
+// node, in the order they are chosen in.
+std::vector<Pair> connection_pairs(const Grid & grid, const std::vector<std::vector<int>> & around,
+                                   const Corrected & c)
+{
+    auto pairs = pairs_around(grid, c.cell, around[c.cell], c.ghost);
+    const auto other_pairs = pairs_around(grid, c.other, around[c.other], c.other_ghost);
+    pairs.insert(pairs.end(), other_pairs.begin(), other_pairs.end());
+    sort_pairs(pairs);
+    return pairs;
+}
 
 } // namespace
 
@@ -154,18 +169,24 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                 (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
             if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[c]) continue;
             int back = connections.offsets[other];
-            while (connections.cells[back] != static_cast<int>(cell)) back++;
+            while (back < connections.offsets[other + 1] &&
+                   connections.cells[back] != static_cast<int>(cell))
+                back++;
+            if (back == connections.offsets[other + 1])
+                throw Error(message("cell ", cell, " connects to cell ", other, ", but cell ",
+                                    other, " does not connect to it"));
             const double between = connections.distances[c] + connections.distances[back];
+            Corrected connection;
+            connection.cell = static_cast<int>(cell);
+            connection.other = other;
             // in either cell, on the line through the other center normal to
             // the face, as far from it as the cell's own center
-            const Point ghost = {other_center.x - between * nx, other_center.y - between * ny};
-            const Point other_ghost = {center.x + between * nx, center.y + between * ny};
-            Corrected connection{static_cast<int>(cell), other,
-                                 pairs_around(grid, static_cast<int>(cell), around[cell], ghost)};
-            const auto other_pairs = pairs_around(grid, other, around[other], other_ghost);
-            connection.pairs.insert(connection.pairs.end(), other_pairs.begin(), other_pairs.end());
-            sort_pairs(connection.pairs);
-            corrected.push_back(std::move(connection));
+            connection.ghost = {other_center.x - between * nx, other_center.y - between * ny};
+            connection.other_ghost = {center.x + between * nx, center.y + between * ny};
+            const auto pairs = connection_pairs(grid, around, connection);
+            connection.has_pair = !pairs.empty();
+            if (connection.has_pair) connection.best = pairs.front();
+            corrected.push_back(connection);
         }
     }
 
@@ -175,13 +196,23 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
     for (int layer = 0; layer < layers.layer_count; layer++)
     {
         const int first = layer * static_cast<int>(cell_count);
+        const auto both_active = [&](const Pair & p)
+        { return active(layer, p.first) && active(layer, p.second); };
         for (const Corrected & c : corrected)
         {
             if (!active(layer, c.cell) || !active(layer, c.other)) continue;
-            const auto pair =
-                std::find_if(c.pairs.begin(), c.pairs.end(), [&](const Pair & p)
-                             { return active(layer, p.first) && active(layer, p.second); });
-            if (pair == c.pairs.end())
+            std::optional<Pair> pair;
+            if (c.has_pair && both_active(c.best))
+                pair = c.best;
+            else if (c.has_pair)
+            {
+                // found again only where a cell of the best pair is not
+                // active, so the pairs are not kept for every connection
+                const auto pairs = connection_pairs(grid, around, c);
+                const auto found = std::find_if(pairs.begin(), pairs.end(), both_active);
+                if (found != pairs.end()) pair = *found;
+            }
+            if (!pair)
             {
                 ghost_nodes.left_out++;
                 continue;

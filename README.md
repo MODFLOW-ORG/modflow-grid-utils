@@ -201,9 +201,9 @@ MODFLOW 6 DISU file, or a MODFLOW-USG DISU file (`-f usg`) that
 MODFLOW-USG-Transport also reads, with one steady-state stress period and
 each horizontal face's area (width times the mean thickness of its two
 cells), and each node's layer and cell to `<base>.nodes`. With `-n`,
-`disv` and `disu` write the ghost nodes of the grid to `<base>.gnc`, as a MODFLOW 6 GNC
-file, or for `disu -f usg` as MODFLOW-USG GNC data; the GNC package is
-implicit, which in MODFLOW 6 needs BICGSTAB.
+`disv` and `disu` write the grid's ghost nodes to `<base>.gnc`, as a
+MODFLOW 6 GNC file, or for `disu -f usg` as MODFLOW-USG GNC data; the GNC
+package is implicit, which in MODFLOW 6 needs BICGSTAB.
 
 ```shell
 triangle-utils disu -t land.txt -b -5 -b clay.txt -b base.txt -m 1 valley.2
