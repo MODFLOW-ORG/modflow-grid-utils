@@ -1,19 +1,25 @@
-// Tests the Voronoi and triangle grids: cells are clockwise and convex, do
-// not overlap, cover the mesh, write each vertex once, and connect centers
-// perpendicular to their shared faces.
+// Tests the Voronoi, triangle, and hybrid grids: cells are clockwise and
+// convex, do not overlap, cover the mesh, write each vertex once, and connect
+// centers perpendicular to their shared faces; a hybrid grid centers a cell
+// on each feature vertex, grows its Voronoi cells past obtuse triangles, and
+// needs ghost nodes only where its zones meet.
 
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "connections.hpp"
 #include "error.hpp"
 #include "geometry.hpp"
+#include "ghost_nodes.hpp"
 #include "grid.hpp"
+#include "layers.hpp"
 
 using namespace triangle_utils;
 
@@ -43,6 +49,61 @@ Mesh valley_mesh()
     options.minimum_angle = 28.0;
     options.conforming_delaunay = true;
     return generate_mesh(geometry, options);
+}
+
+// Nearly equilateral triangles, every angle under 90 degrees, in rows, with
+// segments marked 2 along the middle row.
+Mesh acute_mesh()
+{
+    constexpr int columns = 12, rows = 8;
+    const double height = std::sqrt(3.0) / 2.0;
+    Mesh mesh;
+    auto index = [&](int i, int j) { return j * (columns + 1) + i; };
+    for (int j = 0; j <= rows; j++)
+        for (int i = 0; i <= columns; i++)
+        {
+            const bool edge = i == 0 || i == columns || j == 0 || j == rows;
+            // moved a little inside, so centroids and circumcenters differ
+            const double dx = edge ? 0.0 : 0.04 * std::sin(7.0 * i + 3.0 * j);
+            const double dy = edge ? 0.0 : 0.04 * std::cos(5.0 * i + 11.0 * j);
+            mesh.vertices.push_back({i + (j % 2 == 1 ? 0.5 : 0.0) + dx, j * height + dy});
+        }
+    for (int j = 0; j < rows; j++)
+        for (int i = 0; i < columns; i++)
+            if (j % 2 == 0)
+            {
+                mesh.triangles.push_back({index(i, j), index(i + 1, j), index(i, j + 1)});
+                mesh.triangles.push_back({index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)});
+            }
+            else
+            {
+                mesh.triangles.push_back({index(i, j), index(i + 1, j + 1), index(i, j + 1)});
+                mesh.triangles.push_back({index(i, j), index(i + 1, j), index(i + 1, j + 1)});
+            }
+    for (int i = 0; i < columns; i++)
+    {
+        mesh.segments.push_back({index(i, rows / 2), index(i + 1, rows / 2)});
+        mesh.segment_markers.push_back(2);
+    }
+    return mesh;
+}
+
+// The vertex of each cell around one, and whether each triangle has one.
+std::pair<std::vector<int>, std::vector<char>> voronoi_parts(const Grid & grid, const Mesh & mesh)
+{
+    std::vector<char> around(mesh.vertices.size(), 0);
+    std::vector<int> vertices;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        if (grid.around_vertex[cell])
+        {
+            around[grid.sources[cell]] = 1;
+            vertices.push_back(grid.sources[cell]);
+        }
+    std::vector<char> touched(mesh.triangles.size(), 0);
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        for (const int vertex : mesh.triangles[triangle])
+            touched[triangle] = touched[triangle] || around[vertex];
+    return {vertices, touched};
 }
 
 double cross(const Point & a, const Point & b, const Point & c)
@@ -361,6 +422,159 @@ TEST(Grid, TriangleCellsAreTheTriangles)
                           1e-6 * std::hypot(fx, fy) * std::hypot(fx, fy));
             }
     }
+}
+
+TEST(Grid, HybridCellsCoverTheMeshAndCenterOnTheFeatures)
+{
+    const Mesh mesh = valley_mesh();
+    const auto features = feature_vertices(mesh, {3}, 0.5);
+    ASSERT_FALSE(features.empty());
+    const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CENTROID);
+    ASSERT_EQ(grid.around_vertex.size(), grid.cells.size());
+    double area = 0.0;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+    {
+        // clockwise
+        EXPECT_LT(twice_area(grid, cell), 0.0) << "cell " << cell;
+        area -= 0.5 * twice_area(grid, cell);
+    }
+    EXPECT_NEAR(area, total_area(mesh), TOLERANCE * total_area(mesh));
+    // the cells share their faces, so they connect without overlapping
+    EXPECT_NO_THROW(connect_cells(grid));
+    std::map<int, std::size_t> around;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        if (grid.around_vertex[cell]) around[grid.sources[cell]] = cell;
+    for (const int vertex : features)
+    {
+        ASSERT_TRUE(around.count(vertex)) << "vertex " << vertex;
+        EXPECT_EQ(grid.centers[around[vertex]].x, mesh.vertices[vertex].x);
+        EXPECT_EQ(grid.centers[around[vertex]].y, mesh.vertices[vertex].y);
+    }
+}
+
+TEST(Grid, HybridOfAllOrNoVerticesIsTheVoronoiOrTriangleGrid)
+{
+    const Mesh mesh = valley_mesh();
+    std::vector<int> all(mesh.vertices.size());
+    for (std::size_t vertex = 0; vertex < all.size(); vertex++)
+        all[vertex] = static_cast<int>(vertex);
+    const Grid voronoi = voronoi_grid(mesh);
+    const Grid every = hybrid_grid(mesh, all, TriangleCenter::CENTROID);
+    EXPECT_EQ(every.cells, voronoi.cells);
+    ASSERT_EQ(every.vertices.size(), voronoi.vertices.size());
+    for (std::size_t vertex = 0; vertex < voronoi.vertices.size(); vertex++)
+    {
+        EXPECT_EQ(every.vertices[vertex].x, voronoi.vertices[vertex].x);
+        EXPECT_EQ(every.vertices[vertex].y, voronoi.vertices[vertex].y);
+    }
+    const Grid triangles = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const Grid none = hybrid_grid(mesh, {}, TriangleCenter::CENTROID);
+    ASSERT_EQ(none.cells.size(), triangles.cells.size());
+    for (std::size_t cell = 0; cell < none.cells.size(); cell++)
+    {
+        EXPECT_EQ(none.sources[cell], triangles.sources[cell]);
+        EXPECT_EQ(none.around_vertex[cell], 0);
+        EXPECT_NEAR(none.centers[cell].x, triangles.centers[cell].x, TOLERANCE);
+        EXPECT_NEAR(none.centers[cell].y, triangles.centers[cell].y, TOLERANCE);
+    }
+}
+
+TEST(Grid, HybridNeedsGhostNodesOnlyWhereItsZonesMeet)
+{
+    const Mesh mesh = acute_mesh();
+    const auto features = feature_vertices(mesh, {2}, 0.0);
+    const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CIRCUMCENTER);
+    const auto [vertices, touched] = voronoi_parts(grid, mesh);
+    // no triangle is obtuse, so the Voronoi cells are those asked for
+    EXPECT_EQ(vertices, features);
+    // a cell from a triangle with a Voronoi cell's vertex is between the zones
+    std::vector<char> between(grid.cells.size(), 0);
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        between[cell] = !grid.around_vertex[cell] && touched[grid.sources[cell]];
+    const Connections connections = connect_cells(grid);
+    int inside = 0;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        for (int c = connections.offsets[cell]; c < connections.offsets[cell + 1]; c++)
+        {
+            const int other = connections.cells[c];
+            if (between[cell] || between[other]) continue;
+            // inside a zone, the line between the centers is normal to the face
+            const double angle = connections.angles[c] * std::numbers::pi / 180.0;
+            const Point & a = grid.centers[cell];
+            const Point & b = grid.centers[other];
+            const double along = (b.x - a.x) * -std::sin(angle) + (b.y - a.y) * std::cos(angle);
+            EXPECT_NEAR(along, 0.0, TOLERANCE) << "cells " << cell << " and " << other;
+            inside++;
+        }
+    EXPECT_GT(inside, 0);
+    const Layers layers = layer_grid(grid, 1, std::vector<double>(grid.cells.size(), 1.0),
+                                     std::vector<double>(grid.cells.size(), 0.0), {}, 0.0);
+    const GhostNodes ghost_nodes = layer_ghost_nodes(grid, connections, layers);
+    ASSERT_FALSE(ghost_nodes.nodes.empty());
+    EXPECT_EQ(ghost_nodes.left_out, 0);
+    for (const GhostNode & node : ghost_nodes.nodes)
+        EXPECT_TRUE(between[node.cell] || between[node.other])
+            << "cells " << node.cell << " and " << node.other;
+}
+
+TEST(Grid, HybridVoronoiCellsGrowPastObtuseTriangles)
+{
+    const Mesh mesh = valley_mesh();
+    const auto features = feature_vertices(mesh, {3}, 0.0);
+    const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CENTROID);
+    const auto [vertices, touched] = voronoi_parts(grid, mesh);
+    EXPECT_GT(vertices.size(), features.size());
+    for (const int vertex : features)
+        EXPECT_TRUE(std::find(vertices.begin(), vertices.end(), vertex) != vertices.end());
+    // a triangle with two Voronoi cells' vertices holds its circumcenter
+    std::vector<char> around(mesh.vertices.size(), 0);
+    for (const int vertex : vertices) around[vertex] = 1;
+    for (const auto & t : mesh.triangles)
+    {
+        if (around[t[0]] + around[t[1]] + around[t[2]] != 2) continue;
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const Point & a = mesh.vertices[t[corner]];
+            const Point & b = mesh.vertices[t[(corner + 1) % 3]];
+            const Point & c = mesh.vertices[t[(corner + 2) % 3]];
+            EXPECT_GE((b.x - a.x) * (c.x - a.x) + (b.y - a.y) * (c.y - a.y), -TOLERANCE);
+        }
+    }
+}
+
+TEST(Grid, FeatureVerticesAreOnOrNearMarkedSegments)
+{
+    const Mesh mesh = acute_mesh();
+    const auto on = feature_vertices(mesh, {2}, 0.0);
+    // the middle row's 13 vertices
+    EXPECT_EQ(on.size(), 13u);
+    EXPECT_TRUE(feature_vertices(mesh, {5}, 1.0).empty());
+    // the rows on either side are under a triangle's height away, but for
+    // their last vertices, past the segments' end and 1 away
+    const auto near = feature_vertices(mesh, {2}, 0.95);
+    EXPECT_EQ(near.size(), 13u + 12u + 12u);
+    for (const int vertex : on) EXPECT_TRUE(std::binary_search(near.begin(), near.end(), vertex));
+}
+
+TEST(Grid, HybridErrorsGiveTheReason)
+{
+    const Mesh mesh = acute_mesh();
+    auto reason = [](auto && action)
+    {
+        try
+        {
+            action();
+        }
+        catch (const Error & error)
+        {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    EXPECT_EQ(reason([&] { hybrid_grid(mesh, {117}, TriangleCenter::CENTROID); }),
+              "vertex 117 is not in the mesh, which has 117 vertices");
+    EXPECT_EQ(reason([&] { feature_vertices(mesh, {2}, -1.0); }),
+              "the distance -1 is not a finite number of at least 0");
 }
 
 TEST(Grid, ErrorsGiveTheReason)

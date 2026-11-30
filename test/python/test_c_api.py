@@ -48,6 +48,10 @@ Cases:
                          layers and the nodes of those cells, -1 outside;
                          wrong counts and null pointers are invalid
                          arguments, and the result is null.
+  - test_hybrid_grid   : a square's Voronoi cell around its middle vertex, and
+                         a cell from each triangle; the feature vertices of
+                         its marked segment; wrong counts, a bad center, and
+                         null pointers are invalid arguments.
   - test_ghost_nodes   : three cells side by side, the middle one's center
                          lowered, put a ghost node for each connection in the
                          middle cell, halfway between the outer centers; a
@@ -872,6 +876,71 @@ def test_layer_cells(library):
             library.triangle_utils_layers_free(layers)
     finally:
         library.triangle_utils_grid_free(grid)
+
+
+def test_hybrid_grid(library):
+    # a square split into four triangles at its middle, which a segment
+    # marked 2 ends at
+    mesh = MESH_POINTER()
+    xy = (ctypes.c_double * 10)(0, 0, 2, 0, 2, 2, 0, 2, 1, 1)
+    corners = (ctypes.c_int * 12)(0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4)
+    assert (
+        library.triangle_utils_mesh_create(5, xy, 4, corners, ctypes.byref(mesh)) == OK
+    )
+    try:
+        ends = (ctypes.c_int * 2)(0, 4)
+        markers = (ctypes.c_int * 1)(2)
+        assert library.triangle_utils_mesh_set_segments(mesh, 1, ends, markers) == OK
+        found = (ctypes.c_int * 5)()
+        status = library.triangle_utils_mesh_feature_vertices(
+            mesh, 1, markers, 0.0, 5, found
+        )
+        assert status == OK
+        assert list(found) == [1, 0, 0, 0, 1]
+        status = library.triangle_utils_mesh_feature_vertices(
+            mesh, 1, markers, 0.0, 4, found
+        )
+        assert status == INVALID_ARGUMENT
+        middle = (ctypes.c_int * 1)(4)
+        # the triangles centered on their centroids
+        centroid = 0
+        grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+        status = library.triangle_utils_mesh_hybrid_grid(
+            mesh, 1, middle, centroid, ctypes.byref(grid)
+        )
+        assert status == OK
+        try:
+            counts = [ctypes.c_int(-1) for _ in range(3)]
+            status = library.triangle_utils_grid_counts(
+                grid, *[ctypes.byref(c) for c in counts]
+            )
+            assert status == OK
+            # the middle's cell and a part of each triangle
+            assert counts[1].value == 5
+            around = (ctypes.c_int * 5)()
+            assert library.triangle_utils_grid_around_vertex(grid, 5, around) == OK
+            assert list(around) == [1, 0, 0, 0, 0]
+            sources = (ctypes.c_int * 5)()
+            assert library.triangle_utils_grid_sources(grid, 5, sources) == OK
+            assert list(sources) == [4, 0, 1, 2, 3]
+            status = library.triangle_utils_grid_around_vertex(grid, 4, around)
+            assert status == INVALID_ARGUMENT
+        finally:
+            library.triangle_utils_grid_free(grid)
+        for arguments in (
+            (None, 1, middle, centroid),
+            (mesh, -1, middle, centroid),
+            (mesh, 1, None, centroid),
+            (mesh, 1, middle, 2),
+        ):
+            grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+            status = library.triangle_utils_mesh_hybrid_grid(
+                *arguments, ctypes.byref(grid)
+            )
+            assert status == INVALID_ARGUMENT
+            assert not grid
+    finally:
+        library.triangle_utils_mesh_free(mesh)
 
 
 def test_ghost_nodes(library):

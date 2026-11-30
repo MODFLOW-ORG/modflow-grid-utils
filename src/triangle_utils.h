@@ -352,6 +352,30 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
 int triangle_utils_mesh_triangle_grid(const TriangleUtilsMesh * mesh, int center,
                                       TriangleUtilsGrid ** grid);
 
+/* A grid with the Voronoi cells, as triangle_utils_mesh_voronoi() makes
+   them, of vertex_count vertices of the mesh, such as those of rivers and
+   wells, and the triangles as cells elsewhere, centered as for
+   triangle_utils_mesh_triangle_grid(). A triangle with some of the
+   vertices but not all is one cell, the part their cells leave, centered on
+   its centroid: one vertex's cell takes the corner up to its edges'
+   midpoints, and two vertices' cells meet at the circumcenter. Each pair
+   of cells shares one straight face; the connections of these cells are the
+   ones that need ghost nodes, and, with circumcenters, the only ones. An
+   obtuse triangle's circumcenter is outside it, so the vertices of an
+   obtuse triangle with two of them, and of the triangles between an obtuse
+   triangle with all of them and its circumcenter, get Voronoi cells too
+   (triangle_utils_grid_around_vertex() tells which). The mesh must be
+   conforming Delaunay. *grid is NULL after a failure. */
+int triangle_utils_mesh_hybrid_grid(const TriangleUtilsMesh * mesh, int vertex_count,
+                                    const int * vertices, int center, TriangleUtilsGrid ** grid);
+
+/* Whether each vertex of the mesh is on a segment with one of marker_count
+   markers, or within distance of one: 1 or 0 in is_feature, which has
+   vertex_count values, the mesh's vertex count. */
+int triangle_utils_mesh_feature_vertices(const TriangleUtilsMesh * mesh, int marker_count,
+                                         const int * markers, double distance, int vertex_count,
+                                         int * is_feature);
+
 /* Free a grid; NULL is ignored. */
 void triangle_utils_grid_free(TriangleUtilsGrid * grid);
 
@@ -373,8 +397,14 @@ int triangle_utils_grid_cells(const TriangleUtilsGrid * grid, int cell_count, in
 /* The center of each cell, x and y in turn. */
 int triangle_utils_grid_centers(const TriangleUtilsGrid * grid, int cell_count, double * center_xy);
 
-/* The mesh vertex (Voronoi grid) or triangle (triangle grid) of each cell. */
+/* The mesh vertex (Voronoi grid) or triangle (triangle grid) of each cell;
+   a hybrid grid has both, as triangle_utils_grid_around_vertex() tells. */
 int triangle_utils_grid_sources(const TriangleUtilsGrid * grid, int cell_count, int * sources);
+
+/* Whether each cell is around a mesh vertex (1), whose number its source is,
+   or from a triangle (0); 0 for a grid made from arrays. */
+int triangle_utils_grid_around_vertex(const TriangleUtilsGrid * grid, int cell_count,
+                                      int * around_vertex);
 
 /* The number of attributes of each cell, as of the mesh's triangles. */
 int triangle_utils_grid_attribute_count(const TriangleUtilsGrid * grid, int * attribute_count);

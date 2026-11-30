@@ -240,6 +240,20 @@ The ghost nodes are found from the layers of the triangle grid:
 
 \excerpt{ghostnodes}{valley.py}
 
+A hybrid grid keeps Voronoi cells only where a feature needs a cell centered on it, along the streams and around the wells, and uses the triangles as cells elsewhere, which can match the grid of another model (fig.~\ref{fig:hybrid}). The vertices of the streams and the wells' rings, and those within \hybriddistance~m of them, \hybridfeatures\ vertices, get Voronoi cells. An obtuse triangle's circumcenter is outside it, so the Voronoi cells also take in the vertices of the obtuse triangles at their edge, and the valley's hybrid grid has \hybridvoronoi\ Voronoi cells. Each triangle with a Voronoi cell's vertex gives up the part of it nearest that vertex, up to the midpoints of the vertex's two edges, or, where it has two such vertices, up to its circumcenter, so each pair of cells shares one straight face; the rest of the triangle is one cell, centered on its centroid. The valley's hybrid grid has \hybridbetween\ of these cells between the Voronoi cells and the \hybridtriangles\ triangle cells, \hybridcells\ cells in all. The flow between two Voronoi cells is calculated exactly, as in the Voronoi grid, and the flow through the cells between needs ghost-node correction, as does the flow between triangles centered on their centroids; the hybrid grid has \hybridghostnodes\ ghost nodes in one layer.
+
+\codelead
+The hybrid grid is built from the vertices of the features:
+
+\excerpt{hybrid}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{hybrid_grid.pdf}
+  \caption{Hybrid grid of the example valley, with Voronoi cells along the streams and around the wells, triangle cells elsewhere, and the cells between them, with the windows of panels \textit{B}--\textit{D} (boxes). \textit{A}, the valley. \textit{B}, around a well. \textit{C}, at the confluence. \textit{D}, on the lake's shore}
+  \label{fig:hybrid}
+\end{figure}
+
 \section{Mapping Rivers, Boundaries, and Wells to Cells}
 
 The Streamflow-Routing (SFR) package of MODFLOW 6 needs the cells a river passes through, in order, with the length of river in each, its reaches; the General-Head Boundary (GHB) package and other boundary packages need the cells along a boundary with the length of boundary in each, which sets the conductance of each cell's connection to the boundary. The Well (WEL) and Multi-Aquifer Well (MAW) packages need the cell of each well. triangle-utils finds all three in a triangle or Voronoi grid: the cells along a line given by its points, such as a river; the cells on the segments of a mesh with a marker, such as the valley's boundary, in the order the segments were digitized; and the cell containing each point, such as a well, or the lowest-numbered cell where a point is on a face or corner. A cell the line passes through twice appears twice along it; a part of a line along a face two cells share, as a river along a triangle's edge, is in the cell on the line's left.
@@ -331,6 +345,8 @@ triangle-utils is used from Python, from the command line, and from C, C++, and 
     Check a mesh & --- & --- & \texttt{check} \\
     Voronoi grid & \texttt{tu.voronoi} & \texttt{triangle\_utils\_mesh\_voronoi} & \texttt{disv} \\
     Triangle grid & \texttt{tu.triangle\_grid} & \texttt{triangle\_utils\_mesh\_triangle\_grid} & \texttt{disv -g} \\
+    Hybrid grid & \texttt{tu.hybrid\_grid} & \texttt{triangle\_utils\_mesh\_hybrid\_grid} & \texttt{disv -g hybrid} \\
+    Vertices near features & \texttt{tu.feature\_vertices} & \texttt{triangle\_utils\_mesh\_feature\_vertices} & \texttt{disv -V}, \texttt{-d} \\
     Connections & \texttt{tu.connect\_cells} & \texttt{triangle\_utils\_grid\_connections} & --- \\
     Cells along a line & \texttt{tu.cells\_along\_line} & \texttt{triangle\_utils\_grid\_line\_cells} & \texttt{cells -l} \\
     Cells on marked segments & \texttt{tu.cells\_on\_segments} & \texttt{triangle\_utils\_grid\_segment\_cells} & \texttt{cells -m} \\

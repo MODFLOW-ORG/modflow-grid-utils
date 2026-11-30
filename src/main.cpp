@@ -171,8 +171,15 @@ is perpendicular to their shared face; its mesh must be conforming Delaunay
 edge, and is not convex where the boundary turns inward. A cell on a segment
 inside the mesh, such as a lake's shore, spans both sides and takes the
 attributes of the side with most of its area. A triangle grid has the
-triangles as its cells. Each cell's vertex or triangle, numbered as in
-<base>.node or <base>.ele, and its attributes are written to <output>.cells.
+triangles as its cells. A hybrid grid has the Voronoi cells of the vertices
+of the segments in <base>.poly with a marker given by -V, and of those within
+-d of them, the triangles centered on their centroids as cells elsewhere,
+and between them a cell of each triangle with some of those vertices, the
+part their cells leave; the Voronoi cells grow past obtuse triangles, and
+the connections of the cells between need ghost nodes (-n). Each cell's
+vertex or triangle, numbered as in <base>.node or <base>.ele, and its
+attributes are written to <output>.cells, with, for a hybrid grid, 1 before a
+vertex and 0 before a triangle.
 
 The top and each bottom is a number, or a file of numbers separated by white
 space, with # comments: one for each cell, or one for each vertex of the
@@ -195,8 +202,14 @@ GNC package is implicit, which needs BICGSTAB in MODFLOW 6's IMS.
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
-  -g, --grid <g>          voronoi (default), or centroid or circumcenter
-                          for the triangles centered on either
+  -g, --grid <g>          voronoi (default), centroid or circumcenter for
+                          the triangles centered on either, or hybrid
+  -V, --voronoi-marker <m>
+                          for a hybrid grid, the marker of segments in
+                          <base>.poly whose vertices get Voronoi cells
+  -d, --voronoi-distance <d>
+                          for a hybrid grid, the distance from those
+                          segments within which vertices get them too
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
@@ -229,7 +242,8 @@ the DISU file.
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
-  -g, --grid <g>          voronoi (default), or centroid or circumcenter
+  -g, --grid <g>          voronoi (default), centroid, circumcenter, or
+                          hybrid, with -V and -d, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
@@ -259,8 +273,8 @@ two cells is in only one of them.
 
 Options:
   -h, --help              show this help
-  -g, --grid <g>          voronoi (default), or centroid or circumcenter
-                          for the triangles, as for disv
+  -g, --grid <g>          voronoi (default), centroid, circumcenter, or
+                          hybrid, with -V and -d, as for disv
   -l, --line <file>       a line: x and y of a point on each line of the
                           file, with # comments, or a shapefile's lines
   -p, --points <file>     points: x and y of a point on each line of the
@@ -290,7 +304,8 @@ its points.
 
 Options:
   -h, --help              show this help
-  -g, --grid <g>          voronoi (default), or centroid or circumcenter
+  -g, --grid <g>          voronoi (default), centroid, circumcenter, or
+                          hybrid, with -V and -d, as for disv
   -l, --line <file>       a line: x, y, and z of a point on each line of the
                           file, with # comments, or a shapefile's lines
   -p, --points <file>     points: x, y, and z of a point on each line of the
@@ -809,24 +824,74 @@ struct GridFree
 
 using GridHandle = std::unique_ptr<TriangleUtilsGrid, GridFree>;
 
-// Throw UsageError if a grid name is not one the commands build.
-void check_grid_name(const std::string & command, const std::string & grid_name)
+// The grid the options choose, and the features of a hybrid grid.
+struct GridOptions
 {
-    if (grid_name != "voronoi" && grid_name != "centroid" && grid_name != "circumcenter")
-        throw UsageError(triangle_utils::message(
-            command, ": the grid must be voronoi, centroid, or circumcenter, not ", grid_name));
-}
+    std::string name = "voronoi";
+    std::vector<int> markers;
+    double distance = 0.0;
 
-// The Voronoi grid of a mesh, or its triangles centered on their centroids
-// or circumcenters.
-GridHandle build_grid(const TriangleUtilsMesh * mesh, const std::string & grid_name)
+    // Take the option if it is one of these; true if it was.
+    bool take(Options & options)
+    {
+        if (options.is("-g", "--grid"))
+            name = options.value();
+        else if (options.is("-V", "--voronoi-marker"))
+            markers.push_back(options.integer());
+        else if (options.is("-d", "--voronoi-distance"))
+            distance = options.number();
+        else
+            return false;
+        return true;
+    }
+
+    bool hybrid() const { return name == "hybrid"; }
+
+    // Throw UsageError if the grid is not one the commands build, or a
+    // hybrid grid's options do not fit it.
+    void check(const std::string & command) const
+    {
+        if (name != "voronoi" && name != "centroid" && name != "circumcenter" && !hybrid())
+            throw UsageError(triangle_utils::message(
+                command, ": the grid must be voronoi, centroid, circumcenter, or hybrid, not ",
+                name));
+        if (hybrid() && markers.empty())
+            throw UsageError(command + ": give -V for each marker of a hybrid grid's features");
+        if (!hybrid() && (!markers.empty() || distance != 0.0))
+            throw UsageError(command + ": -V and -d are for a hybrid grid (-g hybrid)");
+        if (distance < 0.0)
+            throw UsageError(triangle_utils::message(command, ": the distance (", distance,
+                                                     ") must not be negative"));
+    }
+};
+
+// The grid the options choose: the Voronoi grid of a mesh, its triangles
+// centered on their centroids or circumcenters, or the hybrid grid of the
+// features' vertices, with its triangles centered on their centroids.
+GridHandle build_grid(const TriangleUtilsMesh * mesh, const GridOptions & options)
 {
     TriangleUtilsGrid * built = nullptr;
-    if (grid_name == "voronoi")
+    if (options.name == "voronoi")
         check_status(triangle_utils_mesh_voronoi(mesh, &built));
+    else if (options.hybrid())
+    {
+        int vertex_count = 0, triangle_count = 0;
+        check_status(triangle_utils_mesh_counts(mesh, &vertex_count, &triangle_count));
+        std::vector<int> is_feature(static_cast<std::size_t>(vertex_count));
+        check_status(triangle_utils_mesh_feature_vertices(
+            mesh, static_cast<int>(options.markers.size()), options.markers.data(),
+            options.distance, vertex_count, is_feature.data()));
+        std::vector<int> features;
+        for (int vertex = 0; vertex < vertex_count; vertex++)
+            if (is_feature[vertex]) features.push_back(vertex);
+        check_status(triangle_utils_mesh_hybrid_grid(mesh, static_cast<int>(features.size()),
+                                                     features.data(), TRIANGLE_UTILS_CENTROID,
+                                                     &built));
+    }
     else
         check_status(triangle_utils_mesh_triangle_grid(
-            mesh, grid_name == "centroid" ? TRIANGLE_UTILS_CENTROID : TRIANGLE_UTILS_CIRCUMCENTER,
+            mesh,
+            options.name == "centroid" ? TRIANGLE_UTILS_CENTROID : TRIANGLE_UTILS_CIRCUMCENTER,
             &built));
     return GridHandle(built);
 }
@@ -844,6 +909,8 @@ struct GridData
 {
     triangle_utils::GridCells cells;
     std::vector<int> sources;
+    // 1 for a cell around a vertex, 0 for one from a triangle
+    std::vector<int> around_vertex;
     int attribute_count = 0;
     std::vector<double> attributes;
 };
@@ -863,6 +930,8 @@ GridData grid_data(const TriangleUtilsGrid * grid)
     GridData data;
     data.sources.resize(static_cast<std::size_t>(cell_count));
     check_status(triangle_utils_grid_sources(grid, cell_count, data.sources.data()));
+    data.around_vertex.resize(static_cast<std::size_t>(cell_count));
+    check_status(triangle_utils_grid_around_vertex(grid, cell_count, data.around_vertex.data()));
     check_status(triangle_utils_grid_attribute_count(grid, &data.attribute_count));
     data.attributes.resize(static_cast<std::size_t>(cell_count) * data.attribute_count);
     check_status(triangle_utils_grid_attributes(grid, static_cast<int>(data.attributes.size()),
@@ -879,18 +948,25 @@ GridData grid_data(const TriangleUtilsGrid * grid)
 }
 
 // Write each cell's vertex or triangle, numbered as in Triangle's files,
-// and its attributes to <output_base>.cells.
+// and its attributes to <output_base>.cells; a hybrid grid's cells say which
+// they have, 1 for a vertex and 0 for a triangle.
 void write_cells(const std::string & output_base, const std::string & grid_name,
                  const GridData & data, int first_number)
 {
     std::ofstream file = open_output(output_base + ".cells");
     file.precision(std::numeric_limits<double>::max_digits10);
     const std::size_t cell_count = data.sources.size();
-    file << "# cell, " << (grid_name == "voronoi" ? "vertex" : "triangle") << ", and attributes\n"
+    const bool hybrid = grid_name == "hybrid";
+    file << "# cell, "
+         << (hybrid ? "1 and its vertex or 0 and its triangle"
+                    : (grid_name == "voronoi" ? "vertex" : "triangle"))
+         << ", and attributes\n"
          << cell_count << " " << data.attribute_count << "\n";
     for (std::size_t cell = 0; cell < cell_count; cell++)
     {
-        file << cell + 1 << " " << data.sources[cell] + first_number;
+        file << cell + 1 << " ";
+        if (hybrid) file << data.around_vertex[cell] << " ";
+        file << data.sources[cell] + first_number;
         for (int attribute = 0; attribute < data.attribute_count; attribute++)
             file << " " << data.attributes[cell * data.attribute_count + attribute];
         file << "\n";
@@ -1119,7 +1195,7 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
 int disv_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
-    std::string grid_name = "voronoi";
+    GridOptions grid_options;
     LayerOptions layer_options;
     bool ghost_nodes = false;
     std::vector<std::string> bases;
@@ -1133,8 +1209,8 @@ int disv_command(const std::vector<std::string> & arguments)
         }
         if (options.is("-o", "--output"))
             output_base = options.value();
-        else if (options.is("-g", "--grid"))
-            grid_name = options.value();
+        else if (grid_options.take(options))
+            continue;
         else if (options.is_flag("-n", "--ghost-nodes"))
             ghost_nodes = true;
         else if (layer_options.take(options))
@@ -1145,15 +1221,15 @@ int disv_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("disv: give one <base>");
-    check_grid_name("disv", grid_name);
+    grid_options.check("disv");
     layer_options.check("disv");
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;
 
     triangle_utils::VertexFile vertices;
-    // the grid needs neither segments nor area limits
-    const MeshHandle mesh = read_mesh(base, vertices, false);
-    const GridHandle grid = build_grid(mesh.get(), grid_name);
+    // only a hybrid grid needs the segments
+    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const GridHandle grid = build_grid(mesh.get(), grid_options);
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
@@ -1170,7 +1246,7 @@ int disv_command(const std::vector<std::string> & arguments)
     std::ofstream disv_file = open_output(output_base + ".disv");
     disv_file << text.str();
     if (!disv_file) throw triangle_utils::Error("the DISV file could not be written");
-    write_cells(output_base, grid_name, data, vertices.first_number);
+    write_cells(output_base, grid_options.name, data, vertices.first_number);
 
     std::cout << output_base << ".disv: " << cell_count << " cells and "
               << disv.grid.vertices.size() << " vertices in " << disv.layer_count
@@ -1184,7 +1260,7 @@ int disv_command(const std::vector<std::string> & arguments)
 int disu_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
-    std::string grid_name = "voronoi";
+    GridOptions grid_options;
     std::string format = "mf6";
     LayerOptions layer_options;
     bool ghost_nodes = false;
@@ -1199,8 +1275,8 @@ int disu_command(const std::vector<std::string> & arguments)
         }
         if (options.is("-o", "--output"))
             output_base = options.value();
-        else if (options.is("-g", "--grid"))
-            grid_name = options.value();
+        else if (grid_options.take(options))
+            continue;
         else if (options.is("-f", "--format"))
             format = options.value();
         else if (options.is_flag("-n", "--ghost-nodes"))
@@ -1213,7 +1289,7 @@ int disu_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("disu: give one <base>");
-    check_grid_name("disu", grid_name);
+    grid_options.check("disu");
     if (format != "mf6" && format != "usg")
         throw UsageError(
             triangle_utils::message("disu: the format must be mf6 or usg, not ", format));
@@ -1222,8 +1298,8 @@ int disu_command(const std::vector<std::string> & arguments)
     if (output_base.empty()) output_base = base;
 
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh = read_mesh(base, vertices, false);
-    const GridHandle grid = build_grid(mesh.get(), grid_name);
+    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const GridHandle grid = build_grid(mesh.get(), grid_options);
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
@@ -1261,7 +1337,7 @@ int disu_command(const std::vector<std::string> & arguments)
     std::ofstream disu_file = open_output(output_base + ".disu");
     disu_file << text.str();
     if (!disu_file) throw triangle_utils::Error("the DISU file could not be written");
-    write_cells(output_base, grid_name, data, vertices.first_number);
+    write_cells(output_base, grid_options.name, data, vertices.first_number);
 
     // each node's layer and cell, numbered from 1
     std::ofstream nodes_file = open_output(output_base + ".nodes");
@@ -1458,7 +1534,7 @@ std::vector<double> shapefile_xyz(const std::string & name, int kind, std::vecto
 
 int cells_command(const std::vector<std::string> & arguments)
 {
-    std::string grid_name = "voronoi";
+    GridOptions grid_options;
     std::string line_name;
     std::string points_name;
     bool has_marker = false;
@@ -1472,8 +1548,8 @@ int cells_command(const std::vector<std::string> & arguments)
             std::cout << CELLS_USAGE;
             return EXIT_OK;
         }
-        if (options.is("-g", "--grid"))
-            grid_name = options.value();
+        if (grid_options.take(options))
+            continue;
         else if (options.is("-l", "--line"))
             line_name = options.value();
         else if (options.is("-p", "--points"))
@@ -1489,15 +1565,15 @@ int cells_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("cells: give one <base>");
-    check_grid_name("cells", grid_name);
+    grid_options.check("cells");
     if (!line_name.empty() + !points_name.empty() + has_marker != 1)
         throw UsageError("cells: give one of -l, -p, and -m");
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
     // a marker needs the segments of <base>.poly
-    const MeshHandle mesh = read_mesh(base, vertices, has_marker);
-    const GridHandle grid = build_grid(mesh.get(), grid_name);
+    const MeshHandle mesh = read_mesh(base, vertices, has_marker || grid_options.hybrid());
+    const GridHandle grid = build_grid(mesh.get(), grid_options);
     std::cout.precision(std::numeric_limits<double>::max_digits10);
     if (!points_name.empty())
     {
@@ -1576,7 +1652,7 @@ int cells_command(const std::vector<std::string> & arguments)
 
 int layer_cells_command(const std::vector<std::string> & arguments)
 {
-    std::string grid_name = "voronoi";
+    GridOptions grid_options;
     std::string line_name;
     std::string points_name;
     LayerOptions layer_options;
@@ -1589,8 +1665,8 @@ int layer_cells_command(const std::vector<std::string> & arguments)
             std::cout << LAYER_CELLS_USAGE;
             return EXIT_OK;
         }
-        if (options.is("-g", "--grid"))
-            grid_name = options.value();
+        if (grid_options.take(options))
+            continue;
         else if (options.is("-l", "--line"))
             line_name = options.value();
         else if (options.is("-p", "--points"))
@@ -1603,15 +1679,15 @@ int layer_cells_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("layer-cells: give one <base>");
-    check_grid_name("layer-cells", grid_name);
+    grid_options.check("layer-cells");
     if (line_name.empty() == points_name.empty())
         throw UsageError("layer-cells: give one of -l and -p");
     layer_options.check("layer-cells");
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh = read_mesh(base, vertices, false);
-    const GridHandle grid = build_grid(mesh.get(), grid_name);
+    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const GridHandle grid = build_grid(mesh.get(), grid_options);
     int vertex_count = 0, cell_count = 0, corner_count = 0;
     check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
     const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);

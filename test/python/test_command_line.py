@@ -66,6 +66,11 @@ Cases:
                          grid; for a triangle grid on centroids, a MODFLOW 6
                          GNC file of active cells, the same ghost nodes as
                          DISU nodes, and the same as MODFLOW-USG data.
+  - test_hybrid_grid   : disv -g hybrid with the hole's marker writes a
+                         Voronoi cell for each vertex of the hole, marks the
+                         cells file's Voronoi cells 1 and triangle cells 0,
+                         and writes ghost nodes with -n; -g hybrid without
+                         -V, -V without it, and a negative -d exit 2.
   - test_cells         : a line across the box and the box's boundary print
                          their cells, numbered from 1, whose lengths sum to
                          the line's length in the box and to the boundary's,
@@ -189,7 +194,8 @@ def test_license():
         (("--license", "extra"), "--license takes no arguments"),
         (
             ("disv", "-g", "other", "box"),
-            "disv: the grid must be voronoi, centroid, or circumcenter, not other",
+            "disv: the grid must be voronoi, centroid, circumcenter, or hybrid, "
+            "not other",
         ),
         (
             ("disv", "-i", "1", "-i", "1", "box"),
@@ -861,6 +867,35 @@ def test_ghost_nodes(tmp_path):
     assert lines[0][0] == "#"
     assert lines[1] == ["0", "0", str(count), "2", "0", "0", "0"]
     assert lines[2:] == as_nodes
+
+
+def test_hybrid_grid(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.05", "-q", "28", "-D", base)[0] == 0
+    base += ".1"
+    status, output, _ = run("disv", "-g", "hybrid", "-V", "2", "-d", "0.3", "-n", base)
+    assert status == 0
+    lines = open(f"{base}.cells").read().splitlines()
+    assert lines[0] == "# cell, 1 and its vertex or 0 and its triangle, and attributes"
+    rows = [line.split() for line in lines[2:]]
+    assert len(rows) == int(lines[1].split()[0])
+    assert {row[1] for row in rows} == {"0", "1"}
+    voronoi = {int(row[2]) for row in rows if row[1] == "1"}
+    # the vertices of the hole's segments, marked 2 in the .poly file
+    poly = [line.split() for line in open(f"{base}.poly")]
+    count = int(poly[1][0])
+    hole = {int(v) for row in poly[2 : 2 + count] if row[3] == "2" for v in row[1:3]}
+    assert hole and hole <= voronoi
+    assert f"{base}.gnc: " in output and os.path.exists(f"{base}.gnc")
+    for arguments, reason in (
+        (["-g", "hybrid"], "give -V for each marker"),
+        (["-V", "2"], "-V and -d are for a hybrid grid"),
+        (["-g", "hybrid", "-V", "2", "-d", "-1"], "must not be negative"),
+    ):
+        status, _, error = run("disv", *arguments, base)
+        assert status == 2
+        assert reason in error
 
 
 def read_cells(output):

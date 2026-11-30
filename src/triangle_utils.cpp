@@ -923,6 +923,20 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
         });
 }
 
+namespace
+{
+
+triangle_utils::TriangleCenter center_of(int center)
+{
+    if (center == TRIANGLE_UTILS_CENTROID) return triangle_utils::TriangleCenter::CENTROID;
+    if (center == TRIANGLE_UTILS_CIRCUMCENTER) return triangle_utils::TriangleCenter::CIRCUMCENTER;
+    throw ArgumentError(triangle_utils::message("the center is ", center, ", but it must be ",
+                                                TRIANGLE_UTILS_CENTROID, " (centroid) or ",
+                                                TRIANGLE_UTILS_CIRCUMCENTER, " (circumcenter)"));
+}
+
+} // namespace
+
 int triangle_utils_mesh_triangle_grid(const TriangleUtilsMesh * mesh, int center,
                                       TriangleUtilsGrid ** grid)
 {
@@ -932,18 +946,48 @@ int triangle_utils_mesh_triangle_grid(const TriangleUtilsMesh * mesh, int center
             check_pointer(grid, "grid");
             *grid = nullptr;
             check_pointer(mesh, "mesh");
-            triangle_utils::TriangleCenter at;
-            if (center == TRIANGLE_UTILS_CENTROID)
-                at = triangle_utils::TriangleCenter::CENTROID;
-            else if (center == TRIANGLE_UTILS_CIRCUMCENTER)
-                at = triangle_utils::TriangleCenter::CIRCUMCENTER;
-            else
-                throw ArgumentError(triangle_utils::message(
-                    "the center is ", center, ", but it must be ", TRIANGLE_UTILS_CENTROID,
-                    " (centroid) or ", TRIANGLE_UTILS_CIRCUMCENTER, " (circumcenter)"));
+            const auto at = center_of(center);
             auto result = std::make_unique<TriangleUtilsGrid>();
             result->grid = triangle_utils::triangle_grid(mesh->mesh, at);
             *grid = result.release();
+        });
+}
+
+int triangle_utils_mesh_hybrid_grid(const TriangleUtilsMesh * mesh, int vertex_count,
+                                    const int * vertices, int center, TriangleUtilsGrid ** grid)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            *grid = nullptr;
+            check_pointer(mesh, "mesh");
+            check_count(vertex_count, "vertex");
+            if (vertex_count > 0) check_pointer(vertices, "vertex");
+            const auto at = center_of(center);
+            auto result = std::make_unique<TriangleUtilsGrid>();
+            result->grid = triangle_utils::hybrid_grid(
+                mesh->mesh, std::vector<int>(vertices, vertices + vertex_count), at);
+            *grid = result.release();
+        });
+}
+
+int triangle_utils_mesh_feature_vertices(const TriangleUtilsMesh * mesh, int marker_count,
+                                         const int * markers, double distance, int vertex_count,
+                                         int * is_feature)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            check_count(marker_count, "marker");
+            if (marker_count > 0) check_pointer(markers, "marker");
+            check_matches(vertex_count, mesh->mesh.vertices.size(), "vertex");
+            if (vertex_count > 0) check_pointer(is_feature, "feature");
+            const auto found = triangle_utils::feature_vertices(
+                mesh->mesh, std::vector<int>(markers, markers + marker_count), distance);
+            std::fill(is_feature, is_feature + vertex_count, 0);
+            for (const int vertex : found) is_feature[vertex] = 1;
         });
 }
 
@@ -1044,6 +1088,23 @@ int triangle_utils_grid_sources(const TriangleUtilsGrid * grid, int cell_count, 
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (cell_count > 0) check_pointer(sources, "source");
             std::copy(grid->grid.sources.begin(), grid->grid.sources.end(), sources);
+        });
+}
+
+int triangle_utils_grid_around_vertex(const TriangleUtilsGrid * grid, int cell_count,
+                                      int * around_vertex)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
+            if (cell_count > 0) check_pointer(around_vertex, "around-vertex");
+            const auto & around = grid->grid.around_vertex;
+            if (around.empty())
+                std::fill(around_vertex, around_vertex + cell_count, 0);
+            else
+                std::copy(around.begin(), around.end(), around_vertex);
         });
 }
 

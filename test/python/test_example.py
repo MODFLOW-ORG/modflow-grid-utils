@@ -7,8 +7,10 @@ user of the package would, and runs against each wheel.
 
 Cases:
   - test_example : the valley's Voronoi grid matches its DISV arrays, its
-                   connections are symmetric, each stream's cells run in
-                   order to the confluence's cell, one of the river's, and
+                   connections are symmetric, its hybrid grid centers a
+                   Voronoi cell on each feature vertex and covers the valley,
+                   each stream's cells run in order to the confluence's
+                   cell, one of the river's, and
                    its layers make the clay's thin cells pass-through and
                    leave them out of the DISU nodes; a raised clay base
                    makes more pass-through, and the first restores them.
@@ -41,6 +43,16 @@ def length(points, closed=False):
     return np.hypot(*np.diff(xy, axis=0).T).sum()
 
 
+def cell_area(grid):
+    """The area of each cell."""
+    return np.array(
+        [
+            0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+            for x, y in (grid.vertices[cell].T for cell in grid.cells)
+        ]
+    )
+
+
 def test_example():
     valley = runpy.run_path(str(REPOSITORY / "doc" / "UserGuide" / "valley.py"))
     grid = valley["grid"]
@@ -52,6 +64,14 @@ def test_example():
     pairs = set(zip(cell.tolist(), connections.cells.tolist(), strict=True))
     assert all((m, n) in pairs for n, m in pairs)
     assert (connections.distances > 0).all()
+    # the hybrid grid centers a Voronoi cell on each feature vertex, and its
+    # cells cover the valley as the Voronoi grid's do
+    hybrid = valley["hybrid"]
+    mesh = valley["delaunay_refined"]
+    centered = set(hybrid.sources[hybrid.around_vertex].tolist())
+    assert set(valley["features"].tolist()) <= centered
+    np.testing.assert_allclose(cell_area(hybrid).sum(), cell_area(grid).sum())
+    assert 0 < hybrid.around_vertex.sum() < len(mesh.vertices)
     river, tributary = valley["stream_cells"]
     for cells, stream in zip(valley["stream_cells"], valley["STREAMS"], strict=True):
         assert cells.lengths.sum() == pytest.approx(length(stream))
