@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <numbers>
 #include <string>
@@ -242,6 +243,26 @@ TEST(GhostNodes, InactiveCellsAreSkippedAndDoNotContribute)
         if (layer == 0) first_layer++;
     }
     EXPECT_EQ(first_layer, static_cast<int>(one.nodes.size()));
+    // a ghost node of the first layer without cell 0 is the same in the
+    // second, and one with it is chosen again from active cells
+    std::map<std::pair<int, int>, GhostNode> second;
+    for (const GhostNode & node : two.nodes)
+        if (node.cell >= cell_count)
+            second[{node.cell - cell_count, node.other - cell_count}] = node;
+    int same = 0;
+    for (const GhostNode & node : one.nodes)
+    {
+        if (node.cell == 0 || node.other == 0 || node.contributors[0] == 0 ||
+            node.contributors[1] == 0)
+            continue;
+        const auto found = second.find({node.cell, node.other});
+        ASSERT_NE(found, second.end());
+        EXPECT_EQ(found->second.contributors[0], node.contributors[0] + cell_count);
+        EXPECT_EQ(found->second.contributors[1], node.contributors[1] + cell_count);
+        EXPECT_EQ(found->second.weights, node.weights);
+        same++;
+    }
+    EXPECT_GT(same, 0);
     EXPECT_LT(two.nodes.size() + two.left_out, 2 * one.nodes.size());
 }
 
@@ -263,4 +284,12 @@ TEST(GhostNodes, ErrorsGiveTheReason)
     one_way.cells[one_way.offsets[1]] = 2;
     EXPECT_EQ(error_of([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
               "cell 0 connects to cell 1, but cell 1 does not connect to it");
+    // the first cell's only connection removed
+    one_way = connect_cells(three);
+    for (auto * values : {&one_way.distances, &one_way.widths, &one_way.angles})
+        values->erase(values->begin());
+    one_way.cells.erase(one_way.cells.begin());
+    for (std::size_t cell = 1; cell < one_way.offsets.size(); cell++) one_way.offsets[cell]--;
+    EXPECT_EQ(error_of([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
+              "cell 1 connects to cell 0, but cell 0 does not connect to it");
 }

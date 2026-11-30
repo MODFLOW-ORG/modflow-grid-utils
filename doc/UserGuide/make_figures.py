@@ -661,7 +661,7 @@ CONNECTED_CELL_COLOR = "#c6dbef"
 GHOST_NODE_COLOR = "#6a3d9a"
 
 
-def draw_connections(ax, grid, connections, cell, window, ghost_nodes=None):
+def draw_connections(ax, grid, connections, cell, window, ghosts=None):
     """Draw the grid in a window around a cell, with each face the cell
     shares, the distance from its center to the face, the face's normal, and
     the line to the other cell's center, and with the ghost nodes of its
@@ -697,8 +697,8 @@ def draw_connections(ax, grid, connections, cell, window, ghost_nodes=None):
         )
         ax.plot(*np.array([center, grid.centers[other]]).T, color="0.3", lw=0.5, ls=":")
         ax.plot(*grid.centers[other], marker=".", color="0.2", ms=3, ls="none")
-    if ghost_nodes is not None:
-        draw_ghost_nodes(ax, grid, ghost_nodes, cell)
+    if ghosts is not None:
+        draw_ghost_nodes(ax, grid, ghosts, cell)
     ax.plot(*center, marker=".", color="0.2", ms=3, ls="none")
     ax.xaxis.set_major_formatter(THOUSANDS)
     ax.yaxis.set_major_formatter(THOUSANDS)
@@ -706,11 +706,11 @@ def draw_connections(ax, grid, connections, cell, window, ghost_nodes=None):
     zoom(ax, window)
 
 
-def draw_ghost_nodes(ax, grid, ghost_nodes, cell):
+def draw_ghost_nodes(ax, grid, ghosts, cell):
     """Draw the ghost node of each face of a cell, in the cell or the one
     beside it, with the line to the other cell's center, perpendicular to the
     face."""
-    for cells, weights in zip(ghost_nodes.cells, ghost_nodes.weights, strict=True):
+    for cells, weights in zip(ghosts.cells, ghosts.weights, strict=True):
         if cell not in cells[:2]:
             continue
         # where the ghost node's linear interpolation is exact
@@ -742,8 +742,8 @@ def connections_figure(grid, triangles):
         fig, axd = plt.subplot_mosaic(
             [["A", "B"]], figsize=(6.7, 3.9), layout="constrained"
         )
-        # both panels show the window twice the size of the Voronoi cell
-        # nearest the point, so the triangles' corners are the cells' centers
+        # a window twice the size of the Voronoi cell nearest the point, around
+        # it in B and around the triangle in A
         voronoi_cell = int(np.argmin(np.hypot(*(grid.centers - CONNECTION_POINT).T)))
         center = grid.centers[voronoi_cell]
         extent = np.ptp(grid.vertices[grid.cells[voronoi_cell]], axis=0).max()
@@ -757,13 +757,11 @@ def connections_figure(grid, triangles):
             # one of its corners
             cell = int(np.argmin(np.hypot(*(g.centers - center).T)))
             # the ghost nodes of the triangles, in one layer
-            ghost_nodes = (
-                None if g is grid else tu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
-            )
+            ghosts = None if g is grid else tu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
             # the triangle centered in its panel, so its neighbors and their
             # ghost nodes show
             panel = window if g is grid else (*g.centers[cell], window[2])
-            draw_connections(axd[letter], g, g_connections, cell, panel, ghost_nodes)
+            draw_connections(axd[letter], g, g_connections, cell, panel, ghosts)
             styles.heading(ax=axd[letter], letter=letter, heading=heading)
             styles.xlabel(ax=axd[letter], label="x, in meters")
         styles.ylabel(ax=axd["A"], label="y, in meters")

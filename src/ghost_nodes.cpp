@@ -159,6 +159,13 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
         for (int c = connections.offsets[cell]; c < connections.offsets[cell + 1]; c++)
         {
             const int other = connections.cells[c];
+            int back = connections.offsets[other];
+            while (back < connections.offsets[other + 1] &&
+                   connections.cells[back] != static_cast<int>(cell))
+                back++;
+            if (back == connections.offsets[other + 1])
+                throw Error(message("cell ", cell, " connects to cell ", other, ", but cell ",
+                                    other, " does not connect to it"));
             // each connection once
             if (other < static_cast<int>(cell)) continue;
             const double angle = connections.angles[c] * std::numbers::pi / 180.0;
@@ -168,13 +175,6 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
             const double apart =
                 (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
             if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[c]) continue;
-            int back = connections.offsets[other];
-            while (back < connections.offsets[other + 1] &&
-                   connections.cells[back] != static_cast<int>(cell))
-                back++;
-            if (back == connections.offsets[other + 1])
-                throw Error(message("cell ", cell, " connects to cell ", other, ", but cell ",
-                                    other, " does not connect to it"));
             const double between = connections.distances[c] + connections.distances[back];
             Corrected connection;
             connection.cell = static_cast<int>(cell);
