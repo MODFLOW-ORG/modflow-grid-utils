@@ -240,12 +240,16 @@ The ghost nodes are found from the layers of the triangle grid:
 
 \excerpt{ghostnodes}{valley.py}
 
-A hybrid grid keeps Voronoi cells only where a feature needs a cell centered on it, along the streams and around the wells, and uses the triangles as cells elsewhere, which can match the grid of another model (fig.~\ref{fig:hybrid}). The vertices of the streams and the wells' rings, and those within \hybriddistance~m of them, \hybridfeatures\ vertices, get Voronoi cells. An obtuse triangle's circumcenter is outside it, so the Voronoi cells also take in the vertices of the obtuse triangles at their edge, and the valley's hybrid grid has \hybridvoronoi\ Voronoi cells. Each triangle with a Voronoi cell's vertex gives up the part of it nearest that vertex, up to the midpoints of the vertex's two edges, or, where it has two such vertices, up to its circumcenter, so each pair of cells shares one straight face; the rest of the triangle is one cell, centered on its centroid. The valley's hybrid grid has \hybridbetween\ of these cells between the Voronoi cells and the \hybridtriangles\ triangle cells, \hybridcells\ cells in all. The flow between two Voronoi cells is calculated exactly, as in the Voronoi grid, and the flow through the cells between needs ghost-node correction, as does the flow between triangles centered on their centroids; the hybrid grid has \hybridghostnodes\ ghost nodes in one layer.
+A hybrid grid keeps Voronoi cells only where a feature needs a cell centered on it, along the streams and around the wells, and uses the triangles as cells elsewhere, which can match the grid of another model (fig.~\ref{fig:hybrid}). It is built from the conforming Delaunay mesh refined and then improved toward right triangles, so that few triangles are obtuse (\hybridobtuse\ remain). The vertices of the streams and the wells' rings, and those within \hybriddistance~m of them, \hybridfeatures\ vertices, get Voronoi cells. An obtuse triangle's circumcenter is outside it, so the Voronoi cells also take in the vertices of the obtuse triangles at their edge, and the valley's hybrid grid has \hybridvoronoi\ Voronoi cells. Each triangle with a Voronoi cell's vertex gives up the part of it nearest that vertex, up to the midpoints of the vertex's two edges, or, where it has two such vertices, up to its circumcenter, so each pair of cells shares one straight face; the rest of the triangle is one cell, centered on its centroid. The valley's hybrid grid has \hybridbetween\ of these cells between the Voronoi cells and the \hybridtriangles\ triangle cells, \hybridcells\ cells in all.
 
 \codelead
-The hybrid grid is built from the vertices of the features:
+The hybrid grid is built from the improved mesh and the vertices of the features:
 
 \excerpt{hybrid}{valley.py}
+
+The flow between two Voronoi cells is calculated exactly, as in the Voronoi grid; the flow through the cells between, and between the triangles, centered on their centroids, needs ghost-node correction. In the valley's three layers, the hybrid grid has \hybridghostnodes\ ghost nodes, with \hybridleftout\ left out:
+
+\excerpt{hybridghostnodes}{valley.py}
 
 \begin{figure}[htbp]
   \centering

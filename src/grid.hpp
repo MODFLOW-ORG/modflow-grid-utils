@@ -45,11 +45,8 @@ Grid voronoi_grid(const Mesh & mesh);
 Grid triangle_grid(const Mesh & mesh, TriangleCenter center);
 
 // A grid of a conforming Delaunay mesh with the Voronoi cells of the given
-// vertices, and of those of the obtuse triangles the cells reach into, the
-// triangles without any of them as cells centered as given, and, from each
-// triangle with some, the part their cells leave, centered on its centroid;
-// one vertex's cell takes the corner up to its edges' midpoints. Throws
-// Error if the mesh is not Delaunay or a vertex does not exist.
+// vertices and the triangles as cells elsewhere. Throws Error if the mesh
+// is not Delaunay or a vertex does not exist.
 Grid hybrid_grid(const Mesh & mesh, const std::vector<int> & voronoi_vertices,
                  TriangleCenter center);
 

@@ -28,10 +28,11 @@ Cases:
                          with -n, in DISV and DISU, it gives the linear head,
                          and so does the MODFLOW-USG GNC file in mfusg and
                          mfusgt, where installed.
-  - test_hybrid_grid_uniform_flow : a hybrid grid, Voronoi cells around a
-                         line and triangles elsewhere, misses the uniform
-                         flow without ghost nodes, and gives it, in DISV and
-                         DISU, with them.
+  - test_hybrid_grid_uniform_flow : a hybrid grid of a refined and improved
+                         mesh, Voronoi cells around a line and triangles
+                         elsewhere, misses the uniform flow without ghost
+                         nodes, and gives it, in DISV and DISU, with the
+                         ghost nodes of its triangles and the cells between.
   - test_ghost_nodes_uniform_flow : a refined and improved triangle grid on
                          centroids misses the uniform specific discharge and
                          the inflow without ghost nodes, and gives them, and
@@ -646,6 +647,12 @@ def test_hybrid_grid_uniform_flow(tmp_path):
     mesh = tu.generate(
         geometry, maximum_area=0.1, minimum_angle=28, conforming_delaunay=True
     )
+    # refined and improved toward right triangles before the Voronoi cells
+    # are cut out of it
+    mesh = tu.refine(
+        mesh, minimum_angle=28, maximum_angle=100, conforming_delaunay=True
+    )
+    mesh = tu.improve(mesh, maximum_angle=90)
     grid = tu.hybrid_grid(mesh, tu.feature_vertices(mesh, [2], distance=0.5))
     assert grid.around_vertex.any() and not grid.around_vertex.all()
     layers = tu.layer_grid(grid, 1.0, [0.0])

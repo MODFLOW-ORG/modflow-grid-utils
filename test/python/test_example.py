@@ -8,7 +8,8 @@ user of the package would, and runs against each wheel.
 Cases:
   - test_example : the valley's Voronoi grid matches its DISV arrays, its
                    connections are symmetric, its hybrid grid centers a
-                   Voronoi cell on each feature vertex and covers the valley,
+                   Voronoi cell on each feature vertex, covers the valley,
+                   and has ghost nodes in its layers,
                    each stream's cells run in order to the confluence's
                    cell, one of the river's, and
                    its layers make the clay's thin cells pass-through and
@@ -67,11 +68,15 @@ def test_example():
     # the hybrid grid centers a Voronoi cell on each feature vertex, and its
     # cells cover the valley as the Voronoi grid's do
     hybrid = valley["hybrid"]
-    mesh = valley["delaunay_refined"]
+    mesh = valley["delaunay_improved"]
     centered = set(hybrid.sources[hybrid.around_vertex].tolist())
     assert set(valley["features"].tolist()) <= centered
     np.testing.assert_allclose(cell_area(hybrid).sum(), cell_area(grid).sum())
     assert 0 < hybrid.around_vertex.sum() < len(mesh.vertices)
+    # its ghost nodes in the valley's layers interpolate every connection
+    found = valley["hybrid_ghost_nodes"]
+    assert len(found.weights) > 0 and found.left_out == 0
+    assert len(valley["hybrid_gncdata"]) == len(found.weights)
     river, tributary = valley["stream_cells"]
     for cells, stream in zip(valley["stream_cells"], valley["STREAMS"], strict=True):
         assert cells.lengths.sum() == pytest.approx(length(stream))

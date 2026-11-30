@@ -63,11 +63,13 @@ from valley import (  # noqa: E402
     WELLS,
     boundary_cells,
     connections,
+    delaunay_improved,
     delaunay_refined,
     features,
     ghost_nodes,
     grid,
     hybrid,
+    hybrid_ghost_nodes,
     improved,
     layers,
     mesh,
@@ -164,7 +166,12 @@ EXCERPTS = {
     "delaunay": ("valley.py", "delaunay_mesh = tu.generate(", "delaunay_refined ="),
     "voronoi": ("valley.py", "grid = tu.voronoi(", "disv_cell2d ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
-    "hybrid": ("valley.py", "features = tu.feature_vertices(", "hybrid ="),
+    "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
+    "hybridghostnodes": (
+        "valley.py",
+        "land, clay, base = surfaces(",
+        "hybrid_gncdata =",
+    ),
     "features": ("valley.py", "stream_cells =", "well_cells ="),
     "surfaces": ("valley.py", "def surfaces(", "def surfaces("),
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
@@ -1243,8 +1250,7 @@ def main():
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
     connections_figure(grid, tu.triangle_grid(delaunay))
-    kinds = hybrid_figure(hybrid, delaunay, windows)
-    hybrid_ghost_nodes = tu.layer_grid(hybrid, 1.0, [0.0]).ghost_nodes()
+    kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
         flow = {
             gnc: uniform_flow.run(Path(workspace) / str(gnc), gnc)
@@ -1398,6 +1404,10 @@ def main():
         "hybridtriangles": f"{int((kinds == 2).sum()):,}",
         "hybridcells": f"{len(hybrid.cells):,}",
         "hybridghostnodes": f"{len(hybrid_ghost_nodes.weights):,}",
+        "hybridleftout": hybrid_ghost_nodes.left_out,
+        "hybridobtuse": int(
+            (delaunay_improved.largest_angles() > IMPROVE_ANGLE + 1e-6).sum()
+        ),
         **uniform_flow_values(flow, direction_limit),
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],

@@ -2,7 +2,8 @@
 // convex, do not overlap, cover the mesh, write each vertex once, and connect
 // centers perpendicular to their shared faces; a hybrid grid centers a cell
 // on each feature vertex, grows its Voronoi cells past obtuse triangles, and
-// needs ghost nodes only where its zones meet.
+// needs ghost nodes only where its zones meet; its cells are simple, with
+// their centers inside.
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +51,18 @@ Mesh valley_mesh()
     options.conforming_delaunay = true;
     return generate_mesh(geometry, options);
 }
+
+// A linear congruential generator, the same on every compiler.
+struct Random
+{
+    unsigned long long state;
+
+    double next()
+    {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<double>(state >> 11) / 9007199254740992.0;
+    }
+};
 
 // Nearly equilateral triangles, every angle under 90 degrees, in rows, with
 // segments marked 2 along the middle row.
@@ -104,6 +117,58 @@ std::pair<std::vector<int>, std::vector<char>> voronoi_parts(const Grid & grid, 
         for (const int vertex : mesh.triangles[triangle])
             touched[triangle] = touched[triangle] || around[vertex];
     return {vertices, touched};
+}
+
+double cross(const Point & a, const Point & b, const Point & c);
+
+// Whether a cell's sides cross or touch only at their shared corners, and,
+// for a cell from a triangle, its center is inside it, off its sides; a
+// Voronoi cell on the boundary is centered on its side.
+bool simple_with_center_inside(const Grid & grid, std::size_t cell)
+{
+    std::vector<Point> corners;
+    for (const int vertex : grid.cells[cell]) corners.push_back(grid.vertices[vertex]);
+    const std::size_t n = corners.size();
+    for (std::size_t i = 0; i < n; i++)
+        for (std::size_t j = i + 1; j < n; j++)
+        {
+            if (j == i + 1 || (i == 0 && j == n - 1)) continue;
+            const Point & a = corners[i];
+            const Point & b = corners[(i + 1) % n];
+            const Point & c = corners[j];
+            const Point & d = corners[(j + 1) % n];
+            const double ab_c = cross(a, b, c), ab_d = cross(a, b, d);
+            const double cd_a = cross(c, d, a), cd_b = cross(c, d, b);
+            if (ab_c == 0.0 && ab_d == 0.0)
+            {
+                // on one line, they cross only if they overlap along it
+                const double ux = b.x - a.x, uy = b.y - a.y;
+                const double c_along = (c.x - a.x) * ux + (c.y - a.y) * uy;
+                const double d_along = (d.x - a.x) * ux + (d.y - a.y) * uy;
+                if (std::max(std::min(c_along, d_along), 0.0) <
+                    std::min(std::max(c_along, d_along), ux * ux + uy * uy))
+                    return false;
+                continue;
+            }
+            if (ab_c * ab_d <= 0.0 && cd_a * cd_b <= 0.0) return false;
+        }
+    if (grid.around_vertex[cell]) return true;
+    const Point & center = grid.centers[cell];
+    int crossings = 0;
+    for (std::size_t i = 0; i < n; i++)
+    {
+        const Point & a = corners[i];
+        const Point & b = corners[(i + 1) % n];
+        if ((a.y > center.y) != (b.y > center.y) &&
+            center.x < a.x + (center.y - a.y) * (b.x - a.x) / (b.y - a.y))
+            crossings++;
+        const double length = std::hypot(b.x - a.x, b.y - a.y);
+        const double along =
+            ((center.x - a.x) * (b.x - a.x) + (center.y - a.y) * (b.y - a.y)) / (length * length);
+        if (along > 0.0 && along < 1.0 && std::abs(cross(a, b, center)) / length < TOLERANCE)
+            return false;
+    }
+    return crossings % 2 == 1;
 }
 
 double cross(const Point & a, const Point & b, const Point & c)
@@ -452,6 +517,35 @@ TEST(Grid, HybridCellsCoverTheMeshAndCenterOnTheFeatures)
     }
 }
 
+TEST(Grid, HybridCellsAreSimpleWithTheirCentersInside)
+{
+    // meshes of a square with a line, with obtuse triangles, and vertices
+    // chosen at random; seeds 815 and 917 made a cell cross itself when an
+    // obtuse triangle's circumcenter was taken for its edge's midpoint
+    for (unsigned long long seed = 800; seed <= 920; seed++)
+    {
+        Random random{seed};
+        Geometry geometry;
+        geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, 0.0, 1});
+        const Point a{1.0 + 8.0 * random.next(), 1.0 + 8.0 * random.next()};
+        const Point b{1.0 + 8.0 * random.next(), 1.0 + 8.0 * random.next()};
+        geometry.lines.push_back({{a, b}, 0.3 + 0.5 * random.next(), 3});
+        MeshOptions options;
+        options.maximum_area = 0.1 + 0.5 * random.next();
+        options.minimum_angle = random.next() < 0.5 ? 20.0 : 28.0;
+        options.conforming_delaunay = true;
+        const Mesh mesh = generate_mesh(geometry, options);
+        const double fraction = 0.5 * random.next();
+        std::vector<int> chosen;
+        for (int vertex = 0; vertex < static_cast<int>(mesh.vertices.size()); vertex++)
+            if (random.next() < fraction) chosen.push_back(vertex);
+        const Grid grid = hybrid_grid(mesh, chosen, TriangleCenter::CENTROID);
+        for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+            EXPECT_TRUE(simple_with_center_inside(grid, cell))
+                << "seed " << seed << ", cell " << cell;
+    }
+}
+
 TEST(Grid, HybridOfAllOrNoVerticesIsTheVoronoiOrTriangleGrid)
 {
     const Mesh mesh = valley_mesh();
@@ -554,6 +648,16 @@ TEST(Grid, FeatureVerticesAreOnOrNearMarkedSegments)
     const auto near = feature_vertices(mesh, {2}, 0.95);
     EXPECT_EQ(near.size(), 13u + 12u + 12u);
     for (const int vertex : on) EXPECT_TRUE(std::binary_search(near.begin(), near.end(), vertex));
+}
+
+TEST(Grid, FeatureVerticesNearALongSegmentAreFound)
+{
+    // a segment a million times longer than the distance
+    Mesh mesh;
+    mesh.vertices = {{0.0, 0.0}, {1000.0, 1000.0}, {500.0, 500.0005}, {500.0, 501.0}};
+    mesh.segments = {{0, 1}};
+    mesh.segment_markers = {2};
+    EXPECT_EQ(feature_vertices(mesh, {2}, 0.001), (std::vector<int>{0, 1, 2}));
 }
 
 TEST(Grid, HybridErrorsGiveTheReason)

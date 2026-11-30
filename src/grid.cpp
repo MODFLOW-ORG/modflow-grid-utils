@@ -30,6 +30,10 @@ constexpr double STRAIGHT_FRACTION = 1e-9;
 // how far a hybrid grid's cells' area can round from the mesh's, as a
 // fraction of it
 constexpr double AREA_FRACTION = 1e-9;
+// the narrowest square of the vertices near segments, as a fraction of the
+// largest coordinate, and the most points along the segments
+constexpr double SQUARE_FRACTION = 1e-12;
+constexpr double MAXIMUM_POINTS = 1e7;
 
 Point midpoint(const Point & a, const Point & b)
 {
@@ -277,9 +281,8 @@ void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> &
     }
 }
 
-// The cells of a mesh: the Voronoi cell of each vertex marked around, then
-// the cell of each triangle with none of them, or the part of one with some
-// that their cells leave.
+// The Voronoi cells of the vertices marked around, then a cell from each
+// triangle not all of whose vertices are.
 Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center)
 {
     check_mesh(mesh);
@@ -349,10 +352,10 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
             if (sums[triangle][corner] >= 180.0 - ANGLE_TOLERANCE)
                 merged.join(static_cast<int>(triangle),
                             neighbor == NO_NEIGHBOR ? edge_point[triangle][corner] : neighbor);
-            // a circumcenter on an interior edge is its midpoint
+            // a right triangle's circumcenter is the midpoint of its edge
             if (hybrid && neighbor != NO_NEIGHBOR &&
-                2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) >=
-                    180.0 - ANGLE_TOLERANCE)
+                std::abs(2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) -
+                         180.0) <= ANGLE_TOLERANCE)
                 merged.join(static_cast<int>(triangle), middle_point[triangle][corner]);
         }
     }
@@ -603,30 +606,44 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
     }
     if (distance > 0.0 && !features.empty())
     {
-        // the segments in squares as wide as the distance, so a vertex is
-        // compared with those in its square and the eight around it
+        // the segments in squares at least as wide as the distance, at
+        // points along each no farther apart than a square, so a vertex
+        // within the distance is two squares or less from one; the squares
+        // are wide enough for their indices and the points' count to fit
+        double extent = 0.0, length = 0.0;
+        for (const Point & p : v) extent = std::max({extent, std::abs(p.x), std::abs(p.y)});
+        for (const auto & f : features)
+            length += std::hypot(v[f[1]].x - v[f[0]].x, v[f[1]].y - v[f[0]].y);
+        const double side = std::max({distance, extent * SQUARE_FRACTION, length / MAXIMUM_POINTS});
         std::map<std::pair<long long, long long>, std::vector<std::size_t>> squares;
         auto square_of = [&](double x, double y)
         {
-            return std::pair{static_cast<long long>(std::floor(x / distance)),
-                             static_cast<long long>(std::floor(y / distance))};
+            return std::pair{static_cast<long long>(std::floor(x / side)),
+                             static_cast<long long>(std::floor(y / side))};
         };
         for (std::size_t i = 0; i < features.size(); i++)
         {
             const Point & a = v[features[i][0]];
             const Point & b = v[features[i][1]];
-            const auto low = square_of(std::min(a.x, b.x), std::min(a.y, b.y));
-            const auto high = square_of(std::max(a.x, b.x), std::max(a.y, b.y));
-            for (long long x = low.first; x <= high.first; x++)
-                for (long long y = low.second; y <= high.second; y++) squares[{x, y}].push_back(i);
+            const auto steps = static_cast<long long>(
+                std::max(1.0, std::ceil(std::hypot(b.x - a.x, b.y - a.y) / side)));
+            std::pair<long long, long long> last{};
+            for (long long k = 0; k <= steps; k++)
+            {
+                const double f = static_cast<double>(k) / static_cast<double>(steps);
+                const auto square = square_of(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y));
+                if (k > 0 && square == last) continue;
+                squares[square].push_back(i);
+                last = square;
+            }
         }
         for (std::size_t vertex = 0; vertex < v.size(); vertex++)
         {
             if (found[vertex]) continue;
             const Point & p = v[vertex];
             const auto [sx, sy] = square_of(p.x, p.y);
-            for (long long x = sx - 1; x <= sx + 1 && !found[vertex]; x++)
-                for (long long y = sy - 1; y <= sy + 1 && !found[vertex]; y++)
+            for (long long x = sx - 2; x <= sx + 2 && !found[vertex]; x++)
+                for (long long y = sy - 2; y <= sy + 2 && !found[vertex]; y++)
                 {
                     const auto in = squares.find({x, y});
                     if (in == squares.end()) continue;
