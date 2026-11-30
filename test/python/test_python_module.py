@@ -41,9 +41,9 @@ Cases:
   - test_layer_cells   : points with elevations are in the layer that holds
                          them, with their DISU node, or -1 above the top or
                          outside; a well through a column has a part in each
-                         layer, a pass-through or inactive one without a
-                         node, and a sloping line's parts follow it without
-                         gaps, each in the cell and layer of its middle;
+                         layer, an inactive one without a node, and a
+                         sloping line's parts follow it without gaps, each
+                         in the cell and layer of its middle;
                          their DISV and DISU cellids are zero or one based,
                          None without a cell or node; points without z and
                          another discretization raise ValueError.

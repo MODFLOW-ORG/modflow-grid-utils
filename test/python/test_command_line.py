@@ -70,8 +70,8 @@ Cases:
                          with the reason.
   - test_layer_cells   : with the layers of test_disv_layers, a well through
                          a column prints a part in each layer, with its DISU
-                         node from the .nodes file, summing to the column's
-                         thickness; points print their layer, cell, and
+                         node from the .nodes file, and the thickness of
+                         each layer as its length; points print their layer, cell, and
                          node, 0 for an inactive cell and 0 0 0 outside.
   - test_layer_cells_errors : a line file without z exits 1 with the reason,
                          and both -l and -p, or neither, exit 2.

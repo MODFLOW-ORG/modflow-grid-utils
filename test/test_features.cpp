@@ -1,7 +1,8 @@
 // Tests mapping lines and marked segments to cells: the lengths sum to the
 // line's or segments' length, and the cells are in order along the line;
 // points and lines with elevations are also in the layer that holds them,
-// with thickness where one without it shares their elevation.
+// one with thickness where one without it shares their elevation, and one
+// without only where none with thickness holds it.
 
 #include <array>
 #include <cmath>
@@ -499,7 +500,7 @@ TEST(Features, LineWithElevationsJoinsPartsInOneCell)
     EXPECT_NEAR(parts[2].length, 0.5 * back, TOLERANCE);
 }
 
-TEST(Features, LayerWithoutThicknessHoldsNoPart)
+TEST(Features, LayerWithThicknessIsPreferredToOneWithout)
 {
     const Grid grid = squares(2);
     // a first layer of no thickness, passed through, at the land surface
