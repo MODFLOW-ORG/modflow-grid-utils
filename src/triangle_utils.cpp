@@ -20,6 +20,7 @@
 #include "error.hpp"
 #include "features.hpp"
 #include "geometry.hpp"
+#include "ghost_nodes.hpp"
 #include "grid.hpp"
 #include "improve.hpp"
 #include "layers.hpp"
@@ -55,6 +56,7 @@ struct TriangleUtilsLayers
     // kept for layers with new elevations
     mutable std::optional<triangle_utils::Connections> connections;
     mutable std::optional<triangle_utils::Disu> disu;
+    mutable std::optional<triangle_utils::GhostNodes> ghost_nodes;
 };
 
 struct TriangleUtilsFeatures
@@ -1325,27 +1327,40 @@ int triangle_utils_grid_layers(const TriangleUtilsGrid * grid, int layer_count, 
 namespace
 {
 
+// The connections of the layers' grid, connected on the first call.
+const triangle_utils::Connections & layers_connections(const TriangleUtilsLayers * layers)
+{
+    if (!layers->connections)
+    {
+        try
+        {
+            layers->connections = triangle_utils::connect_cells(layers->grid);
+        }
+        catch (const triangle_utils::Error & error)
+        {
+            throw triangle_utils::Error(
+                triangle_utils::message("the layers' DISU connections: ", error.what()));
+        }
+    }
+    return *layers->connections;
+}
+
 // The DISU data of layers, connected on the first call.
 const triangle_utils::Disu & layers_disu(const TriangleUtilsLayers * layers)
 {
     if (!layers->disu)
-    {
-        if (!layers->connections)
-        {
-            try
-            {
-                layers->connections = triangle_utils::connect_cells(layers->grid);
-            }
-            catch (const triangle_utils::Error & error)
-            {
-                throw triangle_utils::Error(
-                    triangle_utils::message("the layers' DISU connections: ", error.what()));
-            }
-        }
         layers->disu =
-            triangle_utils::layer_disu(layers->grid, *layers->connections, layers->layers);
-    }
+            triangle_utils::layer_disu(layers->grid, layers_connections(layers), layers->layers);
     return *layers->disu;
+}
+
+// The ghost nodes of layers, found on the first call.
+const triangle_utils::GhostNodes & layers_ghost_nodes(const TriangleUtilsLayers * layers)
+{
+    if (!layers->ghost_nodes)
+        layers->ghost_nodes = triangle_utils::layer_ghost_nodes(
+            layers->grid, layers_connections(layers), layers->layers);
+    return *layers->ghost_nodes;
 }
 
 } // namespace
@@ -1520,5 +1535,50 @@ int triangle_utils_layers_disu_connections(const TriangleUtilsLayers * layers, i
             std::copy(d.distances.begin(), d.distances.end(), distances);
             std::copy(d.widths.begin(), d.widths.end(), widths);
             std::copy(d.angles.begin(), d.angles.end(), angles);
+        });
+}
+
+int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
+                                           int * ghost_node_count, int * left_out)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_pointer(ghost_node_count, "ghost node count");
+            check_pointer(left_out, "left-out count");
+            const auto & g = layers_ghost_nodes(layers);
+            if (g.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+                throw triangle_utils::Error(
+                    triangle_utils::message(g.nodes.size(), " ghost nodes are too many"));
+            *ghost_node_count = static_cast<int>(g.nodes.size());
+            *left_out = g.left_out;
+        });
+}
+
+int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
+                                      int * cells, double * weights)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & g = layers_ghost_nodes(layers);
+            check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
+            if (ghost_node_count > 0)
+            {
+                check_pointer(cells, "cell");
+                check_pointer(weights, "weight");
+            }
+            for (std::size_t i = 0; i < g.nodes.size(); i++)
+            {
+                const auto & node = g.nodes[i];
+                cells[4 * i] = node.cell;
+                cells[4 * i + 1] = node.other;
+                cells[4 * i + 2] = node.contributors[0];
+                cells[4 * i + 3] = node.contributors[1];
+                weights[2 * i] = node.weights[0];
+                weights[2 * i + 1] = node.weights[1];
+            }
         });
 }

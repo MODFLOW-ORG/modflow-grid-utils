@@ -61,6 +61,7 @@ from valley import (  # noqa: E402
     boundary_cells,
     connections,
     delaunay_refined,
+    ghost_nodes,
     grid,
     improved,
     layers,
@@ -69,6 +70,7 @@ from valley import (  # noqa: E402
     revised,
     screens,
     stream_cells,
+    triangle_layers,
     well_cells,
 )
 
@@ -162,6 +164,7 @@ EXCERPTS = {
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
     "screens": ("valley.py", "screens = [", "screens = ["),
+    "ghostnodes": ("valley.py", "triangles = tu.triangle_grid(", "gncdata ="),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -1121,6 +1124,10 @@ def main():
         "screenupper": f"{screens[1].lengths[0]:.1f}",
         "screenclay": f"{screens[1].lengths[1]:.1f}",
         "screenlower": f"{screens[1].lengths[2]:.1f}",
+        # the faces between active cells in the triangles' layers
+        "trianglefaces": f"{int((triangle_layers.disu.ihc == 1).sum()) // 2:,}",
+        "ghostnodes": f"{len(ghost_nodes.weights):,}",
+        "ghostleftout": ghost_nodes.left_out,
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],
         "triangleversion": tu.version()[1],

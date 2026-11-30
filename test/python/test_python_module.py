@@ -47,6 +47,11 @@ Cases:
                          their DISV and DISU cellids are zero or one based,
                          None without a cell or node; points without z and
                          another discretization raise ValueError.
+  - test_ghost_nodes   : a Voronoi grid has no ghost nodes; a triangle grid on
+                         centroids has them, in the layer of their
+                         connection and in active cells, with their DISV and
+                         DISU gncdata zero or one based; another
+                         discretization raises ValueError.
   - test_shapes        : arrays of the wrong shape, length, or range, and
                          values too large for an int, raise ValueError before
                          the library reads them.
@@ -437,6 +442,42 @@ def test_layer_cells():
         layers.cells_at_points([(1, 1)])
     with pytest.raises(ValueError, match="line must have 3 columns"):
         layers.cells_along_line([(1, 1), (2, 2)])
+
+
+def test_ghost_nodes():
+    mesh = tu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    found = tu.layer_grid(tu.voronoi(mesh), 10.0, [5.0, 0.0]).ghost_nodes()
+    assert (len(found.weights), found.left_out) == (0, 0)
+    assert found.gncdata() == []
+
+    grid = tu.triangle_grid(mesh, "centroid")
+    idomain = np.ones((2, len(grid.cells)), dtype=int)
+    idomain[1, 0] = 0
+    layers = tu.layer_grid(grid, 10.0, [5.0, 0.0], idomain)
+    found = layers.ghost_nodes()
+    count = len(found.weights)
+    assert count > 0
+    assert found.left_out == 0
+    assert found.cells.shape == found.layers.shape == found.nodes.shape == (count, 4)
+    assert found.weights.shape == (count, 2)
+    np.testing.assert_array_equal(
+        found.layers, np.repeat(found.layers[:, :1], 4, axis=1)
+    )
+    np.testing.assert_array_equal(found.nodes, layers.nodes[found.layers, found.cells])
+    assert (found.nodes >= 0).all()
+    rows = found.gncdata()
+    assert len(rows) == count
+    assert rows[0][:4] == tuple(
+        (int(k), int(c)) for k, c in zip(found.layers[0], found.cells[0], strict=True)
+    )
+    assert rows[0][4:] == pytest.approx(tuple(found.weights[0]))
+    assert found.gncdata("disu", one_based=True)[0][:4] == tuple(
+        (int(n) + 1,) for n in found.nodes[0]
+    )
+    with pytest.raises(ValueError, match="disv or disu"):
+        found.gncdata("dis")
 
 
 def test_shapes():

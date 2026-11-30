@@ -33,6 +33,7 @@ __all__ = [
     "Error",
     "Feature",
     "Geometry",
+    "GhostNodes",
     "Grid",
     "LayerCellLengths",
     "LayerCells",
@@ -942,6 +943,41 @@ class LayerCellLengths:
 
 
 @dataclass(eq=False)
+class GhostNodes:
+    """The ghost nodes of layers for the GNC package; indices are zero based.
+    Each is in a cell, for its connection to another, and its head is
+    interpolated from its cell's and two contributing cells'."""
+
+    # the layer, cell, and DISU node of each ghost node's cell, the cell
+    # connected to it, and its two contributing cells, shape (count, 4)
+    layers: np.ndarray
+    cells: np.ndarray
+    nodes: np.ndarray
+    # the weights of the two contributing cells, shape (count, 2); the
+    # cell's own is 1 less their sum
+    weights: np.ndarray
+    # the ghost nodes no two active cells could interpolate
+    left_out: int
+
+    def gncdata(self, discretization="disv", one_based=False):
+        """The gncdata of FloPy's ModflowGwfgnc, with numalphaj=2: for each
+        ghost node, the cellids of its cell, the cell connected to it, and
+        its two contributing cells, (layer, cell) for "disv" or (node,) for
+        "disu", then the two weights."""
+        cellids = _cellids(
+            self.layers.ravel(),
+            self.cells.ravel(),
+            self.nodes.ravel(),
+            discretization,
+            one_based,
+        )
+        return [
+            (*cellids[4 * i : 4 * i + 4], float(w[0]), float(w[1]))
+            for i, w in enumerate(self.weights)
+        ]
+
+
+@dataclass(eq=False)
 class Layers:
     """Layers of a grid, each with the grid's cells, with their DISV and DISU
     data; indices are zero based."""
@@ -1021,6 +1057,38 @@ class Layers:
         return LayerCellLengths(
             *self._layer_cells(found.cells), found.starts, found.lengths
         )
+
+    def ghost_nodes(self):
+        """The ghost nodes of the horizontal connections between active cells
+        whose centers are not on a line normal to their face, as in a
+        triangle grid on centroids, one for each: in one of its cells, on the
+        line through the other cell's center normal to the face, as far from
+        the face as its own cell's center, its head interpolated linearly
+        from its cell's and those of two active cells sharing a corner with
+        it, or extrapolated, with no weight below -0.5, where none hold it. A
+        Voronoi grid has none. MODFLOW 6's implicit GNC needs BICGSTAB in
+        IMS."""
+        api = _api()
+        handle = self._handle()
+        try:
+            count = ctypes.c_int()
+            left_out = ctypes.c_int()
+            _check(
+                api.triangle_utils_layers_ghost_node_count(
+                    handle, ctypes.byref(count), ctypes.byref(left_out)
+                )
+            )
+            found, found_pointer = _ints(np.zeros(4 * count.value))
+            weights, weight_pointer = _doubles(np.zeros((count.value, 2)))
+            _check(
+                api.triangle_utils_layers_ghost_nodes(
+                    handle, count.value, found_pointer, weight_pointer
+                )
+            )
+        finally:
+            api.triangle_utils_layers_free(handle)
+        layers, cells, nodes = (a.reshape(-1, 4) for a in self._layer_cells(found))
+        return GhostNodes(layers, cells, nodes, weights, left_out.value)
 
     def _layer_cells(self, found):
         """The layer, cell, and DISU node of each cell in the layers, or -1."""

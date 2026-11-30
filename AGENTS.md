@@ -75,7 +75,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   marked segments, and in layers of points and lines with elevations),
   `connections.hpp` and `.cpp` (the faces cells share, for DISU),
   `layers.hpp` and `.cpp` (layers of a grid, their DISU nodes and
-  connections, and values at cell centers), `shapefile.hpp` and `.cpp`
+  connections, and values at cell centers), `ghost_nodes.hpp` and `.cpp`
+  (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
   Triangle and throws its reason for an error), and `error.hpp` (the one
   error type it throws, and `message()`); the C API: `triangle_utils.h`,
@@ -85,7 +86,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   reads files into the core's types and calls only the C API for the rest,
   `triangle_files.hpp` and `.cpp`, which read and write Triangle's files, and
   `modflow_files.hpp` and `.cpp`,
-  which write MODFLOW 6's DISV and DISU files and MODFLOW-USG's DISU file.
+  which write MODFLOW 6's DISV, DISU, and GNC files and MODFLOW-USG's DISU
+  and GNC files.
 - `python/triangle_utils/` — the Python module over the C API, meshes in
   and out as NumPy arrays (`_library.py` declares the C functions for
   ctypes, and `_features.py` reads features with geopandas, an optional

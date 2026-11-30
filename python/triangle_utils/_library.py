@@ -204,6 +204,8 @@ SIGNATURES = {
         ],
     ),
     "layers_cell_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
+    "layers_ghost_node_count": (INT, [LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
+    "layers_ghost_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY]),
     "layers_point_cells": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
     "layers_line_cells": (
         INT,

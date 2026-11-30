@@ -249,4 +249,62 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
     if (!output) throw Error("the DISU file could not be written");
 }
 
+namespace
+{
+
+// The number of ghost nodes, or Error if the counts do not match or there are
+// none.
+std::size_t ghost_node_count(const GncFile & gnc)
+{
+    if (gnc.cellid_size != 1 && gnc.cellid_size != 2)
+        throw Error(message("a cellid has ", gnc.cellid_size, " values, not 1 or 2"));
+    const std::size_t count = gnc.weights.size() / 2;
+    if (gnc.weights.size() != 2 * count ||
+        gnc.cellids.size() != 4 * count * static_cast<std::size_t>(gnc.cellid_size))
+        throw Error(message("the GNC cellids and weights do not match"));
+    if (count == 0) throw Error("the grid has no ghost nodes");
+    return count;
+}
+
+// Write a ghost node's cellids, from 1, and its weights.
+void write_gnc_row(std::ostream & output, const GncFile & gnc, std::size_t row)
+{
+    const std::size_t size = static_cast<std::size_t>(gnc.cellid_size);
+    for (std::size_t i = 0; i < 4 * size; i++)
+        output << (i == 0 ? "" : " ") << gnc.cellids[4 * size * row + i] + 1;
+    output << " " << gnc.weights[2 * row] << " " << gnc.weights[2 * row + 1] << "\n";
+}
+
+} // namespace
+
+void write_gnc(std::ostream & output, const GncFile & gnc)
+{
+    const std::size_t count = ghost_node_count(gnc);
+    output.precision(std::numeric_limits<double>::max_digits10);
+    output << "# MODFLOW 6 GNC written by triangle-utils, " << count << " ghost nodes\n"
+           << "BEGIN OPTIONS\nEND OPTIONS\n\n"
+           << "BEGIN DIMENSIONS\n  NUMGNC " << count << "\n  NUMALPHAJ 2\nEND DIMENSIONS\n\n"
+           << "BEGIN GNCDATA\n";
+    for (std::size_t row = 0; row < count; row++)
+    {
+        output << "  ";
+        write_gnc_row(output, gnc, row);
+    }
+    output << "END GNCDATA\n";
+    if (!output) throw Error("the GNC file could not be written");
+}
+
+void write_usg_gnc(std::ostream & output, const GncFile & gnc)
+{
+    const std::size_t count = ghost_node_count(gnc);
+    if (gnc.cellid_size != 1) throw Error("MODFLOW-USG ghost nodes need DISU nodes");
+    output.precision(std::numeric_limits<double>::max_digits10);
+    // NPGNCn MXGNn NGNCNPn MXADJn I2Kn ISYMGNCn IFLALPHAn: no parameters, two
+    // contributing nodes, and the implicit form
+    output << "# MODFLOW-USG GNC written by triangle-utils, " << count << " ghost nodes\n"
+           << "0 0 " << count << " 2 0 0 0\n";
+    for (std::size_t row = 0; row < count; row++) write_gnc_row(output, gnc, row);
+    if (!output) throw Error("the GNC file could not be written");
+}
+
 } // namespace triangle_utils
