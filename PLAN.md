@@ -20,9 +20,10 @@ shapely geometries in Python), #19 (layers, with DISV and DISU arrays),
 #61 (the guide's code beside its sections, with the full listings in an
 appendix), #58 (layered DISV and DISU files from the command line), #59
 (layers with new elevations), #51 (shapefiles read in the library, with
-shapelib).
+shapelib), #52 (GeoPackage and FlatGeobuf evaluated; the library reads
+neither).
 
-1. #52 evaluate reading GeoPackage and FlatGeobuf in the C++ library
+1. #66 the layer and node of 3D lines and points
 2. #23 ghost-node correction
 3. #43 hybrid grid, Voronoi cells around features and triangles elsewhere
 4. #44 a point feature centered in a triangle cell, evaluated before the
@@ -93,6 +94,13 @@ shapelib).
   `test_features.py` checks that the two give the same features. A file
   name is passed to `fopen` as given, so a name outside the system's code
   page may not open on Windows.
+- **GeoPackage and FlatGeobuf** (#52): the library reads neither; a file
+  is converted to a shapefile with `ogr2ogr` or read in Python. GeoPackage
+  needs SQLite, whose 1.0 MB of code (3.54.1 at `-O1`, macOS arm64) would
+  make the library about three times its 550 KB. FlatGeobuf has no C++
+  release, so its generated headers would come from a git commit, with the
+  flatbuffers headers (Apache-2.0), and ArcGIS Pro writes it only through
+  GDAL-based tools or the Data Interoperability extension.
 - **MODFLOW-USG DISU** (#58): the command line writes IVSD 0, so
   MODFLOW-USG takes each connection to a later layer as vertical, and FAHL
   as each face's area, a horizontal face's width times the mean thickness of
