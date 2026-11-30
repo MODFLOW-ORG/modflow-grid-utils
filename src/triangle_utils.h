@@ -256,6 +256,14 @@ int triangle_utils_features(const TriangleUtilsFeatures * features, int feature_
                             int * markers, double * spacings, double * attributes,
                             double * area_limits);
 
+/* For each feature, whether its shape has elevations (has_z, 1 or 0), and
+   the elevation of each point, 0 for a feature without them; the counts and
+   order are those of triangle_utils_features(). Points and lines with
+   elevations can be given to triangle_utils_layers_point_cells() and
+   triangle_utils_layers_line_cells(). */
+int triangle_utils_features_z(const TriangleUtilsFeatures * features, int feature_count,
+                              int * has_z, int point_count, double * point_z);
+
 /* Add features to geometry: polygons, hole polygons, and lines with their
    spacing and marker, and points as vertices (TRIANGLE_UTILS_VERTICES),
    regions with their attribute and area limit (TRIANGLE_UTILS_REGIONS), or
@@ -514,6 +522,32 @@ int triangle_utils_layers_disu_count(const TriangleUtilsLayers * layers, int * n
    (layer * cell_count + cell), top, bottom, and area. */
 int triangle_utils_layers_disu_nodes(const TriangleUtilsLayers * layers, int node_count,
                                      int * cells, double * top, double * bottom, double * area);
+
+/* The DISU node of each cell in the layers (layer * cell_count + cell), or
+   -1 for a cell that is not active; value_count must be the layer count
+   times the cell count. */
+int triangle_utils_layers_cell_nodes(const TriangleUtilsLayers * layers, int value_count,
+                                     int * nodes);
+
+/* The cell in the layers (layer * cell_count + cell) containing each of
+   point_count points of x, y, and z, or -1 outside the grid, above the top,
+   or below the last bottom; a point on a face or corner is in the
+   lowest-numbered cell there, and one on a bottom in the layer above it.
+   cells has point_count values. */
+int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int point_count,
+                                      const double * point_xyz, int * cells);
+
+/* The cells in the layers (layer * cell_count + cell) along a line of
+   point_count points of x, y, and z, in order, with where each part starts
+   along the line and its length, both in three dimensions. The line crosses
+   into the next layer at a bottom, and a vertical part on a face or corner
+   is in the lowest-numbered cell there; otherwise as
+   triangle_utils_grid_line_cells(). Parts outside the grid, above the top,
+   or below the last bottom are left out. *cell_lengths is NULL after a
+   failure. */
+int triangle_utils_layers_line_cells(const TriangleUtilsLayers * layers, int point_count,
+                                     const double * point_xyz,
+                                     TriangleUtilsCellLengths ** cell_lengths);
 
 /* The DISU connections of node n are offsets[n] up to offsets[n + 1], so
    offsets has node_count + 1 values and IAC is the difference of each pair;

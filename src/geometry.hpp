@@ -77,6 +77,8 @@ struct Feature
 {
     FeatureKind kind = FeatureKind::POINT;
     std::vector<Point> points;
+    // the elevation of each point, or none if the shape has none
+    std::vector<double> z;
     int row = 0;
     int marker = 0;
     double spacing = 0.0;

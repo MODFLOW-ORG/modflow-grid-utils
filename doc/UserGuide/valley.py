@@ -1,6 +1,7 @@
 """The example valley: meshed, refined, improved, made a Voronoi grid with its
 cells' connections, its streams, boundary, and wells mapped to the grid's
-cells, and the grid given three layers."""
+cells, and the grid given three layers, with the wells' screens mapped to
+their cells."""
 
 import numpy as np
 import triangle_utils as tu
@@ -80,6 +81,9 @@ BASE_RELIEF = 5.0
 MINIMUM_THICKNESS = 1.0
 # a revision of the geologic model that raises the clay's base
 CLAY_RAISE = 1.0
+# the elevations of the top and bottom of each well's screen
+SCREEN_TOP = -2.0
+SCREEN_BOTTOM = -30.0
 # the attribute of each region, and the marker of each feature's segments
 AQUIFER, LAKE_REGION, WELL_REGION = 1, 2, 3
 BOUNDARY_MARKER, RIVER_MARKER, LAKE_MARKER, WELL_MARKER = 1, 2, 3, 4
@@ -226,3 +230,10 @@ disu = layers.disu_arguments()
 # clay is thinner than the minimum and passes flow between the aquifers,
 # and the DISU nodes and connections follow
 revised = layers.with_elevations(top, [UPPER_BOTTOM, clay_bottom + CLAY_RAISE, bottom])
+
+# the cells of the layers each well's screen is open to, with the length of
+# screen in each and the DISU node of each cell
+screens = [
+    layers.cells_along_line([(x, y, SCREEN_TOP), (x, y, SCREEN_BOTTOM)])
+    for x, y in WELLS
+]

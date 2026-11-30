@@ -2,9 +2,11 @@
 
 Writes valley.poly, with the boundary, streams, and lake as segments with
 their markers, the wells as vertices, and a point inside each region with
-its attribute and area limit, and river.txt, tributary.txt, and wells.txt,
-the points the cells command maps; with --surfaces and a mesh's base name,
-writes the valley's surfaces at the mesh's vertices instead.
+its attribute and area limit; river.txt, tributary.txt, and wells.txt, the
+points the cells command maps; and screen.txt, the second well's screen with
+its elevations, which the layer-cells command maps. With --surfaces and a
+mesh's base name, writes the valley's surfaces at the mesh's vertices
+instead.
 valley_commands.txt runs the program on them. Writes to the current folder.
 """
 
@@ -20,6 +22,8 @@ from valley import (
     REGIONS,
     RIVER,
     RIVER_MARKER,
+    SCREEN_BOTTOM,
+    SCREEN_TOP,
     TRIBUTARY,
     WELLS,
     surfaces,
@@ -60,6 +64,11 @@ def write_files(folder):
     (folder / "valley.poly").write_text("\n".join(lines) + "\n")
     for name, points in (("river", RIVER), ("tributary", TRIBUTARY), ("wells", WELLS)):
         (folder / f"{name}.txt").write_text("".join(f"{x} {y}\n" for x, y in points))
+    # the screen of the second well, where the clay is thickest
+    x, y = WELLS[1]
+    (folder / "screen.txt").write_text(
+        f"{x} {y} {SCREEN_TOP}\n{x} {y} {SCREEN_BOTTOM}\n"
+    )
 
 
 def write_surfaces(folder, base):

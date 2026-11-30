@@ -95,6 +95,14 @@ decimals, or text. `triangle_utils_geometry_add_features()` adds them to
 geometry, with points as vertices, regions, or holes, and
 `triangle_utils_features()` gives their points for the mapping functions.
 Coordinates are taken as given; the `.prj` file is not read.
+`triangle_utils_layers_point_cells()` and
+`triangle_utils_layers_line_cells()` map points and lines given with
+elevations, such as well screens, to the cells of the layers that hold them,
+a line split at each bottom with lengths in three dimensions, and
+`triangle_utils_layers_cell_nodes()` gives each cell's DISU node;
+`triangle_utils_features_z()` gives the elevations of a shapefile's features.
+In Python, the layers' `cells_at_points()` and `cells_along_line()` give the
+layer, cell, and DISU node of each, and a feature's `z` holds its elevations.
 `triangle_utils_grid_create()` makes a grid from a caller's
 arrays. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run
@@ -134,6 +142,8 @@ triangle-utils improve [options] <base>   # move its vertices
 triangle-utils disv [options] <base>      # write <base>.disv for MODFLOW 6
 triangle-utils disu [options] <base>      # write <base>.disu, MODFLOW 6 or USG
 triangle-utils cells [options] <base>     # cells of points, a line, a boundary
+triangle-utils layer-cells [options] <base>  # layers and cells of points and
+                                             # lines with elevations
 triangle-utils check <base>   # check <base>.node, .ele, and .neigh
 triangle-utils --version      # the versions of triangle-utils and Triangle,
                               # and the MODFLOW-ORG/triangle release
@@ -193,6 +203,13 @@ of x and y or a shapefile), or that a line (`-l`, a file of x and y, or each
 line of a shapefile in turn) or the segments of `<base>.poly` with a marker
 (`-m`) pass through, with where each part starts and its length; cells are
 numbered from 1, as in the DISV file.
+
+`layer-cells` prints the layer, cell, and DISU node of points (`-p`) and
+lines (`-l`) given with elevations, each a file of x, y, and z or a
+shapefile with z, in the layers `disv` and `disu` build from the same
+options; a line, such as a well screen, is split at each bottom, with the
+start and length of each part in three dimensions. A cell that is not active
+has node 0, and a point outside the grid or the layers prints 0 0 0.
 
 ## License
 

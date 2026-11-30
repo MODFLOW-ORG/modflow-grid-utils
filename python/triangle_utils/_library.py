@@ -203,6 +203,12 @@ SIGNATURES = {
             DOUBLE_ARRAY,
         ],
     ),
+    "layers_cell_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
+    "layers_point_cells": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
+    "layers_line_cells": (
+        INT,
+        [LAYERS_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_LENGTHS_POINTER)],
+    ),
     "geometry_create": (INT, [ctypes.POINTER(GEOMETRY_POINTER)]),
     "geometry_free": (None, [GEOMETRY_POINTER]),
     "geometry_add_polygon": (INT, [GEOMETRY_POINTER, INT, DOUBLE_ARRAY, DOUBLE, INT]),
@@ -246,6 +252,10 @@ SIGNATURES = {
             DOUBLE_ARRAY,
             DOUBLE_ARRAY,
         ],
+    ),
+    "features_z": (
+        INT,
+        [FEATURES_POINTER, INT, INT_ARRAY, INT, DOUBLE_ARRAY],
     ),
     "geometry_add_features": (INT, [GEOMETRY_POINTER, FEATURES_POINTER, INT]),
     "geometry_add_ring": (

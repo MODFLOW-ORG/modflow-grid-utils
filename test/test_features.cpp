@@ -1,5 +1,6 @@
 // Tests mapping lines and marked segments to cells: the lengths sum to the
-// line's or segments' length, and the cells are in order along the line.
+// line's or segments' length, and the cells are in order along the line;
+// points and lines with elevations are also in the layer that holds them.
 
 #include <array>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include "features.hpp"
 #include "geometry.hpp"
 #include "grid.hpp"
+#include "layers.hpp"
 
 using namespace triangle_utils;
 
@@ -122,6 +124,14 @@ Grid squares(int n)
             grid.centers.push_back({column + 0.5, row + 0.5});
         }
     return grid;
+}
+
+// Two layers of a 2 by 2 grid of unit squares: the top at 10, and bottoms
+// at 5 and 0.
+Layers two_layers(const Grid & grid)
+{
+    return layer_grid(grid, 2, std::vector<double>(4, 10.0),
+                      {5.0, 5.0, 5.0, 5.0, 0.0, 0.0, 0.0, 0.0}, {}, 0.0);
 }
 
 std::vector<int> cells_of(const std::vector<CellLength> & parts)
@@ -426,4 +436,92 @@ TEST(Features, ErrorsGiveTheReason)
     flat.vertices = {{0.0, 0.0}, {1.0, 0.0}, {2.0, 0.0}, {3.0, 0.0}};
     EXPECT_EQ(reason([&] { cells_along_line(flat, {{0.0, 0.0}, {1.0, 0.0}}); }),
               "cell 0 has no area");
+}
+
+TEST(Features, PointsWithElevationsAreInTheLayerThatHoldsThem)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    // in each layer, on a bottom (the layer above), on the top and the last
+    // bottom, above and below the layers, and outside the grid
+    const std::vector<Point3> points = {{0.5, 0.5, 7.0},  {1.5, 1.5, 2.0}, {1.5, 0.5, 5.0},
+                                        {0.5, 1.5, 10.0}, {0.5, 1.5, 0.0}, {0.5, 0.5, 10.5},
+                                        {0.5, 0.5, -0.5}, {3.0, 0.5, 7.0}};
+    EXPECT_EQ(layer_cells_at_points(grid, layers, points),
+              (std::vector<int>{0, 4 + 3, 1, 2, 4 + 2, -1, -1, -1}));
+}
+
+TEST(Features, VerticalLineIsSplitAtTheBottoms)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    // a well from above the top, through both layers, to below the bottom
+    const auto parts = layer_cells_along_line(grid, layers, {{1.5, 1.5, 12.0}, {1.5, 1.5, -1.0}});
+    ASSERT_EQ(cells_of(parts), (std::vector<int>{3, 4 + 3}));
+    EXPECT_NEAR(parts[0].start, 2.0, TOLERANCE);
+    EXPECT_NEAR(parts[0].length, 5.0, TOLERANCE);
+    EXPECT_NEAR(parts[1].start, 7.0, TOLERANCE);
+    EXPECT_NEAR(parts[1].length, 5.0, TOLERANCE);
+}
+
+TEST(Features, SlopingLineCrossesCellsAndLayers)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    // into the next cell at x = 1, z = 6, and into the lower layer at z = 5
+    const std::vector<Point3> line = {{0.5, 0.5, 8.0}, {1.5, 0.5, 4.0}};
+    const auto parts = layer_cells_along_line(grid, layers, line);
+    const double length = std::hypot(1.0, 4.0);
+    ASSERT_EQ(cells_of(parts), (std::vector<int>{0, 1, 4 + 1}));
+    EXPECT_NEAR(parts[0].start, 0.0, TOLERANCE);
+    EXPECT_NEAR(parts[0].length, 0.5 * length, TOLERANCE);
+    EXPECT_NEAR(parts[1].start, 0.5 * length, TOLERANCE);
+    EXPECT_NEAR(parts[1].length, 0.25 * length, TOLERANCE);
+    EXPECT_NEAR(parts[2].start, 0.75 * length, TOLERANCE);
+    EXPECT_NEAR(parts[2].length, 0.25 * length, TOLERANCE);
+}
+
+TEST(Features, LineWithElevationsJoinsPartsInOneCell)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    // a bend in the same cell and layer, then a vertical part to below the
+    // bottom, then back up into the layers
+    const std::vector<Point3> line = {
+        {0.2, 0.5, 9.0}, {0.5, 0.5, 8.0}, {0.5, 0.5, -1.0}, {0.5, 0.6, 1.0}};
+    const auto parts = layer_cells_along_line(grid, layers, line);
+    ASSERT_EQ(cells_of(parts), (std::vector<int>{0, 4, 4}));
+    EXPECT_NEAR(parts[0].length, std::hypot(0.3, 1.0) + 3.0, TOLERANCE);
+    EXPECT_NEAR(parts[1].length, 5.0, TOLERANCE);
+    const double back = std::hypot(0.1, 2.0);
+    EXPECT_NEAR(parts[2].start, std::hypot(0.3, 1.0) + 9.0 + 0.5 * back, TOLERANCE);
+    EXPECT_NEAR(parts[2].length, 0.5 * back, TOLERANCE);
+}
+
+TEST(Features, ErrorsWithElevationsGiveTheReason)
+{
+    const Grid grid = squares(2);
+    const Layers layers = two_layers(grid);
+    const Grid other = squares(3);
+    auto reason = [](const auto & call)
+    {
+        try
+        {
+            call();
+        }
+        catch (const Error & error)
+        {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    EXPECT_EQ(reason([&] { layer_cells_at_points(other, layers, {}); }),
+              "the layers have 4 cells, but the grid has 9");
+    EXPECT_EQ(reason([&] { layer_cells_at_points(grid, layers, {{0.5, 0.5, NAN}}); }),
+              "point 0 is not finite");
+    EXPECT_EQ(reason([&] { layer_cells_along_line(grid, layers, {{0.5, 0.5, 1.0}}); }),
+              "the line has 1 points, but it needs at least 2");
+    EXPECT_EQ(
+        reason([&] { layer_cells_along_line(grid, layers, {{0.5, 0.5, 1.0}, {1.0, 1.0, NAN}}); }),
+        "point 1 of the line is not finite");
 }

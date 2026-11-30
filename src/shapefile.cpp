@@ -71,14 +71,30 @@ double twice_area(const std::vector<Point> & ring)
     return sum;
 }
 
+// The points of a part of a shape, and their elevations if it has them.
+struct Part
+{
+    FeatureKind kind = FeatureKind::POINT;
+    std::vector<Point> points;
+    std::vector<double> z;
+};
+
 // A ring's points counterclockwise from its first, without a last point
 // that repeats the first.
-std::vector<Point> counterclockwise(std::vector<Point> ring)
+void make_counterclockwise(Part & ring)
 {
-    if (ring.size() > 1 && ring.front().x == ring.back().x && ring.front().y == ring.back().y)
-        ring.pop_back();
-    if (twice_area(ring) < 0.0) std::reverse(ring.begin() + 1, ring.end());
-    return ring;
+    auto & points = ring.points;
+    if (points.size() > 1 && points.front().x == points.back().x &&
+        points.front().y == points.back().y)
+    {
+        points.pop_back();
+        if (!ring.z.empty()) ring.z.pop_back();
+    }
+    if (twice_area(points) < 0.0)
+    {
+        std::reverse(points.begin() + 1, points.end());
+        if (!ring.z.empty()) std::reverse(ring.z.begin() + 1, ring.z.end());
+    }
 }
 
 // The value of a feature from a row of the .dbf file.
@@ -212,38 +228,46 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
             SHPRewindObject(shapes.get(), shape.get());
         }
 
+        const bool has_z = type == SHPT_POINTZ || type == SHPT_MULTIPOINTZ || type == SHPT_ARCZ ||
+                           type == SHPT_POLYGONZ || type == SHPT_MULTIPATCH;
         // the points of each part, or of each point
-        std::vector<std::pair<FeatureKind, std::vector<Point>>> parts;
-        const auto part_points = [&](int part)
+        std::vector<Part> parts;
+        const auto points_of = [&](FeatureKind kind, int start, int end)
+        {
+            Part points{kind, {}, {}};
+            for (int vertex = start; vertex < end; vertex++)
+            {
+                points.points.push_back({shape->padfX[vertex], shape->padfY[vertex]});
+                if (has_z) points.z.push_back(shape->padfZ[vertex]);
+            }
+            return points;
+        };
+        const auto part_points = [&](FeatureKind kind, int part)
         {
             const int start = shape->nParts == 0 ? 0 : shape->panPartStart[part];
             const int end =
                 part + 1 < shape->nParts ? shape->panPartStart[part + 1] : shape->nVertices;
-            std::vector<Point> points;
-            for (int vertex = start; vertex < end; vertex++)
-                points.push_back({shape->padfX[vertex], shape->padfY[vertex]});
-            return points;
+            return points_of(kind, start, end);
         };
         if (type == SHPT_POINT || type == SHPT_POINTZ || type == SHPT_POINTM ||
             type == SHPT_MULTIPOINT || type == SHPT_MULTIPOINTZ || type == SHPT_MULTIPOINTM)
         {
             for (int vertex = 0; vertex < shape->nVertices; vertex++)
-                parts.push_back(
-                    {FeatureKind::POINT, {{shape->padfX[vertex], shape->padfY[vertex]}}});
+                parts.push_back(points_of(FeatureKind::POINT, vertex, vertex + 1));
         }
         else if (type == SHPT_ARC || type == SHPT_ARCZ || type == SHPT_ARCM)
         {
             for (int part = 0; part < std::max(shape->nParts, 1); part++)
-                parts.push_back({FeatureKind::LINE, part_points(part)});
+                parts.push_back(part_points(FeatureKind::LINE, part));
         }
         else if (polygon)
         {
             for (int part = 0; part < std::max(shape->nParts, 1); part++)
             {
-                std::vector<Point> ring = part_points(part);
-                const FeatureKind kind =
-                    twice_area(ring) > 0.0 ? FeatureKind::HOLE_POLYGON : FeatureKind::POLYGON;
-                parts.push_back({kind, counterclockwise(std::move(ring))});
+                Part ring = part_points(FeatureKind::POLYGON, part);
+                if (twice_area(ring.points) > 0.0) ring.kind = FeatureKind::HOLE_POLYGON;
+                make_counterclockwise(ring);
+                parts.push_back(std::move(ring));
             }
         }
         else if (type == SHPT_MULTIPATCH)
@@ -260,7 +284,9 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
                 const FeatureKind kind = part_type == SHPP_OUTERRING || part_type == SHPP_FIRSTRING
                                              ? FeatureKind::POLYGON
                                              : FeatureKind::HOLE_POLYGON;
-                parts.push_back({kind, counterclockwise(part_points(part))});
+                Part ring = part_points(kind, part);
+                make_counterclockwise(ring);
+                parts.push_back(std::move(ring));
             }
         }
         else
@@ -273,11 +299,12 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
         feature.spacing = spacing(row);
         feature.attribute = attribute(row);
         feature.area_limit = area_limit(row);
-        for (auto & [kind, points] : parts)
+        for (Part & part : parts)
         {
-            if (points.empty()) continue;
-            feature.kind = kind;
-            feature.points = std::move(points);
+            if (part.points.empty()) continue;
+            feature.kind = part.kind;
+            feature.points = std::move(part.points);
+            feature.z = std::move(part.z);
             features.push_back(feature);
         }
     }

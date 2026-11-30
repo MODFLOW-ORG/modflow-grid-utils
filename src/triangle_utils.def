@@ -71,3 +71,7 @@ EXPORTS
   triangle_utils_layers_disu_count
   triangle_utils_layers_disu_nodes
   triangle_utils_layers_disu_connections
+  triangle_utils_features_z
+  triangle_utils_layers_cell_nodes
+  triangle_utils_layers_point_cells
+  triangle_utils_layers_line_cells

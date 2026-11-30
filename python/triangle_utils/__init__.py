@@ -34,6 +34,8 @@ __all__ = [
     "Feature",
     "Geometry",
     "Grid",
+    "LayerCellLengths",
+    "LayerCells",
     "Layers",
     "Mesh",
     "cells_along_line",
@@ -885,6 +887,34 @@ class Disu:
 
 
 @dataclass(eq=False)
+class LayerCells:
+    """The cells in layers of points with elevations; indices are zero based,
+    and -1 outside the grid or the layers."""
+
+    # the layer and cell of each point
+    layers: np.ndarray
+    cells: np.ndarray
+    # the DISU node of its cell, or -1 if the cell is not active
+    nodes: np.ndarray
+
+
+@dataclass(eq=False)
+class LayerCellLengths:
+    """The cells in layers a line with elevations passes through; indices are
+    zero based."""
+
+    # the layer and cell of each part
+    layers: np.ndarray
+    cells: np.ndarray
+    # the DISU node of its cell, or -1 if the cell is not active
+    nodes: np.ndarray
+    # where the part starts along the line, and its length, in three
+    # dimensions
+    starts: np.ndarray
+    lengths: np.ndarray
+
+
+@dataclass(eq=False)
 class Layers:
     """Layers of a grid, each with the grid's cells, with their DISV and DISU
     data; indices are zero based."""
@@ -924,6 +954,85 @@ class Layers:
         return layer_grid(
             self.grid, top, botm, self.given_idomain, self.minimum_thickness
         )
+
+    def cells_at_points(self, points):
+        """The cells in the layers of (x, y, z) points, such as well screens'
+        ends; a point on a face or corner is in the lowest-numbered cell
+        there, and one on a bottom in the layer above it."""
+        xyz, point_pointer = _doubles(_rows(points, 3, "points", np.float64))
+        found, found_pointer = _ints(np.zeros(len(xyz)))
+        api = _api()
+        handle = self._handle()
+        try:
+            _check(
+                api.triangle_utils_layers_point_cells(
+                    handle, len(xyz), point_pointer, found_pointer
+                )
+            )
+        finally:
+            api.triangle_utils_layers_free(handle)
+        return LayerCells(*self._layer_cells(found))
+
+    def cells_along_line(self, line):
+        """The cells in the layers along a line of (x, y, z) points, such as a
+        well screen, in order, with the length of line in each, in three
+        dimensions; the line crosses into the next layer at a bottom, and
+        parts outside the grid or the layers are left out. Otherwise as
+        cells_along_line()."""
+        points, point_pointer = _doubles(_rows(line, 3, "line", np.float64))
+        api = _api()
+        handle = self._handle()
+        try:
+            found = _cell_lengths(
+                lambda result: api.triangle_utils_layers_line_cells(
+                    handle, len(points), point_pointer, result
+                )
+            )
+        finally:
+            api.triangle_utils_layers_free(handle)
+        return LayerCellLengths(
+            *self._layer_cells(found.cells), found.starts, found.lengths
+        )
+
+    def _layer_cells(self, found):
+        """The layer, cell, and DISU node of each cell in the layers, or -1."""
+        # at least 1, so that a grid without cells divides
+        cell_count = max(len(self.grid.cells), 1)
+        inside = found >= 0
+        index = np.where(inside, found, 0)
+        return (
+            np.where(inside, index // cell_count, -1).astype(np.intc),
+            np.where(inside, index % cell_count, -1).astype(np.intc),
+            np.where(inside, self.nodes.ravel()[index], -1).astype(np.intc),
+        )
+
+    def _handle(self):
+        """A C API handle of the layers, to free."""
+        layer_count, cell_count = self.botm.shape
+        # the arrays are kept while their pointers are used
+        _tops, top_pointer = _doubles(self.top)
+        _bottoms, bottom_pointer = _doubles(self.botm)
+        _domain, domain_pointer = _ints(self.idomain)
+        api = _api()
+        grid_handle = _grid_handle(self.grid)
+        try:
+            handle = LAYERS_POINTER()
+            # the thin cells are pass-through already
+            _check(
+                api.triangle_utils_grid_layers(
+                    grid_handle,
+                    layer_count,
+                    cell_count,
+                    top_pointer,
+                    bottom_pointer,
+                    domain_pointer,
+                    0.0,
+                    ctypes.byref(handle),
+                )
+            )
+        finally:
+            api.triangle_utils_grid_free(grid_handle)
+        return handle
 
     def disv_arguments(self):
         """The arguments of flopy's ModflowGwfdisv for the layers."""
@@ -1037,6 +1146,8 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
         xy, xy_pointer = _doubles(np.zeros((point_count.value, 2)))
         markers, marker_pointer = _ints(np.zeros(n))
         values = [_doubles(np.zeros(n)) for _ in range(3)]
+        has_z, has_z_pointer = _ints(np.zeros(n))
+        z, z_pointer = _doubles(np.zeros(point_count.value))
         _check(
             api.triangle_utils_features(
                 handle,
@@ -1048,6 +1159,11 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
                 xy_pointer,
                 marker_pointer,
                 *(pointer for _, pointer in values),
+            )
+        )
+        _check(
+            api.triangle_utils_features_z(
+                handle, n, has_z_pointer, point_count.value, z_pointer
             )
         )
     finally:
@@ -1062,6 +1178,7 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
             float(spacings[i]),
             float(attributes[i]),
             float(area_limits[i]),
+            z[offsets[i] : offsets[i + 1]].copy() if has_z[i] else None,
         )
         for i in range(n)
     ]

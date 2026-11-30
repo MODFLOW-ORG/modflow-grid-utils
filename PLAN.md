@@ -21,21 +21,21 @@ shapely geometries in Python), #19 (layers, with DISV and DISU arrays),
 appendix), #58 (layered DISV and DISU files from the command line), #59
 (layers with new elevations), #51 (shapefiles read in the library, with
 shapelib), #52 (GeoPackage and FlatGeobuf evaluated; the library reads
-neither).
+neither), #66 (the layer, cell, and node of points and lines with
+elevations).
 
-1. #66 the layer and node of 3D lines and points
-2. #23 ghost-node correction
-3. #43 hybrid grid, Voronoi cells around features and triangles elsewhere
-4. #44 a point feature centered in a triangle cell, evaluated before the
+1. #23 ghost-node correction
+2. #43 hybrid grid, Voronoi cells around features and triangles elsewhere
+3. #44 a point feature centered in a triangle cell, evaluated before the
    release: shipped as an option, or closed with its findings
-5. #14 grid quality report
-6. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-7. #20 different refinement by layer
-8. #15 structured grids, merging cells, and refinement by a field
-9. #21 user guide
-10. #22 Read the Docs
-11. #24 release notes
-12. #10 release and conda-forge package
+4. #14 grid quality report
+5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+6. #20 different refinement by layer
+7. #15 structured grids, merging cells, and refinement by a field
+8. #21 user guide
+9. #22 Read the Docs
+10. #24 release notes
+11. #10 release and conda-forge package
 
 ## Triangle
 
@@ -101,6 +101,12 @@ neither).
   release, so its generated headers would come from a git commit, with the
   flatbuffers headers (Apache-2.0), and ArcGIS Pro writes it only through
   GDAL-based tools or the Data Interoperability extension.
+- **Points and lines with elevations** (#66): a point is in the layer whose
+  top and bottom bound its z, the upper one on a shared bottom, and a line
+  is split where it crosses a bottom, with lengths in three dimensions; a
+  part above the top or below the last bottom is left out, and one in a
+  cell that is not active is kept, without a DISU node, for the caller to
+  place. z is taken in the model's datum and units.
 - **MODFLOW-USG DISU** (#58): the command line writes IVSD 0, so
   MODFLOW-USG takes each connection to a later layer as vertical, and FAHL
   as each face's area, a horizontal face's width times the mean thickness of
