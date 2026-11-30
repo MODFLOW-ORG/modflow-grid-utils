@@ -292,6 +292,24 @@ A well screened across several layers, as in the multi-aquifer well (MAW) packag
 
 \noindent the screen of the second well, where the clay is thickest, would be open to \screenupper~m of the upper aquifer, \screenclay~m of the clay, and \screenlower~m of the lower aquifer; the other two wells are east of the clay's edge, so their screens would be open to the two aquifers only.
 
+\section{Example: Uniform Flow Through Triangles}
+A uniform flow shows what the ghost-node correction changes. An aquifer \uflength~m long and \ufwidth~m wide, \ufthickness~m thick, with a hydraulic conductivity of \ufconductivity~meters per day (m/d), is held at heads of \ufwesthead~m at its west end and \ufeasthead~m at its east end, so the exact heads fall linearly from west to east, the flow is everywhere parallel to the x axis, and \ufexactinflow~cubic meters per day (m$^3$/d) enter at the west end. Its mesh, with triangles of no more than \ufarea~m$^2$, is refined to a maximum angle of \ufrefineangle\ degrees and improved toward \ufimproveangle\ degrees, and its \uftriangles\ triangles, centered on their centroids, are the cells of a MODFLOW 6 model; the triangles with a side on either end are held at the exact head at their centers. The script uniform\_flow.py (appendix~\ref{appendix:listings}) builds the grid and its ghost nodes:
+
+\excerpt{uniformgrid}{uniform_flow.py}
+
+\noindent and runs the model without and with them, the GNC package being one more package of the model:
+
+\excerpt{uniformrun}{uniform_flow.py}
+
+Without the correction, the flow in a triangle turns as much as \ufnonedirection\ degrees from the x axis (fig.~\ref{fig:uniformflow}\textit{A}); the heads differ from the exact heads by as much as \ufnoneheaderror~millimeters (mm), and \ufnoneinflow~m$^3$/d enter at the west end, \ufnoneinflowerror\ percent more than the exact inflow. With the \ufghostnodes\ ghost nodes, the flow is parallel to the x axis in every triangle, within $10^{\ufgncdirection}$ degrees (fig.~\ref{fig:uniformflow}\textit{B}), the heads are within $10^{\ufgncheaderror}$~mm of the exact heads, and the inflow is \ufgncinflow~m$^3$/d.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{uniform_flow.pdf}
+  \caption{Direction of flow in each triangle of an aquifer between fixed heads at its west and east ends, in which the exact flow is parallel to the x axis, with the specific discharge in some triangles (arrows). \textit{A}, without ghost-node correction. \textit{B}, with ghost-node correction}
+  \label{fig:uniformflow}
+\end{figure}
+
 \section{Using triangle-utils}
 
 triangle-utils is used from Python, from the command line, and from C, C++, and Fortran programs through its C interface, declared in triangle\_utils.h. Until its first release, it is built from its repository with pixi: \texttt{pixi run setup} and \texttt{pixi run build} build the program, the library, and its header, the Python module in the repository's python folder uses that library, and \texttt{pixi run wheel} builds a wheel of the module with the library inside it, which \texttt{pip install} installs. From the first release, the module will be installed with \texttt{pip install triangle-utils}, or \texttt{pip install triangle-utils[gis]} to read features from a GIS with geopandas. Table~\ref{tab:reference} lists each capability of this guide with its Python function, its C function, and its command.
@@ -361,6 +379,10 @@ The example of this guide is three Python scripts in the doc/UserGuide folder of
 \subsection*{valley\_files.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_files.py}
+
+\subsection*{uniform\_flow.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{uniform_flow.py}
 \end{appendix}
 
 \end{document}

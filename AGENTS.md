@@ -97,16 +97,19 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   example, which meshes the valley and builds its grid; `valley_gis.py`,
   which builds the valley's geometry from shapefiles; `valley_files.py` and
   `valley_commands.txt`, the command-line example's files, with the valley's
-  surfaces at a mesh's vertices, and commands; and
+  surfaces at a mesh's vertices, and commands; `uniform_flow.py`, the
+  example of uniform flow through triangles, which runs MODFLOW 6 (from
+  conda-forge in the `doc` environment) without and with ghost nodes; and
   `make_figures.py`, which writes the figures from `valley.py` and
-  `values.tex`, the numbers the text quotes and the lines of each excerpt.
+  `uniform_flow.py`, and `values.tex`, the numbers the text quotes and the
+  lines of each excerpt.
 - `test/` — the GoogleTest tests; `test_c_header.c`, which builds the API
   header as C; and `python/`, the pytest tests of the C API through
   `ctypes` (declared in `python/triangle_utils/_library.py`), of the Python
   module, of reading features (`test_features.py`, skipped without
   geopandas), of the installed package (`test_package.py`), of the user
-  guide's example (`test_example.py`, which runs `doc/UserGuide/valley.py`
-  and `valley_gis.py`), and of the program (`test_command_line.py`, which
+  guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
+  `valley_gis.py`, and `uniform_flow.py`), and of the program (`test_command_line.py`, which
   also runs the guide's commands), which `meson test` runs except under the
   sanitizers; the wheels run all but the program's and MODFLOW 6's.
 - `src/shapelib/` — shapelib, vendored unmodified from a release archive

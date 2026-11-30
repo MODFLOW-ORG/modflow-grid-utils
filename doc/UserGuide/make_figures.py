@@ -10,6 +10,7 @@ values to values.tex, so the guide rebuilds from the repository alone.
 import ast
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 import flopy.plot.styles as styles
@@ -24,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import triangle_utils as tu  # noqa: E402
+import uniform_flow  # noqa: E402
 from valley import (  # noqa: E402
     AQUIFER,
     BASE_EAST,
@@ -165,6 +167,8 @@ EXCERPTS = {
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
     "screens": ("valley.py", "screens = [", "screens = ["),
     "ghostnodes": ("valley.py", "triangles = tu.triangle_grid(", "gncdata ="),
+    "uniformgrid": ("uniform_flow.py", "geometry = tu.Geometry()", "ghost_nodes ="),
+    "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -991,6 +995,134 @@ def signed(value):
     return f"{value:g}".replace("-", "$-$")
 
 
+# the cells whose specific discharge is drawn: those nearest a lattice of
+# points this many across and down the aquifer
+ARROW_COLUMNS, ARROW_ROWS = 12, 4
+
+
+def uniform_flow_figure(results):
+    """The direction of flow in each triangle of the aquifer of uniform flow,
+    without and with ghost nodes, with the specific discharge in some."""
+    grid = uniform_flow.grid
+    fixed = np.zeros(len(grid.cells), dtype=bool)
+    fixed[uniform_flow.ends] = True
+    directions = {
+        gnc: np.degrees(np.arctan2(discharge[:, 1], discharge[:, 0]))
+        for gnc, (_, discharge, _) in results.items()
+    }
+    limit = np.ceil(np.abs(directions[False][~fixed]).max())
+    lattice = np.stack(
+        np.meshgrid(
+            (np.arange(ARROW_COLUMNS) + 0.5) * uniform_flow.LENGTH / ARROW_COLUMNS,
+            (np.arange(ARROW_ROWS) + 0.5) * uniform_flow.WIDTH / ARROW_ROWS,
+        ),
+        axis=-1,
+    ).reshape(-1, 2)
+    arrows = [int(np.argmin(np.hypot(*(grid.centers - p).T))) for p in lattice]
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A"], ["B"]], figsize=(6.7, 5.4), layout="constrained"
+        )
+        for letter, gnc, heading in (
+            ("A", False, "Without ghost-node correction"),
+            ("B", True, "With ghost-node correction"),
+        ):
+            ax = axd[letter]
+            values = np.where(fixed, np.nan, directions[gnc])
+            shading = PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                array=values,
+                cmap="RdBu_r",
+                edgecolors="0.45",
+                linewidths=0.25,
+            )
+            shading.set_clim(-limit, limit)
+            shading.cmap.set_bad("0.8")
+            ax.add_collection(shading)
+            discharge = results[gnc][1][arrows]
+            ax.quiver(
+                *grid.centers[arrows].T,
+                *discharge.T,
+                angles="xy",
+                pivot="middle",
+                color="black",
+                width=0.003,
+            )
+            ax.set_aspect("equal")
+            ax.set_xlim(0, uniform_flow.LENGTH)
+            ax.set_ylim(0, uniform_flow.WIDTH)
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.ylabel(ax=ax, label="y, in meters")
+        styles.xlabel(ax=axd["B"], label="x, in meters")
+        bar = fig.colorbar(
+            shading, ax=list(axd.values()), location="bottom", shrink=0.6, pad=0.02
+        )
+        bar.set_label("Direction of flow, in degrees counterclockwise from the x axis")
+        handles = [
+            Patch(facecolor="0.8", edgecolor="0.45", label="Fixed-head cell"),
+            plt.Line2D(
+                [],
+                [],
+                color="black",
+                marker=r"$\rightarrow$",
+                ms=8,
+                ls="none",
+                label="Specific discharge",
+            ),
+        ]
+        explanation(fig, handles, columns=2)
+        save(fig, "uniform_flow.pdf")
+        plt.close(fig)
+    return limit
+
+
+def up(value, digits=1):
+    """A largest value rounded up, so the text's bound stays true."""
+    scale = 10.0**digits
+    return f"{np.ceil(value * scale) / scale:.{digits}f}"
+
+
+def uniform_flow_values(results, direction_limit):
+    """The values the text quotes of the aquifer of uniform flow."""
+    interior = np.setdiff1d(np.arange(len(uniform_flow.grid.cells)), uniform_flow.ends)
+    values = {
+        "uflength": f"{uniform_flow.LENGTH:,.0f}",
+        "ufwidth": f"{uniform_flow.WIDTH:,.0f}",
+        "ufthickness": f"{uniform_flow.THICKNESS:g}",
+        "ufconductivity": f"{uniform_flow.CONDUCTIVITY:g}",
+        "ufwesthead": f"{uniform_flow.WEST_HEAD:g}",
+        "ufeasthead": f"{uniform_flow.EAST_HEAD:g}",
+        "ufarea": f"{uniform_flow.MAXIMUM_AREA:,.0f}",
+        "ufrefineangle": f"{uniform_flow.REFINE_ANGLE:g}",
+        "ufimproveangle": f"{uniform_flow.IMPROVE_ANGLE:g}",
+        "uftriangles": f"{len(uniform_flow.grid.cells):,}",
+        "ufghostnodes": f"{len(uniform_flow.ghost_nodes.weights):,}",
+        "ufexactinflow": f"{uniform_flow.exact_inflow:.2f}",
+        "ufdirectionlimit": f"{direction_limit:g}",
+    }
+    for gnc, name in ((False, "none"), (True, "gnc")):
+        heads, discharge, inflow = results[gnc]
+        direction = np.degrees(
+            np.arctan2(discharge[interior, 1], discharge[interior, 0])
+        )
+        # in millimeters, degrees, and percent
+        errors = {
+            "headerror": 1000 * np.abs(heads - uniform_flow.exact_heads).max(),
+            "direction": np.abs(direction).max(),
+            "inflowerror": 100
+            * abs(inflow - uniform_flow.exact_inflow)
+            / uniform_flow.exact_inflow,
+        }
+        values[f"uf{name}inflow"] = f"{inflow:.2f}"
+        for key, error in errors.items():
+            # with ghost nodes, the power of ten the error is below
+            values[f"uf{name}{key}"] = (
+                int(np.ceil(np.log10(error))) if gnc else up(error)
+            )
+    return values
+
+
 def main():
     check_names()
     FIGURES.mkdir(exist_ok=True)
@@ -1037,6 +1169,12 @@ def main():
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
     connections_figure(grid, tu.triangle_grid(delaunay))
+    with tempfile.TemporaryDirectory() as workspace:
+        flow = {
+            gnc: uniform_flow.run(Path(workspace) / str(gnc), gnc)
+            for gnc in (False, True)
+        }
+    direction_limit = uniform_flow_figure(flow)
     layers_figure(grid, delaunay, layers)
     cover_figure(refined)
     # the class puts this page in place of the agency logo on the cover
@@ -1177,6 +1315,7 @@ def main():
         # the faces between active cells in the triangles' layers
         "trianglefaces": f"{int((triangle_layers.disu.ihc == 1).sum()) // 2:,}",
         "ghostnodes": f"{len(ghost_nodes.weights):,}",
+        **uniform_flow_values(flow, direction_limit),
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],
         "triangleversion": tu.version()[1],
