@@ -54,8 +54,9 @@ std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & p
 // The cell in the layers (layer * cell_count + cell) containing each point
 // with an elevation, or -1 outside the grid or the layers; a point on a
 // face or corner is in the lowest-numbered cell there, and one on a bottom
-// in the layer above it unless that layer has no thickness. Throws Error if
-// the layers are not of the grid or a point is not finite.
+// in the layer above it; a layer without thickness holds it only where no
+// layer with thickness does. Throws Error if the layers are not of the grid
+// or a point is not finite.
 std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
                                        const std::vector<Point3> & points);
 

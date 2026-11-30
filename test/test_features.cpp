@@ -511,6 +511,10 @@ TEST(Features, LayerWithoutThicknessHoldsNoPart)
     const auto parts = layer_cells_along_line(grid, layers, {{0.2, 0.5, 10.0}, {0.8, 0.5, 10.0}});
     ASSERT_EQ(cells_of(parts), (std::vector<int>{4}));
     EXPECT_NEAR(parts[0].length, 0.6, TOLERANCE);
+    // where every layer has no thickness, the first holds it
+    const Layers none = layer_grid(grid, 2, std::vector<double>(4, 10.0),
+                                   std::vector<double>(8, 10.0), std::vector<int>(8, -1), 0.0);
+    EXPECT_EQ(layer_cells_at_points(grid, none, {{0.5, 0.5, 10.0}}), (std::vector<int>{0}));
 }
 
 TEST(Features, VerticalLineOnAFaceIsInTheLowestNumberedCell)

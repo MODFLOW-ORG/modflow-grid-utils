@@ -102,12 +102,12 @@ elevations).
   flatbuffers headers (Apache-2.0), and ArcGIS Pro writes it only through
   GDAL-based tools or the Data Interoperability extension.
 - **Points and lines with elevations** (#66): a point is in the layer whose
-  top and bottom bound its z, the upper one with thickness on a shared
-  bottom, and a line
-  is split where it crosses a bottom, with lengths in three dimensions; a
-  part above the top or below the last bottom is left out, and one in a
-  cell that is not active is kept, without a DISU node, for the caller to
-  place. z is taken in the model's datum and units.
+  top and bottom bound its z, the upper one on a shared bottom; a layer
+  without thickness holds it only where no layer with thickness does. A
+  line is split where it crosses a bottom, with lengths in three
+  dimensions; a part above the top or below the last bottom is left out,
+  and one in a cell that is not active is kept, without a DISU node, for
+  the caller to place. z is taken in the model's datum and units.
 - **MODFLOW-USG DISU** (#58): the command line writes IVSD 0, so
   MODFLOW-USG takes each connection to a later layer as vertical, and FAHL
   as each face's area, a horizontal face's width times the mean thickness of

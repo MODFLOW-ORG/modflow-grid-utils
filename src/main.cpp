@@ -267,8 +267,8 @@ same options. Each cell is printed as its layer, its cell, numbered as in the
 DISV file, and its DISU node, numbered as in the DISU file, or 0 for a cell
 that is not active; a point outside the grid, above the top, or below the
 last bottom prints 0 0 0. A point on a face or corner is in the
-lowest-numbered cell there, and one on a bottom in the layer above it,
-unless that layer has no thickness.
+lowest-numbered cell there, and one on a bottom in the layer above it; a
+layer without thickness holds it only where no layer with thickness does.
 
 For points, print each point's number and its cell. For a line, print each
 cell, where its part starts along the line, and its length, both in three

@@ -532,8 +532,9 @@ int triangle_utils_layers_cell_nodes(const TriangleUtilsLayers * layers, int val
 /* The cell in the layers (layer * cell_count + cell) containing each of
    point_count points of x, y, and z, or -1 outside the grid, above the top,
    or below the last bottom; a point on a face or corner is in the
-   lowest-numbered cell there, and one on a bottom in the layer above it,
-   unless that layer has no thickness. cells has point_count values. */
+   lowest-numbered cell there, and one on a bottom in the layer above it; a
+   layer without thickness holds it only where no layer with thickness
+   does. cells has point_count values. */
 int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int point_count,
                                       const double * point_xyz, int * cells);
 

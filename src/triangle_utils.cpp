@@ -315,7 +315,7 @@ void check_matches(int given, std::size_t actual, const char * name, const char 
     }
 }
 
-// Copy point_count points from x and y in turn.
+// Copy point_count points from x, y, and z in turn.
 std::vector<triangle_utils::Point3> copy_points3(int point_count, const double * point_xyz)
 {
     check_count(point_count, "point");
@@ -326,6 +326,7 @@ std::vector<triangle_utils::Point3> copy_points3(int point_count, const double *
     return points;
 }
 
+// Copy point_count points from x and y in turn.
 std::vector<triangle_utils::Point> copy_points(int point_count, const double * point_xy)
 {
     check_count(point_count, "point");
