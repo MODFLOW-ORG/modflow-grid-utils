@@ -240,8 +240,8 @@ void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> &
             if (marked == 0) continue;
             const auto & t = mesh.triangles[triangle];
             bool obtuse = false;
-            // past the right angles whose circumcenter is joined to the
-            // edge's midpoint
+            // obtuse past the right angles whose circumcenter is joined to
+            // the edge's midpoint
             for (int corner = 0; corner < 3; corner++)
                 obtuse = obtuse ||
                          2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) >

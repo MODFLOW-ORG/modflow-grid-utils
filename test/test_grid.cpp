@@ -1,9 +1,9 @@
-// Tests the Voronoi, triangle, and hybrid grids: cells are clockwise and
-// convex, do not overlap, cover the mesh, write each vertex once, and connect
-// centers perpendicular to their shared faces; a hybrid grid centers a cell
-// on each feature vertex, grows its Voronoi cells past obtuse triangles, and
-// needs ghost nodes only where its zones meet; its cells are simple, with
-// their centers inside.
+// Tests the Voronoi, triangle, and hybrid grids: cells are clockwise and,
+// but for some hybrid cells, convex, do not overlap, cover the mesh, write
+// each vertex once, and connect centers perpendicular to their shared faces;
+// a hybrid grid centers a cell on each feature vertex, grows its Voronoi
+// cells past obtuse triangles, and needs ghost nodes only where its zones
+// meet; its cells are simple, with their centers inside.
 
 #include <algorithm>
 #include <cmath>
