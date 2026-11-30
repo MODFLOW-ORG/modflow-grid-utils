@@ -121,14 +121,29 @@ std::pair<std::vector<int>, std::vector<char>> voronoi_parts(const Grid & grid, 
 
 double cross(const Point & a, const Point & b, const Point & c);
 
-// Whether a cell's sides cross or touch only at their shared corners, and,
-// for a cell from a triangle, its center is inside it, off its sides; a
-// Voronoi cell on the boundary is centered on its side.
+// Whether a cell's sides cross or touch only at their shared corners and do
+// not double back, and, for a cell from a triangle, its center is inside it,
+// off its sides and corners; a Voronoi cell on the boundary is centered on
+// its side.
 bool simple_with_center_inside(const Grid & grid, std::size_t cell)
 {
     std::vector<Point> corners;
     for (const int vertex : grid.cells[cell]) corners.push_back(grid.vertices[vertex]);
     const std::size_t n = corners.size();
+    // a cross product this small, for sides this long, is on one line
+    auto on_line = [](double product, double length)
+    { return std::abs(product) <= 1e-12 * length * length; };
+    for (std::size_t i = 0; i < n; i++)
+    {
+        const Point & a = corners[i];
+        const Point & b = corners[(i + 1) % n];
+        const Point & c = corners[(i + 2) % n];
+        const double length = std::hypot(b.x - a.x, b.y - a.y) + std::hypot(c.x - b.x, c.y - b.y);
+        // the next side turning back along this one
+        if (on_line(cross(a, b, c), length) &&
+            (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0.0)
+            return false;
+    }
     for (std::size_t i = 0; i < n; i++)
         for (std::size_t j = i + 1; j < n; j++)
         {
@@ -139,7 +154,9 @@ bool simple_with_center_inside(const Grid & grid, std::size_t cell)
             const Point & d = corners[(j + 1) % n];
             const double ab_c = cross(a, b, c), ab_d = cross(a, b, d);
             const double cd_a = cross(c, d, a), cd_b = cross(c, d, b);
-            if (ab_c == 0.0 && ab_d == 0.0)
+            const double length =
+                std::hypot(b.x - a.x, b.y - a.y) + std::hypot(d.x - c.x, d.y - c.y);
+            if (on_line(ab_c, length) && on_line(ab_d, length))
             {
                 // on one line, they cross only if they overlap along it
                 const double ux = b.x - a.x, uy = b.y - a.y;
@@ -165,7 +182,7 @@ bool simple_with_center_inside(const Grid & grid, std::size_t cell)
         const double length = std::hypot(b.x - a.x, b.y - a.y);
         const double along =
             ((center.x - a.x) * (b.x - a.x) + (center.y - a.y) * (b.y - a.y)) / (length * length);
-        if (along > 0.0 && along < 1.0 && std::abs(cross(a, b, center)) / length < TOLERANCE)
+        if (along >= 0.0 && along <= 1.0 && std::abs(cross(a, b, center)) / length < TOLERANCE)
             return false;
     }
     return crossings % 2 == 1;

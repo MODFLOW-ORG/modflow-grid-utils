@@ -9,12 +9,12 @@ Cases:
   - test_example : the valley's Voronoi grid matches its DISV arrays, its
                    connections are symmetric, its hybrid grid centers a
                    Voronoi cell on each feature vertex, covers the valley,
-                   and has ghost nodes in its layers,
-                   each stream's cells run in order to the confluence's
-                   cell, one of the river's, and
-                   its layers make the clay's thin cells pass-through and
-                   leave them out of the DISU nodes; a raised clay base
-                   makes more pass-through, and the first restores them.
+                   and has ghost nodes in its layers, each stream's cells
+                   run in order to the confluence's cell, one of the
+                   river's, and its layers make the clay's thin cells
+                   pass-through and leave them out of the DISU nodes; a
+                   raised clay base makes more pass-through, and the first
+                   restores them.
   - test_gis     : the valley's geometry read from shapefiles meshes to the
                    same mesh as its coordinates, and the library's reader
                    gives the streams geopandas does (skipped without

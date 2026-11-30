@@ -33,7 +33,7 @@ constexpr double AREA_FRACTION = 1e-9;
 // the narrowest square of the vertices near segments, as a fraction of the
 // largest coordinate, and the most points along the segments
 constexpr double SQUARE_FRACTION = 1e-12;
-constexpr double MAXIMUM_POINTS = 1e7;
+constexpr double MAXIMUM_POINTS = 1e6;
 
 Point midpoint(const Point & a, const Point & b)
 {
@@ -240,9 +240,12 @@ void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> &
             if (marked == 0) continue;
             const auto & t = mesh.triangles[triangle];
             bool obtuse = false;
+            // past the right angles whose circumcenter is joined to the
+            // edge's midpoint
             for (int corner = 0; corner < 3; corner++)
-                obtuse = obtuse || angle(v[t[corner]], v[t[(corner + 1) % 3]],
-                                         v[t[(corner + 2) % 3]]) > 90.0 + ANGLE_TOLERANCE;
+                obtuse = obtuse ||
+                         2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) >
+                             180.0 + ANGLE_TOLERANCE;
             if (!obtuse) continue;
             // one marked vertex is cut off across its corner, which needs
             // no circumcenter
@@ -589,6 +592,9 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
         throw Error(message("the mesh has ", mesh.segments.size(), " segments but ",
                             mesh.segment_markers.size(), " segment markers"));
     const auto & v = mesh.vertices;
+    for (std::size_t vertex = 0; vertex < v.size(); vertex++)
+        if (!std::isfinite(v[vertex].x) || !std::isfinite(v[vertex].y))
+            throw Error(message("vertex ", vertex, " has a coordinate that is not finite"));
     std::vector<std::array<int, 2>> features;
     std::vector<char> found(v.size(), 0);
     for (std::size_t segment = 0; segment < mesh.segments.size(); segment++)
@@ -606,10 +612,8 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
     }
     if (distance > 0.0 && !features.empty())
     {
-        // the segments in squares at least as wide as the distance, at
-        // points along each no farther apart than a square, so a vertex
-        // within the distance is two squares or less from one; the squares
-        // are wide enough for their indices and the points' count to fit
+        // points along the segments a square apart, so a vertex within the
+        // distance is two squares or less from one
         double extent = 0.0, length = 0.0;
         for (const Point & p : v) extent = std::max({extent, std::abs(p.x), std::abs(p.y)});
         for (const auto & f : features)

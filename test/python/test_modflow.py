@@ -28,15 +28,15 @@ Cases:
                          with -n, in DISV and DISU, it gives the linear head,
                          and so does the MODFLOW-USG GNC file in mfusg and
                          mfusgt, where installed.
+  - test_ghost_nodes_uniform_flow : a refined and improved triangle grid on
+                         centroids misses the uniform specific discharge and
+                         the inflow without ghost nodes, and gives them, and
+                         the linear head, with them.
   - test_hybrid_grid_uniform_flow : a hybrid grid of a refined and improved
                          mesh, Voronoi cells around a line and triangles
                          elsewhere, misses the uniform flow without ghost
                          nodes, and gives it, in DISV and DISU, with the
                          ghost nodes of its triangles and the cells between.
-  - test_ghost_nodes_uniform_flow : a refined and improved triangle grid on
-                         centroids misses the uniform specific discharge and
-                         the inflow without ghost nodes, and gives them, and
-                         the linear head, with them.
 """
 
 import itertools

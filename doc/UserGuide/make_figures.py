@@ -1404,7 +1404,6 @@ def main():
         "hybridtriangles": f"{int((kinds == 2).sum()):,}",
         "hybridcells": f"{len(hybrid.cells):,}",
         "hybridghostnodes": f"{len(hybrid_ghost_nodes.weights):,}",
-        "hybridleftout": hybrid_ghost_nodes.left_out,
         "hybridobtuse": int(
             (delaunay_improved.largest_angles() > IMPROVE_ANGLE + 1e-6).sum()
         ),
