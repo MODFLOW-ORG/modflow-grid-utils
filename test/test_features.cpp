@@ -370,6 +370,23 @@ TEST(Features, PointsAreInTheCellsThatContainThem)
         EXPECT_EQ(voronoi.sources[at_vertices[vertex]], static_cast<int>(vertex));
 }
 
+TEST(Features, PointsOnAFaceOrCornerAreInTheCellWithTheClosestCenter)
+{
+    Grid grid = squares(3);
+    // cell 1's center nearer its face with cell 0, and cell 8's nearer its
+    // corner with cells 4, 5, and 7
+    grid.centers[1] = {1.2, 0.5};
+    grid.centers[8] = {2.1, 2.1};
+    const auto cells = cells_at_points(grid, {{1.0, 0.5}, {2.0, 2.0}, {1.0, 2.0}});
+    // the last is on the corner of cells 3, 4, 6, and 7, equally far from all
+    EXPECT_EQ(cells, (std::vector<int>{1, 8, 3}));
+    // the same in the layers
+    const Layers layers =
+        layer_grid(grid, 1, std::vector<double>(9, 1.0), std::vector<double>(9, 0.0), {}, 0.0);
+    EXPECT_EQ(layer_cells_at_points(grid, layers, {{1.0, 0.5, 0.5}, {2.0, 2.0, 0.5}}),
+              (std::vector<int>{1, 8}));
+}
+
 // A mesh of segments alone, with marker 1, for the chaining.
 Mesh segments_mesh(const std::vector<Point> & vertices,
                    const std::vector<std::array<int, 2>> & segments)

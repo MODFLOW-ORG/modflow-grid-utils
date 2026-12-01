@@ -259,17 +259,17 @@ constexpr const char * CELLS_USAGE = R"(usage: triangle-utils cells [options] <b
 Find the cells of the grid of the mesh in <base>.node and <base>.ele that
 points contain, or that a line or the segments of <base>.poly with a marker
 pass through. For points, such as wells, print each point's number and its
-cell, numbered from 1 as in the DISV file, or 0 outside the grid; a point on
-a face or corner is in the lowest-numbered cell there. For a line or
-segments, print each cell, where its part starts along the line or segments,
-and its length. A .shp file of lines prints the cells of each line in turn,
-and a .shp file of points those of its points. Along a line, such as a
-river, the cells are in order, and a cell the line enters twice is printed
-twice; a part along a face is in the cell on the line's left, or on its
-right where none is on the left. On
-segments, such as a boundary, each cell is printed once, with its length of
-segment summed, in the order the segments were digitized; a segment between
-two cells is in only one of them.
+cell, numbered from 1 as in the DISV file, or 0 outside the grid; a point on a
+face or corner is in the cell there with the closest center, the
+lowest-numbered on a tie. For a line or segments, print each cell, where its
+part starts along the line or segments, and its length. A .shp file of lines
+prints the cells of each line in turn, and a .shp file of points those of its
+points. Along a line, such as a river, the cells are in order, and a cell the
+line enters twice is printed twice; a part along a face is in the cell on the
+line's left, or on its right where none is on the left. On segments, such as a
+boundary, each cell is printed once, with its length of segment summed, in the
+order the segments were digitized; a segment between two cells is in only one
+of them.
 
 Options:
   -h, --help              show this help
@@ -290,10 +290,11 @@ screens, or that a line with elevations passes through, such as a screen or
 a horizontal well. The grid and layers are those disv and disu build from the
 same options. Each cell is printed as its layer, its cell, numbered as in the
 DISV file, and its DISU node, numbered as in the DISU file, or 0 for a cell
-that is not active; a point outside the grid, above the top, or below the
-last bottom prints 0 0 0. A point on a face or corner is in the
-lowest-numbered cell there, and one on a bottom in the layer above it; a
-layer without thickness holds it only where no layer with thickness does.
+that is not active; a point outside the grid, above the top, or below the last
+bottom prints 0 0 0. A point on a face or corner is in the cell there with the
+closest center, the lowest-numbered on a tie, and one on a bottom in the layer
+above it; a layer without thickness holds it only where no layer with thickness
+does.
 
 For points, print each point's number and its cell. For a line, print each
 cell, where its part starts along the line, and its length, both in three
