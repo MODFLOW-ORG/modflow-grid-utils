@@ -24,7 +24,8 @@ shapelib), #52 (GeoPackage and FlatGeobuf evaluated; the library reads
 neither), #66 (the layer, cell, and node of points and lines with
 elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
 centered in a triangle, evaluated and not added), #72 (the guide's
-example of a pumping well in a triangle grid and a hybrid grid).
+example of a pumping well in a triangle grid and a hybrid grid), #78
+(clearer sentences in the guide).
 
 1. #73 a point on a face or corner in the cell with the closest center
 2. #74 the cells on both sides of a line along a face
