@@ -25,14 +25,15 @@ neither), #66 (the layer, cell, and node of points and lines with
 elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
 centered in a triangle, evaluated and not added).
 
-1. #14 grid quality report
-2. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-3. #20 different refinement by layer
-4. #15 structured grids, merging cells, and refinement by a field
-5. #21 user guide
-6. #22 Read the Docs
-7. #24 release notes
-8. #10 release and conda-forge package
+1. #72 the guide steers wells in a triangle grid to the hybrid grid
+2. #14 grid quality report
+3. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+4. #20 different refinement by layer
+5. #15 structured grids, merging cells, and refinement by a field
+6. #21 user guide
+7. #22 Read the Docs
+8. #24 release notes
+9. #10 release and conda-forge package
 
 ## Triangle
 
@@ -133,7 +134,8 @@ centered in a triangle, evaluated and not added).
   in DISV and DISU.
 - **A well centered in a triangle** (#44): not added; the hybrid grid
   (#43) gives a well its own cell center in a triangle grid, as accurately
-  and with no limit on the triangles around it. An equilateral triangle
+  and with no limit on the triangles around it; the guide is to say so
+  (#72). An equilateral triangle
   around the well, as a polygon of three points, keeps its shape when
   vertices move, since its corners are on segments, but stays whole only
   where the triangles around it may be larger. In 40 random cases it
