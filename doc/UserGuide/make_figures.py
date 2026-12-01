@@ -26,6 +26,7 @@ sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import triangle_utils as tu  # noqa: E402
 import uniform_flow  # noqa: E402
+import well_flow  # noqa: E402
 from valley import (  # noqa: E402
     AQUIFER,
     BASE_EAST,
@@ -180,6 +181,7 @@ EXCERPTS = {
     "ghostnodes": ("valley.py", "triangles = tu.triangle_grid(", "gncdata ="),
     "uniformgrid": ("uniform_flow.py", "geometry = tu.Geometry()", "ghost_nodes ="),
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
+    "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -1204,6 +1206,102 @@ def uniform_flow_values(results, direction_limit):
     return values
 
 
+# the half width of the windows around the well, in meters
+WELL_FLOW_WINDOW = 60.0
+
+
+def well_flow_errors(results):
+    """For each grid, the head error at each cell's center, in meters, and
+    whether each cell is neither the well's nor held at a fixed head."""
+    errors = {}
+    for name, (heads, well, edge) in results.items():
+        grid = well_flow.grids[name]
+        distance = np.hypot(*grid.centers.T)
+        error = heads - well_flow.thiem(np.maximum(distance, 1e-12))
+        free = np.ones(len(grid.cells), dtype=bool)
+        free[edge] = False
+        free[well] = False
+        errors[name] = (error, free, distance)
+    return errors
+
+
+def well_flow_figure(results, errors):
+    """The head error in the cells around the well, in the triangle grid and
+    the hybrid grid."""
+    limit = max(
+        np.abs(e[f & (d < WELL_FLOW_WINDOW * 1.5)]).max() for e, f, d in errors.values()
+    )
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"]], figsize=(6.7, 3.9), layout="constrained"
+        )
+        for letter, name, heading in (
+            ("A", "triangles", "Triangles, well on a corner"),
+            ("B", "hybrid", "Hybrid grid, well at a cell center"),
+        ):
+            ax = axd[letter]
+            grid = well_flow.grids[name]
+            error, free, _ = errors[name]
+            shading = PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                array=np.where(free, error, np.nan),
+                cmap="RdBu_r",
+                edgecolors="0.45",
+                linewidths=0.25,
+            )
+            shading.set_clim(-limit, limit)
+            shading.cmap.set_bad("0.8")
+            ax.add_collection(shading)
+            ax.plot(0.0, 0.0, "o", color="black", ms=2.5)
+            ax.set_aspect("equal")
+            ax.set_xlim(-WELL_FLOW_WINDOW, WELL_FLOW_WINDOW)
+            ax.set_ylim(-WELL_FLOW_WINDOW, WELL_FLOW_WINDOW)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        bar = fig.colorbar(
+            shading, ax=list(axd.values()), location="bottom", shrink=0.6, pad=0.02
+        )
+        bar.set_label("Head minus the Thiem head, in meters")
+        handles = [
+            Patch(facecolor="0.8", edgecolor="0.45", label="Well's cell"),
+            well_handle(),
+        ]
+        explanation(fig, handles)
+        save(fig, "well_flow.pdf")
+        plt.close(fig)
+
+
+def well_flow_values(results, errors):
+    """The values the text quotes of the pumping well."""
+    triangles = well_flow.grids["triangles"]
+    corner = int(np.argmin(np.hypot(*triangles.vertices.T)))
+    # the distance from the well to its cell's center, in meters
+    offset = np.hypot(*triangles.centers[results["triangles"][1]])
+    values = {
+        "wfradius": f"{well_flow.RADIUS:,.0f}",
+        "wfthickness": f"{well_flow.THICKNESS:g}",
+        "wfconductivity": f"{well_flow.CONDUCTIVITY:g}",
+        "wfrate": f"{well_flow.RATE:,.0f}",
+        "wfringradius": f"{well_flow.RING_RADIUS:g}",
+        "wfringpoints": f"{well_flow.RING_POINTS}",
+        "wfringarea": f"{well_flow.RING_AREA:g}",
+        "wfhybriddistance": f"{well_flow.HYBRID_DISTANCE:g}",
+        "wfwindow": f"{WELL_FLOW_WINDOW:g}",
+        "wfringdrawdown": f"{-well_flow.thiem(well_flow.RING_RADIUS):.1f}",
+        "wfcorner": sum(corner in cell for cell in triangles.cells),
+        "wfcornerdistance": f"{offset:.1f}",
+    }
+    for name in ("triangles", "hybrid"):
+        error, free, distance = errors[name]
+        inside = free & (distance < well_flow.RING_RADIUS)
+        outside = free & (distance >= well_flow.RING_RADIUS)
+        values[f"wf{name}cells"] = f"{len(well_flow.grids[name].cells):,}"
+        values[f"wf{name}inside"] = up(np.abs(error[inside]).max(), 2)
+        values[f"wf{name}outside"] = up(np.abs(error[outside]).max(), 2)
+    return values
+
+
 def main():
     check_names()
     FIGURES.mkdir(exist_ok=True)
@@ -1256,7 +1354,13 @@ def main():
             gnc: uniform_flow.run(Path(workspace) / str(gnc), gnc)
             for gnc in (False, True)
         }
+        wells = {
+            name: well_flow.run(Path(workspace) / name, grid)
+            for name, grid in well_flow.grids.items()
+        }
     direction_limit = uniform_flow_figure(flow)
+    well_errors = well_flow_errors(wells)
+    well_flow_figure(wells, well_errors)
     layers_figure(grid, delaunay, layers)
     cover_figure(refined)
     # the class puts this page in place of the agency logo on the cover
@@ -1408,6 +1512,7 @@ def main():
             (delaunay_improved.largest_angles() > IMPROVE_ANGLE + 1e-6).sum()
         ),
         **uniform_flow_values(flow, direction_limit),
+        **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],
         "triangleversion": tu.version()[1],

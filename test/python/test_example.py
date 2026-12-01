@@ -1,6 +1,6 @@
 """
-Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py, and
-uniform_flow.py.
+Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
+uniform_flow.py, and well_flow.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -22,6 +22,10 @@ Cases:
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
+  - test_well_flow : a well on a triangle's corner is off its cell's center
+                   and misses the Thiem heads; in the hybrid grid it is at
+                   its cell's center and misses them by much less (skipped
+                   without mf6).
 """
 
 import runpy
@@ -160,3 +164,24 @@ def test_uniform_flow(tmp_path):
             assert head_error > 1e-3
             assert discharge_error > 1e-2 * exact
             assert inflow_error > 0.1
+
+
+def test_well_flow(tmp_path):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    example = runpy.run_path(str(GUIDE / "well_flow.py"))
+    errors = {}
+    for name, grid in example["grids"].items():
+        heads, well, edge = example["run"](tmp_path / name, grid)
+        distance = np.hypot(*grid.centers.T)
+        others = np.setdiff1d(np.arange(len(grid.cells)), np.append(edge, well))
+        near = others[distance[others] < example["RING_RADIUS"]]
+        far = others[distance[others] >= example["RING_RADIUS"]]
+        error = np.abs(heads - example["thiem"](np.maximum(distance, 1e-12)))
+        errors[name] = (distance[well], error[near].max(), error[far].max())
+    offset, near, far = errors["triangles"]
+    hybrid_offset, hybrid_near, hybrid_far = errors["hybrid"]
+    assert offset > 1.0
+    assert hybrid_offset < 1e-9
+    assert hybrid_near < near / 4
+    assert hybrid_far < far / 2
