@@ -343,8 +343,7 @@ void add_shared(int left, int right, double start, double length, std::vector<Ce
 {
     const std::size_t n = parts.size();
     if (n >= 2 && !outside && parts[n - 2].shared && parts[n - 1].shared &&
-        parts[n - 2].cell == left && parts[n - 1].cell == right &&
-        parts[n - 2].start == parts[n - 1].start)
+        parts[n - 2].cell == left && parts[n - 1].cell == right)
     {
         parts[n - 2].length += length;
         parts[n - 1].length += length;

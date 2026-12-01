@@ -36,7 +36,8 @@ struct CellLength
 // on the line's left, or on its right where none is on the left, as along
 // the boundary; a cell on the left thinner than a millionth of the part is
 // passed over. With both_sides, a part along a face two cells share is in
-// both, the left first, each with the part's length and marked shared.
+// both, the left first, each with the part's length and marked shared; a
+// part inside a cell that thin is shared by the cells on either side.
 // Parts outside the grid are left out. Throws Error if the line has fewer
 // than 2 points or a point not finite.
 std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line,

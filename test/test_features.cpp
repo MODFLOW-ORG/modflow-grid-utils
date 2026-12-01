@@ -190,6 +190,14 @@ TEST(Features, LineAlongFacesIsInBothCellsWhenAsked)
     // without the option, as before
     for (const CellLength & part : cells_along_line(grid, {{1.0, 0.0}, {1.0, 2.0}}))
         EXPECT_FALSE(part.shared);
+    // down the face, the left is cell 1; then off it, through cell 0, a part
+    // of its own, not joined to cell 0's shared part
+    const auto down = cells_along_line(grid, {{1.0, 1.0}, {1.0, 0.5}, {0.5, 0.25}}, true);
+    ASSERT_EQ(cells_of(down), (std::vector<int>{1, 0, 0}));
+    EXPECT_TRUE(down[0].shared);
+    EXPECT_TRUE(down[1].shared);
+    EXPECT_FALSE(down[2].shared);
+    EXPECT_NEAR(down[2].length, std::hypot(0.5, 0.25), TOLERANCE);
 }
 
 TEST(Features, LineThatLeavesAndReturnsEntersTheCellTwice)

@@ -1621,8 +1621,9 @@ int cells_command(const std::vector<std::string> & arguments)
                                                  lengths.data()));
         std::vector<int> shared(cells.size());
         check_status(triangle_utils_cell_lengths_shared(result.get(), count, shared.data()));
-        std::cout << "# cell, start, and length" << (both_sides ? ", and shared," : "") << " along "
-                  << along << "\n";
+        std::cout << (both_sides ? "# cell, start, length, and shared"
+                                 : "# cell, start, and length")
+                  << " along " << along << "\n";
         for (std::size_t i = 0; i < cells.size(); i++)
         {
             std::cout << cells[i] + 1 << " " << starts[i] << " " << lengths[i];
