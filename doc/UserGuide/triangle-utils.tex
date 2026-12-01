@@ -264,7 +264,7 @@ The Streamflow-Routing (SFR) package of MODFLOW 6 needs the cells a river passes
 
 A river network is often digitized as several lines, as a polyline shapefile gives it, with a line for each stream. Each line is added to the geometry with the same spacing and marker, and the cells along each are found in turn, so each stream's reaches are in order from its first point to its last. The valley's tributary enters across the east boundary and joins the river at the river's second bend from the north. The point the two lines share becomes one vertex of the mesh, and so the center of one cell, which holds a reach of each: the cell where the tributary's last reach flows into the river in the SFR package's connections. The cells on the segments with the streams' marker are the same cells, but they come back in three chains that break where the streams meet: the river above the confluence, the river below it, and the tributary. Stream reaches are found with the cells along each stream's line, and the cells on marked segments are used for boundaries, which do not branch.
 
-Figure~\ref{fig:features} shows the cells of the streams and the boundary in the Voronoi grid of Figure~\ref{fig:voronoi}. The river's \riverlength~m pass through \rivercells\ cells and the tributary's \tributarylength~m through \tributarycells\ cells, each centered on the stream's vertices, and the boundary's \boundarylength~m through \boundarycells\ cells. A boundary cell's length is half the distance to the boundary vertex on each side of its own. Each well is the center of its ring, a vertex of the mesh, so its cell is centered on the well.
+Figure~\ref{fig:features} shows the cells of the streams and the boundary in the Voronoi grid of Figure~\ref{fig:voronoi}. The river's \riverlength~m pass through \rivercells\ cells and the tributary's \tributarylength~m through \tributarycells\ cells, each centered on the stream's vertices, and the boundary's \boundarylength~m through \boundarycells\ cells. A boundary cell's length is half the distance to the boundary vertex on each side of its own. Each well is the center of its ring, a vertex of the mesh, so its cell is centered on the well. In a triangle grid, the same vertex is a corner of the triangles around it, so a well is on the corner of a cell rather than at its center; a hybrid grid with Voronoi cells around the wells' rings centers each well's cell on it, which, in the example of a pumping well, reduces the largest head error near the well from \wftrianglesinside~m to \wfhybridinside~m (fig.~\ref{fig:wellflow}).
 
 \codelead
 Each stream's cells are found from its own line, the boundary's from the segments of the mesh with the boundary's marker, and the wells' from their points:
@@ -328,6 +328,24 @@ Without the correction, the flow in a triangle turns as much as \ufnonedirection
   \label{fig:uniformflow}
 \end{figure}
 
+\section{Example: Drawdown Around a Pumping Well}
+A pumping well shows why a well belongs at a cell center. A well at the center of a circular aquifer \wfradius~m in radius, \wfthickness~m thick, with a hydraulic conductivity of \wfconductivity~m/d, pumps \wfrate~m$^3$/d, and the cells at the aquifer's edge are held at the heads of the Thiem solution, in which drawdown decreases with the logarithm of distance from the well \citep{thiem1906}. The mesh has a ring \wfringradius~m in radius with \wfringpoints\ points around the well, in which triangles are no larger than \wfringarea~m$^2$. Its triangles are conforming Delaunay triangles with no angle smaller than \wfminimumangle\ degrees, refined to a maximum angle of \wfrefineangle\ degrees and improved toward \wfimproveangle\ degrees. The script well\_flow.py (appendix~\ref{appendix:listings}) builds two grids from that one mesh, its \wftrianglescells\ triangles, centered on their centroids, and a hybrid grid of \wfhybridcells\ cells, with Voronoi cells for the ring's vertices and those within \wfhybriddistance~m of them:
+
+\excerpt{wellgrids}{well_flow.py}
+
+\noindent The hybrid grid's cells away from the well are the same triangles, so the two models differ only in the cells around the well. Each grid is run with the ghost nodes of its triangles, the well in the cell \texttt{tu.cells\_at\_points} gives, and the cells on the edge held at the Thiem heads at their centers:
+
+\excerpt{wellrun}{well_flow.py}
+
+The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfcorner\ triangles and is placed in one of them, whose center is \wfcornerdistance~m from the well (fig.~\ref{fig:wellflow}\textit{A}). The model takes the well's water from that cell, so the drawdown is centered off the well: in the cells centered inside the ring other than the well's, where the Thiem drawdown is more than \wfringdrawdown~m, the heads differ from the Thiem heads by as much as \wftrianglesinside~m, and on and beyond the ring by as much as \wftrianglesoutside~m. In the hybrid grid the well is at its cell's center (fig.~\ref{fig:wellflow}\textit{B}), and the heads are within \wfhybridinside~m of the Thiem heads inside the ring and \wfhybridoutside~m on and beyond it. The well's own cell is left out of both, since the Thiem head at the well is unbounded. To center a well's cell on the well, build a hybrid grid with Voronoi cells for the vertices of the well's ring, as for the valley's wells, rather than using the triangles as cells.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{well_flow.pdf}
+  \caption{Simulated head minus the Thiem head in the cells within \wfwindow~m of a well pumping from a circular aquifer, with ghost-node correction. \textit{A}, triangles centered on their centroids, with the well on a corner of the cell it is placed in. \textit{B}, hybrid grid, with Voronoi cells around the well}
+  \label{fig:wellflow}
+\end{figure}
+
 \section{Using triangle-utils}
 
 triangle-utils is used from Python, from the command line, and from C, C++, and Fortran programs through its C interface, declared in triangle\_utils.h. Until its first release, it is built from its repository with pixi: \texttt{pixi run setup} and \texttt{pixi run build} build the program, the library, and its header, the Python module in the repository's python folder uses that library, and \texttt{pixi run wheel} builds a wheel of the module with the library inside it, which \texttt{pip install} installs. From the first release, the module will be installed with \texttt{pip install triangle-utils}, or \texttt{pip install triangle-utils[gis]} to read features from a GIS with geopandas. Table~\ref{tab:reference} lists each capability of this guide with its Python function, its C function, and its command.
@@ -386,7 +404,7 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The example of this guide is three Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. The tests run valley.py, valley\_gis.py where geopandas is installed, and the commands of the command-line example on the files valley\_files.py writes.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
 
 \subsection*{valley.py}
 
@@ -403,6 +421,10 @@ The example of this guide is three Python scripts in the doc/UserGuide folder of
 \subsection*{uniform\_flow.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{uniform_flow.py}
+
+\subsection*{well\_flow.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{well_flow.py}
 \end{appendix}
 
 \end{document}

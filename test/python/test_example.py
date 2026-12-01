@@ -1,6 +1,6 @@
 """
-Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py, and
-uniform_flow.py.
+Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
+uniform_flow.py, and well_flow.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -22,6 +22,12 @@ Cases:
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
+  - test_well_flow : a well on a triangle's corner is off its cell's center
+                   and misses the Thiem heads by over 0.5 m inside the
+                   ring; in the hybrid grid it is at the center of a
+                   Voronoi cell and misses them by less than a quarter of
+                   that inside the ring and half beyond it (skipped
+                   without mf6).
 """
 
 import runpy
@@ -160,3 +166,29 @@ def test_uniform_flow(tmp_path):
             assert head_error > 1e-3
             assert discharge_error > 1e-2 * exact
             assert inflow_error > 0.1
+
+
+def test_well_flow(tmp_path):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    example = runpy.run_path(str(GUIDE / "well_flow.py"))
+    errors = {}
+    for name, grid in example["grids"].items():
+        heads, well, edge = example["run"](tmp_path / name, grid)
+        distance, error, inside, outside = example["head_errors"](
+            grid, heads, well, edge
+        )
+        errors[name] = (
+            distance[well],
+            np.abs(error[inside]).max(),
+            np.abs(error[outside]).max(),
+        )
+        if name == "hybrid":
+            assert grid.around_vertex[well]
+    offset, near, far = errors["triangles"]
+    hybrid_offset, hybrid_near, hybrid_far = errors["hybrid"]
+    assert offset > 1.0
+    assert hybrid_offset < 1e-9
+    assert near > 0.5 and hybrid_near < 0.5
+    assert hybrid_near < near / 4
+    assert hybrid_far < far / 2
