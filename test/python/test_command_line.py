@@ -74,7 +74,9 @@ Cases:
   - test_cells         : a line across the box and the box's boundary print
                          their cells, numbered from 1, whose lengths sum to
                          the line's length in the box and to the boundary's,
-                         and points print their cells, 0 outside the box.
+                         and points print their cells, 0 outside the box;
+                         with -s, the boundary's cells are marked not shared,
+                         and an edge two triangles share is in both, shared.
   - test_cells_errors  : a bad line file and a marker no segment has exit 1
                          with the reason.
   - test_layer_cells   : with the layers of test_disv_layers, a well through
@@ -214,6 +216,7 @@ def test_license():
         (("cells", "box"), "cells: give one of -l, -p, and -m"),
         (("cells", "-l", "x", "-m", "1", "box"), "cells: give one of -l, -p, and -m"),
         (("cells", "-m", "1.5", "box"), "cells: -m needs a whole number, not 1.5"),
+        (("cells", "-s", "-p", "x", "box"), "cells: -s is for -l and -m"),
         (("check",), "check: give one <base>"),
         (("check", "one", "two"), "check: give one <base>"),
         (("check", "--bogus", "base"), "check: unknown option --bogus"),
@@ -906,6 +909,25 @@ def read_cells(output):
     return [(int(cell), float(start), float(length)) for cell, start, length in rows]
 
 
+def interior_edge(base):
+    """The ends of the first edge two triangles of a mesh share."""
+    nodes = [line.split() for line in open(f"{base}.node")]
+    xy = {
+        int(row[0]): (row[1], row[2]) for row in nodes[1:] if row and row[0][0] != "#"
+    }
+    seen = set()
+    for row in [line.split() for line in open(f"{base}.ele")][1:]:
+        if not row or row[0][0] == "#":
+            continue
+        corners = [int(v) for v in row[1:4]]
+        for i in range(3):
+            edge = tuple(sorted((corners[i], corners[(i + 1) % 3])))
+            if edge in seen:
+                return [xy[edge[0]], xy[edge[1]]]
+            seen.add(edge)
+    raise AssertionError("no edge is shared")
+
+
 def test_cells(tmp_path):
     (tmp_path / "box.poly").write_text(BOX_POLY)
     base = str(tmp_path / "box")
@@ -936,6 +958,23 @@ def test_cells(tmp_path):
         cells = read_cells(output)
         assert sum(length for _, _, length in cells) == pytest.approx(12.0)
         assert len({cell for cell, _, _ in cells}) == len(cells)
+    # the boundary has one cell along each part, so none is shared
+    status, output, _ = run("cells", "-g", "centroid", "-s", "-m", "1", f"{base}.1")
+    assert status == 0
+    rows = [line.split() for line in output.splitlines()[1:]]
+    assert {row[3] for row in rows} == {"0"}
+    assert sum(float(row[2]) for row in rows) == pytest.approx(12.0)
+    # along an edge two triangles share, in both, each marked shared
+    edge = interior_edge(f"{base}.1")
+    (tmp_path / "edge.txt").write_text("".join(f"{x} {y}\n" for x, y in edge))
+    status, output, _ = run(
+        "cells", "-g", "centroid", "-s", "-l", str(tmp_path / "edge.txt"), f"{base}.1"
+    )
+    assert status == 0
+    rows = [line.split() for line in output.splitlines()[1:]]
+    assert len(rows) == 2
+    assert rows[0][0] != rows[1][0]
+    assert [row[3] for row in rows] == ["1", "1"]
 
 
 def test_cells_errors(tmp_path):

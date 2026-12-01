@@ -27,7 +27,8 @@ Cases:
                          their counts, clockwise cells, centers, and sources;
                          wrong counts, a bad center, and null pointers are
                          invalid arguments, and the grid is null.
-  - test_grid_create   : a grid from arrays maps a line to its cells; bad
+  - test_grid_create   : a grid from arrays maps a line to its cells, and a
+                         line along their face to both, marked shared; bad
                          offsets and null pointers are invalid arguments, and
                          the result is null.
   - test_connections   : two cells side by side connect through their shared
@@ -463,6 +464,60 @@ def test_grid_create(library):
         assert status == ERROR
         assert not result
         assert b"the line has 1 points" in library.triangle_utils_last_error()
+        # up the face at x = 0.5, in both cells, the left first, shared
+        face = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
+        status = library.triangle_utils_grid_line_cells_sides(
+            grid, 2, face, 1, ctypes.byref(result)
+        )
+        assert status == OK
+        try:
+            cells = (ctypes.c_int * 2)()
+            starts = (ctypes.c_double * 2)()
+            lengths = (ctypes.c_double * 2)()
+            shared = (ctypes.c_int * 2)()
+            assert (
+                library.triangle_utils_cell_lengths(result, 2, cells, starts, lengths)
+                == OK
+            )
+            assert list(cells) == [0, 1]
+            assert list(lengths) == pytest.approx([1.0, 1.0])
+            assert library.triangle_utils_cell_lengths_shared(result, 2, shared) == OK
+            assert list(shared) == [1, 1]
+            for arguments in (
+                (result, 3, shared),
+                (result, 2, None),
+                (None, 2, shared),
+            ):
+                status = library.triangle_utils_cell_lengths_shared(*arguments)
+                assert status == INVALID_ARGUMENT
+        finally:
+            library.triangle_utils_cell_lengths_free(result)
+        # without the option, in the left cell only, not shared
+        status = library.triangle_utils_grid_line_cells_sides(
+            grid, 2, face, 0, ctypes.byref(result)
+        )
+        assert status == OK
+        try:
+            shared = (ctypes.c_int * 1)(7)
+            assert library.triangle_utils_cell_lengths_shared(result, 1, shared) == OK
+            assert list(shared) == [0]
+        finally:
+            library.triangle_utils_cell_lengths_free(result)
+        # null pointers are invalid, and the result is null after a failure
+        for status in (
+            library.triangle_utils_grid_line_cells_sides(
+                None, 2, face, 1, ctypes.byref(result)
+            ),
+            library.triangle_utils_grid_line_cells_sides(grid, 2, face, 1, None),
+            library.triangle_utils_grid_segment_cells_sides(
+                grid, None, 1, 1, ctypes.byref(result)
+            ),
+            library.triangle_utils_grid_segment_cells_sides(
+                None, None, 1, 1, ctypes.byref(result)
+            ),
+        ):
+            assert status == INVALID_ARGUMENT
+            assert not result
     finally:
         library.triangle_utils_grid_free(grid)
     bad = (ctypes.c_int * 3)(0, 4, 7)

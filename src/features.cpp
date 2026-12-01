@@ -302,33 +302,87 @@ int part_cell(const CellFinder & finder, const Point & p, const Point & q, doubl
     return cell;
 }
 
-// Add the part to parts, joined to the one before if it is in the same cell
-// and none of the line between them is outside, which outside records.
+// The cell on one side of the part of the segment from p to q between
+// parameters a and b, 1 for the left and -1 for the right; -1 if none.
+int side_cell(const CellFinder & finder, const Point & p, const Point & q, double a, double b,
+              double side)
+{
+    const double length = std::hypot(q.x - p.x, q.y - p.y);
+    const double nx = -side * (q.y - p.y) / length, ny = side * (q.x - p.x) / length;
+    const double middle = 0.5 * (a + b);
+    const Point m{p.x + middle * (q.x - p.x), p.y + middle * (q.y - p.y)};
+    const double least = SIDE_STEPS * std::numeric_limits<double>::epsilon() *
+                         std::max(std::abs(m.x), std::abs(m.y));
+    int cell = -1;
+    for (double offset = std::max(SIDE_FRACTION * (b - a) * length, least); cell < 0;
+         offset = std::max(offset * SIDE_SHRINK, least))
+    {
+        cell = finder.cell_at({m.x + offset * nx, m.y + offset * ny});
+        if (offset == least) break;
+    }
+    return cell;
+}
+
+// Add the part to parts, joined to the one before if it is in the same cell,
+// neither is shared, and none of the line between them is outside, which
+// outside records.
 void add_part(const CellLength & part, std::vector<CellLength> & parts, bool & outside)
 {
-    if (!parts.empty() && parts.back().cell == part.cell && !outside)
+    if (!parts.empty() && parts.back().cell == part.cell && !parts.back().shared && !part.shared &&
+        !outside)
         parts.back().length += part.length;
     else
         parts.push_back(part);
     outside = false;
 }
 
+// Add a part along the face of the left and right cells to parts, as two
+// shared parts, joined to the two before if they are along the same face.
+void add_shared(int left, int right, double start, double length, std::vector<CellLength> & parts,
+                bool & outside)
+{
+    const std::size_t n = parts.size();
+    if (n >= 2 && !outside && parts[n - 2].shared && parts[n - 1].shared &&
+        parts[n - 2].cell == left && parts[n - 1].cell == right)
+    {
+        parts[n - 2].length += length;
+        parts[n - 1].length += length;
+    }
+    else
+    {
+        parts.push_back({left, start, length, true});
+        parts.push_back({right, start, length, true});
+    }
+    outside = false;
+}
+
 // Add the parts of the segment from p to q, which starts at distance along
-// the line, to parts.
+// the line, to parts; with both_sides, a part along a face is in both cells.
 void add_parts(CellFinder & finder, const Point & p, const Point & q, double distance,
-               std::vector<CellLength> & parts, bool & outside)
+               std::vector<CellLength> & parts, bool & outside, bool both_sides)
 {
     const double length = std::hypot(q.x - p.x, q.y - p.y);
     if (length == 0.0) return;
     const auto at = finder.breakpoints(p, q);
     for (std::size_t i = 0; i + 1 < at.size(); i++)
     {
+        const double start = distance + at[i] * length;
+        const double part = (at[i + 1] - at[i]) * length;
+        if (both_sides)
+        {
+            const int left = side_cell(finder, p, q, at[i], at[i + 1], 1.0);
+            const int right = side_cell(finder, p, q, at[i], at[i + 1], -1.0);
+            if (left >= 0 && right >= 0 && left != right)
+            {
+                add_shared(left, right, start, part, parts, outside);
+                continue;
+            }
+        }
         const int cell = part_cell(finder, p, q, at[i], at[i + 1]);
         if (cell < 0)
             outside = true;
         else
-            add_part({cell, distance + at[i] * length, (at[i + 1] - at[i]) * length}, parts,
-                     outside);
+            add_part({cell, start, part}, parts, outside);
     }
 }
 
@@ -397,7 +451,8 @@ void check_layers(const Grid & grid, const Layers & layers)
 
 } // namespace
 
-std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line)
+std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line,
+                                         bool both_sides)
 {
     check_grid(grid);
     if (line.size() < 2)
@@ -411,7 +466,7 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
     bool outside = true;
     for (std::size_t i = 0; i + 1 < line.size(); i++)
     {
-        add_parts(finder, line[i], line[i + 1], distance, parts, outside);
+        add_parts(finder, line[i], line[i + 1], distance, parts, outside, both_sides);
         distance += std::hypot(line[i + 1].x - line[i].x, line[i + 1].y - line[i].y);
     }
     return parts;
@@ -527,7 +582,8 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
 
 } // namespace
 
-std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, int marker)
+std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, int marker,
+                                          bool both_sides)
 {
     check_grid(grid);
     check_sizes(mesh);
@@ -542,16 +598,17 @@ std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, 
         {
             const Point & p = mesh.vertices[chain[i]];
             const Point & q = mesh.vertices[chain[i + 1]];
-            add_parts(finder, p, q, distance, parts, outside);
+            add_parts(finder, p, q, distance, parts, outside, both_sides);
             distance += std::hypot(q.x - p.x, q.y - p.y);
         }
     }
-    // each cell once, with its parts' lengths summed
+    // each cell once, or once shared and once not, with its parts' lengths
+    // summed
     std::vector<CellLength> cells;
-    std::map<int, std::size_t> index;
+    std::map<std::pair<int, bool>, std::size_t> index;
     for (const CellLength & part : parts)
     {
-        const auto [entry, added] = index.try_emplace(part.cell, cells.size());
+        const auto [entry, added] = index.try_emplace({part.cell, part.shared}, cells.size());
         if (added)
             cells.push_back(part);
         else

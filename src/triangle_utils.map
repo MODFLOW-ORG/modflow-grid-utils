@@ -53,6 +53,9 @@
     triangle_utils_grid_create;
     triangle_utils_grid_line_cells;
     triangle_utils_grid_segment_cells;
+    triangle_utils_grid_line_cells_sides;
+    triangle_utils_grid_segment_cells_sides;
+    triangle_utils_cell_lengths_shared;
     triangle_utils_cell_lengths_free;
     triangle_utils_cell_lengths_count;
     triangle_utils_cell_lengths;

@@ -75,8 +75,14 @@ on the left. `triangle_utils_grid_segment_cells()` gives the cells on a mesh's
 segments with a marker, such as a boundary, each once, with the length of
 segment in each, for boundary conductances, in the order the segments were
 digitized; a segment between two cells, as inside a triangle grid, is in only
-one of them. `triangle_utils_grid_point_cells()` gives the cell containing each
-point, such as a well. `triangle_utils_grid_connections()` gives, for each face
+one of them. `triangle_utils_grid_line_cells_sides()` and
+`triangle_utils_grid_segment_cells_sides()` put such a part in both cells
+instead, and `triangle_utils_cell_lengths_shared()` tells which parts are
+shared, so a river, drain, or general-head boundary along a face can be given
+to both cells and its conductance split between them.
+`triangle_utils_grid_point_cells()` gives the cell containing each point, such
+as a well, or for a point on a face or corner the cell there with the closest
+center. `triangle_utils_grid_connections()` gives, for each face
 two cells share at two common corners, the distance from each center to the face along its normal,
 the face's width, and the direction of its normal, for MODFLOW DISU (CL12,
 HWVA, and ANGLDEGX); a center on a face or beyond it, as an obtuse triangle's
@@ -226,7 +232,8 @@ triangle-utils disu -t land.txt -b -5 -b clay.txt -b base.txt -m 1 valley.2
 of x and y or a shapefile), or that a line (`-l`, a file of x and y, or each
 line of a shapefile in turn) or the segments of `<base>.poly` with a marker
 (`-m`) pass through, with where each part starts and its length; cells are
-numbered from 1, as in the DISV file.
+numbered from 1, as in the DISV file. With `-s`, a part along a face is in
+both cells, and a fourth column marks the shared parts.
 
 `layer-cells` prints the layer, cell, and DISU node of points (`-p`) and
 lines (`-l`) given with elevations, each a file of x, y, and z or a

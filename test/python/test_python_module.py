@@ -24,7 +24,9 @@ Cases:
                          its length, the boundary's cells, with the hole's,
                          sum to their length, and the ring's center is in the
                          cell centered on it, a point outside in none; a grid
-                         with a bad cell raises Error.
+                         with a bad cell raises Error. In a triangle grid,
+                         with both_sides, each part of the river is in the two
+                         triangles along it, marked shared.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -230,6 +232,22 @@ def test_cells():
     centerless = tu.Grid(grid.vertices, grid.cells, grid.centers[:1], None, None)
     with pytest.raises(ValueError, match="centers has 1 rows"):
         tu.cells_along_line(centerless, river)
+    assert not along.shared.any()
+    # the river is on the triangles' edges, so each part is shared by two
+    triangles = tu.triangle_grid(mesh, "centroid")
+    one = tu.cells_along_line(triangles, river)
+    both = tu.cells_along_line(triangles, river, both_sides=True)
+    assert not one.shared.any()
+    assert both.shared.all()
+    assert both.lengths.sum() == pytest.approx(2 * one.lengths.sum())
+    np.testing.assert_array_equal(both.cells[0::2], one.cells)
+    assert (both.cells[0::2] != both.cells[1::2]).all()
+    np.testing.assert_array_equal(both.starts[0::2], both.starts[1::2])
+    np.testing.assert_array_equal(both.lengths[0::2], one.lengths)
+    np.testing.assert_array_equal(both.lengths[1::2], one.lengths)
+    on_river = tu.cells_on_segments(triangles, mesh, 2, both_sides=True)
+    assert on_river.shared.all()
+    assert on_river.lengths.sum() == pytest.approx(4 * np.hypot(5, 1))
 
 
 def test_connections():

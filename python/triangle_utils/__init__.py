@@ -752,6 +752,8 @@ class CellLengths:
     starts: np.ndarray
     # the length of line or segment in it
     lengths: np.ndarray
+    # whether the part runs along a face shared with another part's cell
+    shared: np.ndarray
 
 
 def _cell_lengths(build):
@@ -765,36 +767,43 @@ def _cell_lengths(build):
         cells, cell_pointer = _ints(np.zeros(count.value))
         starts, start_pointer = _doubles(np.zeros(count.value))
         lengths, length_pointer = _doubles(np.zeros(count.value))
+        shared, shared_pointer = _ints(np.zeros(count.value))
         _check(
             api.triangle_utils_cell_lengths(
                 handle, count, cell_pointer, start_pointer, length_pointer
             )
         )
-        return CellLengths(cells, starts, lengths)
+        _check(api.triangle_utils_cell_lengths_shared(handle, count, shared_pointer))
+        return CellLengths(cells, starts, lengths, shared.astype(bool))
     finally:
         api.triangle_utils_cell_lengths_free(handle)
 
 
-def cells_along_line(grid, line):
-    """The cells along a line of (x, y) points, in order, with the length of
-    line in each; a part along a face two cells share is in the cell on the
-    line's left."""
+def cells_along_line(grid, line, both_sides=False):
+    """The cells along a line of (x, y) points, such as a river for SFR reaches
+    or RIV, in order, with the length of line in each; a part along a face two
+    cells share is in the cell on the line's left, or with both_sides in both,
+    the left first, marked shared, so a RIV, DRN, or GHB can be given to
+    both."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
     try:
         return _cell_lengths(
-            lambda result: api.triangle_utils_grid_line_cells(
-                handle, len(points), point_pointer, result
+            lambda result: api.triangle_utils_grid_line_cells_sides(
+                handle, len(points), point_pointer, int(bool(both_sides)), result
             )
         )
     finally:
         api.triangle_utils_grid_free(handle)
 
 
-def cells_on_segments(grid, mesh, marker):
-    """The cells on the mesh's segments with a marker, such as a boundary,
-    each once, with the length of segment in each."""
+def cells_on_segments(grid, mesh, marker, both_sides=False):
+    """The cells on the mesh's segments with a marker, such as a boundary for
+    GHB or CHD, each once, with the length of segment in each; a segment along
+    a face two cells share is in one of them, or with both_sides in both,
+    marked shared, and a cell then appears once for its shared length and once
+    for the rest."""
     marker = _int(marker, "marker")
     api = _api()
     grid_handle = _grid_handle(grid)
@@ -802,8 +811,8 @@ def cells_on_segments(grid, mesh, marker):
         mesh_handle = _to_handle(mesh)
         try:
             return _cell_lengths(
-                lambda result: api.triangle_utils_grid_segment_cells(
-                    grid_handle, mesh_handle, marker, result
+                lambda result: api.triangle_utils_grid_segment_cells_sides(
+                    grid_handle, mesh_handle, marker, int(bool(both_sides)), result
                 )
             )
         finally:
@@ -813,9 +822,9 @@ def cells_on_segments(grid, mesh, marker):
 
 
 def cells_at_points(grid, points):
-    """The cell containing each (x, y) point, such as a well, or -1 outside the
-    grid; a point on a face or corner is in the cell there with the closest
-    center, the lowest-numbered on a tie."""
+    """The cell containing each (x, y) point, such as a WEL or MAW well, or -1
+    outside the grid; a point on a face or corner is in the cell there with the
+    closest center, the lowest-numbered on a tie."""
     xy, point_pointer = _doubles(_rows(points, 2, "points", np.float64))
     cells, cell_pointer = _ints(np.zeros(len(xy)))
     api = _api()

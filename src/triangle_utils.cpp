@@ -1212,6 +1212,38 @@ int triangle_utils_grid_segment_cells(const TriangleUtilsGrid * grid,
         });
 }
 
+int triangle_utils_grid_line_cells_sides(const TriangleUtilsGrid * grid, int point_count,
+                                         const double * point_xy, int both_sides,
+                                         TriangleUtilsCellLengths ** cell_lengths)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_lengths, "cell lengths");
+            *cell_lengths = nullptr;
+            check_pointer(grid, "grid");
+            *cell_lengths = store(triangle_utils::cells_along_line(
+                grid->grid, copy_points(point_count, point_xy), both_sides != 0));
+        });
+}
+
+int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
+                                            const TriangleUtilsMesh * mesh, int marker,
+                                            int both_sides,
+                                            TriangleUtilsCellLengths ** cell_lengths)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_lengths, "cell lengths");
+            *cell_lengths = nullptr;
+            check_pointer(grid, "grid");
+            check_pointer(mesh, "mesh");
+            *cell_lengths = store(
+                triangle_utils::cells_on_segments(grid->grid, mesh->mesh, marker, both_sides != 0));
+        });
+}
+
 void triangle_utils_cell_lengths_free(TriangleUtilsCellLengths * cell_lengths)
 {
     delete cell_lengths;
@@ -1249,6 +1281,20 @@ int triangle_utils_cell_lengths(const TriangleUtilsCellLengths * cell_lengths, i
                 starts[i] = cell_lengths->cell_lengths[i].start;
                 lengths[i] = cell_lengths->cell_lengths[i].length;
             }
+        });
+}
+
+int triangle_utils_cell_lengths_shared(const TriangleUtilsCellLengths * cell_lengths, int count,
+                                       int * shared)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_lengths, "cell lengths");
+            check_matches(count, cell_lengths->cell_lengths.size(), "cell length", "result");
+            if (count > 0) check_pointer(shared, "shared");
+            for (std::size_t i = 0; i < cell_lengths->cell_lengths.size(); i++)
+                shared[i] = cell_lengths->cell_lengths[i].shared ? 1 : 0;
         });
 }
 

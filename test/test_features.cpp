@@ -167,6 +167,39 @@ TEST(Features, LineAlongFacesIsInTheCellsOnItsLeft)
               (std::vector<int>{2, 1, 0}));
 }
 
+TEST(Features, LineAlongFacesIsInBothCellsWhenAsked)
+{
+    const Grid grid = squares(3);
+    // up x = 1, through three points on the first face: each face's two cells,
+    // the left first, with the length along it
+    const auto parts =
+        cells_along_line(grid, {{1.0, 0.0}, {1.0, 0.5}, {1.0, 1.0}, {1.0, 2.0}}, true);
+    ASSERT_EQ(cells_of(parts), (std::vector<int>{0, 1, 3, 4}));
+    for (const CellLength & part : parts)
+    {
+        EXPECT_TRUE(part.shared);
+        EXPECT_NEAR(part.length, 1.0, TOLERANCE);
+    }
+    EXPECT_NEAR(parts[2].start, 1.0, TOLERANCE);
+    EXPECT_NEAR(parts[3].start, 1.0, TOLERANCE);
+    // along the boundary, and through a cell, in one cell, not shared
+    const auto edge = cells_along_line(grid, {{0.0, 0.0}, {0.0, 1.0}, {0.5, 1.5}}, true);
+    ASSERT_EQ(cells_of(edge), (std::vector<int>{0, 3}));
+    EXPECT_FALSE(edge[0].shared);
+    EXPECT_FALSE(edge[1].shared);
+    // without the option, as before
+    for (const CellLength & part : cells_along_line(grid, {{1.0, 0.0}, {1.0, 2.0}}))
+        EXPECT_FALSE(part.shared);
+    // down the face, the left is cell 1; then off it, through cell 0, a part
+    // of its own, not joined to cell 0's shared part
+    const auto down = cells_along_line(grid, {{1.0, 1.0}, {1.0, 0.5}, {0.5, 0.25}}, true);
+    ASSERT_EQ(cells_of(down), (std::vector<int>{1, 0, 0}));
+    EXPECT_TRUE(down[0].shared);
+    EXPECT_TRUE(down[1].shared);
+    EXPECT_FALSE(down[2].shared);
+    EXPECT_NEAR(down[2].length, std::hypot(0.5, 0.25), TOLERANCE);
+}
+
 TEST(Features, LineThatLeavesAndReturnsEntersTheCellTwice)
 {
     const Grid grid = squares(1);
@@ -427,6 +460,20 @@ Mesh segments_mesh(const std::vector<Point> & vertices,
     return mesh;
 }
 
+TEST(Features, SegmentsAlongFacesAreInBothCellsWhenAsked)
+{
+    const Grid grid = squares(3);
+    // along the boundary at y = 0 from x = 3, then up x = 1 for two cells
+    const Mesh mesh = segments_mesh({{3.0, 0.0}, {1.0, 0.0}, {1.0, 2.0}}, {{1, 2}, {0, 1}});
+    const auto cells = cells_on_segments(grid, mesh, 1, true);
+    std::vector<std::pair<int, bool>> found;
+    for (const CellLength & part : cells) found.push_back({part.cell, part.shared});
+    // cell 1 once for its shared length on x = 1 and once on the boundary
+    EXPECT_EQ(found, (std::vector<std::pair<int, bool>>{
+                         {2, false}, {1, false}, {0, true}, {1, true}, {3, true}, {4, true}}));
+    EXPECT_EQ(cells_of(cells_on_segments(grid, mesh, 1)).size(), 4u);
+}
+
 TEST(Features, LineDigitizedTowardAnEarlierFeatureKeepsItsDirection)
 {
     // a line digitized from (3.5, 3.5) to (0, 0), a corner numbered first, as
@@ -564,7 +611,7 @@ TEST(Features, LayerWithThicknessIsPreferredToOneWithout)
     EXPECT_EQ(layer_cells_at_points(grid, none, {{0.5, 0.5, 10.0}}), (std::vector<int>{0}));
 }
 
-TEST(Features, VerticalLineOnAFaceIsInTheLowestNumberedCell)
+TEST(Features, VerticalLineOnAFaceBetweenEqualCellsIsInTheLowestNumbered)
 {
     const Grid grid = squares(2);
     const Layers layers = two_layers(grid);

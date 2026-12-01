@@ -269,10 +269,13 @@ line enters twice is printed twice; a part along a face is in the cell on the
 line's left, or on its right where none is on the left. On segments, such as a
 boundary, each cell is printed once, with its length of segment summed, in the
 order the segments were digitized; a segment between two cells is in only one
-of them.
+of them. With -s, a part of a line or segments along a face is in both cells,
+and each cell is printed with a fourth column, 1 for a part along a face it
+shares and 0 otherwise; on segments, a cell is then printed once for each.
 
 Options:
   -h, --help              show this help
+  -s, --both-sides        a line or segments along a face in both cells
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv
   -l, --line <file>       a line: x and y of a point on each line of the
@@ -1540,6 +1543,7 @@ int cells_command(const std::vector<std::string> & arguments)
     std::string points_name;
     bool has_marker = false;
     int marker = 0;
+    bool both_sides = false;
     std::vector<std::string> bases;
     Options options("cells", arguments);
     while (options.next())
@@ -1560,6 +1564,8 @@ int cells_command(const std::vector<std::string> & arguments)
             marker = options.integer();
             has_marker = true;
         }
+        else if (options.is_flag("-s", "--both-sides"))
+            both_sides = true;
         else if (options.is_option())
             options.unknown();
         else
@@ -1569,6 +1575,7 @@ int cells_command(const std::vector<std::string> & arguments)
     grid_options.check("cells");
     if (!line_name.empty() + !points_name.empty() + has_marker != 1)
         throw UsageError("cells: give one of -l, -p, and -m");
+    if (both_sides && !points_name.empty()) throw UsageError("cells: -s is for -l and -m");
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
@@ -1603,7 +1610,7 @@ int cells_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
     // print the cells found along a line or segments, described
-    const auto print = [](TriangleUtilsCellLengths * found, const std::string & along)
+    const auto print = [both_sides](TriangleUtilsCellLengths * found, const std::string & along)
     {
         const std::unique_ptr<TriangleUtilsCellLengths, CellLengthsFree> result(found);
         int count = 0;
@@ -1612,14 +1619,23 @@ int cells_command(const std::vector<std::string> & arguments)
         std::vector<double> starts(cells.size()), lengths(cells.size());
         check_status(triangle_utils_cell_lengths(result.get(), count, cells.data(), starts.data(),
                                                  lengths.data()));
-        std::cout << "# cell, start, and length along " << along << "\n";
+        std::vector<int> shared(cells.size());
+        check_status(triangle_utils_cell_lengths_shared(result.get(), count, shared.data()));
+        std::cout << (both_sides ? "# cell, start, length, and shared"
+                                 : "# cell, start, and length")
+                  << " along " << along << "\n";
         for (std::size_t i = 0; i < cells.size(); i++)
-            std::cout << cells[i] + 1 << " " << starts[i] << " " << lengths[i] << "\n";
+        {
+            std::cout << cells[i] + 1 << " " << starts[i] << " " << lengths[i];
+            if (both_sides) std::cout << " " << shared[i];
+            std::cout << "\n";
+        }
     };
     TriangleUtilsCellLengths * found = nullptr;
     if (has_marker)
     {
-        check_status(triangle_utils_grid_segment_cells(grid.get(), mesh.get(), marker, &found));
+        check_status(triangle_utils_grid_segment_cells_sides(grid.get(), mesh.get(), marker,
+                                                             both_sides, &found));
         print(found, "the segments with marker " + std::to_string(marker));
     }
     else if (is_shapefile(line_name))
@@ -1632,9 +1648,9 @@ int cells_command(const std::vector<std::string> & arguments)
         {
             if (data.kinds[i] != TRIANGLE_UTILS_LINE) continue;
             line++;
-            check_status(
-                triangle_utils_grid_line_cells(grid.get(), data.offsets[i + 1] - data.offsets[i],
-                                               data.xy.data() + 2 * data.offsets[i], &found));
+            check_status(triangle_utils_grid_line_cells_sides(
+                grid.get(), data.offsets[i + 1] - data.offsets[i],
+                data.xy.data() + 2 * data.offsets[i], both_sides, &found));
             print(found,
                   triangle_utils::message(line_name, " line ", line, ", from row ", data.rows[i]));
         }
@@ -1644,8 +1660,8 @@ int cells_command(const std::vector<std::string> & arguments)
     else
     {
         const std::vector<double> xy = read_line(line_name);
-        check_status(triangle_utils_grid_line_cells(grid.get(), static_cast<int>(xy.size() / 2),
-                                                    xy.data(), &found));
+        check_status(triangle_utils_grid_line_cells_sides(
+            grid.get(), static_cast<int>(xy.size() / 2), xy.data(), both_sides, &found));
         print(found, line_name);
     }
     return EXIT_OK;

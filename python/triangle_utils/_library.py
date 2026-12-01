@@ -136,6 +136,14 @@ SIGNATURES = {
         INT,
         [GRID_POINTER, MESH_POINTER, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
+    "grid_line_cells_sides": (
+        INT,
+        [GRID_POINTER, INT, DOUBLE_ARRAY, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
+    ),
+    "grid_segment_cells_sides": (
+        INT,
+        [GRID_POINTER, MESH_POINTER, INT, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
+    ),
     "grid_point_cells": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
     "cell_lengths_free": (None, [CELL_LENGTHS_POINTER]),
     "cell_lengths_count": (INT, [CELL_LENGTHS_POINTER, INT_ARRAY]),
@@ -143,6 +151,7 @@ SIGNATURES = {
         INT,
         [CELL_LENGTHS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY, DOUBLE_ARRAY],
     ),
+    "cell_lengths_shared": (INT, [CELL_LENGTHS_POINTER, INT, INT_ARRAY]),
     "grid_connections": (
         INT,
         [GRID_POINTER, ctypes.POINTER(CONNECTIONS_POINTER)],
