@@ -26,14 +26,18 @@ elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
 centered in a triangle, evaluated and not added).
 
 1. #72 the guide steers wells in a triangle grid to the hybrid grid
-2. #14 grid quality report
-3. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-4. #20 different refinement by layer
-5. #15 structured grids, merging cells, and refinement by a field
-6. #21 user guide
-7. #22 Read the Docs
-8. #24 release notes
-9. #10 release and conda-forge package
+2. #73 a point on a face or corner in the cell with the closest center
+3. #74 the cells on both sides of a line along a face
+4. #75 triangles kept along chosen segments in a hybrid grid
+5. #76 the pairs of connected cells a barrier line separates, for HFB
+6. #14 grid quality report
+7. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+8. #20 different refinement by layer
+9. #15 structured grids, merging cells, and refinement by a field
+10. #21 user guide
+11. #22 Read the Docs
+12. #24 release notes
+13. #10 release and conda-forge package
 
 ## Triangle
 
