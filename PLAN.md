@@ -29,7 +29,7 @@ example of a pumping well in a triangle grid and a hybrid grid), #78
 cell with the closest center).
 
 1. #74 the cells on both sides of a line along a face
-2. #75 triangles kept along chosen segments in a hybrid grid
+2. #75 a barrier line on Voronoi cell faces, from vertex pairs mirrored across it
 3. #76 the pairs of connected cells a barrier line separates, for HFB
 4. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
 5. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
