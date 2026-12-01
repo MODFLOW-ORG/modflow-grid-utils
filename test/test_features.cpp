@@ -385,6 +385,32 @@ TEST(Features, PointsOnAFaceOrCornerAreInTheCellWithTheClosestCenter)
         layer_grid(grid, 1, std::vector<double>(9, 1.0), std::vector<double>(9, 0.0), {}, 0.0);
     EXPECT_EQ(layer_cells_at_points(grid, layers, {{1.0, 0.5, 0.5}, {2.0, 2.0, 0.5}}),
               (std::vector<int>{1, 8}));
+    // a vertical line on the face, such as a well screen
+    EXPECT_EQ(cells_of(layer_cells_along_line(grid, layers, {{1.0, 0.5, 0.9}, {1.0, 0.5, 0.1}})),
+              (std::vector<int>{1}));
+    // a point inside cell 0 stays there, though cell 1's center is closer
+    EXPECT_EQ(cells_at_points(grid, {{0.9, 0.5}}), (std::vector<int>{0}));
+}
+
+TEST(Features, EquallyCloseCentersAreATieInProjectedCoordinates)
+{
+    // 7.3-m squares in UTM-like coordinates, with centers computed there,
+    // whose distances from a shared corner differ in round-off
+    const double x0 = 512345.678, y0 = 4500000.456;
+    Grid grid = squares(3);
+    for (Point & vertex : grid.vertices) vertex = {vertex.x * 7.3 + x0, vertex.y * 7.3 + y0};
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+    {
+        Point center{0.0, 0.0};
+        for (const int corner : grid.cells[cell])
+        {
+            center.x += grid.vertices[corner].x / 4.0;
+            center.y += grid.vertices[corner].y / 4.0;
+        }
+        grid.centers[cell] = center;
+    }
+    // the corner of cells 0, 1, 3, and 4
+    EXPECT_EQ(cells_at_points(grid, {grid.vertices[5]}), (std::vector<int>{0}));
 }
 
 // A mesh of segments alone, with marker 1, for the chaining.

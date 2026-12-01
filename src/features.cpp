@@ -120,8 +120,10 @@ public:
                 continue;
             const Point & center = m_grid.centers[cell];
             const double distance = std::hypot(center.x - point.x, center.y - point.y);
-            // centers equally far within round-off are a tie
-            const double margin = SAME_FRACTION * std::max(distance, closest_distance);
+            // centers equally far within the round-off of the coordinates are
+            // a tie
+            const double margin = SAME_FRACTION * std::max({distance, closest_distance,
+                                                            std::abs(point.x), std::abs(point.y)});
             if (closest < 0 || distance < closest_distance - margin ||
                 (distance <= closest_distance + margin && cell < closest))
             {
