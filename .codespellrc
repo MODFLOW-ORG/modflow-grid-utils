@@ -1,4 +1,4 @@
 [codespell]
 skip = ./src/shapelib,./.pixi,./builddir*,./subprojects,./bin,./include,./lib,pixi.lock,./doc/UserGuide/*.log,./doc/UserGuide/*.aux,./doc/UserGuide/*.pdf,./doc/UserGuide/Figures
-# MODFLOW package names
-ignore-words-list = wel
+# MODFLOW package names, and the German title of Thiem (1906)
+ignore-words-list = wel,methoden
