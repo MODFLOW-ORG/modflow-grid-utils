@@ -22,8 +22,8 @@ appendix), #58 (layered DISV and DISU files from the command line), #59
 (layers with new elevations), #51 (shapefiles read in the library, with
 shapelib), #52 (GeoPackage and FlatGeobuf evaluated; the library reads
 neither), #66 (the layer, cell, and node of points and lines with
-elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well centered
-in a triangle, evaluated and not added).
+elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
+centered in a triangle, evaluated and not added).
 
 1. #14 grid quality report
 2. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
@@ -132,20 +132,24 @@ in a triangle, evaluated and not added).
   the mesh's. With ghost nodes, uniform flow through a hybrid grid is exact
   in DISV and DISU.
 - **A well centered in a triangle** (#44): not added; the hybrid grid
-  (#43) gives a well its own cell center in a triangle grid. An equilateral
-  triangle around the well, as a polygon of three points, stays whole and
-  equilateral through refining and moving vertices only where the
-  triangles around it may be larger: in 40 random cases it survived every
-  time with an area limit around it of 1.2 times its own area and was split
-  every time at 1.0, when refining by maximum angle split an obtuse
-  neighbor next to a side. A region with no limit does not help, since the
-  mesh's maximum area applies inside it, and a line within one to two sides
-  split it too. For a well in a circle of fixed heads 1,000 m in radius,
-  with 10-m triangles near it, the largest head error from 1.5 to 10 sides
-  away was 0.040 m with the well centered and ghost nodes, 0.11 m without
-  them, and 0.66 m with the well at a corner; it was 0.047 m in a Voronoi
-  grid and 0.029 m in the hybrid grid with ghost nodes, of about 6.7 m of
-  drawdown.
+  (#43) gives a well its own cell center in a triangle grid, as accurately
+  and with no limit on the triangles around it. An equilateral triangle
+  around the well, as a polygon of three points, keeps its shape when
+  vertices move, since its corners are on segments, but stays whole only
+  where the triangles around it may be larger. In 40 random cases it
+  survived every time with an area limit around it of 1.2 times its own
+  area; at 1.0, refining by maximum angle split an obtuse neighbor next to
+  a side, which split the triangle, every time. Leaving the triangle's own
+  area unlimited does not help, since the mesh's maximum area still applies
+  there, and a line within one to two sides split it too. A well pumping
+  1,000 m3/d from an aquifer with a transmissivity of 100 m2/d, in a circle
+  1,000 m in radius held at the Thiem heads, with 10-m triangles near it,
+  draws down about 6.7 m nearby; the largest head error from 1.5 to 10
+  sides away was 0.040 m with the well centered and ghost nodes (5,374
+  cells), 0.11 m without them, and 0.66 m with the well at a triangle
+  corner; it was 0.029 m in the hybrid grid with ghost nodes (5,321 cells)
+  and 0.047 m in a Voronoi grid of half as many cells. 20-m triangles gave
+  the same order.
 - **MODFLOW-USG DISU** (#58): the command line writes IVSD 0, so
   MODFLOW-USG takes each connection to a later layer as vertical, and FAHL
   as each face's area, a horizontal face's width times the mean thickness of
