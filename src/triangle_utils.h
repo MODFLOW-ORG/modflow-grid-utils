@@ -423,27 +423,28 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
                                const int * corner_offsets, int corner_count, const int * corners,
                                const double * center_xy, TriangleUtilsGrid ** grid);
 
-/* The cells along a line of point_count points, in order, with the length of
-   line in each; a cell the line enters twice appears twice, a part along a
-   face is in the cell on the line's left, or on its right where none is on
-   the left, and parts outside the grid are left out. *cell_lengths is NULL
-   after a failure. */
+/* The cells along a line of point_count points, such as a river for SFR
+   reaches or RIV, in order, with the length of line in each; a cell the line
+   enters twice appears twice, a part along a face is in the cell on the line's
+   left, or on its right where none is on the left, and parts outside the grid
+   are left out. *cell_lengths is NULL after a failure. */
 int triangle_utils_grid_line_cells(const TriangleUtilsGrid * grid, int point_count,
                                    const double * point_xy,
                                    TriangleUtilsCellLengths ** cell_lengths);
 
-/* The cells on the mesh's segments with a marker, such as a boundary, each
-   once, in order of where they first meet the segments, with the length of
-   segment in each; a segment along a face two cells share is in only one of
-   them; an error if no segment has the marker. *cell_lengths is NULL after
-   a failure. */
+/* The cells on the mesh's segments with a marker, such as a boundary for GHB
+   or CHD, each once, in order of where they first meet the segments, with the
+   length of segment in each; a segment along a face two cells share is in only
+   one of them; an error if no segment has the marker. *cell_lengths is NULL
+   after a failure. */
 int triangle_utils_grid_segment_cells(const TriangleUtilsGrid * grid,
                                       const TriangleUtilsMesh * mesh, int marker,
                                       TriangleUtilsCellLengths ** cell_lengths);
 
-/* As triangle_utils_grid_line_cells(), but where both_sides is nonzero a
-   part along a face two cells share is in both, the left first, each with
-   the part's length and marked shared. */
+/* As triangle_utils_grid_line_cells(), but where both_sides is nonzero a part
+   along a face two cells share is in both, the left first, each with the
+   part's length and marked shared, so a RIV, DRN, or GHB can be given to both
+   cells. */
 int triangle_utils_grid_line_cells_sides(const TriangleUtilsGrid * grid, int point_count,
                                          const double * point_xy, int both_sides,
                                          TriangleUtilsCellLengths ** cell_lengths);
@@ -456,9 +457,10 @@ int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
                                             int both_sides,
                                             TriangleUtilsCellLengths ** cell_lengths);
 
-/* The cell containing each of point_count points, such as wells, or -1 outside
-   the grid; a point on a face or corner is in the cell there with the closest
-   center, the lowest-numbered on a tie. cells has point_count values. */
+/* The cell containing each of point_count points, such as WEL or MAW wells, or
+   -1 outside the grid; a point on a face or corner is in the cell there with
+   the closest center, the lowest-numbered on a tie. cells has point_count
+   values. */
 int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_count,
                                     const double * point_xy, int * cells);
 

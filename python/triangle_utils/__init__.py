@@ -780,9 +780,11 @@ def _cell_lengths(build):
 
 
 def cells_along_line(grid, line, both_sides=False):
-    """The cells along a line of (x, y) points, in order, with the length of
-    line in each; a part along a face two cells share is in the cell on the
-    line's left, or with both_sides in both, the left first, marked shared."""
+    """The cells along a line of (x, y) points, such as a river for SFR reaches
+    or RIV, in order, with the length of line in each; a part along a face two
+    cells share is in the cell on the line's left, or with both_sides in both,
+    the left first, marked shared, so a RIV, DRN, or GHB can be given to
+    both."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -797,11 +799,11 @@ def cells_along_line(grid, line, both_sides=False):
 
 
 def cells_on_segments(grid, mesh, marker, both_sides=False):
-    """The cells on the mesh's segments with a marker, such as a boundary,
-    each once, with the length of segment in each; a segment along a face
-    two cells share is in one of them, or with both_sides in both, marked
-    shared, and a cell then appears once for its shared length and once for
-    the rest."""
+    """The cells on the mesh's segments with a marker, such as a boundary for
+    GHB or CHD, each once, with the length of segment in each; a segment along
+    a face two cells share is in one of them, or with both_sides in both,
+    marked shared, and a cell then appears once for its shared length and once
+    for the rest."""
     marker = _int(marker, "marker")
     api = _api()
     grid_handle = _grid_handle(grid)
@@ -820,9 +822,9 @@ def cells_on_segments(grid, mesh, marker, both_sides=False):
 
 
 def cells_at_points(grid, points):
-    """The cell containing each (x, y) point, such as a well, or -1 outside the
-    grid; a point on a face or corner is in the cell there with the closest
-    center, the lowest-numbered on a tie."""
+    """The cell containing each (x, y) point, such as a WEL or MAW well, or -1
+    outside the grid; a point on a face or corner is in the cell there with the
+    closest center, the lowest-numbered on a tie."""
     xy, point_pointer = _doubles(_rows(points, 2, "points", np.float64))
     cells, cell_pointer = _ints(np.zeros(len(xy)))
     api = _api()
