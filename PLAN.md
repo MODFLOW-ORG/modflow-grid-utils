@@ -38,7 +38,8 @@ example of a pumping well in a triangle grid and a hybrid grid), #78
 9. #21 user guide
 10. #22 Read the Docs
 11. #24 release notes
-12. #10 release and conda-forge package
+12. #80 a package build portable to a conda-forge feedstock
+13. #10 release and conda-forge package
 
 ## Triangle
 
