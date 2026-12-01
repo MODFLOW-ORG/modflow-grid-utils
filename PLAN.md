@@ -31,16 +31,18 @@ cell with the closest center).
 1. #74 the cells on both sides of a line along a face
 2. #75 triangles kept along chosen segments in a hybrid grid
 3. #76 the pairs of connected cells a barrier line separates, for HFB
-4. #14 grid quality report
-5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-6. #20 different refinement by layer
-7. #15 structured grids, merging cells, and refinement by a field
-8. #21 user guide
-9. #82 the repository moved to MODFLOW-ORG
-10. #22 Read the Docs
-11. #24 release notes
-12. #80 a package build portable to a conda-forge feedstock
-13. #10 release and conda-forge package
+4. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
+5. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
+6. #14 grid quality report
+7. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+8. #20 different refinement by layer
+9. #15 structured grids, merging cells, and refinement by a field
+10. #21 user guide
+11. #82 the repository moved to MODFLOW-ORG
+12. #22 Read the Docs
+13. #24 release notes
+14. #80 a package build portable to a conda-forge feedstock
+15. #10 release and conda-forge package
 
 ## Triangle
 
