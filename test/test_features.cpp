@@ -409,6 +409,9 @@ TEST(Features, EquallyCloseCentersAreATieInProjectedCoordinates)
         }
         grid.centers[cell] = center;
     }
+    // cell 0's center 1e-9 m farther, well within the round-off of these
+    // coordinates, so only the tie keeps the corner in it
+    grid.centers[0].x -= 1e-9;
     // the corner of cells 0, 1, 3, and 4
     EXPECT_EQ(cells_at_points(grid, {grid.vertices[5]}), (std::vector<int>{0}));
 }

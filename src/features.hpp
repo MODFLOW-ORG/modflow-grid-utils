@@ -64,10 +64,10 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
 // points with elevations, in order, with where each part starts along the
 // line and its length, both in three dimensions. A line crosses into the
 // next layer at a bottom, and a vertical part on a face or corner is in the
-// cell there with the closest center; otherwise as cells_along_line(). Parts
-// outside the grid or the layers are left out. Throws Error if the layers
-// are not of the grid, or the line has fewer than 2 points or a point not
-// finite.
+// cell there with the closest center, the lowest-numbered on a tie;
+// otherwise as cells_along_line(). Parts outside the grid or the layers are
+// left out. Throws Error if the layers are not of the grid, or the line has
+// fewer than 2 points or a point not finite.
 std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
                                                const std::vector<Point3> & line);
 
