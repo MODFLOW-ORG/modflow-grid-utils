@@ -74,7 +74,8 @@ Cases:
   - test_cells         : a line across the box and the box's boundary print
                          their cells, numbered from 1, whose lengths sum to
                          the line's length in the box and to the boundary's,
-                         and points print their cells, 0 outside the box.
+                         and points print their cells, 0 outside the box;
+                         with -s, the boundary's cells are marked not shared.
   - test_cells_errors  : a bad line file and a marker no segment has exit 1
                          with the reason.
   - test_layer_cells   : with the layers of test_disv_layers, a well through
@@ -214,6 +215,7 @@ def test_license():
         (("cells", "box"), "cells: give one of -l, -p, and -m"),
         (("cells", "-l", "x", "-m", "1", "box"), "cells: give one of -l, -p, and -m"),
         (("cells", "-m", "1.5", "box"), "cells: -m needs a whole number, not 1.5"),
+        (("cells", "-s", "-p", "x", "box"), "cells: -s is for -l and -m"),
         (("check",), "check: give one <base>"),
         (("check", "one", "two"), "check: give one <base>"),
         (("check", "--bogus", "base"), "check: unknown option --bogus"),
@@ -936,6 +938,12 @@ def test_cells(tmp_path):
         cells = read_cells(output)
         assert sum(length for _, _, length in cells) == pytest.approx(12.0)
         assert len({cell for cell, _, _ in cells}) == len(cells)
+    # the boundary has one cell along each part, so none is shared
+    status, output, _ = run("cells", "-g", "centroid", "-s", "-m", "1", f"{base}.1")
+    assert status == 0
+    rows = [line.split() for line in output.splitlines()[1:]]
+    assert {row[3] for row in rows} == {"0"}
+    assert sum(float(row[2]) for row in rows) == pytest.approx(12.0)
 
 
 def test_cells_errors(tmp_path):

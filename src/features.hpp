@@ -20,22 +20,27 @@ struct Point3
     double z = 0.0;
 };
 
-// The part of a line in one cell: where it starts along the line, and its
-// length.
+// The part of a line in one cell: where it starts along the line, its
+// length, and whether it runs along a face it shares with the next or the
+// previous part's cell.
 struct CellLength
 {
     int cell = 0;
     double start = 0.0;
     double length = 0.0;
+    bool shared = false;
 };
 
 // The cells along a line, in order, with the length of line in each; a cell
 // the line enters twice appears twice. A part along a face is in the cell
 // on the line's left, or on its right where none is on the left, as along
 // the boundary; a cell on the left thinner than a millionth of the part is
-// passed over. Parts outside the grid are left out.
-// Throws Error if the line has fewer than 2 points or a point not finite.
-std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line);
+// passed over. With both_sides, a part along a face two cells share is in
+// both, the left first, each with the part's length and marked shared.
+// Parts outside the grid are left out. Throws Error if the line has fewer
+// than 2 points or a point not finite.
+std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line,
+                                         bool both_sides = false);
 
 // The cells on the mesh's segments with a marker, each once, in order of
 // where they first meet the segments, with the length of segment in each;
@@ -43,8 +48,11 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
 // chains, each run the way most of its vertex numbers rise, which in a mesh
 // triangle-utils generates is the order and direction they were digitized.
 // A segment along a face two cells share, as inside a triangle grid, is in
-// only one of them. Throws Error if no segment has the marker.
-std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, int marker);
+// only one of them, or with both_sides in both, marked shared; a cell then
+// appears once for its shared length and once for the rest. Throws Error if
+// no segment has the marker.
+std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, int marker,
+                                          bool both_sides = false);
 
 // The cell containing each point, such as a well, or -1 outside the grid; a
 // point on a face or corner is in the cell there with the closest center,

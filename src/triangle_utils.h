@@ -441,6 +441,21 @@ int triangle_utils_grid_segment_cells(const TriangleUtilsGrid * grid,
                                       const TriangleUtilsMesh * mesh, int marker,
                                       TriangleUtilsCellLengths ** cell_lengths);
 
+/* As triangle_utils_grid_line_cells(), but where both_sides is nonzero a
+   part along a face two cells share is in both, the left first, each with
+   the part's length and marked shared. */
+int triangle_utils_grid_line_cells_sides(const TriangleUtilsGrid * grid, int point_count,
+                                         const double * point_xy, int both_sides,
+                                         TriangleUtilsCellLengths ** cell_lengths);
+
+/* As triangle_utils_grid_segment_cells(), but where both_sides is nonzero a
+   segment along a face two cells share is in both, marked shared; a cell
+   then appears once for its shared length and once for the rest. */
+int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
+                                            const TriangleUtilsMesh * mesh, int marker,
+                                            int both_sides,
+                                            TriangleUtilsCellLengths ** cell_lengths);
+
 /* The cell containing each of point_count points, such as wells, or -1 outside
    the grid; a point on a face or corner is in the cell there with the closest
    center, the lowest-numbered on a tie. cells has point_count values. */
@@ -457,6 +472,11 @@ int triangle_utils_cell_lengths_count(const TriangleUtilsCellLengths * cell_leng
    length; count must be the number of cell lengths. */
 int triangle_utils_cell_lengths(const TriangleUtilsCellLengths * cell_lengths, int count,
                                 int * cells, double * starts, double * lengths);
+
+/* Whether each part runs along a face shared with another cell's part, 1 or
+   0; count must be the number of cell lengths. */
+int triangle_utils_cell_lengths_shared(const TriangleUtilsCellLengths * cell_lengths, int count,
+                                       int * shared);
 
 /* The connections of a grid's cells to the cells they share a face with;
    cells that share a face share its two corners, so a corner of one cell
