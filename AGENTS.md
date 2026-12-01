@@ -113,9 +113,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   geopandas), of the installed package (`test_package.py`), of the user
   guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
   `valley_gis.py`, `uniform_flow.py`, and `well_flow.py`), and of the
-  program (`test_command_line.py`, which
-  also runs the guide's commands), which `meson test` runs except under the
-  sanitizers; the wheels run all but the program's and MODFLOW 6's.
+  program (`test_command_line.py`, which also runs the guide's commands),
+  which `meson test` runs except under the sanitizers; the wheels run all
+  but the program's and MODFLOW 6's.
 - `src/shapelib/` — shapelib, vendored unmodified from a release archive
   (its `README.md` gives the version, source, and hash), which
   `src/meson.build` builds into the core; clang-format and codespell skip

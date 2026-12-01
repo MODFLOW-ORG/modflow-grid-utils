@@ -81,7 +81,7 @@ def thiem(distance):
 
 
 def run(workspace, grid):
-    """The heads of a grid's cells, the well's cell, and the fixed-head cells,
+    """The heads, the well's cell, and the fixed-head cells of a grid, run
     with the ghost nodes of its triangles."""
     layers = tu.layer_grid(grid, THICKNESS, [0.0])
     distance = np.hypot(*grid.centers.T)
