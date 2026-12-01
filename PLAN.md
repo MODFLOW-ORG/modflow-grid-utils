@@ -36,10 +36,11 @@ example of a pumping well in a triangle grid and a hybrid grid), #78
 7. #20 different refinement by layer
 8. #15 structured grids, merging cells, and refinement by a field
 9. #21 user guide
-10. #22 Read the Docs
-11. #24 release notes
-12. #80 a package build portable to a conda-forge feedstock
-13. #10 release and conda-forge package
+10. #82 the repository moved to MODFLOW-ORG
+11. #22 Read the Docs
+12. #24 release notes
+13. #80 a package build portable to a conda-forge feedstock
+14. #10 release and conda-forge package
 
 ## Triangle
 
