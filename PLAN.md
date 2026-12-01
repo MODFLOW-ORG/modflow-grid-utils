@@ -25,22 +25,22 @@ neither), #66 (the layer, cell, and node of points and lines with
 elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
 centered in a triangle, evaluated and not added), #72 (the guide's
 example of a pumping well in a triangle grid and a hybrid grid), #78
-(clearer sentences in the guide).
+(clearer sentences in the guide), #73 (a point on a face or corner in the
+cell with the closest center).
 
-1. #73 a point on a face or corner in the cell with the closest center
-2. #74 the cells on both sides of a line along a face
-3. #75 triangles kept along chosen segments in a hybrid grid
-4. #76 the pairs of connected cells a barrier line separates, for HFB
-5. #14 grid quality report
-6. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-7. #20 different refinement by layer
-8. #15 structured grids, merging cells, and refinement by a field
-9. #21 user guide
-10. #82 the repository moved to MODFLOW-ORG
-11. #22 Read the Docs
-12. #24 release notes
-13. #80 a package build portable to a conda-forge feedstock
-14. #10 release and conda-forge package
+1. #74 the cells on both sides of a line along a face
+2. #75 triangles kept along chosen segments in a hybrid grid
+3. #76 the pairs of connected cells a barrier line separates, for HFB
+4. #14 grid quality report
+5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+6. #20 different refinement by layer
+7. #15 structured grids, merging cells, and refinement by a field
+8. #21 user guide
+9. #82 the repository moved to MODFLOW-ORG
+10. #22 Read the Docs
+11. #24 release notes
+12. #80 a package build portable to a conda-forge feedstock
+13. #10 release and conda-forge package
 
 ## Triangle
 

@@ -47,16 +47,16 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
 std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, int marker);
 
 // The cell containing each point, such as a well, or -1 outside the grid; a
-// point on a face or corner is in the lowest-numbered cell there. Throws
-// Error if a point is not finite.
+// point on a face or corner is in the cell there with the closest center,
+// the lowest-numbered on a tie. Throws Error if a point is not finite.
 std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & points);
 
 // The cell in the layers (layer * cell_count + cell) containing each point
-// with an elevation, or -1 outside the grid or the layers; a point on a
-// face or corner is in the lowest-numbered cell there, and one on a bottom
-// in the layer above it; a layer without thickness holds it only where no
-// layer with thickness does. Throws Error if the layers are not of the grid
-// or a point is not finite.
+// with an elevation, or -1 outside the grid or the layers; a point on a face
+// or corner is in the cell there with the closest center, the lowest-numbered
+// on a tie, and one on a bottom in the layer above it; a layer without
+// thickness holds it only where no layer with thickness does. Throws Error if
+// the layers are not of the grid or a point is not finite.
 std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
                                        const std::vector<Point3> & points);
 
@@ -64,10 +64,10 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
 // points with elevations, in order, with where each part starts along the
 // line and its length, both in three dimensions. A line crosses into the
 // next layer at a bottom, and a vertical part on a face or corner is in the
-// lowest-numbered cell there; otherwise as cells_along_line(). Parts
-// outside the grid or the layers are left out. Throws Error if the layers
-// are not of the grid, or the line has fewer than 2 points or a point not
-// finite.
+// cell there with the closest center, the lowest-numbered on a tie;
+// otherwise as cells_along_line(). Parts outside the grid or the layers are
+// left out. Throws Error if the layers are not of the grid, or the line has
+// fewer than 2 points or a point not finite.
 std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
                                                const std::vector<Point3> & line);
 

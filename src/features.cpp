@@ -99,25 +99,39 @@ public:
         return -1;
     }
 
-    // The lowest-numbered cell containing a point or with it on a face, or -1.
-    int lowest_cell_at(const Point & point) const
+    // The cell containing a point, or, for a point on a face or corner, the
+    // cell there with the closest center, the lowest-numbered on a tie; -1
+    // outside the grid.
+    int closest_cell_at(const Point & point) const
     {
         if (m_boxes.empty() || point.x < m_extent.xmin || point.x > m_extent.xmax ||
             point.y < m_extent.ymin || point.y > m_extent.ymax)
             return -1;
-        int lowest = -1;
+        int closest = -1;
+        double closest_distance = 0.0;
         for (const int cell :
              m_bins[static_cast<std::size_t>(row_of(point.y)) * m_columns + column_of(point.x)])
         {
-            if (lowest >= 0 && cell > lowest) continue;
             const Box & box = m_boxes[cell];
             if (point.x < box.xmin || point.x > box.xmax || point.y < box.ymin ||
                 point.y > box.ymax)
                 continue;
-            if (contains(m_grid.cells[cell], point) || on_face(m_grid.cells[cell], point))
-                lowest = cell;
+            if (!contains(m_grid.cells[cell], point) && !on_face(m_grid.cells[cell], point))
+                continue;
+            const Point & center = m_grid.centers[cell];
+            const double distance = std::hypot(center.x - point.x, center.y - point.y);
+            // centers equally far within the round-off of the coordinates are
+            // a tie
+            const double margin = SAME_FRACTION * std::max({distance, closest_distance,
+                                                            std::abs(point.x), std::abs(point.y)});
+            if (closest < 0 || distance < closest_distance - margin ||
+                (distance <= closest_distance + margin && cell < closest))
+            {
+                closest = cell;
+                closest_distance = distance;
+            }
         }
-        return lowest;
+        return closest;
     }
 
     // The parameters along the segment from p to q, between 0 and 1, where it
@@ -554,7 +568,7 @@ std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & p
             throw Error(message("point ", point, " is not finite"));
     const CellFinder finder(grid);
     std::vector<int> cells;
-    for (const Point & point : points) cells.push_back(finder.lowest_cell_at(point));
+    for (const Point & point : points) cells.push_back(finder.closest_cell_at(point));
     return cells;
 }
 
@@ -570,7 +584,7 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
     std::vector<int> cells;
     for (const Point3 & point : points)
     {
-        const int cell = finder.lowest_cell_at({point.x, point.y});
+        const int cell = finder.closest_cell_at({point.x, point.y});
         const int layer = cell < 0 ? -1 : layer_at(layers, cell, point.z);
         cells.push_back(layer < 0 ? -1 : layer * layers.cell_count + cell);
     }
@@ -600,7 +614,7 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
         if (std::hypot(q.x - p.x, q.y - p.y) == 0.0)
         {
             // vertical, such as a well screen
-            const int cell = finder.lowest_cell_at({p.x, p.y});
+            const int cell = finder.closest_cell_at({p.x, p.y});
             if (cell < 0)
                 outside = true;
             else if (length > 0.0)

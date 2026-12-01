@@ -814,7 +814,8 @@ def cells_on_segments(grid, mesh, marker):
 
 def cells_at_points(grid, points):
     """The cell containing each (x, y) point, such as a well, or -1 outside the
-    grid; a point on a face or corner is in the lowest-numbered cell there."""
+    grid; a point on a face or corner is in the cell there with the closest
+    center, the lowest-numbered on a tie."""
     xy, point_pointer = _doubles(_rows(points, 2, "points", np.float64))
     cells, cell_pointer = _ints(np.zeros(len(xy)))
     api = _api()
@@ -1079,9 +1080,10 @@ class Layers:
 
     def cells_at_points(self, points):
         """The cells in the layers of (x, y, z) points, such as well screens'
-        ends; a point on a face or corner is in the lowest-numbered cell
-        there, and one on a bottom in the layer above it; a layer without
-        thickness holds it only where no layer with thickness does."""
+        ends; a point on a face or corner is in the cell there with the closest
+        center, the lowest-numbered on a tie, and one on a bottom in the layer
+        above it; a layer without thickness holds it only where no layer with
+        thickness does."""
         xyz, point_pointer = _doubles(_rows(points, 3, "points", np.float64))
         found, found_pointer = _ints(np.zeros(len(xyz)))
         api = _api()

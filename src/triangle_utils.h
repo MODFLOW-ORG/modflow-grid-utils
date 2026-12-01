@@ -441,9 +441,9 @@ int triangle_utils_grid_segment_cells(const TriangleUtilsGrid * grid,
                                       const TriangleUtilsMesh * mesh, int marker,
                                       TriangleUtilsCellLengths ** cell_lengths);
 
-/* The cell containing each of point_count points, such as wells, or -1
-   outside the grid; a point on a face or corner is in the lowest-numbered
-   cell there. cells has point_count values. */
+/* The cell containing each of point_count points, such as wells, or -1 outside
+   the grid; a point on a face or corner is in the cell there with the closest
+   center, the lowest-numbered on a tie. cells has point_count values. */
 int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_count,
                                     const double * point_xy, int * cells);
 
@@ -560,11 +560,11 @@ int triangle_utils_layers_cell_nodes(const TriangleUtilsLayers * layers, int val
                                      int * nodes);
 
 /* The cell in the layers (layer * cell_count + cell) containing each of
-   point_count points of x, y, and z, or -1 outside the grid, above the top,
-   or below the last bottom; a point on a face or corner is in the
-   lowest-numbered cell there, and one on a bottom in the layer above it; a
-   layer without thickness holds it only where no layer with thickness
-   does. cells has point_count values. */
+   point_count points of x, y, and z, or -1 outside the grid, above the top, or
+   below the last bottom; a point on a face or corner is in the cell there with
+   the closest center, the lowest-numbered on a tie, and one on a bottom in the
+   layer above it; a layer without thickness holds it only where no layer with
+   thickness does. cells has point_count values. */
 int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int point_count,
                                       const double * point_xyz, int * cells);
 
@@ -572,7 +572,7 @@ int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int po
    point_count points of x, y, and z, in order, with where each part starts
    along the line and its length, both in three dimensions. The line crosses
    into the next layer at a bottom, and a vertical part on a face or corner
-   is in the lowest-numbered cell there; otherwise as
+   is in the cell there with the closest center; otherwise as
    triangle_utils_grid_line_cells(). Parts outside the grid, above the top,
    or below the last bottom are left out. *cell_lengths is NULL after a
    failure. */
