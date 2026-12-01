@@ -27,6 +27,13 @@ constexpr double ANGLE_TOLERANCE = 1e-6;
 // the cross product of a boundary vertex's two edges, as a fraction of their
 // lengths' product, below which the boundary is straight there
 constexpr double STRAIGHT_FRACTION = 1e-9;
+// how far a hybrid grid's cells' area can round from the mesh's, as a
+// fraction of it
+constexpr double AREA_FRACTION = 1e-9;
+// the narrowest square of the vertices near segments, as a fraction of the
+// largest coordinate, and the most points along the segments
+constexpr double SQUARE_FRACTION = 1e-12;
+constexpr double MAXIMUM_POINTS = 1e6;
 
 Point midpoint(const Point & a, const Point & b)
 {
@@ -173,7 +180,113 @@ void add_attributes(const Mesh & mesh, std::size_t triangle, std::vector<double>
 
 } // namespace
 
-Grid voronoi_grid(const Mesh & mesh)
+namespace
+{
+
+// The centroid of a polygon's area.
+Point centroid(const std::vector<Point> & polygon)
+{
+    // relative to the first corner, which keeps large coordinates from
+    // losing precision
+    const Point & o = polygon[0];
+    double area = 0.0, x = 0.0, y = 0.0;
+    for (std::size_t i = 1; i + 1 < polygon.size(); i++)
+    {
+        const double ax = polygon[i].x - o.x, ay = polygon[i].y - o.y;
+        const double bx = polygon[i + 1].x - o.x, by = polygon[i + 1].y - o.y;
+        const double twice = ax * by - bx * ay;
+        area += twice;
+        x += twice * (ax + bx);
+        y += twice * (ay + by);
+    }
+    return {o.x + x / (3.0 * area), o.y + y / (3.0 * area)};
+}
+
+// Whether a point is inside a triangle or on it.
+bool holds(const Mesh & mesh, std::size_t triangle, const Point & p)
+{
+    const auto & t = mesh.triangles[triangle];
+    for (int corner = 0; corner < 3; corner++)
+    {
+        const Point & a = mesh.vertices[t[corner]];
+        const Point & b = mesh.vertices[t[(corner + 1) % 3]];
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) < 0.0) return false;
+    }
+    return true;
+}
+
+// Mark around the vertices of the triangles the Voronoi cells of the marked
+// vertices reach into: an obtuse triangle with two of them, and those
+// between an obtuse triangle with all of them and its circumcenter.
+void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> & neighbors,
+                      std::vector<char> & around)
+{
+    const auto & v = mesh.vertices;
+    const auto count = [&](std::size_t triangle)
+    {
+        const auto & t = mesh.triangles[triangle];
+        return around[t[0]] + around[t[1]] + around[t[2]];
+    };
+    const auto mark = [&](std::size_t triangle)
+    {
+        for (const int vertex : mesh.triangles[triangle]) around[vertex] = 1;
+    };
+    for (bool grew = true; grew;)
+    {
+        grew = false;
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        {
+            const int marked = count(triangle);
+            if (marked == 0) continue;
+            const auto & t = mesh.triangles[triangle];
+            bool obtuse = false;
+            // obtuse past the right angles whose circumcenter is joined to
+            // the edge's midpoint
+            for (int corner = 0; corner < 3; corner++)
+                obtuse = obtuse ||
+                         2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) >
+                             180.0 + ANGLE_TOLERANCE;
+            if (!obtuse) continue;
+            // one marked vertex is cut off across its corner, which needs
+            // no circumcenter
+            if (marked == 1) continue;
+            if (marked == 2)
+            {
+                mark(triangle);
+                grew = true;
+                continue;
+            }
+            // walk toward the circumcenter, across the edge it is beyond
+            const Point center = circumcenter(v[t[0]], v[t[1]], v[t[2]]);
+            std::size_t here = triangle;
+            for (std::size_t steps = 0; !holds(mesh, here, center) && steps < mesh.triangles.size();
+                 steps++)
+            {
+                const auto & h = mesh.triangles[here];
+                int beyond = 0;
+                for (int corner = 0; corner < 3; corner++)
+                {
+                    const Point & a = v[h[(corner + 1) % 3]];
+                    const Point & b = v[h[(corner + 2) % 3]];
+                    if ((b.x - a.x) * (center.y - a.y) - (b.y - a.y) * (center.x - a.x) < 0.0)
+                        beyond = corner;
+                }
+                const int next = neighbors[here][beyond];
+                if (next == NO_NEIGHBOR) break;
+                here = static_cast<std::size_t>(next);
+                if (count(here) < 3)
+                {
+                    mark(here);
+                    grew = true;
+                }
+            }
+        }
+    }
+}
+
+// The Voronoi cells of the vertices marked around, then a cell from each
+// triangle not all of whose vertices are.
+Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center)
 {
     check_mesh(mesh);
     const auto neighbors = find_neighbors(mesh);
@@ -181,9 +294,13 @@ Grid voronoi_grid(const Mesh & mesh)
     check_delaunay(mesh, neighbors, sums);
     const auto & v = mesh.vertices;
     const std::size_t triangle_count = mesh.triangles.size();
+    if (std::find(around.begin(), around.end(), 0) != around.end())
+        grow_past_obtuse(mesh, neighbors, around);
+    const bool hybrid = std::find(around.begin(), around.end(), 0) != around.end();
 
-    // the points of the Voronoi vertices: each triangle's circumcenter, then
-    // each boundary edge's midpoint
+    // the points of the cells' corners: each triangle's circumcenter, then
+    // each boundary edge's midpoint, and for a hybrid grid each interior
+    // edge's midpoint and each vertex
     std::vector<Point> points;
     for (const auto & t : mesh.triangles) points.push_back(circumcenter(v[t[0]], v[t[1]], v[t[2]]));
     std::vector<std::array<int, 3>> edge_point(triangle_count, {-1, -1, -1});
@@ -197,15 +314,52 @@ Grid voronoi_grid(const Mesh & mesh)
                 points.push_back(midpoint(v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]));
             }
     }
+    auto middle_point = edge_point;
+    std::vector<int> vertex_point;
+    if (hybrid)
+    {
+        for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
+        {
+            const auto & t = mesh.triangles[triangle];
+            for (int corner = 0; corner < 3; corner++)
+            {
+                if (middle_point[triangle][corner] >= 0) continue;
+                const int b = t[(corner + 1) % 3], c = t[(corner + 2) % 3];
+                const int neighbor = neighbors[triangle][corner];
+                const auto & n = mesh.triangles[neighbor];
+                int across = 0;
+                while (n[across] == b || n[across] == c) across++;
+                // the neighbor's, if it has one already
+                int & shared = middle_point[neighbor][across];
+                if (shared < 0)
+                {
+                    shared = static_cast<int>(points.size());
+                    points.push_back(midpoint(v[b], v[c]));
+                }
+                middle_point[triangle][corner] = shared;
+            }
+        }
+        for (const Point & vertex : v)
+        {
+            vertex_point.push_back(static_cast<int>(points.size()));
+            points.push_back(vertex);
+        }
+    }
     Merged merged(points.size());
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
     {
+        const auto & t = mesh.triangles[triangle];
         for (int corner = 0; corner < 3; corner++)
         {
-            if (sums[triangle][corner] < 180.0 - ANGLE_TOLERANCE) continue;
             const int neighbor = neighbors[triangle][corner];
-            merged.join(static_cast<int>(triangle),
-                        neighbor == NO_NEIGHBOR ? edge_point[triangle][corner] : neighbor);
+            if (sums[triangle][corner] >= 180.0 - ANGLE_TOLERANCE)
+                merged.join(static_cast<int>(triangle),
+                            neighbor == NO_NEIGHBOR ? edge_point[triangle][corner] : neighbor);
+            // a right triangle's circumcenter is the midpoint of its edge
+            if (hybrid && neighbor != NO_NEIGHBOR &&
+                std::abs(2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) -
+                         180.0) <= ANGLE_TOLERANCE)
+                merged.join(static_cast<int>(triangle), middle_point[triangle][corner]);
         }
     }
 
@@ -241,6 +395,7 @@ Grid voronoi_grid(const Mesh & mesh)
 
     for (std::size_t vertex = 0; vertex < v.size(); vertex++)
     {
+        if (!around[vertex]) continue;
         if (at_vertex[vertex].first < 0)
             throw Error(message("vertex ", vertex, " is in no triangle, so it has no cell"));
         const int here = static_cast<int>(vertex);
@@ -267,7 +422,9 @@ Grid voronoi_grid(const Mesh & mesh)
         while (true)
         {
             const auto & t = mesh.triangles[triangle];
-            ring.push_back(triangle);
+            // a triangle with no other marked vertex is cut across its
+            // corner, between its edges' midpoints, so each face is straight
+            if (around[t[0]] + around[t[1]] + around[t[2]] > 1) ring.push_back(triangle);
             visited++;
             if (grid.attribute_count > 0)
             {
@@ -292,6 +449,10 @@ Grid voronoi_grid(const Mesh & mesh)
                     same->second += part;
             }
             const int next = neighbors[triangle][(corner + 1) % 3];
+            // the cell beside it across this edge is not a Voronoi cell, so
+            // the edge's midpoint is a corner of both
+            if (next != NO_NEIGHBOR && !around[t[(corner + 2) % 3]])
+                ring.push_back(middle_point[triangle][(corner + 1) % 3]);
             if (next == NO_NEIGHBOR || next == first || visited > triangle_counts[vertex]) break;
             triangle = next;
             corner = corner_of(triangle, here);
@@ -333,6 +494,7 @@ Grid voronoi_grid(const Mesh & mesh)
         grid.cells.push_back(std::move(cell));
         grid.centers.push_back(v[here]);
         grid.sources.push_back(here);
+        grid.around_vertex.push_back(1);
         if (grid.attribute_count > 0)
         {
             // the attributes of the side with the most of the cell
@@ -342,7 +504,177 @@ Grid voronoi_grid(const Mesh & mesh)
             add_attributes(mesh, largest->first, grid.attributes);
         }
     }
+
+    for (std::size_t triangle = 0; triangle < triangle_count && hybrid; triangle++)
+    {
+        const auto & t = mesh.triangles[triangle];
+        const int count = around[t[0]] + around[t[1]] + around[t[2]];
+        if (count == 3) continue;
+        // counterclockwise, the triangle less the parts of the Voronoi cells
+        std::vector<int> part;
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const int here = t[corner];
+            const int next = t[(corner + 1) % 3], previous = t[(corner + 2) % 3];
+            if (!around[here])
+            {
+                part.push_back(vertex_of_point(vertex_point[here]));
+                continue;
+            }
+            if (!around[previous])
+                part.push_back(vertex_of_point(middle_point[triangle][(corner + 1) % 3]));
+            if (count > 1) part.push_back(vertex_of_point(static_cast<int>(triangle)));
+            if (!around[next])
+                part.push_back(vertex_of_point(middle_point[triangle][(corner + 2) % 3]));
+        }
+        part.erase(std::unique(part.begin(), part.end()), part.end());
+        while (part.size() > 1 && part.front() == part.back()) part.pop_back();
+        std::vector<Point> corners;
+        for (const int vertex : part) corners.push_back(grid.vertices[vertex]);
+        if (count > 0)
+            grid.centers.push_back(centroid(corners));
+        else if (center == TriangleCenter::CENTROID)
+            grid.centers.push_back({(v[t[0]].x + v[t[1]].x + v[t[2]].x) / 3.0,
+                                    (v[t[0]].y + v[t[1]].y + v[t[2]].y) / 3.0});
+        else
+            grid.centers.push_back(points[triangle]);
+        std::reverse(part.begin(), part.end());
+        grid.cells.push_back(std::move(part));
+        grid.sources.push_back(static_cast<int>(triangle));
+        grid.around_vertex.push_back(0);
+        if (grid.attribute_count > 0) add_attributes(mesh, triangle, grid.attributes);
+    }
+    if (hybrid)
+    {
+        // the cells cover the mesh once, or some overlap
+        double cells = 0.0;
+        for (const auto & cell : grid.cells)
+        {
+            std::vector<Point> corners;
+            for (const int vertex : cell) corners.push_back(grid.vertices[vertex]);
+            cells -= 0.5 * twice_area(corners);
+        }
+        const double mesh_area = total_area(mesh);
+        if (std::abs(cells - mesh_area) > AREA_FRACTION * mesh_area)
+            throw Error(message("the cells' area is ", cells, ", but the mesh's is ", mesh_area,
+                                ", so some cells overlap"));
+    }
     return grid;
+}
+
+} // namespace
+
+Grid voronoi_grid(const Mesh & mesh)
+{
+    return cells_of(mesh, std::vector<char>(mesh.vertices.size(), 1), TriangleCenter::CIRCUMCENTER);
+}
+
+Grid hybrid_grid(const Mesh & mesh, const std::vector<int> & voronoi_vertices,
+                 TriangleCenter center)
+{
+    std::vector<char> around(mesh.vertices.size(), 0);
+    for (const int vertex : voronoi_vertices)
+    {
+        if (vertex < 0 || static_cast<std::size_t>(vertex) >= mesh.vertices.size())
+            throw Error(message("vertex ", vertex, " is not in the mesh, which has ",
+                                mesh.vertices.size(), " vertices"));
+        around[vertex] = 1;
+    }
+    return cells_of(mesh, around, center);
+}
+
+std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & markers,
+                                  double distance)
+{
+    if (!std::isfinite(distance) || distance < 0.0)
+        throw Error(message("the distance ", distance, " is not a finite number of at least 0"));
+    if (mesh.segment_markers.size() != mesh.segments.size())
+        throw Error(message("the mesh has ", mesh.segments.size(), " segments but ",
+                            mesh.segment_markers.size(), " segment markers"));
+    const auto & v = mesh.vertices;
+    for (std::size_t vertex = 0; vertex < v.size(); vertex++)
+        if (!std::isfinite(v[vertex].x) || !std::isfinite(v[vertex].y))
+            throw Error(message("vertex ", vertex, " has a coordinate that is not finite"));
+    std::vector<std::array<int, 2>> features;
+    std::vector<char> found(v.size(), 0);
+    for (std::size_t segment = 0; segment < mesh.segments.size(); segment++)
+    {
+        if (std::find(markers.begin(), markers.end(), mesh.segment_markers[segment]) ==
+            markers.end())
+            continue;
+        const auto & s = mesh.segments[segment];
+        for (const int vertex : s)
+            if (vertex < 0 || static_cast<std::size_t>(vertex) >= v.size())
+                throw Error(message("segment ", segment, " refers to vertex ", vertex,
+                                    ", but the mesh has ", v.size(), " vertices"));
+        features.push_back(s);
+        found[s[0]] = found[s[1]] = 1;
+    }
+    if (distance > 0.0 && !features.empty())
+    {
+        // points along the segments a square apart, so a vertex within the
+        // distance is two squares or less from one
+        double extent = 0.0, length = 0.0;
+        for (const Point & p : v) extent = std::max({extent, std::abs(p.x), std::abs(p.y)});
+        for (const auto & f : features)
+            length += std::hypot(v[f[1]].x - v[f[0]].x, v[f[1]].y - v[f[0]].y);
+        const double side = std::max({distance, extent * SQUARE_FRACTION, length / MAXIMUM_POINTS});
+        std::map<std::pair<long long, long long>, std::vector<std::size_t>> squares;
+        auto square_of = [&](double x, double y)
+        {
+            return std::pair{static_cast<long long>(std::floor(x / side)),
+                             static_cast<long long>(std::floor(y / side))};
+        };
+        for (std::size_t i = 0; i < features.size(); i++)
+        {
+            const Point & a = v[features[i][0]];
+            const Point & b = v[features[i][1]];
+            const auto steps = static_cast<long long>(
+                std::max(1.0, std::ceil(std::hypot(b.x - a.x, b.y - a.y) / side)));
+            std::pair<long long, long long> last{};
+            for (long long k = 0; k <= steps; k++)
+            {
+                const double f = static_cast<double>(k) / static_cast<double>(steps);
+                const auto square = square_of(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y));
+                if (k > 0 && square == last) continue;
+                squares[square].push_back(i);
+                last = square;
+            }
+        }
+        for (std::size_t vertex = 0; vertex < v.size(); vertex++)
+        {
+            if (found[vertex]) continue;
+            const Point & p = v[vertex];
+            const auto [sx, sy] = square_of(p.x, p.y);
+            for (long long x = sx - 2; x <= sx + 2 && !found[vertex]; x++)
+                for (long long y = sy - 2; y <= sy + 2 && !found[vertex]; y++)
+                {
+                    const auto in = squares.find({x, y});
+                    if (in == squares.end()) continue;
+                    for (const std::size_t i : in->second)
+                    {
+                        const Point & a = v[features[i][0]];
+                        const Point & b = v[features[i][1]];
+                        const double dx = b.x - a.x, dy = b.y - a.y;
+                        const double length2 = dx * dx + dy * dy;
+                        const double along =
+                            length2 > 0.0
+                                ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length2, 0.0,
+                                             1.0)
+                                : 0.0;
+                        if (std::hypot(p.x - a.x - along * dx, p.y - a.y - along * dy) <= distance)
+                        {
+                            found[vertex] = 1;
+                            break;
+                        }
+                    }
+                }
+        }
+    }
+    std::vector<int> vertices;
+    for (std::size_t vertex = 0; vertex < v.size(); vertex++)
+        if (found[vertex]) vertices.push_back(static_cast<int>(vertex));
+    return vertices;
 }
 
 Grid triangle_grid(const Mesh & mesh, TriangleCenter center)
@@ -370,6 +702,7 @@ Grid triangle_grid(const Mesh & mesh, TriangleCenter center)
                                            (v[t[0]].y + v[t[1]].y + v[t[2]].y) / 3.0}
                                    : circumcenter(v[t[0]], v[t[1]], v[t[2]]));
         grid.sources.push_back(static_cast<int>(triangle));
+        grid.around_vertex.push_back(0);
         if (grid.attribute_count > 0) add_attributes(mesh, triangle, grid.attributes);
     }
     return grid;
@@ -399,6 +732,9 @@ void check_grid(const Grid & grid)
     for (std::size_t cell = 0; cell < grid.centers.size(); cell++)
         if (!std::isfinite(grid.centers[cell].x) || !std::isfinite(grid.centers[cell].y))
             throw Error(message("the center of cell ", cell, " is not finite"));
+    if (!grid.around_vertex.empty() && grid.around_vertex.size() != grid.cells.size())
+        throw Error(message("the grid has ", grid.cells.size(), " cells but ",
+                            grid.around_vertex.size(), " values of around_vertex"));
 }
 
 } // namespace triangle_utils

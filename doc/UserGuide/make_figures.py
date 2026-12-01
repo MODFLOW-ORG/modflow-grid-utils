@@ -36,6 +36,7 @@ from valley import (  # noqa: E402
     CLAY_EDGE,
     CLAY_RAISE,
     CLAY_THICKNESS,
+    HYBRID_DISTANCE,
     IMPROVE_ANGLE,
     LAKE,
     LAKE_AREA,
@@ -62,9 +63,13 @@ from valley import (  # noqa: E402
     WELLS,
     boundary_cells,
     connections,
+    delaunay_improved,
     delaunay_refined,
+    features,
     ghost_nodes,
     grid,
+    hybrid,
+    hybrid_ghost_nodes,
     improved,
     layers,
     mesh,
@@ -161,6 +166,12 @@ EXCERPTS = {
     "delaunay": ("valley.py", "delaunay_mesh = tu.generate(", "delaunay_refined ="),
     "voronoi": ("valley.py", "grid = tu.voronoi(", "disv_cell2d ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
+    "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
+    "hybridghostnodes": (
+        "valley.py",
+        "land, clay, base = surfaces(",
+        "hybrid_gncdata =",
+    ),
     "features": ("valley.py", "stream_cells =", "well_cells ="),
     "surfaces": ("valley.py", "def surfaces(", "def surfaces("),
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
@@ -552,6 +563,76 @@ def voronoi_figure(grid, mesh, windows):
         explanation(fig, handles, columns=4)
         save(fig, "voronoi_grid.pdf")
         plt.close(fig)
+
+
+# the colors of a hybrid grid's Voronoi cells, of the cells between them and
+# the triangles, and of the triangles
+HYBRID_COLORS = ("#c6dbef", "#fdae6b", "#f0ece0")
+HYBRID_NAMES = ("Voronoi cell", "Cell between", "Triangle cell")
+
+
+def hybrid_kinds(grid, mesh):
+    """0 for each Voronoi cell of a hybrid grid, 1 for each cell between the
+    Voronoi cells and the triangles, and 2 for each triangle."""
+    around = np.zeros(len(mesh.vertices), dtype=bool)
+    around[grid.sources[grid.around_vertex]] = True
+    touched = around[mesh.triangles].any(axis=1)
+    return np.where(grid.around_vertex, 0, np.where(touched[grid.sources], 1, 2))
+
+
+def hybrid_figure(grid, mesh, windows):
+    """The hybrid grid of the valley, with close-ups of a well, the
+    confluence, and the lake's shore."""
+    kinds = hybrid_kinds(grid, mesh)
+    colors = [HYBRID_COLORS[kind] for kind in kinds]
+    with styles.USGSMap():
+        fig, axd = valley_and_windows()
+        for letter in "ABCD":
+            ax = axd[letter]
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors=colors,
+                    edgecolors="0.35",
+                    linewidths=0.15 if letter == "A" else 0.3,
+                )
+            )
+            draw_streams_and_lake(ax, mesh)
+            for x, y in WELLS:
+                ax.plot(x, y, marker="o", color="black", ms=2.5, ls="none")
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            ax.yaxis.set_major_formatter(THOUSANDS)
+            ax.set_aspect("equal")
+            if letter == "A":
+                ax.set_xlim(*X_LIMITS)
+                ax.set_ylim(*Y_LIMITS)
+            else:
+                ax.plot(*grid.centers.T, marker=".", color="0.2", ms=2, ls="none")
+                zoom(ax, windows[letter])
+        for letter, window in windows.items():
+            show_window(axd["A"], window, letter)
+        styles.heading(ax=axd["A"], letter="A", heading="Valley")
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        styles.xlabel(ax=axd["A"], label="x, in meters")
+        for letter, heading in WINDOW_HEADINGS.items():
+            styles.heading(ax=axd[letter], letter=letter, heading=heading)
+        styles.xlabel(ax=axd["D"], label="x, in meters")
+        handles = [
+            Patch(facecolor=color, edgecolor="0.35", label=name)
+            for color, name in zip(HYBRID_COLORS, HYBRID_NAMES, strict=True)
+        ]
+        handles += [
+            plt.Line2D([], [], color="#1f78b4", label="Stream"),
+            plt.Line2D([], [], color="#08306b", lw=0.6, ls="--", label="Lake shore"),
+            plt.Line2D(
+                [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+            well_handle(),
+        ]
+        explanation(fig, handles, columns=4)
+        save(fig, "hybrid_grid.pdf")
+        plt.close(fig)
+    return kinds
 
 
 # a window on the boundary at the valley's west corner, (x, y, side) in meters
@@ -1169,6 +1250,7 @@ def main():
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
     connections_figure(grid, tu.triangle_grid(delaunay))
+    kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
         flow = {
             gnc: uniform_flow.run(Path(workspace) / str(gnc), gnc)
@@ -1315,6 +1397,16 @@ def main():
         # the faces between active cells in the triangles' layers
         "trianglefaces": f"{int((triangle_layers.disu.ihc == 1).sum()) // 2:,}",
         "ghostnodes": f"{len(ghost_nodes.weights):,}",
+        "hybriddistance": f"{HYBRID_DISTANCE:g}",
+        "hybridfeatures": f"{len(features):,}",
+        "hybridvoronoi": f"{int((kinds == 0).sum()):,}",
+        "hybridbetween": f"{int((kinds == 1).sum()):,}",
+        "hybridtriangles": f"{int((kinds == 2).sum()):,}",
+        "hybridcells": f"{len(hybrid.cells):,}",
+        "hybridghostnodes": f"{len(hybrid_ghost_nodes.weights):,}",
+        "hybridobtuse": int(
+            (delaunay_improved.largest_angles() > IMPROVE_ANGLE + 1e-6).sum()
+        ),
         **uniform_flow_values(flow, direction_limit),
         "sectiony": f"{SECTION_Y:,.0f}",
         "tuversion": tu.version()[0],

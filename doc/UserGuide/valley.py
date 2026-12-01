@@ -79,6 +79,9 @@ BASE_WEST = -95.0
 BASE_EAST = -45.0
 BASE_RELIEF = 5.0
 MINIMUM_THICKNESS = 1.0
+# the distance from the streams and the wells' rings within which the
+# vertices of a hybrid grid get Voronoi cells, in meters
+HYBRID_DISTANCE = 100.0
 # a revision of the geologic model that raises the clay's base
 CLAY_RAISE = 1.0
 # the elevations of the top and bottom of each well's screen
@@ -144,6 +147,15 @@ disv_cell2d = grid.disv_cell2d()
 # share, the distance from each center to the face, the face's width, and
 # the direction of its normal
 connections = tu.connect_cells(grid)
+
+# a hybrid grid of the conforming Delaunay mesh improved toward right
+# triangles: Voronoi cells for the vertices of the streams and the wells'
+# rings, and those near them, and the triangles as cells elsewhere
+delaunay_improved = tu.improve(delaunay_refined, maximum_angle=IMPROVE_ANGLE)
+features = tu.feature_vertices(
+    delaunay_improved, [RIVER_MARKER, WELL_MARKER], distance=HYBRID_DISTANCE
+)
+hybrid = tu.hybrid_grid(delaunay_improved, features)
 
 # each stream's cells, in order, with the length of stream in each, for
 # streamflow routing reaches, the cells on the boundary, with the length of
@@ -254,3 +266,19 @@ triangle_layers = tu.layer_grid(
 )
 ghost_nodes = triangle_layers.ghost_nodes()
 gncdata = ghost_nodes.gncdata()
+
+# the same layers of the hybrid grid, and the ghost nodes of its triangles
+# and of the cells between them and the Voronoi cells
+land, clay, base = surfaces(delaunay_improved.vertices)
+hybrid_layers = tu.layer_grid(
+    hybrid,
+    tu.values_at_centers(hybrid, delaunay_improved, land),
+    [
+        UPPER_BOTTOM,
+        tu.values_at_centers(hybrid, delaunay_improved, clay),
+        tu.values_at_centers(hybrid, delaunay_improved, base),
+    ],
+    minimum_thickness=MINIMUM_THICKNESS,
+)
+hybrid_ghost_nodes = hybrid_layers.ghost_nodes()
+hybrid_gncdata = hybrid_ghost_nodes.gncdata()

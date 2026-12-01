@@ -1,19 +1,26 @@
-// Tests the Voronoi and triangle grids: cells are clockwise and convex, do
-// not overlap, cover the mesh, write each vertex once, and connect centers
-// perpendicular to their shared faces.
+// Tests the Voronoi, triangle, and hybrid grids: cells are clockwise and,
+// but for some hybrid cells, convex, do not overlap, cover the mesh, write
+// each vertex once, and connect centers perpendicular to their shared faces;
+// a hybrid grid centers a cell on each feature vertex, grows its Voronoi
+// cells past obtuse triangles, and needs ghost nodes only where its zones
+// meet; its cells are simple, with their centers inside.
 
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "connections.hpp"
 #include "error.hpp"
 #include "geometry.hpp"
+#include "ghost_nodes.hpp"
 #include "grid.hpp"
+#include "layers.hpp"
 
 using namespace triangle_utils;
 
@@ -43,6 +50,142 @@ Mesh valley_mesh()
     options.minimum_angle = 28.0;
     options.conforming_delaunay = true;
     return generate_mesh(geometry, options);
+}
+
+// A linear congruential generator, the same on every compiler.
+struct Random
+{
+    unsigned long long state;
+
+    double next()
+    {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<double>(state >> 11) / 9007199254740992.0;
+    }
+};
+
+// Nearly equilateral triangles, every angle under 90 degrees, in rows, with
+// segments marked 2 along the middle row.
+Mesh acute_mesh()
+{
+    constexpr int columns = 12, rows = 8;
+    const double height = std::sqrt(3.0) / 2.0;
+    Mesh mesh;
+    auto index = [&](int i, int j) { return j * (columns + 1) + i; };
+    for (int j = 0; j <= rows; j++)
+        for (int i = 0; i <= columns; i++)
+        {
+            const bool edge = i == 0 || i == columns || j == 0 || j == rows;
+            // moved a little inside, so centroids and circumcenters differ
+            const double dx = edge ? 0.0 : 0.04 * std::sin(7.0 * i + 3.0 * j);
+            const double dy = edge ? 0.0 : 0.04 * std::cos(5.0 * i + 11.0 * j);
+            mesh.vertices.push_back({i + (j % 2 == 1 ? 0.5 : 0.0) + dx, j * height + dy});
+        }
+    for (int j = 0; j < rows; j++)
+        for (int i = 0; i < columns; i++)
+            if (j % 2 == 0)
+            {
+                mesh.triangles.push_back({index(i, j), index(i + 1, j), index(i, j + 1)});
+                mesh.triangles.push_back({index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)});
+            }
+            else
+            {
+                mesh.triangles.push_back({index(i, j), index(i + 1, j + 1), index(i, j + 1)});
+                mesh.triangles.push_back({index(i, j), index(i + 1, j), index(i + 1, j + 1)});
+            }
+    for (int i = 0; i < columns; i++)
+    {
+        mesh.segments.push_back({index(i, rows / 2), index(i + 1, rows / 2)});
+        mesh.segment_markers.push_back(2);
+    }
+    return mesh;
+}
+
+// The vertex of each cell around one, and whether each triangle has one.
+std::pair<std::vector<int>, std::vector<char>> voronoi_parts(const Grid & grid, const Mesh & mesh)
+{
+    std::vector<char> around(mesh.vertices.size(), 0);
+    std::vector<int> vertices;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        if (grid.around_vertex[cell])
+        {
+            around[grid.sources[cell]] = 1;
+            vertices.push_back(grid.sources[cell]);
+        }
+    std::vector<char> touched(mesh.triangles.size(), 0);
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        for (const int vertex : mesh.triangles[triangle])
+            touched[triangle] = touched[triangle] || around[vertex];
+    return {vertices, touched};
+}
+
+double cross(const Point & a, const Point & b, const Point & c);
+
+// Whether a cell's sides cross or touch only at their shared corners and do
+// not double back, and, for a cell from a triangle, its center is inside it,
+// off its sides and corners; a Voronoi cell on the boundary is centered on
+// its side.
+bool simple_with_center_inside(const Grid & grid, std::size_t cell)
+{
+    std::vector<Point> corners;
+    for (const int vertex : grid.cells[cell]) corners.push_back(grid.vertices[vertex]);
+    const std::size_t n = corners.size();
+    // a cross product this small, for sides this long, is on one line
+    auto on_line = [](double product, double length)
+    { return std::abs(product) <= 1e-12 * length * length; };
+    for (std::size_t i = 0; i < n; i++)
+    {
+        const Point & a = corners[i];
+        const Point & b = corners[(i + 1) % n];
+        const Point & c = corners[(i + 2) % n];
+        const double length = std::hypot(b.x - a.x, b.y - a.y) + std::hypot(c.x - b.x, c.y - b.y);
+        // the next side turning back along this one
+        if (on_line(cross(a, b, c), length) &&
+            (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0.0)
+            return false;
+    }
+    for (std::size_t i = 0; i < n; i++)
+        for (std::size_t j = i + 1; j < n; j++)
+        {
+            if (j == i + 1 || (i == 0 && j == n - 1)) continue;
+            const Point & a = corners[i];
+            const Point & b = corners[(i + 1) % n];
+            const Point & c = corners[j];
+            const Point & d = corners[(j + 1) % n];
+            const double ab_c = cross(a, b, c), ab_d = cross(a, b, d);
+            const double cd_a = cross(c, d, a), cd_b = cross(c, d, b);
+            const double length =
+                std::hypot(b.x - a.x, b.y - a.y) + std::hypot(d.x - c.x, d.y - c.y);
+            if (on_line(ab_c, length) && on_line(ab_d, length))
+            {
+                // on one line, they cross only if they overlap along it
+                const double ux = b.x - a.x, uy = b.y - a.y;
+                const double c_along = (c.x - a.x) * ux + (c.y - a.y) * uy;
+                const double d_along = (d.x - a.x) * ux + (d.y - a.y) * uy;
+                if (std::max(std::min(c_along, d_along), 0.0) <
+                    std::min(std::max(c_along, d_along), ux * ux + uy * uy))
+                    return false;
+                continue;
+            }
+            if (ab_c * ab_d <= 0.0 && cd_a * cd_b <= 0.0) return false;
+        }
+    if (grid.around_vertex[cell]) return true;
+    const Point & center = grid.centers[cell];
+    int crossings = 0;
+    for (std::size_t i = 0; i < n; i++)
+    {
+        const Point & a = corners[i];
+        const Point & b = corners[(i + 1) % n];
+        if ((a.y > center.y) != (b.y > center.y) &&
+            center.x < a.x + (center.y - a.y) * (b.x - a.x) / (b.y - a.y))
+            crossings++;
+        const double length = std::hypot(b.x - a.x, b.y - a.y);
+        const double along =
+            ((center.x - a.x) * (b.x - a.x) + (center.y - a.y) * (b.y - a.y)) / (length * length);
+        if (along >= 0.0 && along <= 1.0 && std::abs(cross(a, b, center)) / length < TOLERANCE)
+            return false;
+    }
+    return crossings % 2 == 1;
 }
 
 double cross(const Point & a, const Point & b, const Point & c)
@@ -361,6 +504,198 @@ TEST(Grid, TriangleCellsAreTheTriangles)
                           1e-6 * std::hypot(fx, fy) * std::hypot(fx, fy));
             }
     }
+}
+
+TEST(Grid, HybridCellsCoverTheMeshAndCenterOnTheFeatures)
+{
+    const Mesh mesh = valley_mesh();
+    const auto features = feature_vertices(mesh, {3}, 0.5);
+    ASSERT_FALSE(features.empty());
+    const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CENTROID);
+    ASSERT_EQ(grid.around_vertex.size(), grid.cells.size());
+    double area = 0.0;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+    {
+        // clockwise
+        EXPECT_LT(twice_area(grid, cell), 0.0) << "cell " << cell;
+        area -= 0.5 * twice_area(grid, cell);
+    }
+    EXPECT_NEAR(area, total_area(mesh), TOLERANCE * total_area(mesh));
+    // the cells share their faces, so they connect without overlapping
+    EXPECT_NO_THROW(connect_cells(grid));
+    std::map<int, std::size_t> around;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        if (grid.around_vertex[cell]) around[grid.sources[cell]] = cell;
+    for (const int vertex : features)
+    {
+        ASSERT_TRUE(around.count(vertex)) << "vertex " << vertex;
+        EXPECT_EQ(grid.centers[around[vertex]].x, mesh.vertices[vertex].x);
+        EXPECT_EQ(grid.centers[around[vertex]].y, mesh.vertices[vertex].y);
+    }
+}
+
+TEST(Grid, HybridCellsAreSimpleWithTheirCentersInside)
+{
+    // meshes of a square with a line, with obtuse triangles, and vertices
+    // chosen at random; seeds 815 and 917 made a cell cross itself when an
+    // obtuse triangle's circumcenter was taken for its edge's midpoint
+    for (unsigned long long seed = 800; seed <= 920; seed++)
+    {
+        Random random{seed};
+        Geometry geometry;
+        geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, 0.0, 1});
+        const Point a{1.0 + 8.0 * random.next(), 1.0 + 8.0 * random.next()};
+        const Point b{1.0 + 8.0 * random.next(), 1.0 + 8.0 * random.next()};
+        geometry.lines.push_back({{a, b}, 0.3 + 0.5 * random.next(), 3});
+        MeshOptions options;
+        options.maximum_area = 0.1 + 0.5 * random.next();
+        options.minimum_angle = random.next() < 0.5 ? 20.0 : 28.0;
+        options.conforming_delaunay = true;
+        const Mesh mesh = generate_mesh(geometry, options);
+        const double fraction = 0.5 * random.next();
+        std::vector<int> chosen;
+        for (int vertex = 0; vertex < static_cast<int>(mesh.vertices.size()); vertex++)
+            if (random.next() < fraction) chosen.push_back(vertex);
+        const Grid grid = hybrid_grid(mesh, chosen, TriangleCenter::CENTROID);
+        for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+            EXPECT_TRUE(simple_with_center_inside(grid, cell))
+                << "seed " << seed << ", cell " << cell;
+    }
+}
+
+TEST(Grid, HybridOfAllOrNoVerticesIsTheVoronoiOrTriangleGrid)
+{
+    const Mesh mesh = valley_mesh();
+    std::vector<int> all(mesh.vertices.size());
+    for (std::size_t vertex = 0; vertex < all.size(); vertex++)
+        all[vertex] = static_cast<int>(vertex);
+    const Grid voronoi = voronoi_grid(mesh);
+    const Grid every = hybrid_grid(mesh, all, TriangleCenter::CENTROID);
+    EXPECT_EQ(every.cells, voronoi.cells);
+    ASSERT_EQ(every.vertices.size(), voronoi.vertices.size());
+    for (std::size_t vertex = 0; vertex < voronoi.vertices.size(); vertex++)
+    {
+        EXPECT_EQ(every.vertices[vertex].x, voronoi.vertices[vertex].x);
+        EXPECT_EQ(every.vertices[vertex].y, voronoi.vertices[vertex].y);
+    }
+    const Grid triangles = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const Grid none = hybrid_grid(mesh, {}, TriangleCenter::CENTROID);
+    ASSERT_EQ(none.cells.size(), triangles.cells.size());
+    for (std::size_t cell = 0; cell < none.cells.size(); cell++)
+    {
+        EXPECT_EQ(none.sources[cell], triangles.sources[cell]);
+        EXPECT_EQ(none.around_vertex[cell], 0);
+        EXPECT_NEAR(none.centers[cell].x, triangles.centers[cell].x, TOLERANCE);
+        EXPECT_NEAR(none.centers[cell].y, triangles.centers[cell].y, TOLERANCE);
+    }
+}
+
+TEST(Grid, HybridNeedsGhostNodesOnlyWhereItsZonesMeet)
+{
+    const Mesh mesh = acute_mesh();
+    const auto features = feature_vertices(mesh, {2}, 0.0);
+    const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CIRCUMCENTER);
+    const auto [vertices, touched] = voronoi_parts(grid, mesh);
+    // no triangle is obtuse, so the Voronoi cells are those asked for
+    EXPECT_EQ(vertices, features);
+    // a cell from a triangle with a Voronoi cell's vertex is between the zones
+    std::vector<char> between(grid.cells.size(), 0);
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        between[cell] = !grid.around_vertex[cell] && touched[grid.sources[cell]];
+    const Connections connections = connect_cells(grid);
+    int inside = 0;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        for (int c = connections.offsets[cell]; c < connections.offsets[cell + 1]; c++)
+        {
+            const int other = connections.cells[c];
+            if (between[cell] || between[other]) continue;
+            // inside a zone, the line between the centers is normal to the face
+            const double angle = connections.angles[c] * std::numbers::pi / 180.0;
+            const Point & a = grid.centers[cell];
+            const Point & b = grid.centers[other];
+            const double along = (b.x - a.x) * -std::sin(angle) + (b.y - a.y) * std::cos(angle);
+            EXPECT_NEAR(along, 0.0, TOLERANCE) << "cells " << cell << " and " << other;
+            inside++;
+        }
+    EXPECT_GT(inside, 0);
+    const Layers layers = layer_grid(grid, 1, std::vector<double>(grid.cells.size(), 1.0),
+                                     std::vector<double>(grid.cells.size(), 0.0), {}, 0.0);
+    const GhostNodes ghost_nodes = layer_ghost_nodes(grid, connections, layers);
+    ASSERT_FALSE(ghost_nodes.nodes.empty());
+    EXPECT_EQ(ghost_nodes.left_out, 0);
+    for (const GhostNode & node : ghost_nodes.nodes)
+        EXPECT_TRUE(between[node.cell] || between[node.other])
+            << "cells " << node.cell << " and " << node.other;
+}
+
+TEST(Grid, HybridVoronoiCellsGrowPastObtuseTriangles)
+{
+    const Mesh mesh = valley_mesh();
+    const auto features = feature_vertices(mesh, {3}, 0.0);
+    const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CENTROID);
+    const auto [vertices, touched] = voronoi_parts(grid, mesh);
+    EXPECT_GT(vertices.size(), features.size());
+    for (const int vertex : features)
+        EXPECT_TRUE(std::find(vertices.begin(), vertices.end(), vertex) != vertices.end());
+    // a triangle with two Voronoi cells' vertices holds its circumcenter
+    std::vector<char> around(mesh.vertices.size(), 0);
+    for (const int vertex : vertices) around[vertex] = 1;
+    for (const auto & t : mesh.triangles)
+    {
+        if (around[t[0]] + around[t[1]] + around[t[2]] != 2) continue;
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const Point & a = mesh.vertices[t[corner]];
+            const Point & b = mesh.vertices[t[(corner + 1) % 3]];
+            const Point & c = mesh.vertices[t[(corner + 2) % 3]];
+            EXPECT_GE((b.x - a.x) * (c.x - a.x) + (b.y - a.y) * (c.y - a.y), -TOLERANCE);
+        }
+    }
+}
+
+TEST(Grid, FeatureVerticesAreOnOrNearMarkedSegments)
+{
+    const Mesh mesh = acute_mesh();
+    const auto on = feature_vertices(mesh, {2}, 0.0);
+    // the middle row's 13 vertices
+    EXPECT_EQ(on.size(), 13u);
+    EXPECT_TRUE(feature_vertices(mesh, {5}, 1.0).empty());
+    // the rows on either side are under a triangle's height away, but for
+    // their last vertices, past the segments' end and 1 away
+    const auto near = feature_vertices(mesh, {2}, 0.95);
+    EXPECT_EQ(near.size(), 13u + 12u + 12u);
+    for (const int vertex : on) EXPECT_TRUE(std::binary_search(near.begin(), near.end(), vertex));
+}
+
+TEST(Grid, FeatureVerticesNearALongSegmentAreFound)
+{
+    // a segment a million times longer than the distance
+    Mesh mesh;
+    mesh.vertices = {{0.0, 0.0}, {1000.0, 1000.0}, {500.0, 500.0005}, {500.0, 501.0}};
+    mesh.segments = {{0, 1}};
+    mesh.segment_markers = {2};
+    EXPECT_EQ(feature_vertices(mesh, {2}, 0.001), (std::vector<int>{0, 1, 2}));
+}
+
+TEST(Grid, HybridErrorsGiveTheReason)
+{
+    const Mesh mesh = acute_mesh();
+    auto reason = [](auto && action)
+    {
+        try
+        {
+            action();
+        }
+        catch (const Error & error)
+        {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    EXPECT_EQ(reason([&] { hybrid_grid(mesh, {117}, TriangleCenter::CENTROID); }),
+              "vertex 117 is not in the mesh, which has 117 vertices");
+    EXPECT_EQ(reason([&] { feature_vertices(mesh, {2}, -1.0); }),
+              "the distance -1 is not a finite number of at least 0");
 }
 
 TEST(Grid, ErrorsGiveTheReason)

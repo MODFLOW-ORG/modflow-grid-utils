@@ -19,8 +19,10 @@ struct Grid
     std::vector<std::vector<int>> cells;
     // the center of each cell
     std::vector<Point> centers;
-    // the mesh vertex (Voronoi) or triangle (triangle grid) of each cell
+    // the mesh vertex or triangle of each cell
     std::vector<int> sources;
+    // 1 for a cell around a mesh vertex, 0 for one from a triangle, or empty
+    std::vector<int> around_vertex;
     // number of attributes of each cell, from the mesh's triangles
     int attribute_count = 0;
     // attribute_count values for each cell in turn
@@ -41,6 +43,17 @@ Grid voronoi_grid(const Mesh & mesh);
 
 // A grid whose cells are the mesh's triangles.
 Grid triangle_grid(const Mesh & mesh, TriangleCenter center);
+
+// A grid of a conforming Delaunay mesh with the Voronoi cells of the given
+// vertices and the triangles as cells elsewhere. Throws Error if the mesh
+// is not Delaunay or a vertex does not exist.
+Grid hybrid_grid(const Mesh & mesh, const std::vector<int> & voronoi_vertices,
+                 TriangleCenter center);
+
+// The vertices of the segments with one of the markers, and those within a
+// distance of those segments.
+std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & markers,
+                                  double distance);
 
 // Throw Error if a point is not finite, a cell has fewer than 3 corners,
 // refers to a vertex that does not exist, or has no area, or an array's size

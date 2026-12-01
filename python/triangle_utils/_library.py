@@ -98,12 +98,21 @@ SIGNATURES = {
     ),
     "mesh_voronoi": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
     "mesh_triangle_grid": (INT, [MESH_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
+    "mesh_hybrid_grid": (
+        INT,
+        [MESH_POINTER, INT, INT_ARRAY, INT, ctypes.POINTER(GRID_POINTER)],
+    ),
+    "mesh_feature_vertices": (
+        INT,
+        [MESH_POINTER, INT, INT_ARRAY, DOUBLE, INT, INT_ARRAY],
+    ),
     "grid_free": (None, [GRID_POINTER]),
     "grid_counts": (INT, [GRID_POINTER, INT_ARRAY, INT_ARRAY, INT_ARRAY]),
     "grid_vertices": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY]),
     "grid_cells": (INT, [GRID_POINTER, INT, INT_ARRAY, INT, INT_ARRAY]),
     "grid_centers": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY]),
     "grid_sources": (INT, [GRID_POINTER, INT, INT_ARRAY]),
+    "grid_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_attribute_count": (INT, [GRID_POINTER, INT_ARRAY]),
     "grid_attributes": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY]),
     "grid_create": (

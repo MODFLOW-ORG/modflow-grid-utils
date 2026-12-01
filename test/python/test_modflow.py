@@ -32,6 +32,11 @@ Cases:
                          centroids misses the uniform specific discharge and
                          the inflow without ghost nodes, and gives them, and
                          the linear head, with them.
+  - test_hybrid_grid_uniform_flow : a hybrid grid of a refined and improved
+                         mesh, Voronoi cells around a line and triangles
+                         elsewhere, misses the uniform flow without ghost
+                         nodes, and gives it, in DISV and DISU, with the
+                         ghost nodes of its triangles and the cells between.
 """
 
 import itertools
@@ -633,3 +638,38 @@ def test_ghost_nodes_uniform_flow(tmp_path):
     np.testing.assert_allclose(heads, linear_head(layers.grid.centers[:, 0]), atol=1e-8)
     np.testing.assert_allclose(discharge[interior], exact, atol=1e-8)
     assert inflow == pytest.approx(gradient * WIDTH, abs=1e-8)
+
+
+def test_hybrid_grid_uniform_flow(tmp_path):
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
+    geometry.add_line([(2, 2), (8, 2.5)], spacing=0.4, marker=2)
+    mesh = tu.generate(
+        geometry, maximum_area=0.1, minimum_angle=28, conforming_delaunay=True
+    )
+    # refined and improved toward right triangles before the Voronoi cells
+    # are cut out of it
+    mesh = tu.refine(
+        mesh, minimum_angle=28, maximum_angle=100, conforming_delaunay=True
+    )
+    mesh = tu.improve(mesh, maximum_angle=90)
+    grid = tu.hybrid_grid(mesh, tu.feature_vertices(mesh, [2], distance=0.5))
+    assert grid.around_vertex.any() and not grid.around_vertex.all()
+    layers = tu.layer_grid(grid, 1.0, [0.0])
+    interior = np.setdiff1d(np.arange(len(grid.cells)), end_cells(grid))
+    gradient = (WEST_HEAD - EAST_HEAD) / LENGTH
+    exact = np.tile([gradient, 0.0], (len(interior), 1))
+    _, discharge, _ = run_triangles(tmp_path / "none", layers)
+    assert np.abs(discharge[interior] - exact).max() > 1e-2
+    found = layers.ghost_nodes()
+    assert found.left_out == 0
+    for disu in (False, True):
+        heads, discharge, inflow = run_triangles(
+            tmp_path / ("disu" if disu else "disv"),
+            layers,
+            disu,
+            found.gncdata("disu" if disu else "disv"),
+        )
+        np.testing.assert_allclose(heads, linear_head(grid.centers[:, 0]), atol=1e-8)
+        np.testing.assert_allclose(discharge[interior], exact, atol=1e-6)
+        assert inflow == pytest.approx(gradient * WIDTH, abs=1e-7)

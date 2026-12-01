@@ -44,7 +44,9 @@ __all__ = [
     "cells_on_segments",
     "connect_cells",
     "count_angles_over",
+    "feature_vertices",
     "generate",
+    "hybrid_grid",
     "improve",
     "layer_grid",
     "read_features",
@@ -562,6 +564,9 @@ class Grid:
     sources: np.ndarray
     # attributes of each cell, shape (cell count, attribute count)
     attributes: np.ndarray
+    # whether each cell is around a mesh vertex, whose number its source is,
+    # rather than from a triangle; a hybrid grid has both
+    around_vertex: np.ndarray = None
 
     def disv_vertices(self):
         """The vertices as flopy's ModflowGwfdisv takes them."""
@@ -614,8 +619,10 @@ def _grid_from_handle(handle):
     _check(
         api.triangle_utils_grid_attributes(handle, attributes.size, attribute_pointer)
     )
+    around, around_pointer = _ints(np.zeros(cell_count.value))
+    _check(api.triangle_utils_grid_around_vertex(handle, cell_count, around_pointer))
     cells = [corners[start:end] for start, end in itertools.pairwise(offsets)]
-    return Grid(vertices, cells, centers, sources, attributes)
+    return Grid(vertices, cells, centers, sources, attributes, around.astype(bool))
 
 
 def _grid(mesh, build):
@@ -639,18 +646,70 @@ def voronoi(mesh):
     return _grid(mesh, _api().triangle_utils_mesh_voronoi)
 
 
-def triangle_grid(mesh, center="centroid"):
-    """A grid whose cells are the mesh's triangles; center is "centroid" or
-    "circumcenter"."""
+def _center(center):
+    """The C API's value of a triangle center's name."""
     choices = {"centroid": 0, "circumcenter": 1}
     if center not in choices:
         raise ValueError(f'center must be "centroid" or "circumcenter", not {center!r}')
+    return choices[center]
+
+
+def triangle_grid(mesh, center="centroid"):
+    """A grid whose cells are the mesh's triangles; center is "centroid" or
+    "circumcenter"."""
+    value = _center(center)
     return _grid(
         mesh,
         lambda handle, grid: _api().triangle_utils_mesh_triangle_grid(
-            handle, choices[center], grid
+            handle, value, grid
         ),
     )
+
+
+def hybrid_grid(mesh, vertices, center="centroid"):
+    """A grid of a conforming Delaunay mesh with the Voronoi cells of the
+    vertices, such as those of feature_vertices(), and the triangles as cells
+    elsewhere, centered on their "centroid" or "circumcenter". A triangle with
+    some of the vertices but not all is one cell, the part their cells leave,
+    centered on its centroid: one vertex's cell takes the corner up to its
+    edges' midpoints, and two vertices' cells meet at the circumcenter. Its
+    connections need ghost nodes, and, with circumcenters, are the only ones
+    that do. The vertices of an obtuse triangle with two of them, and of
+    those between an obtuse triangle with all of them and its circumcenter,
+    get Voronoi cells too; around_vertex tells which cells are Voronoi
+    cells."""
+    value = _center(center)
+    chosen, chosen_pointer = _ints(_integers(np.ravel(vertices), "vertices"))
+    return _grid(
+        mesh,
+        lambda handle, grid: _api().triangle_utils_mesh_hybrid_grid(
+            handle, len(chosen), chosen_pointer, value, grid
+        ),
+    )
+
+
+def feature_vertices(mesh, markers, distance=0.0):
+    """The vertices of the mesh on its segments with one of the markers, such
+    as those of rivers and wells' rings, and those within distance of them;
+    a point feature, which has no segment, is added from fixed_vertices."""
+    chosen, marker_pointer = _ints(_integers(np.ravel(markers), "markers"))
+    api = _api()
+    handle = _to_handle(mesh)
+    try:
+        found, found_pointer = _ints(np.zeros(len(mesh.vertices)))
+        _check(
+            api.triangle_utils_mesh_feature_vertices(
+                handle,
+                len(chosen),
+                marker_pointer,
+                float(distance),
+                len(found),
+                found_pointer,
+            )
+        )
+    finally:
+        api.triangle_utils_mesh_free(handle)
+    return np.flatnonzero(found).astype(np.intc)
 
 
 def _grid_handle(grid):

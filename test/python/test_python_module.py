@@ -15,6 +15,11 @@ Cases:
                          raises Error.
   - test_triangle_grid : a triangle grid has a cell per triangle with its
                          attributes; a bad center raises ValueError.
+  - test_hybrid_grid   : the river's vertices, and those near it, get Voronoi
+                         cells centered on them, the rest of the square is
+                         covered once by cells from the triangles, and the
+                         Voronoi and triangle grids mark every cell around a
+                         vertex or none; a bad center or vertex raises.
   - test_cells         : the river's cells in a Voronoi grid, in order, sum to
                          its length, the boundary's cells, with the hole's,
                          sum to their length, and the ring's center is in the
@@ -171,6 +176,33 @@ def test_triangle_grid():
     np.testing.assert_allclose(tu.triangle_grid(mesh).centers, centroids)
     with pytest.raises(ValueError, match="center must be"):
         tu.triangle_grid(mesh, center="other")
+
+
+def test_hybrid_grid():
+    mesh = tu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    river = tu.feature_vertices(mesh, [2])
+    near = tu.feature_vertices(mesh, [2], distance=0.5)
+    assert len(river) > 0
+    assert set(river) < set(near)
+    grid = tu.hybrid_grid(mesh, near)
+    assert grid.around_vertex.dtype == bool
+    sources = grid.sources[grid.around_vertex]
+    assert set(near) <= set(sources)
+    for vertex in near:
+        cell = np.flatnonzero(grid.around_vertex & (grid.sources == vertex))[0]
+        np.testing.assert_array_equal(grid.centers[cell], mesh.vertices[vertex])
+    np.testing.assert_allclose(
+        cell_areas(grid).sum(), cell_areas(tu.voronoi(mesh)).sum()
+    )
+    tu.connect_cells(grid)
+    assert tu.voronoi(mesh).around_vertex.all()
+    assert not tu.triangle_grid(mesh).around_vertex.any()
+    with pytest.raises(ValueError, match="center must be"):
+        tu.hybrid_grid(mesh, near, center="middle")
+    with pytest.raises(tu.Error, match="is not in the mesh"):
+        tu.hybrid_grid(mesh, [len(mesh.vertices)])
 
 
 def test_cells():

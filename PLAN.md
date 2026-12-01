@@ -22,19 +22,18 @@ appendix), #58 (layered DISV and DISU files from the command line), #59
 (layers with new elevations), #51 (shapefiles read in the library, with
 shapelib), #52 (GeoPackage and FlatGeobuf evaluated; the library reads
 neither), #66 (the layer, cell, and node of points and lines with
-elevations), #23 (ghost-node correction).
+elevations), #23 (ghost-node correction), #43 (hybrid grid).
 
-1. #43 hybrid grid, Voronoi cells around features and triangles elsewhere
-2. #44 a point feature centered in a triangle cell, evaluated before the
+1. #44 a point feature centered in a triangle cell, evaluated before the
    release: shipped as an option, or closed with its findings
-3. #14 grid quality report
-4. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-5. #20 different refinement by layer
-6. #15 structured grids, merging cells, and refinement by a field
-7. #21 user guide
-8. #22 Read the Docs
-9. #24 release notes
-10. #10 release and conda-forge package
+2. #14 grid quality report
+3. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+4. #20 different refinement by layer
+5. #15 structured grids, merging cells, and refinement by a field
+6. #21 user guide
+7. #22 Read the Docs
+8. #24 release notes
+9. #10 release and conda-forge package
 
 ## Triangle
 
@@ -119,6 +118,20 @@ elevations), #23 (ghost-node correction).
   rectangle between fixed heads, at 30,660 cells: no correction misses the
   linear head by 3.4e-3 in 0.9 s, GNC by 1.2e-7 in 1.2 s, and XT3D did not
   converge (9.4e-5 in 0.1 s at 6,177 cells, where GNC took 0.2 s).
+- **Hybrid grid** (#43): the given vertices keep their Voronoi cells, and
+  a triangle with some of them gives up the part nearest each: with one,
+  the corner up to its edges' midpoints; with two, the parts up to its
+  circumcenter. The rest of the triangle is one cell, centered on its
+  centroid, so each pair of cells shares one straight face. Cutting at the
+  circumcenter with one such vertex made two faces at an angle, which
+  MODFLOW 6 DISV, building its own connections from shared corners, did not
+  take as connect_cells() does: GNC then missed a uniform flow by 6e-3 in
+  DISV, and did not converge in DISU. An obtuse triangle's circumcenter is
+  outside it, so the vertices of an obtuse triangle with two of the given
+  vertices, and of those between an obtuse triangle with three and its
+  circumcenter, get Voronoi cells too; the cells' area is checked against
+  the mesh's. With ghost nodes, uniform flow through a hybrid grid is exact
+  in DISV and DISU.
 - **MODFLOW-USG DISU** (#58): the command line writes IVSD 0, so
   MODFLOW-USG takes each connection to a later layer as vertical, and FAHL
   as each face's area, a horizontal face's width times the mean thickness of

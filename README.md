@@ -58,8 +58,16 @@ boundary is centered on its edge, and is not convex where the boundary turns
 inward; a cell on a segment inside the mesh, such as a lake's shore, spans both
 sides and takes the attributes of the side with most of its area.
 `triangle_utils_mesh_triangle_grid()` makes the triangles the cells, centered
-on their centroids or circumcenters. Either grid lists each vertex once and
-each cell's corners clockwise, as MODFLOW 6 DISV does.
+on their centroids or circumcenters. `triangle_utils_mesh_hybrid_grid()`
+keeps Voronoi cells only for the vertices given, such as those
+`triangle_utils_mesh_feature_vertices()` finds on and near the segments
+with given markers, and makes the triangles the cells elsewhere; a triangle
+between them gives up the corner nearest each Voronoi cell's vertex, up to
+the midpoints of its edges or to its circumcenter, and the rest is one cell,
+whose connections need ghost nodes. The Voronoi cells grow past obtuse
+triangles, and `triangle_utils_grid_around_vertex()` tells which cells are
+around a vertex. Each grid lists each vertex once and each cell's corners
+clockwise, as MODFLOW 6 DISV does.
 `triangle_utils_grid_line_cells()` gives the cells along a line, such as a
 river, in order, with the length of line in each, for stream reaches; a part
 along a face is in the cell on the line's left, or on its right where none is
@@ -191,7 +199,9 @@ with 0 on success, 1 on an error, and 2 on a usage error.
 
 `disv` writes the Voronoi grid of the mesh in `<base>.node` and `.ele`, which
 must be conforming Delaunay (`-D`), or its triangles (`-g centroid` or
-`-g circumcenter`), with its layers, as a MODFLOW 6 DISV file, `<base>.disv`,
+`-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
+vertices of the segments of `<base>.poly` with each marker `-V`, and those
+within `-d` of them), with its layers, as a MODFLOW 6 DISV file, `<base>.disv`,
 and each cell's mesh vertex or triangle and attributes to `<base>.cells`.
 The top (`-t`) and each layer's bottom (`-b`, once for each layer, from the
 top down) are a number or a file of values, one for each cell or for each
