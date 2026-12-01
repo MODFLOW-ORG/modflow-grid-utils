@@ -37,11 +37,12 @@ EDGE_MARKER, WELL_MARKER = 1, 2
 
 # one mesh, with a ring around the well, refined and improved toward right
 # triangles
-angles = np.linspace(0.0, 2.0 * np.pi, 8, endpoint=False)
+angles = np.linspace(
+    0.0, 2.0 * np.pi, round(2.0 * np.pi * RADIUS / EDGE_SPACING), endpoint=False
+)
 geometry = tu.Geometry()
 geometry.add_polygon(
     np.column_stack([RADIUS * np.cos(angles), RADIUS * np.sin(angles)]),
-    spacing=EDGE_SPACING,
     marker=EDGE_MARKER,
 )
 geometry.add_ring(
@@ -114,17 +115,31 @@ def run(workspace, grid):
     success, _ = simulation.run_simulation(silent=True)
     if not success:
         raise RuntimeError(f"MODFLOW 6 did not finish in {workspace}")
-    return model.output.head().get_data().ravel(), well, np.unique(edge)
+    return model.output.head().get_data().ravel(), well, edge
+
+
+def head_errors(grid, heads, well, edge):
+    """The distance of each cell's center from the well, its head minus the
+    Thiem head, in meters, and whether it is inside the ring, or on or beyond
+    it, leaving out the well's cell and the fixed-head cells."""
+    distance = np.hypot(*grid.centers.T)
+    error = heads - thiem(np.maximum(distance, 1e-12))
+    free = np.ones(len(grid.cells), dtype=bool)
+    free[edge] = False
+    free[well] = False
+    # the cells of the ring's vertices are on the ring, within round-off
+    inside = distance < RING_RADIUS * (1.0 - 1e-6)
+    return distance, error, free & inside, free & ~inside
 
 
 if __name__ == "__main__":
     workspace = Path(sys.argv[1])
     for name, grid in grids.items():
         heads, well, edge = run(workspace / name, grid)
-        distance = np.hypot(*grid.centers.T)
-        others = np.setdiff1d(np.arange(len(grid.cells)), np.append(edge, well))
-        error = np.abs(heads[others] - thiem(distance[others])).max()
+        distance, error, inside, outside = head_errors(grid, heads, well, edge)
         print(
             f"{name}: {len(grid.cells):,} cells, the well's cell centered",
-            f"{distance[well]:.1f} m from it, head error {error:.3f} m",
+            f"{distance[well]:.1f} m from it, head error",
+            f"{np.abs(error[inside]).max():.3f} m inside the ring and",
+            f"{np.abs(error[outside]).max():.3f} m on and beyond it",
         )

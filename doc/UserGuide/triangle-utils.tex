@@ -337,9 +337,11 @@ A pumping well shows why a well belongs at a cell center. A well at the center o
 
 \excerpt{wellgrids}{well_flow.py}
 
-\noindent Each grid is run with the ghost nodes of its triangles and the well in the cell \texttt{tu.cells\_at\_points} gives, so the two models differ only in the cells around the well.
+\noindent The hybrid grid's cells away from the well are the same triangles, so the two models differ only in the cells around the well. Each grid is run with the ghost nodes of its triangles, the well in the cell \texttt{tu.cells\_at\_points} gives, and the cells on the edge held at the Thiem heads at their centers:
 
-The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfcorner\ triangles and is placed in one of them, whose center is \wfcornerdistance~m from the well (fig.~\ref{fig:wellflow}\textit{A}). The model takes the well's water from that cell, so the drawdown is centered off the well: within the ring, where the Thiem drawdown is more than \wfringdrawdown~m, the heads differ from the Thiem heads by as much as \wftrianglesinside~m, and beyond it by as much as \wftrianglesoutside~m. In the hybrid grid the well is at its cell's center (fig.~\ref{fig:wellflow}\textit{B}), and the heads are within \wfhybridinside~m of the Thiem heads within the ring and \wfhybridoutside~m beyond it. A well in a triangle grid is better given a Voronoi cell of a hybrid grid, built from its ring's vertices, as the valley's wells are.
+\excerpt{wellrun}{well_flow.py}
+
+The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfcorner\ triangles and is placed in one of them, whose center is \wfcornerdistance~m from the well (fig.~\ref{fig:wellflow}\textit{A}). The model takes the well's water from that cell, so the drawdown is centered off the well: in the cells inside the ring other than the well's, where the Thiem drawdown is more than \wfringdrawdown~m, the heads differ from the Thiem heads by as much as \wftrianglesinside~m, and on and beyond the ring by as much as \wftrianglesoutside~m. In the hybrid grid the well is at its cell's center (fig.~\ref{fig:wellflow}\textit{B}), and the heads are within \wfhybridinside~m of the Thiem heads inside the ring and \wfhybridoutside~m on and beyond it. The well's own cell is left out of both, since the Thiem head at the well is unbounded. A well in a triangle grid is better given a Voronoi cell of a hybrid grid, built from its ring's vertices, as the valley's wells are.
 
 \begin{figure}[htbp]
   \centering

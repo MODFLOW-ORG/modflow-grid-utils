@@ -182,6 +182,7 @@ EXCERPTS = {
     "uniformgrid": ("uniform_flow.py", "geometry = tu.Geometry()", "ghost_nodes ="),
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
+    "wellrun": ("well_flow.py", "def run(", "def run("),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -1211,25 +1212,26 @@ WELL_FLOW_WINDOW = 60.0
 
 
 def well_flow_errors(results):
-    """For each grid, the head error at each cell's center, in meters, and
-    whether each cell is neither the well's nor held at a fixed head."""
-    errors = {}
-    for name, (heads, well, edge) in results.items():
-        grid = well_flow.grids[name]
-        distance = np.hypot(*grid.centers.T)
-        error = heads - well_flow.thiem(np.maximum(distance, 1e-12))
-        free = np.ones(len(grid.cells), dtype=bool)
-        free[edge] = False
-        free[well] = False
-        errors[name] = (error, free, distance)
-    return errors
+    """For each grid, the distances, head errors, and cells inside the ring
+    and on and beyond it, of well_flow.head_errors()."""
+    return {
+        name: well_flow.head_errors(well_flow.grids[name], *result)
+        for name, result in results.items()
+    }
 
 
-def well_flow_figure(results, errors):
+def well_flow_figure(errors):
     """The head error in the cells around the well, in the triangle grid and
     the hybrid grid."""
+    # the largest error shown, in the cells centered in the windows
     limit = max(
-        np.abs(e[f & (d < WELL_FLOW_WINDOW * 1.5)]).max() for e, f, d in errors.values()
+        np.abs(
+            error[
+                (inside | outside)
+                & np.all(np.abs(well_flow.grids[name].centers) < WELL_FLOW_WINDOW, 1)
+            ]
+        ).max()
+        for name, (_, error, inside, outside) in errors.items()
     )
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
@@ -1241,10 +1243,10 @@ def well_flow_figure(results, errors):
         ):
             ax = axd[letter]
             grid = well_flow.grids[name]
-            error, free, _ = errors[name]
+            _, error, inside, outside = errors[name]
             shading = PolyCollection(
                 [grid.vertices[cell] for cell in grid.cells],
-                array=np.where(free, error, np.nan),
+                array=np.where(inside | outside, error, np.nan),
                 cmap="RdBu_r",
                 edgecolors="0.45",
                 linewidths=0.25,
@@ -1293,9 +1295,7 @@ def well_flow_values(results, errors):
         "wfcornerdistance": f"{offset:.1f}",
     }
     for name in ("triangles", "hybrid"):
-        error, free, distance = errors[name]
-        inside = free & (distance < well_flow.RING_RADIUS)
-        outside = free & (distance >= well_flow.RING_RADIUS)
+        _, error, inside, outside = errors[name]
         values[f"wf{name}cells"] = f"{len(well_flow.grids[name].cells):,}"
         values[f"wf{name}inside"] = up(np.abs(error[inside]).max(), 2)
         values[f"wf{name}outside"] = up(np.abs(error[outside]).max(), 2)
@@ -1360,7 +1360,7 @@ def main():
         }
     direction_limit = uniform_flow_figure(flow)
     well_errors = well_flow_errors(wells)
-    well_flow_figure(wells, well_errors)
+    well_flow_figure(well_errors)
     layers_figure(grid, delaunay, layers)
     cover_figure(refined)
     # the class puts this page in place of the agency logo on the cover

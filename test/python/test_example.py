@@ -23,8 +23,10 @@ Cases:
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
   - test_well_flow : a well on a triangle's corner is off its cell's center
-                   and misses the Thiem heads; in the hybrid grid it is at
-                   its cell's center and misses them by much less (skipped
+                   and misses the Thiem heads by over 0.5 m inside the
+                   ring; in the hybrid grid it is at the center of a
+                   Voronoi cell and misses them by less than a quarter of
+                   that inside the ring and half beyond it (skipped
                    without mf6).
 """
 
@@ -173,15 +175,20 @@ def test_well_flow(tmp_path):
     errors = {}
     for name, grid in example["grids"].items():
         heads, well, edge = example["run"](tmp_path / name, grid)
-        distance = np.hypot(*grid.centers.T)
-        others = np.setdiff1d(np.arange(len(grid.cells)), np.append(edge, well))
-        near = others[distance[others] < example["RING_RADIUS"]]
-        far = others[distance[others] >= example["RING_RADIUS"]]
-        error = np.abs(heads - example["thiem"](np.maximum(distance, 1e-12)))
-        errors[name] = (distance[well], error[near].max(), error[far].max())
+        distance, error, inside, outside = example["head_errors"](
+            grid, heads, well, edge
+        )
+        errors[name] = (
+            distance[well],
+            np.abs(error[inside]).max(),
+            np.abs(error[outside]).max(),
+        )
+        if name == "hybrid":
+            assert grid.around_vertex[well]
     offset, near, far = errors["triangles"]
     hybrid_offset, hybrid_near, hybrid_far = errors["hybrid"]
     assert offset > 1.0
     assert hybrid_offset < 1e-9
+    assert near > 0.5 and hybrid_near < 0.5
     assert hybrid_near < near / 4
     assert hybrid_far < far / 2
