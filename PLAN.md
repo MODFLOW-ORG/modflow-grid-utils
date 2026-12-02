@@ -28,23 +28,27 @@ example of a pumping well in a triangle grid and a hybrid grid), #78
 (clearer sentences in the guide), #73 (a point on a face or corner in the
 cell with the closest center), #74 (a line along a face in both cells), #75
 (lines and polygons on Voronoi cell faces), #76 (the cell pairs a barrier
-line separates, for HFB).
+line separates, for HFB), #96 (subsection headings in the guide's longer
+sections).
 
-1. #93 a face line simplified before its vertex pairs are placed
-2. #94 a face line that ends on the model boundary
-3. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
-4. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
-5. #14 grid quality report
-6. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-7. #20 different refinement by layer
-8. #15 structured grids, merging cells, and refinement by a field
-9. #21 user guide
-10. #90 the project renamed triangle-mfutils
-11. #82 the repository moved to MODFLOW-ORG
-12. #22 Read the Docs
-13. #24 release notes
-14. #80 a package build portable to a conda-forge feedstock
-15. #10 release and conda-forge package
+1. #97 coordinates in one projection in feet or meters, and geographic shapefiles rejected
+2. #98 warnings for features outside the model domain
+3. #99 warnings for hole polygons that cross the boundary or each other
+4. #93 a face line simplified before its vertex pairs are placed
+5. #94 a face line that ends on the model boundary
+6. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
+7. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
+8. #14 grid quality report
+9. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+10. #20 different refinement by layer
+11. #15 structured grids, merging cells, and refinement by a field
+12. #21 user guide, with its structure re-evaluated (a workflow, then the features and packages) after #93, #94, and #85
+13. #90 the project renamed triangle-mfutils
+14. #82 the repository moved to MODFLOW-ORG
+15. #22 Read the Docs
+16. #24 release notes
+17. #80 a package build portable to a conda-forge feedstock
+18. #10 release and conda-forge package
 
 ## Triangle
 
