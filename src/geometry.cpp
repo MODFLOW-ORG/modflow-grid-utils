@@ -429,6 +429,15 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
     }
     std::vector<Point> vertices;
     const std::size_t segments = closed ? n : n - 1;
+    double total = 0.0;
+    for (std::size_t k = 0; k < segments; k++)
+    {
+        total += std::ceil(std::hypot(p[(k + 1) % n].x - p[k].x, p[(k + 1) % n].y - p[k].y) /
+                           chain.spacing);
+        if (2.0 * total > MAX_INPUT_COUNT)
+            throw Error(
+                message(what, " ", item, "'s spacing ", chain.spacing, " adds too many points"));
+    }
     for (std::size_t k = 0; k < segments; k++)
     {
         const std::size_t i0 = k, i1 = (k + 1) % n;
@@ -492,6 +501,7 @@ double distance_to(const Point & point, const std::vector<Point> & chain, bool c
         const Point & a = chain[k];
         const Point & b = chain[(k + 1) % n];
         const double dx = b.x - a.x, dy = b.y - a.y;
+        if (dx == 0.0 && dy == 0.0) continue;
         const double t = std::clamp(
             ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
         nearest = std::min(nearest, std::hypot(point.x - a.x - t * dx, point.y - a.y - t * dy));
@@ -686,6 +696,8 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         const char * what;
         std::size_t item;
         std::vector<FaceCheck> checks;
+        std::vector<Point> vertices;
+        Point low, high;
     };
     std::vector<Face> faces;
     for (const auto & [chains, closed, what] :
@@ -696,10 +708,16 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
             const Chain & chain = (*chains)[item];
             check_chain(chain, closed ? 3 : 2, what, item);
             std::vector<FaceCheck> checks;
-            for (const Point & point : face_vertices(chain, closed, what, item, checks))
-                fixed.push_back(builder.add_vertex(point));
-            faces.push_back(
-                {&chain.points, closed, chain.spacing / std::sqrt(2.0), what, item, checks});
+            const std::vector<Point> vertices = face_vertices(chain, closed, what, item, checks);
+            for (const Point & point : vertices) fixed.push_back(builder.add_vertex(point));
+            Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
+            for (const Point & point : chain.points)
+            {
+                low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+                high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+            }
+            faces.push_back({&chain.points, closed, chain.spacing / std::sqrt(2.0), what, item,
+                             checks, vertices, low, high});
         }
     for (std::size_t hole = 0; hole < holes.size(); hole++) check_finite(holes[hole], "hole", hole);
 
@@ -759,10 +777,17 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         {
             if (on_segment[vertex] || std::binary_search(fixed.begin(), fixed.end(), vertex))
                 continue;
+            const Point & point = mesh.vertices[vertex];
             for (const Face & face : faces)
-                if (distance_to(mesh.vertices[vertex], *face.points, face.closed) <
-                    FACE_CLEARANCE * face.radius)
-                    kept[vertex] = false;
+            {
+                // the feature's extent, widened by the clearance, before the
+                // distance to each of its segments
+                const double reach = FACE_CLEARANCE * face.radius;
+                if (point.x < face.low.x - reach || point.x > face.high.x + reach ||
+                    point.y < face.low.y - reach || point.y > face.high.y + reach)
+                    continue;
+                if (distance_to(point, *face.points, face.closed) < reach) kept[vertex] = false;
+            }
         }
         std::vector<int> renumbered(mesh.vertices.size(), -1);
         std::vector<Point> vertices;
@@ -796,32 +821,6 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         std::vector<int> moved;
         for (const int vertex : fixed) moved.push_back(renumbered[vertex]);
         mesh.fixed_vertices = moved;
-
-        // no vertex nearer a piece end or middle than its face's vertices, or
-        // the face leaves the line there
-        std::vector<Point> by_x = mesh.vertices;
-        std::sort(by_x.begin(), by_x.end(),
-                  [](const Point & a, const Point & b) { return a.x < b.x; });
-        for (const Face & face : faces)
-            for (const FaceCheck & check : face.checks)
-            {
-                const double limit = check.radius * (1.0 - SAME_FRACTION);
-                const auto low =
-                    std::lower_bound(by_x.begin(), by_x.end(), check.point.x - limit,
-                                     [](const Point & a, double x) { return a.x < x; });
-                for (auto it = low; it != by_x.end() && it->x <= check.point.x + limit; ++it)
-                {
-                    const double near = std::hypot(it->x - check.point.x, it->y - check.point.y);
-                    if (near < limit)
-                        throw Error(
-                            message(face.what, " ", face.item, " leaves the cell faces near (",
-                                    check.point.x, ", ", check.point.y, "), where a vertex is ",
-                                    near, " from it, nearer than its own vertices (", check.radius,
-                                    "); keep it at least two spacings from other face features, "
-                                    "segments, and points, with corners of at least ",
-                                    FACE_MINIMUM_ANGLE, " degrees"));
-                }
-            }
     }
 
     // Triangle's removal of a hole stops at any segment, and a line or ring
@@ -857,6 +856,53 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     if (mesh.triangles.empty())
         throw Error("the mesh has no triangles; close the domain's boundary with polygons or "
                     "segments");
+    if (!faces.empty())
+    {
+        std::vector<Point> by_x = mesh.vertices;
+        std::sort(by_x.begin(), by_x.end(),
+                  [](const Point & a, const Point & b) { return a.x < b.x; });
+        // the vertices within a distance of a point, in by_x order
+        const auto near_to = [&](const Point & point, double distance, auto && visit)
+        {
+            const auto low = std::lower_bound(by_x.begin(), by_x.end(), point.x - distance,
+                                              [](const Point & a, double x) { return a.x < x; });
+            for (auto it = low; it != by_x.end() && it->x <= point.x + distance; ++it)
+            {
+                const double gap = std::hypot(it->x - point.x, it->y - point.y);
+                if (gap <= distance) visit(gap);
+            }
+        };
+        // each face vertex is in the mesh, so the feature is inside the domain
+        for (const Face & face : faces)
+            for (const Point & vertex : face.vertices)
+            {
+                bool found = false;
+                near_to(vertex, tolerance, [&](double) { found = true; });
+                if (!found)
+                    throw Error(message(face.what, " ", face.item, " is outside the mesh near (",
+                                        vertex.x, ", ", vertex.y,
+                                        "), outside the polygons or inside a hole"));
+            }
+        // no vertex nearer a piece end or middle than its face's vertices, or
+        // the face leaves the line there
+        for (const Face & face : faces)
+            for (const FaceCheck & check : face.checks)
+            {
+                const double limit = check.radius * (1.0 - SAME_FRACTION);
+                near_to(check.point, limit,
+                        [&](double gap)
+                        {
+                            if (gap < limit)
+                                throw Error(message(
+                                    face.what, " ", face.item, " leaves the cell faces near (",
+                                    check.point.x, ", ", check.point.y, "), where a vertex is ",
+                                    gap, " from it, nearer than its own vertices (", check.radius,
+                                    "); keep it at least two spacings from other face features, "
+                                    "segments, and points, with corners of at least ",
+                                    FACE_MINIMUM_ANGLE, " degrees"));
+                        });
+            }
+    }
     return mesh;
 }
 

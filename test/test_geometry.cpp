@@ -550,6 +550,19 @@ TEST(Geometry, ErrorsGiveTheReason)
     EXPECT_NE(
         error_message([&] { generate_mesh(geometry, {}); }).find("leaves the cell faces near"),
         std::string::npos);
+    // a face line outside the polygons, inside a hole, or with a spacing too
+    // small for its length
+    geometry.face_lines = {{{{150.0, 50.0}, {190.0, 50.0}}, 5.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); }).find("is outside the mesh near"),
+              std::string::npos);
+    geometry.hole_polygons = {square(30.0, 70.0)};
+    geometry.face_lines = {{{{40.0, 50.0}, {60.0, 50.0}}, 2.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); }).find("is outside the mesh near"),
+              std::string::npos);
+    geometry.hole_polygons.clear();
+    geometry.face_lines = {{{{10.0, 50.0}, {90.0, 50.0}}, 1e-8}};
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "face line 0's spacing 1e-08 adds too many points");
     geometry.face_lines.clear();
 
     // Triangle's own reason

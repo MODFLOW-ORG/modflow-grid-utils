@@ -847,5 +847,14 @@ TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
         const auto [length, on] = faces_on(grid, chain, closed, overshoot);
         EXPECT_NEAR(on, length, 1e-6 * length) << chain.size() << " points, closed " << closed;
         EXPECT_EQ(overshoot, 0);
+        // an open line's faces end at its ends: a cell corner is there
+        if (!closed)
+            for (const Point & end : {chain.front(), chain.back()})
+            {
+                double nearest = HUGE_VAL;
+                for (const Point & corner : grid.vertices)
+                    nearest = std::min(nearest, std::hypot(corner.x - end.x, corner.y - end.y));
+                EXPECT_LT(nearest, 1e-6);
+            }
     }
 }
