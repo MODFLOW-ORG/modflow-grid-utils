@@ -439,9 +439,12 @@ def test_grid_create(library):
         )
         assert library.triangle_utils_warning(1) is None
         count = ctypes.c_int()
-        assert library.triangle_utils_grid_counts(
-            grid, ctypes.byref(count), ctypes.byref(count), ctypes.byref(count)
-        ) == OK
+        assert (
+            library.triangle_utils_grid_counts(
+                grid, ctypes.byref(count), ctypes.byref(count), ctypes.byref(count)
+            )
+            == OK
+        )
         assert library.triangle_utils_warning_count() == 0
         line = (ctypes.c_double * 4)(0, 0.5, 1, 0.5)
         result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
