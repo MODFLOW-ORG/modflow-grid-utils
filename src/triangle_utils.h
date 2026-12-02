@@ -199,6 +199,19 @@ int triangle_utils_geometry_add_hole_polygon(TriangleUtilsGeometry * geometry, i
 int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point_count,
                                      const double * point_xy, double spacing, int marker);
 
+/* Add an open line that the faces of a Voronoi grid of the mesh follow, such
+   as a fault for HFB, from vertex pairs mirrored across it about spacing
+   apart, which must be positive; it is not a segment, and the free
+   vertices near it are removed after meshing. */
+int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
+                                          const double * point_xy, double spacing);
+
+/* Add a polygon that the faces of a Voronoi grid of the mesh follow, such as
+   a lake's shore or a zone, so each cell is wholly inside or outside it, as
+   for triangle_utils_geometry_add_face_line(). */
+int triangle_utils_geometry_add_face_polygon(TriangleUtilsGeometry * geometry, int point_count,
+                                             const double * point_xy, double spacing);
+
 /* Add a point inside a hole bounded by the polygons. */
 int triangle_utils_geometry_add_hole(TriangleUtilsGeometry * geometry, double x, double y);
 

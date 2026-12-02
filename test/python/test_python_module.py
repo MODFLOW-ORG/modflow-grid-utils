@@ -27,6 +27,9 @@ Cases:
                          with a bad cell raises Error. In a triangle grid,
                          with both_sides, each part of the river is in the two
                          triangles along it, marked shared.
+  - test_face_line_and_polygon : a fault and a lake added as face features lie
+                         on Voronoi faces, so every part of each is shared by
+                         two cells; no spacing is an error.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -248,6 +251,39 @@ def test_cells():
     on_river = tu.cells_on_segments(triangles, mesh, 2, both_sides=True)
     assert on_river.shared.all()
     assert on_river.lengths.sum() == pytest.approx(4 * np.hypot(5, 1))
+
+
+def test_face_line_and_polygon():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
+    fault = [(100, 100), (500, 250), (900, 500)]
+    lake = [(100, 350), (300, 350), (300, 500), (150, 550)]
+    geometry.add_face_line(fault, 20)
+    geometry.add_face_polygon(lake, 20)
+    mesh = tu.generate(
+        geometry, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
+    )
+    grid = tu.voronoi(mesh)
+    # the fault is on faces, so each part of it is shared by the cells on
+    # either side, an HFB's pairs, and they cover its length twice
+    parts = tu.cells_along_line(grid, fault, both_sides=True)
+    assert parts.shared.all()
+    assert parts.lengths.sum() == pytest.approx(
+        2 * (np.hypot(400, 150) + np.hypot(400, 250))
+    )
+    # the lake's shore is on faces, so no cell has its center on one side
+    # and part of its area on the other
+    shore = tu.cells_along_line(grid, lake + lake[:1], both_sides=True)
+    assert shore.shared.all()
+    perimeter = sum(
+        np.hypot(*np.subtract(lake[(i + 1) % 4], lake[i])) for i in range(4)
+    )
+    assert shore.lengths.sum() == pytest.approx(2 * perimeter)
+    with pytest.raises(tu.Error, match="face line 0 has a spacing of 0"):
+        bad = tu.Geometry()
+        bad.add_polygon([(0, 0), (10, 0), (10, 10)])
+        bad.add_face_line([(1, 1), (5, 5)], 0)
+        tu.generate(bad)
 
 
 def test_connections():

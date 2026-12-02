@@ -237,6 +237,8 @@ SIGNATURES = {
         [GEOMETRY_POINTER, INT, DOUBLE_ARRAY, DOUBLE, INT],
     ),
     "geometry_add_line": (INT, [GEOMETRY_POINTER, INT, DOUBLE_ARRAY, DOUBLE, INT]),
+    "geometry_add_face_line": (INT, [GEOMETRY_POINTER, INT, DOUBLE_ARRAY, DOUBLE]),
+    "geometry_add_face_polygon": (INT, [GEOMETRY_POINTER, INT, DOUBLE_ARRAY, DOUBLE]),
     "geometry_add_hole": (INT, [GEOMETRY_POINTER, DOUBLE, DOUBLE]),
     "geometry_add_region": (INT, [GEOMETRY_POINTER, DOUBLE, DOUBLE, DOUBLE, DOUBLE]),
     "geometry_add_points": (INT, [GEOMETRY_POINTER, INT, DOUBLE_ARRAY]),

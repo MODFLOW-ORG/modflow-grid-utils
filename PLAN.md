@@ -26,23 +26,25 @@ elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
 centered in a triangle, evaluated and not added), #72 (the guide's
 example of a pumping well in a triangle grid and a hybrid grid), #78
 (clearer sentences in the guide), #73 (a point on a face or corner in the
-cell with the closest center), #74 (a line along a face in both cells).
+cell with the closest center), #74 (a line along a face in both cells), #75
+(lines and polygons on Voronoi cell faces).
 
-1. #75 lines and polygons on Voronoi cell faces, from vertex pairs mirrored across them
-2. #76 the pairs of connected cells a barrier line separates, for HFB
-3. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
-4. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
-5. #14 grid quality report
-6. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-7. #20 different refinement by layer
-8. #15 structured grids, merging cells, and refinement by a field
-9. #21 user guide
-10. #90 the project renamed triangle-mfutils
-11. #82 the repository moved to MODFLOW-ORG
-12. #22 Read the Docs
-13. #24 release notes
-14. #80 a package build portable to a conda-forge feedstock
-15. #10 release and conda-forge package
+1. #76 the pairs of connected cells a barrier line separates, for HFB
+2. #93 a face line simplified before its vertex pairs are placed
+3. #94 a face line that ends on the model boundary
+4. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
+5. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
+6. #14 grid quality report
+7. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+8. #20 different refinement by layer
+9. #15 structured grids, merging cells, and refinement by a field
+10. #21 user guide
+11. #90 the project renamed triangle-mfutils
+12. #82 the repository moved to MODFLOW-ORG
+13. #22 Read the Docs
+14. #24 release notes
+15. #80 a package build portable to a conda-forge feedstock
+16. #10 release and conda-forge package
 
 ## Triangle
 

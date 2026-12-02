@@ -37,6 +37,8 @@ from valley import (  # noqa: E402
     CLAY_EDGE,
     CLAY_RAISE,
     CLAY_THICKNESS,
+    FAULT,
+    FAULT_SPACING,
     HYBRID_DISTANCE,
     IMPROVE_ANGLE,
     LAKE,
@@ -66,12 +68,17 @@ from valley import (  # noqa: E402
     connections,
     delaunay_improved,
     delaunay_refined,
+    face_grid,
+    face_mesh,
+    fault_cells,
     features,
     ghost_nodes,
     grid,
+    hfb_pairs,
     hybrid,
     hybrid_ghost_nodes,
     improved,
+    lake_cells,
     layers,
     mesh,
     refined,
@@ -174,6 +181,7 @@ EXCERPTS = {
         "hybrid_gncdata =",
     ),
     "features": ("valley.py", "stream_cells =", "well_cells ="),
+    "faces": ("valley.py", "face_geometry = tu.Geometry()", "lake_cells ="),
     "surfaces": ("valley.py", "def surfaces(", "def surfaces("),
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
@@ -565,6 +573,120 @@ def voronoi_figure(grid, mesh, windows):
         ]
         explanation(fig, handles, columns=4)
         save(fig, "voronoi_grid.pdf")
+        plt.close(fig)
+
+
+# the close-ups of the grid with the fault and the lake's shore on its faces
+FACE_WINDOWS = {
+    "B": (3500.0, 2300.0, 600.0),
+    "C": (4000.0, 3600.0, 600.0),
+    "D": (1300.0, 4700.0, 600.0),
+}
+FACE_HEADINGS = {
+    "B": "At the fault's bend",
+    "C": "At the fault's end",
+    "D": "At a corner of the lake's shore",
+}
+FAULT_COLOR = "#e31a1c"
+
+
+def chain_distance(points, line, closed):
+    """The distance from each (x, y) point to a line or polygon."""
+    corners = np.asarray(line, dtype=float)
+    if closed:
+        corners = np.vstack([corners, corners[:1]])
+    xy = np.atleast_2d(points)[:, np.newaxis, :]
+    starts, step = corners[:-1], np.diff(corners, axis=0)
+    along = np.clip(
+        np.sum((xy - starts) * step, axis=2) / np.sum(step**2, axis=1), 0, 1
+    )
+    nearest = starts + along[..., np.newaxis] * step
+    return np.hypot(*np.moveaxis(xy - nearest, 2, 0)).min(axis=1)
+
+
+def faces_on(grid, line, closed):
+    """The length of the grid's faces that lie on a line or polygon, and
+    the line's length."""
+    edges = set()
+    for cell in grid.cells:
+        for a, b in zip(cell, np.roll(cell, -1), strict=True):
+            edges.add((min(a, b), max(a, b)))
+    edges = np.array(sorted(edges))
+    a, b = grid.vertices[edges[:, 0]], grid.vertices[edges[:, 1]]
+    on = (
+        (chain_distance(a, line, closed) < 1e-6)
+        & (chain_distance(b, line, closed) < 1e-6)
+        & (chain_distance(0.5 * (a + b), line, closed) < 1e-6)
+    )
+    corners = np.asarray(line, dtype=float)
+    if closed:
+        corners = np.vstack([corners, corners[:1]])
+    return np.hypot(*(b - a)[on].T).sum(), np.hypot(*np.diff(corners, axis=0).T).sum()
+
+
+def draw_face_grid(ax, centers=False):
+    """Draw the grid with the fault and the lake's shore on its faces: cells
+    colored by region, the lake's by their centers, and the HFB's faces."""
+    regions = face_grid.attributes[:, 0].astype(int)
+    regions[lake_cells] = LAKE_REGION
+    ax.add_collection(
+        PolyCollection(
+            [face_grid.vertices[cell] for cell in face_grid.cells],
+            facecolors=[REGION_COLORS[region] for region in regions],
+            edgecolors="0.35",
+            linewidths=0.15,
+        )
+    )
+    for segment, marker in zip(
+        face_mesh.segments, face_mesh.segment_markers, strict=True
+    ):
+        if marker == RIVER_MARKER:
+            ax.plot(*face_mesh.vertices[segment].T, color="#1f78b4", lw=1.0)
+    for first, second in hfb_pairs:
+        shared = sorted(set(face_grid.cells[first]) & set(face_grid.cells[second]))
+        ax.plot(*face_grid.vertices[shared].T, color=FAULT_COLOR, lw=1.6)
+    if centers:
+        ax.plot(*face_grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
+    for x, y in WELLS:
+        ax.plot(x, y, marker="o", color="black", ms=2.5, ls="none")
+    ax.xaxis.set_major_formatter(THOUSANDS)
+    ax.yaxis.set_major_formatter(THOUSANDS)
+    ax.set_aspect("equal")
+    ax.set_xlim(*X_LIMITS)
+    ax.set_ylim(*Y_LIMITS)
+
+
+def faces_figure():
+    """The Voronoi grid of the valley with the fault and the lake's shore on
+    its faces, with close-ups of the fault's bend and end and a corner of the
+    shore."""
+    with styles.USGSMap():
+        fig, axd = valley_and_windows()
+        draw_face_grid(axd["A"])
+        for letter, window in FACE_WINDOWS.items():
+            show_window(axd["A"], window, letter)
+        styles.heading(ax=axd["A"], letter="A", heading="Valley")
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        styles.xlabel(ax=axd["A"], label="x, in meters")
+        for letter, heading in FACE_HEADINGS.items():
+            draw_face_grid(axd[letter], centers=True)
+            zoom(axd[letter], FACE_WINDOWS[letter])
+            styles.heading(ax=axd[letter], letter=letter, heading=heading)
+        styles.xlabel(ax=axd["D"], label="x, in meters")
+        handles = [
+            Patch(facecolor=REGION_COLORS[region], edgecolor="0.35", label=name)
+            for region, name in REGION_NAMES.items()
+        ]
+        handles += [
+            plt.Line2D([], [], color="#1f78b4", label="Stream"),
+            plt.Line2D([], [], color=FAULT_COLOR, lw=1.6, label="Fault (HFB faces)"),
+            plt.Line2D(
+                [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+            well_handle(),
+        ]
+        explanation(fig, handles, columns=4)
+        save(fig, "face_grid.pdf")
         plt.close(fig)
 
 
@@ -1350,6 +1472,17 @@ def main():
     ):
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
+    # the fault and the lake's shore lie on faces for their whole length, and
+    # the fault's parts come in pairs of cells, one on each side
+    fault_on, fault_length = faces_on(face_grid, FAULT, False)
+    shore_on, shore_length = faces_on(face_grid, LAKE, True)
+    if not (
+        np.isclose(fault_on, fault_length)
+        and np.isclose(shore_on, shore_length)
+        and fault_cells.shared.all()
+    ):
+        raise ValueError("the fault or the lake's shore is not on the grid's faces")
+    faces_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -1374,6 +1507,12 @@ def main():
     # the values the text quotes, so they always match the figures
     values = {
         "voronoicells": f"{len(grid.cells):,}",
+        "facecells": f"{len(face_grid.cells):,}",
+        "faultspacing": f"{FAULT_SPACING:,.0f}",
+        "faultlength": f"{fault_length:,.0f}",
+        "hfbpairs": len(hfb_pairs),
+        "facelakecells": len(lake_cells),
+        "shorelength": f"{shore_length:,.0f}",
         "voronoivertices": f"{len(grid.vertices):,}",
         # each face is listed from both of its cells
         "voronoifaces": f"{len(connections.cells) // 2:,}",

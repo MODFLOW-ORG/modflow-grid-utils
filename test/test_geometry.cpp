@@ -1,5 +1,7 @@
 // Tests meshing geometry: the mesh covers the domain, follows every boundary
-// and line, carries region attributes and limits, and merges repeated points.
+// and line, carries region attributes and limits, and merges repeated points;
+// a face line or polygon with no spacing, a repeated point, or corners too
+// close together is an error.
 
 #include <algorithm>
 #include <cmath>
@@ -522,6 +524,46 @@ TEST(Geometry, ErrorsGiveTheReason)
     EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
               "the mesh has no triangles; close the domain's boundary with polygons or segments");
     geometry.lines.clear();
+
+    // a face line needs a spacing; a polygon's corners need room on each edge
+    geometry.polygons = {{{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}}};
+    geometry.face_lines.push_back({{{10.0, 10.0}, {90.0, 90.0}}});
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "face line 0 has a spacing of 0, but it must be positive");
+    geometry.face_lines = {{{{10.0, 10.0}, {10.0, 10.0}, {90.0, 90.0}}, 5.0}};
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }), "face line 0 repeats a point");
+    geometry.face_lines.clear();
+    // corners of 90 degrees take 20 of each 10-unit edge
+    geometry.face_polygons.push_back(
+        {{{40.0, 40.0}, {50.0, 40.0}, {50.0, 50.0}, {40.0, 50.0}}, 20.0});
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "face polygon 0's segment 0 is too short for the corners at its ends");
+    geometry.face_polygons.clear();
+    // a corner sharper than 35 degrees, and a face line crossing another off
+    // its piece ends
+    geometry.face_lines = {{{{10.0, 10.0}, {90.0, 10.0}, {10.0, 40.0}}, 5.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); })
+                  .find("face line 0's corner at point 1 is 20.5"),
+              std::string::npos);
+    geometry.face_lines = {{{{10.0, 50.0}, {90.0, 50.0}}, 5.0},
+                           {{{52.3, 10.7}, {52.3, 90.0}}, 5.0}};
+    EXPECT_NE(
+        error_message([&] { generate_mesh(geometry, {}); }).find("leaves the cell faces near"),
+        std::string::npos);
+    // a face line outside the polygons, inside a hole, or with a spacing too
+    // small for its length
+    geometry.face_lines = {{{{150.0, 50.0}, {190.0, 50.0}}, 5.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); }).find("is outside the mesh near"),
+              std::string::npos);
+    geometry.hole_polygons = {square(30.0, 70.0)};
+    geometry.face_lines = {{{{40.0, 50.0}, {60.0, 50.0}}, 2.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); }).find("is outside the mesh near"),
+              std::string::npos);
+    geometry.hole_polygons.clear();
+    geometry.face_lines = {{{{10.0, 50.0}, {90.0, 50.0}}, 1e-8}};
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "face line 0's spacing 1e-08 adds too many points");
+    geometry.face_lines.clear();
 
     // Triangle's own reason
     geometry.polygons.clear();

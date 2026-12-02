@@ -34,11 +34,14 @@ TRIBUTARY = [(4300, 5050), (3700, 5550), (2900, 5500), (2300, 5200)]
 STREAMS = [RIVER, TRIBUTARY]
 LAKE = [(700, 5200), (1300, 4700), (1500, 5400), (1200, 6200), (700, 6000)]
 WELLS = [(3300, 4400), (1000, 2000), (3400, 1500)]
+# a fault between the river and the tributary, a barrier to horizontal flow
+FAULT = [(2900, 400), (3500, 2300), (4000, 3600)]
 
 # the spacing of points along each feature, in meters
 BOUNDARY_SPACING = 200.0
 RIVER_SPACING = 50.0
 LAKE_SPACING = 60.0
+FAULT_SPACING = 50.0
 # the largest triangle area in the aquifer and the lake, in square meters
 MAXIMUM_AREA = 200.0 * 200.0
 LAKE_AREA = 60.0 * 60.0
@@ -177,6 +180,41 @@ def inside_polygon(points, polygon):
             crossing = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
         inside ^= spans & (x < crossing)
     return inside
+
+
+# the fault and the lake's shore on the faces of a Voronoi grid: the fault
+# for a horizontal-flow barrier (HFB) between the cells on either side, and
+# the shore so each cell is wholly in or out of the lake. Neither is a
+# segment, so the lake is not a region; its cells are those centered in it
+face_geometry = tu.Geometry()
+face_geometry.add_polygon(BOUNDARY, spacing=BOUNDARY_SPACING, marker=BOUNDARY_MARKER)
+for stream in STREAMS:
+    face_geometry.add_line(stream, spacing=RIVER_SPACING, marker=RIVER_MARKER)
+face_geometry.add_face_polygon(LAKE, LAKE_SPACING)
+face_geometry.add_face_line(FAULT, FAULT_SPACING)
+for point, attribute, area_limit in REGIONS:
+    if attribute != LAKE_REGION:
+        face_geometry.add_region(*point, attribute=attribute, area_limit=area_limit)
+for well in WELLS:
+    face_geometry.add_ring(
+        *well,
+        radius=WELL_RADIUS,
+        point_count=WELL_POINTS,
+        attribute=WELL_REGION,
+        area_limit=WELL_AREA,
+        marker=WELL_MARKER,
+    )
+face_mesh = tu.generate(
+    face_geometry,
+    maximum_area=MAXIMUM_AREA,
+    minimum_angle=MINIMUM_ANGLE,
+    conforming_delaunay=True,
+)
+face_grid = tu.voronoi(face_mesh)
+# the HFB's cell pairs: each part of the fault is in the cells on both sides
+fault_cells = tu.cells_along_line(face_grid, FAULT, both_sides=True)
+hfb_pairs = fault_cells.cells.reshape(-1, 2)
+lake_cells = np.flatnonzero(inside_polygon(face_grid.centers, LAKE))
 
 
 def distance_to_lines(points, lines):

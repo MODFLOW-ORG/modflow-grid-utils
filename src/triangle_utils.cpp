@@ -515,6 +515,20 @@ int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point
                      marker);
 }
 
+int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
+                                          const double * point_xy, double spacing)
+{
+    return add_chain(geometry, &triangle_utils::Geometry::face_lines, point_count, point_xy,
+                     spacing, 0);
+}
+
+int triangle_utils_geometry_add_face_polygon(TriangleUtilsGeometry * geometry, int point_count,
+                                             const double * point_xy, double spacing)
+{
+    return add_chain(geometry, &triangle_utils::Geometry::face_polygons, point_count, point_xy,
+                     spacing, 0);
+}
+
 int triangle_utils_geometry_add_hole(TriangleUtilsGeometry * geometry, double x, double y)
 {
     return call(

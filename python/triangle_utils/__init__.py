@@ -331,6 +331,25 @@ class Geometry:
         """Add an open line the mesh follows, such as a river."""
         self._add_chain("geometry_add_line", points, spacing, marker)
 
+    def add_face_line(self, points, spacing):
+        """Add an open line that the faces of a Voronoi grid of the mesh follow,
+        such as a fault for HFB, from vertex pairs mirrored across it about
+        spacing apart; it is not a segment, and meshing fails, saying where, if
+        it leaves the faces."""
+        points = np.array(_rows(points, 2, "points", np.float64))
+        self._features.append(
+            ("geometry_add_face_line", "points", points, float(spacing))
+        )
+
+    def add_face_polygon(self, points, spacing):
+        """Add a polygon that the faces of a Voronoi grid of the mesh follow,
+        such as a lake's shore or a zone, so each cell is wholly inside or
+        outside it."""
+        points = np.array(_rows(points, 2, "points", np.float64))
+        self._features.append(
+            ("geometry_add_face_polygon", "points", points, float(spacing))
+        )
+
     def add_hole(self, x, y):
         """Add a point inside a hole bounded by the polygons."""
         self._features.append(("geometry_add_hole", None, x, y))
