@@ -205,7 +205,10 @@ std::vector<double> values_at_centers(const Grid & grid, const Mesh & mesh,
                             vertex_values.size(), " values"));
     check_finite(vertex_values, "vertex");
     const Grid triangles = triangle_grid(mesh, TriangleCenter::CENTROID);
+    // a center outside is an error below, not a warning
+    const std::size_t kept = warnings().size();
     const auto found = cells_at_points(triangles, grid.centers);
+    warnings().resize(kept);
     std::vector<double> values(grid.centers.size());
     for (std::size_t cell = 0; cell < grid.centers.size(); cell++)
     {

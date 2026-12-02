@@ -102,11 +102,11 @@ def _caller_level():
 
 def _check(status):
     api = _api()
+    if status != OK:
+        raise Error(api.triangle_utils_last_error().decode())
     for index in range(api.triangle_utils_warning_count()):
         message = api.triangle_utils_warning(index).decode()
         warnings.warn(message, TriangleUtilsWarning, stacklevel=_caller_level())
-    if status != OK:
-        raise Error(_api().triangle_utils_last_error().decode())
 
 
 # _doubles and _ints return the array with its pointer: the array must be kept
