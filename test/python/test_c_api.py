@@ -31,6 +31,10 @@ Cases:
                          line along their face to both, marked shared; bad
                          offsets and null pointers are invalid arguments, and
                          the result is null.
+  - test_barrier_pairs : a line across the face of two cells pairs them, the
+                         left first; a count mismatch and null pointers are
+                         invalid arguments, and a failure leaves the result
+                         null.
   - test_connections   : two cells side by side connect through their shared
                          face; a center past the face is an error, wrong
                          counts and null pointers are invalid arguments, and
@@ -71,6 +75,7 @@ import math
 import pytest
 from triangle_utils._library import (
     CELL_LENGTHS_POINTER,
+    CELL_PAIRS_POINTER,
     CONNECTIONS_POINTER,
     ERROR,
     GRID_POINTER,
@@ -548,6 +553,72 @@ def connect(library, centers):
         result = ctypes.cast(ctypes.c_void_p(1), CONNECTIONS_POINTER)
         status = library.triangle_utils_grid_connections(grid, ctypes.byref(result))
         return status, result
+    finally:
+        library.triangle_utils_grid_free(grid)
+
+
+def test_barrier_pairs(library):
+    # the unit square as two cells, split at x = 0.5
+    xy = (ctypes.c_double * 12)(0, 0, 0.5, 0, 1, 0, 1, 1, 0.5, 1, 0, 1)
+    offsets = (ctypes.c_int * 3)(0, 4, 8)
+    corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
+    centers = (ctypes.c_double * 4)(0.25, 0.5, 0.75, 0.5)
+    grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+    assert (
+        library.triangle_utils_grid_create(
+            6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
+        )
+        == OK
+    )
+    try:
+        # up the face, so the cell at x < 0.5 is on the left
+        line = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
+        result = ctypes.cast(ctypes.c_void_p(1), CELL_PAIRS_POINTER)
+        status = library.triangle_utils_grid_barrier_pairs(
+            grid, 2, line, ctypes.byref(result)
+        )
+        assert status == OK
+        try:
+            count = ctypes.c_int(-1)
+            assert (
+                library.triangle_utils_cell_pairs_count(result, ctypes.byref(count))
+                == OK
+            )
+            assert count.value == 1
+            left = (ctypes.c_int * 1)()
+            right = (ctypes.c_int * 1)()
+            starts = (ctypes.c_double * 1)()
+            assert (
+                library.triangle_utils_cell_pairs(result, 1, left, right, starts) == OK
+            )
+            assert (left[0], right[0]) == (0, 1)
+            assert starts[0] == pytest.approx(0.5)
+            assert (
+                library.triangle_utils_cell_pairs(result, 2, left, right, starts)
+                == INVALID_ARGUMENT
+            )
+            assert (
+                library.triangle_utils_cell_pairs(result, 1, None, right, starts)
+                == INVALID_ARGUMENT
+            )
+            assert (
+                library.triangle_utils_cell_pairs_count(result, None)
+                == INVALID_ARGUMENT
+            )
+        finally:
+            library.triangle_utils_cell_pairs_free(result)
+        result = ctypes.cast(ctypes.c_void_p(1), CELL_PAIRS_POINTER)
+        status = library.triangle_utils_grid_barrier_pairs(
+            grid, 1, line, ctypes.byref(result)
+        )
+        assert status == ERROR
+        assert not result
+        assert (
+            library.triangle_utils_grid_barrier_pairs(
+                None, 2, line, ctypes.byref(result)
+            )
+            == INVALID_ARGUMENT
+        )
     finally:
         library.triangle_utils_grid_free(grid)
 

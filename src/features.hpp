@@ -100,8 +100,9 @@ struct CellPair
 // it an odd number of times, each once, in order along the line. A line that
 // ends on its first point is closed, and an open line's ends separate no
 // cells. Throws Error if the line has fewer than 2 points or a point not
-// finite, or passes through the center of a cell with a connection it meets,
-// as a line through the cells' centers in a Voronoi grid does.
+// finite, runs along a connection or through the center of a cell with a
+// connection it meets, as a line through the cells' centers in a Voronoi
+// grid does, or the grid's cells cannot be connected.
 std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & connections,
                                     const std::vector<Point> & line);
 

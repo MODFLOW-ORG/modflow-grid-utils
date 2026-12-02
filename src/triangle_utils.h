@@ -485,9 +485,10 @@ int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_co
    points of x and y, such as a fault for HFB: those whose connection, the
    segment between their centers, crosses it an odd number of times, each
    once, in order along the line, the cell on the line's left first. A line
-   that ends on its first point is closed. An error if the line passes
-   through the center of a cell with a connection it meets. *cell_pairs is
-   NULL after a failure. */
+   that ends on its first point is closed. An error if the line runs along a
+   connection or through the center of a cell with a connection it meets, or
+   the grid's cells cannot be connected. *cell_pairs is NULL after a
+   failure. */
 int triangle_utils_grid_barrier_pairs(const TriangleUtilsGrid * grid, int point_count,
                                       const double * point_xy,
                                       TriangleUtilsCellPairs ** cell_pairs);

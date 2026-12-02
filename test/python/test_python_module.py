@@ -31,11 +31,12 @@ Cases:
                          on Voronoi faces, so every part of each is shared by
                          two cells, the HFB's barrier pairs; no spacing is
                          an error.
-  - test_barrier_pairs : the pairs of triangles a fault separates are on its
-                         left and right, in order along it; in layers only
+  - test_barrier_pairs : the pairs of triangles, and of a hybrid grid's
+                         cells, a fault separates are on its left and right,
+                         in order along it; in layers only
                          active cells are paired, with FloPy's HFB data for
-                         DISV and DISU; a line through Voronoi centers raises
-                         Error.
+                         DISV and DISU and a hydchr for each pair; a line
+                         through Voronoi centers raises Error.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -330,6 +331,18 @@ def test_barrier_pairs():
         (int(first[0]) + 1,),
         (int(first[1]) + 1,),
     )
+    hydchr = np.arange(len(found.cells), dtype=float)
+    assert [row[2] for row in found.hfbdata(hydchr)] == hydchr.tolist()
+    with pytest.raises(ValueError, match="hydchr has 2 rows"):
+        found.hfbdata([1.0, 2.0])
+    # in a hybrid grid, Voronoi cells around the middle, the pairs still have
+    # the fault's left first
+    middle = [i for i, v in enumerate(mesh.vertices) if 3 < v[0] < 7 and 3 < v[1] < 7]
+    hybrid = tu.hybrid_grid(mesh, middle)
+    pairs = tu.barrier_pairs(hybrid, fault)
+    assert len(pairs.cells) > 0
+    assert np.all(side(hybrid.centers[pairs.cells[:, 0]]) > 0)
+    assert np.all(side(hybrid.centers[pairs.cells[:, 1]]) < 0)
     # a line through the centers of a Voronoi grid's cells separates none
     with pytest.raises(tu.Error, match="passes through the center of cell"):
         tu.barrier_pairs(tu.voronoi(mesh), [(0, 0), (10, 0), (10, 10)])

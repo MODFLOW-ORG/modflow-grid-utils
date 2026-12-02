@@ -901,9 +901,10 @@ def barrier_pairs(grid, line):
     points, such as a fault for HFB: those whose connection, the segment
     between their centers, crosses it an odd number of times, each once, in
     order along the line, the cell on the line's left first. A line that ends
-    on its first point is closed. An error if the line passes through the
-    center of a cell with a connection it meets, as a line through the cells'
-    centers in a Voronoi grid does."""
+    on its first point is closed. An error if the line runs along a
+    connection or through the center of a cell with a connection it meets, as
+    a line through the cells' centers in a Voronoi grid does, or the grid's
+    cells cannot be connected."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -1108,7 +1109,11 @@ class LayerCellPairs:
         the cellids of its two cells, (layer, cell) for "disv" or (node,)
         for "disu", and the barrier's hydraulic characteristic, one value or
         one for each pair."""
-        values = np.broadcast_to(np.asarray(hydchr, dtype=float), len(self.cells))
+        values = np.asarray(hydchr, dtype=float)
+        if values.ndim == 0:
+            values = np.full(len(self.cells), float(values))
+        else:
+            _check_length(values, len(self.cells), "hydchr", "pairs")
         cellids = _cellids(
             self.layers.ravel(),
             self.cells.ravel(),
@@ -1241,8 +1246,8 @@ class Layers:
 
     def barrier_pairs(self, line):
         """The pairs of active cells in the layers that a line of (x, y)
-        points separates, such as a fault for HFB, layer by layer; otherwise
-        as barrier_pairs()."""
+        points separates, such as a fault for HFB, layer by layer and in
+        order along the line in each; otherwise as barrier_pairs()."""
         points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
         api = _api()
         handle = self._handle()

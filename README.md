@@ -145,7 +145,7 @@ either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them
 form one barrier along it, on a face line or zigzagging across triangles. A
 line through a cell's center, as through a Voronoi grid's, is an error.
-`triangle_utils_layers_barrier_pairs()` gives those of active cells in each
+`triangle_utils_layers_barrier_pairs()` gives those of active cells, layer by
 layer; in Python, the layers' `barrier_pairs()` gives them, and its
 `hfbdata()` gives the rows of FloPy's HFB package.
 `triangle_utils_grid_create()` makes a grid from a caller's

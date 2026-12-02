@@ -776,6 +776,13 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
     const std::size_t last = points.size() - 1;
     const bool closed =
         last >= 2 && points.front().x == points.back().x && points.front().y == points.back().y;
+    // the line's largest coordinate or piece, which scales the tolerance
+    double line_scale = 0.0;
+    for (std::size_t i = 0; i <= last; i++)
+    {
+        line_scale = std::max({line_scale, std::abs(points[i].x), std::abs(points[i].y)});
+        if (i < last) line_scale = std::max(line_scale, starts[i + 1] - starts[i]);
+    }
     // the crossings of each connection, keyed by its lower and higher cell
     std::map<std::pair<int, int>, Crossings> crossings;
     for (std::size_t a = 0; a < grid.cells.size(); a++)
@@ -790,6 +797,9 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
             const double span = std::hypot(cx, cy);
             const double xmin = std::min(ca.x, cb.x), xmax = std::max(ca.x, cb.x);
             const double ymin = std::min(ca.y, cb.y), ymax = std::max(ca.y, cb.y);
+            const double tolerance =
+                ON_LINE_FRACTION * std::max({std::abs(ca.x), std::abs(ca.y), std::abs(cb.x),
+                                             std::abs(cb.y), span, line_scale});
             for (std::size_t i = 0; i < last; i++)
             {
                 const Point & p = points[i];
@@ -800,9 +810,6 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                 const double dx = q.x - p.x;
                 const double dy = q.y - p.y;
                 const double length = starts[i + 1] - starts[i];
-                const double tolerance =
-                    ON_LINE_FRACTION * std::max({std::abs(ca.x), std::abs(ca.y), std::abs(cb.x),
-                                                 std::abs(cb.y), span, length});
                 // the distance of each center to the left of the piece, and of
                 // each end of the piece to the left of the connection
                 const double side_a = cross(dx, dy, ca.x - p.x, ca.y - p.y) / length;
@@ -814,6 +821,10 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                     (side_a > tolerance && side_b > tolerance) ||
                     (side_a < -tolerance && side_b < -tolerance))
                     continue;
+                if (std::abs(side_a) <= tolerance && std::abs(side_b) <= tolerance)
+                    throw Error(message("the line runs along the connection of cells ", a, " and ",
+                                        b, " near (", p.x, ", ", p.y,
+                                        "), so it does not separate them"));
                 if (std::abs(side_a) <= tolerance) center_on_line(a, ca);
                 if (std::abs(side_b) <= tolerance) center_on_line(b, cb);
                 // a connection through a point of the line is found there
@@ -831,10 +842,6 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
             for (std::size_t i = 1; i < (closed ? last + 1 : last); i++)
             {
                 const Point & vertex = points[i % last];
-                const double tolerance =
-                    ON_LINE_FRACTION *
-                    std::max({std::abs(ca.x), std::abs(ca.y), std::abs(cb.x), std::abs(cb.y),
-                              std::abs(vertex.x), std::abs(vertex.y), span});
                 if (std::abs(cross(cx, cy, vertex.x - ca.x, vertex.y - ca.y)) / span > tolerance)
                     continue;
                 const double along = ((vertex.x - ca.x) * cx + (vertex.y - ca.y) * cy) / span;

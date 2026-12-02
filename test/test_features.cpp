@@ -720,11 +720,26 @@ TEST(Features, BarrierAcrossTrianglesIsAContinuousWall)
     }
 }
 
+TEST(Features, ClosedBarrierHasItsInsideOnTheLeft)
+{
+    // a counterclockwise square around the middle four of 4 by 4 cells
+    const Grid grid = squares(4);
+    const auto pairs = barrier_pairs(grid, connect_cells(grid),
+                                     {{1.0, 1.0}, {3.0, 1.0}, {3.0, 3.0}, {1.0, 3.0}, {1.0, 1.0}});
+    ASSERT_EQ(pairs.size(), 8u);
+    const std::set<int> inside{5, 6, 9, 10};
+    for (const CellPair & pair : pairs)
+    {
+        EXPECT_TRUE(inside.count(pair.left)) << pair.left;
+        EXPECT_FALSE(inside.count(pair.right)) << pair.right;
+    }
+}
+
 TEST(Features, BarrierPairsInLayersAreActiveCells)
 {
     const Grid grid = squares(2);
     std::vector<int> idomain(8, 1);
-    // the second layer's first cell is not in the model
+    // the second layer's third cell is not in the model
     idomain[6] = 0;
     const Layers layers = layer_grid(grid, 2, std::vector<double>(4, 10.0),
                                      {5.0, 5.0, 5.0, 5.0, 0.0, 0.0, 0.0, 0.0}, idomain, 0.0);
@@ -756,8 +771,11 @@ TEST(Features, BarrierErrorsGiveTheReason)
               "the line has 1 points, but it needs at least 2");
     EXPECT_EQ(reason([&] { barrier_pairs(grid, connect_cells(squares(3)), {{1, 0}, {1, 2}}); }),
               "the connections have 9 cells, but the grid has 4");
+    EXPECT_EQ(reason([&] { barrier_pairs(grid, connect_cells(grid), {{0.6, 0.5}, {1.4, 0.5}}); }),
+              "the line runs along the connection of cells 0 and 1 near (0.6, 0.5), so it does "
+              "not separate them");
     // the river's vertices are the Voronoi cells' centers
     EXPECT_EQ(reason([&] { barrier_pairs(voronoi, connect_cells(voronoi), RIVER_LINE); })
-                  .rfind("the line passes through the center of cell ", 0),
+                  .rfind("the line runs along the connection of cells ", 0),
               0u);
 }
