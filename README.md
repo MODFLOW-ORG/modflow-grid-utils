@@ -52,7 +52,10 @@ minimum angle, a distance within which points are merged and a point near a
 segment splits it (by default, 1e-12 of the largest coordinate, so only
 coordinates that differ in their last digits match), and conforming Delaunay
 triangles if a Voronoi grid will follow. The mesh covers the polygons, less
-everything inside a hole polygon, including polygons, lines, and rings there. A
+everything inside a hole polygon, including polygons, lines, and rings there.
+Overlapping hole polygons remove their union within the domain; `generate`
+warns of a hole polygon that crosses the model boundary, whose marker then
+marks that part of it, crosses another hole polygon, or lies inside one. A
 region's attribute and limit spread only up to segments, so a line across a
 polygon, or a ring, needs a region on each side. Where segments repeat, the
 first one's marker is kept, and segments with marker 0 on the mesh's boundary
