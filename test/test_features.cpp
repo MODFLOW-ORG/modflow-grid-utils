@@ -735,6 +735,40 @@ TEST(Features, ClosedBarrierHasItsInsideOnTheLeft)
     }
 }
 
+TEST(Features, ConcaveBarrierHasItsInsideOnTheLeft)
+{
+    // a counterclockwise polygon with a reentrant corner, where a connection
+    // crosses the shore three times, first along it away from its inside
+    // cell
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, 0.0, 1});
+    MeshOptions options;
+    options.maximum_area = 0.5;
+    options.minimum_angle = 28.0;
+    options.conforming_delaunay = true;
+    const Grid grid = triangle_grid(generate_mesh(geometry, options), TriangleCenter::CENTROID);
+    std::vector<Point> shore{{6.6943, 6.7540}, {6.0843, 6.4444}, {3.9865, 7.9819}, {2.4905, 6.0531},
+                             {4.3811, 4.0746}, {5.1447, 3.7841}, {6.1942, 3.8930}};
+    shore.push_back(shore.front());
+    auto inside = [&](const Point & point)
+    {
+        bool in = false;
+        for (std::size_t i = 0, j = shore.size() - 2; i + 1 < shore.size(); j = i++)
+            if ((shore[i].y > point.y) != (shore[j].y > point.y) &&
+                point.x < shore[i].x + (point.y - shore[i].y) * (shore[j].x - shore[i].x) /
+                                           (shore[j].y - shore[i].y))
+                in = !in;
+        return in;
+    };
+    const auto pairs = barrier_pairs(grid, connect_cells(grid), shore);
+    ASSERT_FALSE(pairs.empty());
+    for (const CellPair & pair : pairs)
+    {
+        EXPECT_TRUE(inside(grid.centers[pair.left])) << pair.left;
+        EXPECT_FALSE(inside(grid.centers[pair.right])) << pair.right;
+    }
+}
+
 TEST(Features, BarrierPairsInLayersAreActiveCells)
 {
     const Grid grid = squares(2);

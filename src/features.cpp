@@ -725,22 +725,30 @@ bool left_at_vertex(const Point & vertex, const Point & in, const Point & out, c
 }
 
 // A pair of cells, the left one first, where the line first crosses their
-// connection, and how many times it does.
+// connection, how many times it does, and how far along the connection,
+// from the first cell, the crossing nearest it is, which sets its side.
 struct Crossings
 {
     CellPair pair;
     int count = 0;
+    double nearest = 0.0;
 };
 
-// Count a crossing of the connection of cells a and b, keeping the first.
+// Count a crossing of the connection of cells a and b, a fraction along it
+// from a.
 void add_crossing(std::map<std::pair<int, int>, Crossings> & crossings, std::size_t a,
-                  std::size_t b, bool a_left, double start)
+                  std::size_t b, bool a_left, double start, double fraction)
 {
     const int lower = static_cast<int>(a);
     const int higher = static_cast<int>(b);
     Crossings & found = crossings[{lower, higher}];
-    if (found.count == 0 || start < found.pair.start)
-        found.pair = {a_left ? lower : higher, a_left ? higher : lower, start};
+    if (found.count == 0 || fraction < found.nearest)
+    {
+        found.pair.left = a_left ? lower : higher;
+        found.pair.right = a_left ? higher : lower;
+        found.nearest = fraction;
+    }
+    if (found.count == 0 || start < found.pair.start) found.pair.start = start;
     found.count++;
 }
 
@@ -833,7 +841,7 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                     const double t = side_a / (side_a - side_b);
                     const double along =
                         ((ca.x + t * cx - p.x) * dx + (ca.y + t * cy - p.y) * dy) / length;
-                    add_crossing(crossings, a, b, side_a > 0.0, starts[i] + along);
+                    add_crossing(crossings, a, b, side_a > 0.0, starts[i] + along, t);
                 }
             }
             // the connections through the line's points, which separate their
@@ -852,7 +860,7 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                 const Point out{after.x - vertex.x, after.y - vertex.y};
                 const bool a_left = left_at_vertex(vertex, in, out, ca);
                 if (a_left != left_at_vertex(vertex, in, out, cb))
-                    add_crossing(crossings, a, b, a_left, starts[i % last]);
+                    add_crossing(crossings, a, b, a_left, starts[i % last], along / span);
             }
         }
     // cells a connection crosses the line between an even number of times
