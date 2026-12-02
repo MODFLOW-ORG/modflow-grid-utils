@@ -44,6 +44,13 @@ constexpr double MAX_MINIMUM_ANGLE = 34.0;
 constexpr double SAME_FRACTION = 1e-9;
 constexpr double SAME_ANGLE = 1e-9;
 
+// the sharpest corner of a face line or polygon, in degrees; below it the
+// vertices inside the corner come too near the other edge
+constexpr double FACE_MINIMUM_ANGLE = 35.0;
+// the angle, in degrees, within which the vertices inside a corner are taken
+// to meet, so the corner shares one rather than leaving two slivers
+constexpr double FACE_CROSS_MARGIN = 10.0;
+
 // the distance from a face line or polygon, in radii of its vertex pairs,
 // within which other free vertices are removed; the pairs are one radius
 // from the line's piece ends
@@ -344,20 +351,32 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
     mesh = std::move(kept);
 }
 
-// The vertex pairs that put a face line or polygon on Voronoi faces. The
-// line is cut into pieces no longer than its spacing, and each piece gets a
+// The vertex pairs that put a face line or polygon on Voronoi faces. Each
+// segment is cut into pieces no longer than the spacing, and each piece gets a
 // pair mirrored across its middle, each as far from both its ends as the
 // radius, spacing / sqrt(2), so every piece end is a Voronoi vertex on the
-// line. At a corner of 90 degrees or less the two edges share the vertex
-// inside it, which would otherwise cross; an open line's ends get a vertex
-// beyond them, so its faces stop there.
+// line. Where the vertices inside a corner would meet or cross, as at a corner
+// of 90 degrees or less, the two edges share one; an open line's ends get a
+// vertex beyond them, so its faces stop there.
+// A point that no vertex of the mesh may be nearer than its radius to, or a
+// face line or polygon leaves the faces there: each piece end, and each
+// piece's middle.
+struct FaceCheck
+{
+    Point point;
+    double radius = 0.0;
+};
+
 std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * what,
-                                 std::size_t item)
+                                 std::size_t item, std::vector<FaceCheck> & checks)
 {
     if (!(chain.spacing > 0.0 && std::isfinite(chain.spacing)))
         throw Error(message(what, " ", item, " has a spacing of ", chain.spacing,
                             ", but it must be positive"));
-    const std::vector<Point> & p = chain.points;
+    std::vector<Point> p = chain.points;
+    // a polygon closed by repeating its first point, as a shapefile's is
+    if (closed && p.size() > 3 && p.front().x == p.back().x && p.front().y == p.back().y)
+        p.pop_back();
     const std::size_t n = p.size();
     const double radius = chain.spacing / std::sqrt(2.0);
     const auto unit = [&](const Point & from, const Point & to)
@@ -372,8 +391,19 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         const double along = (g.x - a.x) * u.x + (g.y - a.y) * u.y;
         return Point{2.0 * (a.x + along * u.x) - g.x, 2.0 * (a.y + along * u.y) - g.y};
     };
-    // at each corner of 90 degrees or less, the shared vertex and the length
-    // of the first piece on either side
+    // the half-length of a piece of segment k, and the angle from the segment
+    // of its pair's vertices, which sit on the radius around its ends
+    const auto half_piece = [&](std::size_t k)
+    {
+        const Point & a = p[k];
+        const Point & b = p[(k + 1) % n];
+        const double length = std::hypot(b.x - a.x, b.y - a.y);
+        return length / (2.0 * std::ceil(length / chain.spacing - SAME_FRACTION));
+    };
+    const auto pair_angle = [&](std::size_t k)
+    { return std::acos(std::min(1.0, half_piece(k) / radius)); };
+    // at each corner whose inside vertices would meet or cross, the shared
+    // vertex and the length of the first piece on either side
     std::vector<bool> sharp(n, false);
     std::vector<Point> shared(n);
     std::vector<double> first(n, 0.0);
@@ -383,8 +413,14 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         const Point u1 = unit(c, p[(i + n - 1) % n]);
         const Point u2 = unit(c, p[(i + 1) % n]);
         const double cosine = std::clamp(u1.x * u2.x + u1.y * u2.y, -1.0, 1.0);
-        if (cosine < -SAME_ANGLE) continue;
         const double angle = std::acos(cosine);
+        if (angle < FACE_MINIMUM_ANGLE * std::numbers::pi / 180.0)
+            throw Error(message(what, " ", item, "'s corner at point ", i, " is ",
+                                angle * 180.0 / std::numbers::pi,
+                                " degrees, but it must be at least ", FACE_MINIMUM_ANGLE));
+        const bool cross = pair_angle((i + n - 1) % n) + pair_angle(i) >
+                           angle - FACE_CROSS_MARGIN * std::numbers::pi / 180.0;
+        if (angle > std::numbers::pi / 2.0 + SAME_ANGLE && !cross) continue;
         const double bx = u1.x + u2.x, by = u1.y + u2.y;
         const double b = std::hypot(bx, by);
         sharp[i] = true;
@@ -405,7 +441,21 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         if (middle < -SAME_FRACTION * length)
             throw Error(message(what, " ", item, "'s segment ", k,
                                 " is too short for the corners at its ends"));
-        if (sharp[i0]) vertices.insert(vertices.end(), {shared[i0], mirror(shared[i0], a, u)});
+        const auto at = [&](double along) { return Point{a.x + along * u.x, a.y + along * u.y}; };
+        // the corner pieces' middles, which their shared vertex is nearest
+        const auto corner_check = [&](double from, double piece)
+        {
+            checks.push_back(
+                {at(from + piece / 2.0), std::sqrt(radius * radius - piece * piece / 4.0)});
+            checks.push_back({at(from + piece), radius});
+        };
+        checks.push_back({a, radius});
+        if (sharp[i0])
+        {
+            vertices.insert(vertices.end(), {shared[i0], mirror(shared[i0], a, u)});
+            corner_check(0.0, start);
+        }
+        if (sharp[i1]) corner_check(length - end, end);
         const int pieces = middle > SAME_FRACTION * length
                                ? static_cast<int>(std::ceil(middle / chain.spacing - SAME_FRACTION))
                                : 0;
@@ -414,9 +464,11 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
             const double half = middle / pieces / 2.0;
             const double along = start + (2 * piece + 1) * half;
             const double offset = std::sqrt(radius * radius - half * half);
-            const Point m{a.x + along * u.x, a.y + along * u.y};
+            const Point m = at(along);
             vertices.insert(vertices.end(), {{m.x - offset * u.y, m.y + offset * u.x},
                                              {m.x + offset * u.y, m.y - offset * u.x}});
+            checks.push_back({m, offset});
+            checks.push_back({at(along + half), radius});
         }
         if (sharp[i1]) vertices.push_back(mirror(shared[i1], a, u));
     }
@@ -425,6 +477,7 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         {
             const Point u = unit(f, e);
             vertices.push_back({e.x + radius * u.x, e.y + radius * u.y});
+            checks.push_back({e, radius});
         }
     return vertices;
 }
@@ -630,6 +683,9 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         const std::vector<Point> * points;
         bool closed;
         double radius;
+        const char * what;
+        std::size_t item;
+        std::vector<FaceCheck> checks;
     };
     std::vector<Face> faces;
     for (const auto & [chains, closed, what] :
@@ -639,9 +695,11 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         {
             const Chain & chain = (*chains)[item];
             check_chain(chain, closed ? 3 : 2, what, item);
-            for (const Point & point : face_vertices(chain, closed, what, item))
+            std::vector<FaceCheck> checks;
+            for (const Point & point : face_vertices(chain, closed, what, item, checks))
                 fixed.push_back(builder.add_vertex(point));
-            faces.push_back({&chain.points, closed, chain.spacing / std::sqrt(2.0)});
+            faces.push_back(
+                {&chain.points, closed, chain.spacing / std::sqrt(2.0), what, item, checks});
         }
     for (std::size_t hole = 0; hole < holes.size(); hole++) check_finite(holes[hole], "hole", hole);
 
@@ -738,6 +796,32 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         std::vector<int> moved;
         for (const int vertex : fixed) moved.push_back(renumbered[vertex]);
         mesh.fixed_vertices = moved;
+
+        // no vertex nearer a piece end or middle than its face's vertices, or
+        // the face leaves the line there
+        std::vector<Point> by_x = mesh.vertices;
+        std::sort(by_x.begin(), by_x.end(),
+                  [](const Point & a, const Point & b) { return a.x < b.x; });
+        for (const Face & face : faces)
+            for (const FaceCheck & check : face.checks)
+            {
+                const double limit = check.radius * (1.0 - SAME_FRACTION);
+                const auto low =
+                    std::lower_bound(by_x.begin(), by_x.end(), check.point.x - limit,
+                                     [](const Point & a, double x) { return a.x < x; });
+                for (auto it = low; it != by_x.end() && it->x <= check.point.x + limit; ++it)
+                {
+                    const double near = std::hypot(it->x - check.point.x, it->y - check.point.y);
+                    if (near < limit)
+                        throw Error(
+                            message(face.what, " ", face.item, " leaves the cell faces near (",
+                                    check.point.x, ", ", check.point.y, "), where a vertex is ",
+                                    near, " from it, nearer than its own vertices (", check.radius,
+                                    "); keep it at least two spacings from other face features, "
+                                    "segments, and points, with corners of at least ",
+                                    FACE_MINIMUM_ANGLE, " degrees"));
+                }
+            }
     }
 
     // Triangle's removal of a hole stops at any segment, and a line or ring

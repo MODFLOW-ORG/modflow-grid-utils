@@ -806,8 +806,24 @@ TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
     const std::vector<Point> lake{{600, 300}, {800, 300}, {800, 450}, {650, 500}};
     const std::vector<Point> zigzag{{100, 400}, {250, 550}, {300, 380}, {450, 560}};
     const std::vector<Point> clockwise(lake.rbegin(), lake.rend());
-    for (const auto & [chain, closed] : {std::pair{fault, false}, std::pair{lake, true},
-                                         std::pair{clockwise, true}, std::pair{zigzag, false}})
+    // a curve digitized every 10, well under the spacing, and a corner just
+    // over 90 degrees
+    std::vector<Point> curve;
+    for (int k = 0; k < 60; k++)
+    {
+        const double angle = std::numbers::pi + k * std::numbers::pi / 2.0 / 59.0;
+        curve.push_back({500.0 + 300.0 * std::cos(angle), 400.0 + 300.0 * std::sin(angle)});
+    }
+    const double turn = 95.0 * std::numbers::pi / 180.0;
+    const std::vector<Point> obtuse{
+        {200, 100}, {500, 100}, {500 - 300 * std::cos(turn), 100 + 300 * std::sin(turn)}};
+    // a polygon closed by repeating its first point, as a shapefile's is
+    std::vector<Point> repeated = lake;
+    repeated.push_back(lake.front());
+    for (const auto & [chain, closed] :
+         {std::pair{fault, false}, std::pair{lake, true}, std::pair{clockwise, true},
+          std::pair{zigzag, false}, std::pair{curve, false}, std::pair{obtuse, false},
+          std::pair{repeated, true}})
     {
         Geometry geometry;
         geometry.polygons.push_back({box, 50.0, 1});
@@ -816,7 +832,17 @@ TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
         options.maximum_area = 2000.0;
         options.minimum_angle = 28.0;
         options.conforming_delaunay = true;
-        const Grid grid = voronoi_grid(generate_mesh(geometry, options));
+        geometry.points = {{950.0, 550.0}};
+        const Mesh mesh = generate_mesh(geometry, options);
+        // the point and the face vertices stay fixed through the second
+        // meshing, the point first
+        ASSERT_FALSE(mesh.fixed_vertices.empty());
+        EXPECT_EQ(mesh.vertices[mesh.fixed_vertices[0]].x, 950.0);
+        EXPECT_EQ(mesh.vertices[mesh.fixed_vertices[0]].y, 550.0);
+        for (std::size_t i = 1; i < mesh.fixed_vertices.size(); i++)
+            EXPECT_LT(chain_distance(mesh.vertices[mesh.fixed_vertices[i]], chain, closed),
+                      20.0 / std::sqrt(2.0) + 1e-9);
+        const Grid grid = voronoi_grid(mesh);
         int overshoot = 0;
         const auto [length, on] = faces_on(grid, chain, closed, overshoot);
         EXPECT_NEAR(on, length, 1e-6 * length) << chain.size() << " points, closed " << closed;

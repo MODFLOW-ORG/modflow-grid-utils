@@ -62,8 +62,9 @@ struct Geometry
     std::vector<Ring> rings;
     // open lines and polygons that the faces of a Voronoi grid of the mesh
     // follow, such as a fault for HFB or a lake's shore, from vertex pairs
-    // mirrored across them a spacing apart; they are not segments, and must
-    // not cross or come within about two spacings of each other or a segment
+    // mirrored across them about a spacing apart; they are not segments, and
+    // meshing fails, saying where, if one leaves the faces, as where it comes
+    // within about two spacings of another, a segment, or a point
     std::vector<Chain> face_lines;
     std::vector<Chain> face_polygons;
 };

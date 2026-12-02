@@ -539,6 +539,18 @@ TEST(Geometry, ErrorsGiveTheReason)
     EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
               "face polygon 0's segment 0 is too short for the corners at its ends");
     geometry.face_polygons.clear();
+    // a corner sharper than 35 degrees, and a face line crossing another off
+    // its piece ends
+    geometry.face_lines = {{{{10.0, 10.0}, {90.0, 10.0}, {10.0, 40.0}}, 5.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); })
+                  .find("face line 0's corner at point 1 is 20.5"),
+              std::string::npos);
+    geometry.face_lines = {{{{10.0, 50.0}, {90.0, 50.0}}, 5.0},
+                           {{{52.3, 10.7}, {52.3, 90.0}}, 5.0}};
+    EXPECT_NE(
+        error_message([&] { generate_mesh(geometry, {}); }).find("leaves the cell faces near"),
+        std::string::npos);
+    geometry.face_lines.clear();
 
     // Triangle's own reason
     geometry.polygons.clear();

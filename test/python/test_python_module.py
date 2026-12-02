@@ -275,6 +275,12 @@ def test_face_line_and_polygon():
     # and part of its area on the other
     shore = tu.cells_along_line(grid, lake + lake[:1], both_sides=True)
     assert shore.shared.all()
+    perimeter = sum(
+        np.hypot(*np.subtract(lake[(i + 1) % 4], lake[i])) for i in range(4)
+    )
+    assert shore.lengths.sum() == pytest.approx(2 * perimeter)
+    # the point is fixed first, then the face vertices
+    assert len(mesh.fixed_vertices) > 1
     with pytest.raises(tu.Error, match="face line 0 has a spacing of 0"):
         bad = tu.Geometry()
         bad.add_polygon([(0, 0), (10, 0), (10, 10)])

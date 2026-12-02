@@ -200,8 +200,8 @@ int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point
                                      const double * point_xy, double spacing, int marker);
 
 /* Add an open line that the faces of a Voronoi grid of the mesh follow, such
-   as a fault for HFB, from vertex pairs mirrored across it no farther than
-   spacing apart, which must be positive; it is not a segment, and the free
+   as a fault for HFB, from vertex pairs mirrored across it about spacing
+   apart, which must be positive; it is not a segment, and the free
    vertices near it are removed after meshing. */
 int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
                                           const double * point_xy, double spacing);
