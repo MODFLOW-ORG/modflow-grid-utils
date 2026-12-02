@@ -586,7 +586,7 @@ crossing(const std::vector<Point> & first, const std::vector<Point> & second,
 
 // Warn of each hole polygon that crosses the model boundary or another hole
 // polygon, or lies inside another; returns those inside another.
-std::vector<bool> warn_holes(const Geometry & geometry)
+std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
 {
     const auto near = [](const Point & point)
     {
@@ -663,11 +663,14 @@ std::vector<bool> warn_holes(const Geometry & geometry)
             if (!overlap(points, edge)) continue;
             auto point = crossing(points, edge, on_boundary);
             if (!point)
-                // in this polygon, or outside every polygon
-                point = straddle(points, middle, [&](const Point & at)
-                                 { return inside(at, edge)  ? 1
-                                          : in_polygons(at) ? -1
-                                                            : 0; });
+                // in this polygon, outside every polygon, or neither, as on
+                // its edge or in another polygon
+                point = straddle(points, middle,
+                                 [&](const Point & at)
+                                 {
+                                     if (distance_to(at, edge, true) <= tolerance) return -1;
+                                     return inside(at, edge) ? 1 : in_polygons(at) ? -1 : 0;
+                                 });
             if (point)
             {
                 warn("hole polygon ", hole, " crosses the edge of polygon ", polygon, " near ",
@@ -685,7 +688,11 @@ std::vector<bool> warn_holes(const Geometry & geometry)
                 if (!point)
                 {
                     point = straddle(points, middle,
-                                     [&](const Point & at) { return inside(at, around) ? 1 : 0; });
+                                     [&](const Point & at)
+                                     {
+                                         if (distance_to(at, around, true) <= tolerance) return -1;
+                                         return inside(at, around) ? 1 : 0;
+                                     });
                     if (point && !in_polygons(*point)) point.reset();
                 }
                 if (point)
@@ -694,9 +701,13 @@ std::vector<bool> warn_holes(const Geometry & geometry)
                     continue;
                 }
             }
+            // every middle inside or on the other hole, and one inside it
+            const auto on = [&](const Point & at)
+            { return distance_to(at, around, true) <= tolerance; };
             if (!nested[hole] &&
                 std::all_of(middle.begin(), middle.end(),
-                            [&](const Point & at) { return inside(at, around); }) &&
+                            [&](const Point & at) { return on(at) || inside(at, around); }) &&
+                !std::all_of(middle.begin(), middle.end(), on) &&
                 std::any_of(middle.begin(), middle.end(), in_polygons) &&
                 !crossing(points, around, in_domain))
             {
@@ -1169,7 +1180,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                         });
             }
     }
-    warn_outside(geometry, circles, mesh, tolerance, warn_holes(geometry));
+    warn_outside(geometry, circles, mesh, tolerance, warn_holes(geometry, tolerance));
     return mesh;
 }
 

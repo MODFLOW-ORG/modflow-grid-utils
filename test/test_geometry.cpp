@@ -294,6 +294,24 @@ TEST(Geometry, HolesThatMeetAtVerticesOrLieOutside)
             "hole polygon 4 near (21, 21)" + outside}));
 }
 
+TEST(Geometry, HolesFlushWithEdgesDoNotWarn)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    // holes along the right and top edges, the bottom and left edges, and
+    // two holes that share an edge
+    geometry.hole_polygons.push_back(square(7.0, 10.0));
+    geometry.hole_polygons.push_back(square(0.0, 2.0));
+    geometry.hole_polygons.push_back({{{3.0, 4.0}, {5.0, 4.0}, {5.0, 6.0}, {3.0, 6.0}}});
+    geometry.hole_polygons.push_back({{{5.0, 4.0}, {6.0, 4.0}, {6.0, 6.0}, {5.0, 6.0}}});
+    // and two identical holes
+    geometry.hole_polygons.push_back(square(3.0, 3.5));
+    geometry.hole_polygons.push_back(square(3.0, 3.5));
+    warnings().clear();
+    generate_mesh(geometry, {});
+    EXPECT_TRUE(warnings().empty());
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner
