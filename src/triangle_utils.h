@@ -46,6 +46,10 @@ typedef struct TriangleUtilsGrid TriangleUtilsGrid;
    each; free it with triangle_utils_cell_lengths_free(). */
 typedef struct TriangleUtilsCellLengths TriangleUtilsCellLengths;
 
+/* The pairs of connected cells a line separates, for HFB; free it with
+   triangle_utils_cell_pairs_free(). */
+typedef struct TriangleUtilsCellPairs TriangleUtilsCellPairs;
+
 /* The faces the cells of a grid share, for MODFLOW DISU; free it with
    triangle_utils_connections_free(). */
 typedef struct TriangleUtilsConnections TriangleUtilsConnections;
@@ -477,6 +481,30 @@ int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
 int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_count,
                                     const double * point_xy, int * cells);
 
+/* The pairs of connected cells on opposite sides of a line of point_count
+   points of x and y, such as a fault for HFB: those whose connection, the
+   segment between their centers, crosses it an odd number of times, each
+   once, in order along the line, the cell on the line's left, where it
+   crosses nearest that cell, first. A line that ends on its first point is
+   closed. An error if the line runs along a connection or through the center
+   of a cell with a connection it meets, or the grid's cells cannot be
+   connected. *cell_pairs is NULL after a failure. */
+int triangle_utils_grid_barrier_pairs(const TriangleUtilsGrid * grid, int point_count,
+                                      const double * point_xy,
+                                      TriangleUtilsCellPairs ** cell_pairs);
+
+/* Free cell pairs; NULL is ignored. */
+void triangle_utils_cell_pairs_free(TriangleUtilsCellPairs * cell_pairs);
+
+/* The number of cell pairs. */
+int triangle_utils_cell_pairs_count(const TriangleUtilsCellPairs * cell_pairs, int * count);
+
+/* The cell on the line's left and the one on its right of each pair, and
+   where the line first crosses their connection; count must be the number
+   of cell pairs. */
+int triangle_utils_cell_pairs(const TriangleUtilsCellPairs * cell_pairs, int count, int * left,
+                              int * right, double * starts);
+
 /* Free cell lengths; NULL is ignored. */
 void triangle_utils_cell_lengths_free(TriangleUtilsCellLengths * cell_lengths);
 
@@ -614,6 +642,14 @@ int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int po
 int triangle_utils_layers_line_cells(const TriangleUtilsLayers * layers, int point_count,
                                      const double * point_xyz,
                                      TriangleUtilsCellLengths ** cell_lengths);
+
+/* The pairs of active cells in the layers (layer * cell_count + cell) that a
+   line of point_count points of x and y separates, layer by layer; otherwise
+   as triangle_utils_grid_barrier_pairs(). *cell_pairs is NULL after a
+   failure. */
+int triangle_utils_layers_barrier_pairs(const TriangleUtilsLayers * layers, int point_count,
+                                        const double * point_xy,
+                                        TriangleUtilsCellPairs ** cell_pairs);
 
 /* The DISU connections of node n are offsets[n] up to offsets[n + 1], so
    offsets has node_count + 1 values and IAC is the difference of each pair;

@@ -43,6 +43,11 @@ struct TriangleUtilsCellLengths
     std::vector<triangle_utils::CellLength> cell_lengths;
 };
 
+struct TriangleUtilsCellPairs
+{
+    std::vector<triangle_utils::CellPair> cell_pairs;
+};
+
 struct TriangleUtilsConnections
 {
     triangle_utils::Connections connections;
@@ -1185,6 +1190,14 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
 namespace
 {
 
+// Store cell pairs in a new handle.
+TriangleUtilsCellPairs * store_pairs(std::vector<triangle_utils::CellPair> cell_pairs)
+{
+    auto stored = std::make_unique<TriangleUtilsCellPairs>();
+    stored->cell_pairs = std::move(cell_pairs);
+    return stored.release();
+}
+
 // Store cell lengths in a new handle.
 TriangleUtilsCellLengths * store(std::vector<triangle_utils::CellLength> cell_lengths)
 {
@@ -1255,6 +1268,61 @@ int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
             check_pointer(mesh, "mesh");
             *cell_lengths = store(
                 triangle_utils::cells_on_segments(grid->grid, mesh->mesh, marker, both_sides != 0));
+        });
+}
+
+int triangle_utils_grid_barrier_pairs(const TriangleUtilsGrid * grid, int point_count,
+                                      const double * point_xy, TriangleUtilsCellPairs ** cell_pairs)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_pairs, "cell pairs");
+            *cell_pairs = nullptr;
+            check_pointer(grid, "grid");
+            const auto line = copy_points(point_count, point_xy);
+            *cell_pairs = store_pairs(triangle_utils::barrier_pairs(
+                grid->grid, triangle_utils::connect_cells(grid->grid), line));
+        });
+}
+
+void triangle_utils_cell_pairs_free(TriangleUtilsCellPairs * cell_pairs)
+{
+    delete cell_pairs;
+}
+
+int triangle_utils_cell_pairs_count(const TriangleUtilsCellPairs * cell_pairs, int * count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_pairs, "cell pairs");
+            check_pointer(count, "count");
+            // bounded by the grid's connections, which fit an int
+            *count = static_cast<int>(cell_pairs->cell_pairs.size());
+        });
+}
+
+int triangle_utils_cell_pairs(const TriangleUtilsCellPairs * cell_pairs, int count, int * left,
+                              int * right, double * starts)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_pairs, "cell pairs");
+            check_matches(count, cell_pairs->cell_pairs.size(), "cell pair", "result");
+            if (count > 0)
+            {
+                check_pointer(left, "left cell");
+                check_pointer(right, "right cell");
+                check_pointer(starts, "start");
+            }
+            for (std::size_t i = 0; i < cell_pairs->cell_pairs.size(); i++)
+            {
+                left[i] = cell_pairs->cell_pairs[i].left;
+                right[i] = cell_pairs->cell_pairs[i].right;
+                starts[i] = cell_pairs->cell_pairs[i].start;
+            }
         });
 }
 
@@ -1626,6 +1694,22 @@ int triangle_utils_layers_line_cells(const TriangleUtilsLayers * layers, int poi
             check_pointer(layers, "layers");
             *cell_lengths = store(triangle_utils::layer_cells_along_line(
                 layers->grid, layers->layers, copy_points3(point_count, point_xyz)));
+        });
+}
+
+int triangle_utils_layers_barrier_pairs(const TriangleUtilsLayers * layers, int point_count,
+                                        const double * point_xy,
+                                        TriangleUtilsCellPairs ** cell_pairs)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_pairs, "cell pairs");
+            *cell_pairs = nullptr;
+            check_pointer(layers, "layers");
+            const auto line = copy_points(point_count, point_xy);
+            *cell_pairs = store_pairs(triangle_utils::layer_barrier_pairs(
+                layers->grid, layers_connections(layers), layers->layers, line));
         });
 }
 

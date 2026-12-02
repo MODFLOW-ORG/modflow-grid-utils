@@ -82,6 +82,8 @@ BASE_WEST = -95.0
 BASE_EAST = -45.0
 BASE_RELIEF = 5.0
 MINIMUM_THICKNESS = 1.0
+# the lakebed's leakance, per day, of each of the lake's connections
+LAKEBED_LEAKANCE = 0.1
 # the distance from the streams and the wells' rings within which the
 # vertices of a hybrid grid get Voronoi cells, in meters
 HYBRID_DISTANCE = 100.0
@@ -211,9 +213,8 @@ face_mesh = tu.generate(
     conforming_delaunay=True,
 )
 face_grid = tu.voronoi(face_mesh)
-# the HFB's cell pairs: each part of the fault is in the cells on both sides
-fault_cells = tu.cells_along_line(face_grid, FAULT, both_sides=True)
-hfb_pairs = fault_cells.cells.reshape(-1, 2)
+# the HFB's cell pairs: the connected cells on either side of the fault
+hfb_pairs = tu.barrier_pairs(face_grid, FAULT).cells
 lake_cells = np.flatnonzero(inside_polygon(face_grid.centers, LAKE))
 
 
@@ -320,3 +321,60 @@ hybrid_layers = tu.layer_grid(
 )
 hybrid_ghost_nodes = hybrid_layers.ghost_nodes()
 hybrid_gncdata = hybrid_ghost_nodes.gncdata()
+
+# the face grid layered, with the lake's cells removed from the upper aquifer,
+# where the lake package (LAK) represents the lake instead
+face_land, face_clay, face_base = surfaces(face_mesh.vertices)
+face_idomain = np.ones((3, len(face_grid.cells)), dtype=int)
+face_idomain[0, lake_cells] = 0
+face_layers = tu.layer_grid(
+    face_grid,
+    tu.values_at_centers(face_grid, face_mesh, face_land),
+    [
+        UPPER_BOTTOM,
+        tu.values_at_centers(face_grid, face_mesh, face_clay),
+        tu.values_at_centers(face_grid, face_mesh, face_base),
+    ],
+    idomain=face_idomain,
+    minimum_thickness=MINIMUM_THICKNESS,
+)
+# the lake's horizontal connections, to the aquifer cells across its shore,
+# each with the width of its faces on the shore and the distance from its
+# center to them; the shore is counterclockwise, so the lake's cell of each
+# pair is on the left
+face_connections = tu.connect_cells(face_grid)
+shore_faces = {}
+for lake_cell, cell in tu.barrier_pairs(face_grid, [*LAKE, LAKE[0]]).cells:
+    k = (
+        face_connections.offsets[cell]
+        + np.flatnonzero(
+            face_connections.cells[
+                face_connections.offsets[cell] : face_connections.offsets[cell + 1]
+            ]
+            == lake_cell
+        )[0]
+    )
+    width, distance = shore_faces.get(cell, (0.0, 0.0))
+    shore_faces[cell] = (
+        width + float(face_connections.widths[k]),
+        distance + float(face_connections.widths[k] * face_connections.distances[k]),
+    )
+# its vertical connections, to the first active cell below each of its cells
+lake_below = [
+    (int(np.flatnonzero(face_layers.idomain[1:, cell] > 0)[0]) + 1, int(cell))
+    for cell in lake_cells
+]
+# the connectiondata of FloPy's ModflowGwflak: the lake, the connection,
+# the cellid, the type, the lakebed leakance, the bottom and top of a
+# horizontal connection (equal, for the cell's), its length, the width-weighted
+# distance, and its width
+lak_connections = [
+    (0, (0, int(cell)), "horizontal", LAKEBED_LEAKANCE, 0.0, 0.0, total / width, width)
+    for cell, (width, total) in shore_faces.items()
+] + [
+    (0, cellid, "vertical", LAKEBED_LEAKANCE, 0.0, 0.0, 0.0, 0.0)
+    for cellid in lake_below
+]
+lak_connectiondata = [
+    (row[0], iconn, *row[1:]) for iconn, row in enumerate(lak_connections)
+]

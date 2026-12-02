@@ -32,6 +32,10 @@ class CellLengths(ctypes.Structure):
     """The opaque cell lengths."""
 
 
+class CellPairs(ctypes.Structure):
+    """The opaque cell pairs."""
+
+
 class Connections(ctypes.Structure):
     """The opaque connections."""
 
@@ -48,6 +52,7 @@ MESH_POINTER = ctypes.POINTER(Mesh)
 GEOMETRY_POINTER = ctypes.POINTER(Geometry)
 GRID_POINTER = ctypes.POINTER(Grid)
 CELL_LENGTHS_POINTER = ctypes.POINTER(CellLengths)
+CELL_PAIRS_POINTER = ctypes.POINTER(CellPairs)
 CONNECTIONS_POINTER = ctypes.POINTER(Connections)
 LAYERS_POINTER = ctypes.POINTER(Layers)
 FEATURES_POINTER = ctypes.POINTER(Features)
@@ -145,6 +150,20 @@ SIGNATURES = {
         [GRID_POINTER, MESH_POINTER, INT, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
     "grid_point_cells": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
+    "grid_barrier_pairs": (
+        INT,
+        [GRID_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_PAIRS_POINTER)],
+    ),
+    "cell_pairs_free": (None, [CELL_PAIRS_POINTER]),
+    "cell_pairs_count": (INT, [CELL_PAIRS_POINTER, INT_ARRAY]),
+    "cell_pairs": (
+        INT,
+        [CELL_PAIRS_POINTER, INT, INT_ARRAY, INT_ARRAY, DOUBLE_ARRAY],
+    ),
+    "layers_barrier_pairs": (
+        INT,
+        [LAYERS_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_PAIRS_POINTER)],
+    ),
     "cell_lengths_free": (None, [CELL_LENGTHS_POINTER]),
     "cell_lengths_count": (INT, [CELL_LENGTHS_POINTER, INT_ARRAY]),
     "cell_lengths": (

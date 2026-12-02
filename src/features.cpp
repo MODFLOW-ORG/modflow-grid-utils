@@ -1,4 +1,4 @@
-// Lines and marked segments mapped to the cells of a grid.
+// Points, lines, and marked segments mapped to the cells of a grid.
 
 #include "features.hpp"
 
@@ -7,6 +7,10 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <iomanip>
+#include <numbers>
+#include <sstream>
+#include <string>
 #include <set>
 #include <utility>
 #include <vector>
@@ -29,6 +33,9 @@ constexpr double SIDE_SHRINK = 1e-3;
 // breakpoints along a line segment closer than this fraction of its length
 // are one
 constexpr double SAME_FRACTION = 1e-12;
+// a center closer to a barrier line than this fraction of the largest
+// coordinate or length is on it
+constexpr double ON_LINE_FRACTION = 1e-9;
 
 double cross(double ax, double ay, double bx, double by)
 {
@@ -440,6 +447,16 @@ void add_layer_parts(const Layers & layers, int cell, double za, double zb, doub
     }
 }
 
+// Throw Error if the line has fewer than 2 points or a point not finite.
+void check_line(const std::vector<Point> & line)
+{
+    if (line.size() < 2)
+        throw Error(message("the line has ", line.size(), " points, but it needs at least 2"));
+    for (std::size_t point = 0; point < line.size(); point++)
+        if (!std::isfinite(line[point].x) || !std::isfinite(line[point].y))
+            throw Error(message("point ", point, " of the line is not finite"));
+}
+
 // Throw Error if the layers are not of the grid.
 void check_layers(const Grid & grid, const Layers & layers)
 {
@@ -455,11 +472,7 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
                                          bool both_sides)
 {
     check_grid(grid);
-    if (line.size() < 2)
-        throw Error(message("the line has ", line.size(), " points, but it needs at least 2"));
-    for (std::size_t point = 0; point < line.size(); point++)
-        if (!std::isfinite(line[point].x) || !std::isfinite(line[point].y))
-            throw Error(message("point ", point, " of the line is not finite"));
+    check_line(line);
     CellFinder finder(grid);
     std::vector<CellLength> parts;
     double distance = 0.0;
@@ -694,6 +707,199 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
         distance += length;
     }
     return parts;
+}
+
+namespace
+{
+
+// Whether a point is on the left of a line that comes into a vertex along
+// one direction and leaves along another: counterclockwise of the way out,
+// before the way back in.
+bool left_at_vertex(const Point & vertex, const Point & in, const Point & out, const Point & point)
+{
+    const double two_pi = 2.0 * std::numbers::pi;
+    const double way_out = std::atan2(out.y, out.x);
+    const double way_back = std::atan2(-in.y, -in.x);
+    const double turn = std::remainder(way_back - way_out, two_pi);
+    const double sweep = turn > 0.0 ? turn : turn + two_pi;
+    const double at =
+        std::remainder(std::atan2(point.y - vertex.y, point.x - vertex.x) - way_out, two_pi);
+    return (at > 0.0 ? at : at + two_pi) < sweep;
+}
+
+// A pair of cells, the left one first, where the line first crosses their
+// connection, how many times it does, and how far along the connection,
+// from the first cell, the crossing nearest it is, which sets its side.
+struct Crossings
+{
+    CellPair pair;
+    int count = 0;
+    double nearest = 0.0;
+};
+
+// Count a crossing of the connection of cells a and b, a fraction along it
+// from a.
+void add_crossing(std::map<std::pair<int, int>, Crossings> & crossings, std::size_t a,
+                  std::size_t b, bool a_left, double start, double fraction)
+{
+    const int lower = static_cast<int>(a);
+    const int higher = static_cast<int>(b);
+    Crossings & found = crossings[{lower, higher}];
+    if (found.count == 0 || fraction < found.nearest)
+    {
+        found.pair.left = a_left ? lower : higher;
+        found.pair.right = a_left ? higher : lower;
+        found.nearest = fraction;
+    }
+    if (found.count == 0 || start < found.pair.start) found.pair.start = start;
+    found.count++;
+}
+
+// A point as "(x, y)", with the digits that locate it in projected
+// coordinates.
+std::string located(const Point & point)
+{
+    std::ostringstream text;
+    text << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
+    return text.str();
+}
+
+[[noreturn]] void center_on_line(std::size_t cell, const Point & center)
+{
+    throw Error(message("the line passes through the center of cell ", cell, " near ",
+                        located(center), ", so it does not separate the cells there"));
+}
+
+} // namespace
+
+std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & connections,
+                                    const std::vector<Point> & line)
+{
+    check_grid(grid);
+    check_line(line);
+    if (connections.offsets.size() != grid.cells.size() + 1)
+        throw Error(message("the connections have ", connections.offsets.size() - 1,
+                            " cells, but the grid has ", grid.cells.size()));
+    // the line's points without repeats, where each starts along it, and
+    // whether the line closes on its first point, as a polygon does
+    std::vector<Point> points{line.front()};
+    std::vector<double> starts{0.0};
+    for (std::size_t i = 1; i < line.size(); i++)
+    {
+        const double length = std::hypot(line[i].x - points.back().x, line[i].y - points.back().y);
+        if (length > 0.0)
+        {
+            starts.push_back(starts.back() + length);
+            points.push_back(line[i]);
+        }
+    }
+    const std::size_t last = points.size() - 1;
+    const bool closed =
+        last >= 2 && points.front().x == points.back().x && points.front().y == points.back().y;
+    // the line's largest coordinate or piece, which scales the tolerance
+    double line_scale = 0.0;
+    for (std::size_t i = 0; i <= last; i++)
+    {
+        line_scale = std::max({line_scale, std::abs(points[i].x), std::abs(points[i].y)});
+        if (i < last) line_scale = std::max(line_scale, starts[i + 1] - starts[i]);
+    }
+    // the crossings of each connection, keyed by its lower and higher cell
+    std::map<std::pair<int, int>, Crossings> crossings;
+    for (std::size_t a = 0; a < grid.cells.size(); a++)
+        for (int k = connections.offsets[a]; k < connections.offsets[a + 1]; k++)
+        {
+            const auto b = static_cast<std::size_t>(connections.cells[k]);
+            if (b <= a) continue;
+            const Point & ca = grid.centers[a];
+            const Point & cb = grid.centers[b];
+            const double cx = cb.x - ca.x;
+            const double cy = cb.y - ca.y;
+            const double span = std::hypot(cx, cy);
+            const double xmin = std::min(ca.x, cb.x), xmax = std::max(ca.x, cb.x);
+            const double ymin = std::min(ca.y, cb.y), ymax = std::max(ca.y, cb.y);
+            const double tolerance =
+                ON_LINE_FRACTION * std::max({std::abs(ca.x), std::abs(ca.y), std::abs(cb.x),
+                                             std::abs(cb.y), span, line_scale});
+            for (std::size_t i = 0; i < last; i++)
+            {
+                const Point & p = points[i];
+                const Point & q = points[i + 1];
+                if (std::max(p.x, q.x) < xmin || std::min(p.x, q.x) > xmax ||
+                    std::max(p.y, q.y) < ymin || std::min(p.y, q.y) > ymax)
+                    continue;
+                const double dx = q.x - p.x;
+                const double dy = q.y - p.y;
+                const double length = starts[i + 1] - starts[i];
+                // the distance of each center to the left of the piece, and of
+                // each end of the piece to the left of the connection
+                const double side_a = cross(dx, dy, ca.x - p.x, ca.y - p.y) / length;
+                const double side_b = cross(dx, dy, cb.x - p.x, cb.y - p.y) / length;
+                const double side_p = cross(cx, cy, p.x - ca.x, p.y - ca.y) / span;
+                const double side_q = cross(cx, cy, q.x - ca.x, q.y - ca.y) / span;
+                if ((side_p > tolerance && side_q > tolerance) ||
+                    (side_p < -tolerance && side_q < -tolerance) ||
+                    (side_a > tolerance && side_b > tolerance) ||
+                    (side_a < -tolerance && side_b < -tolerance))
+                    continue;
+                if (std::abs(side_a) <= tolerance && std::abs(side_b) <= tolerance)
+                    throw Error(message("the line runs along the connection of cells ", a, " and ",
+                                        b, " near ", located(p), ", so it does not separate them"));
+                if (std::abs(side_a) <= tolerance) center_on_line(a, ca);
+                if (std::abs(side_b) <= tolerance) center_on_line(b, cb);
+                // a connection through a point of the line is found there
+                if (std::abs(side_p) > tolerance && std::abs(side_q) > tolerance)
+                {
+                    const double t = side_a / (side_a - side_b);
+                    const double along =
+                        ((ca.x + t * cx - p.x) * dx + (ca.y + t * cy - p.y) * dy) / length;
+                    add_crossing(crossings, a, b, side_a > 0.0, starts[i] + along, t);
+                }
+            }
+            // the connections through the line's points, which separate their
+            // cells where the line turns between them; an open line's ends
+            // separate none
+            for (std::size_t i = 1; i < (closed ? last + 1 : last); i++)
+            {
+                const Point & vertex = points[i % last];
+                if (std::abs(cross(cx, cy, vertex.x - ca.x, vertex.y - ca.y)) / span > tolerance)
+                    continue;
+                const double along = ((vertex.x - ca.x) * cx + (vertex.y - ca.y) * cy) / span;
+                if (along < -tolerance || along > span + tolerance) continue;
+                const Point & before = points[i - 1];
+                const Point & after = points[i % last + 1];
+                const Point in{vertex.x - before.x, vertex.y - before.y};
+                const Point out{after.x - vertex.x, after.y - vertex.y};
+                const bool a_left = left_at_vertex(vertex, in, out, ca);
+                if (a_left != left_at_vertex(vertex, in, out, cb))
+                    add_crossing(crossings, a, b, a_left, starts[i % last], along / span);
+            }
+        }
+    // cells a connection crosses the line between an even number of times
+    // are on the same side, as where it cuts across a corner
+    std::vector<CellPair> ordered;
+    for (const auto & [key, found] : crossings)
+        if (found.count % 2 == 1) ordered.push_back(found.pair);
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const CellPair & x, const CellPair & y) { return x.start < y.start; });
+    return ordered;
+}
+
+std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections & connections,
+                                          const Layers & layers, const std::vector<Point> & line)
+{
+    check_layers(grid, layers);
+    const auto pairs = barrier_pairs(grid, connections, line);
+    std::vector<CellPair> found;
+    for (int layer = 0; layer < layers.layer_count; layer++)
+        for (const CellPair & pair : pairs)
+        {
+            const int left = layer * layers.cell_count + pair.left;
+            const int right = layer * layers.cell_count + pair.right;
+            // HFB is only between active cells
+            if (layers.idomain[left] > 0 && layers.idomain[right] > 0)
+                found.push_back({left, right, pair.start});
+        }
+    return found;
 }
 
 } // namespace triangle_utils

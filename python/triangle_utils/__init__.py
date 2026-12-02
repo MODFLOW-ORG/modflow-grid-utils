@@ -16,6 +16,7 @@ import numpy as np
 from ._features import KINDS, Feature, read_features
 from ._library import (
     CELL_LENGTHS_POINTER,
+    CELL_PAIRS_POINTER,
     CONNECTIONS_POINTER,
     FEATURES_POINTER,
     GEOMETRY_POINTER,
@@ -28,6 +29,7 @@ from ._library import (
 
 __all__ = [
     "CellLengths",
+    "CellPairs",
     "Connections",
     "Disu",
     "Error",
@@ -36,9 +38,11 @@ __all__ = [
     "GhostNodes",
     "Grid",
     "LayerCellLengths",
+    "LayerCellPairs",
     "LayerCells",
     "Layers",
     "Mesh",
+    "barrier_pairs",
     "cells_along_line",
     "cells_at_points",
     "cells_on_segments",
@@ -860,6 +864,63 @@ def cells_at_points(grid, points):
 
 
 @dataclass(eq=False)
+class CellPairs:
+    """The pairs of connected cells a line separates; indices are zero
+    based."""
+
+    # the cell on the line's left and the one on its right, shape (count, 2)
+    cells: np.ndarray
+    # where the line first crosses their connection
+    starts: np.ndarray
+
+
+def _cell_pairs(build):
+    """The cells of each pair and where the line crosses, from a C API
+    function."""
+    api = _api()
+    handle = CELL_PAIRS_POINTER()
+    _check(build(ctypes.byref(handle)))
+    try:
+        count = ctypes.c_int()
+        _check(api.triangle_utils_cell_pairs_count(handle, ctypes.byref(count)))
+        left, left_pointer = _ints(np.zeros(count.value))
+        right, right_pointer = _ints(np.zeros(count.value))
+        starts, start_pointer = _doubles(np.zeros(count.value))
+        _check(
+            api.triangle_utils_cell_pairs(
+                handle, count, left_pointer, right_pointer, start_pointer
+            )
+        )
+        return np.column_stack((left, right)).astype(np.intc), starts
+    finally:
+        api.triangle_utils_cell_pairs_free(handle)
+
+
+def barrier_pairs(grid, line):
+    """The pairs of connected cells on opposite sides of a line of (x, y)
+    points, such as a fault for HFB: those whose connection, the segment
+    between their centers, crosses it an odd number of times, each once, in
+    order along the line, the cell on the line's left, where it crosses
+    nearest that cell, first. A line that ends on its first point is closed.
+    An error if the line runs along a connection or through the center of a
+    cell with a connection it meets, as a line through the cells' centers in
+    a Voronoi grid does, or the grid's cells cannot be connected."""
+    points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
+    api = _api()
+    handle = _grid_handle(grid)
+    try:
+        return CellPairs(
+            *_cell_pairs(
+                lambda result: api.triangle_utils_grid_barrier_pairs(
+                    handle, len(points), point_pointer, result
+                )
+            )
+        )
+    finally:
+        api.triangle_utils_grid_free(handle)
+
+
+@dataclass(eq=False)
 class Connections:
     """The faces the cells of a grid share, for MODFLOW DISU; indices are
     zero based. Those of cell i are offsets[i] up to offsets[i + 1], in
@@ -1031,6 +1092,42 @@ class LayerCellLengths:
 
 
 @dataclass(eq=False)
+class LayerCellPairs:
+    """The pairs of active cells in layers a line separates; indices are zero
+    based."""
+
+    # the layer, cell, and DISU node of the cell on the line's left and the
+    # one on its right, shape (count, 2)
+    layers: np.ndarray
+    cells: np.ndarray
+    nodes: np.ndarray
+    # where the line first crosses their connection
+    starts: np.ndarray
+
+    def hfbdata(self, hydchr, discretization="disv", one_based=False):
+        """The stress_period_data of FloPy's ModflowGwfhfb: for each pair,
+        the cellids of its two cells, (layer, cell) for "disv" or (node,)
+        for "disu", and the barrier's hydraulic characteristic, one value or
+        one for each pair."""
+        values = np.asarray(hydchr, dtype=float)
+        if values.ndim == 0:
+            values = np.full(len(self.cells), float(values))
+        else:
+            _check_length(values, len(self.cells), "hydchr", "pairs")
+        cellids = _cellids(
+            self.layers.ravel(),
+            self.cells.ravel(),
+            self.nodes.ravel(),
+            discretization,
+            one_based,
+        )
+        return [
+            (cellids[2 * i], cellids[2 * i + 1], float(value))
+            for i, value in enumerate(values)
+        ]
+
+
+@dataclass(eq=False)
 class GhostNodes:
     """The ghost nodes of layers for the GNC package; indices are zero based.
     Each is in a cell, for its connection to another, and its head is
@@ -1146,6 +1243,26 @@ class Layers:
         return LayerCellLengths(
             *self._layer_cells(found.cells), found.starts, found.lengths
         )
+
+    def barrier_pairs(self, line):
+        """The pairs of active cells in the layers that a line of (x, y)
+        points separates, such as a fault for HFB, layer by layer and in
+        order along the line in each; otherwise as barrier_pairs()."""
+        points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
+        api = _api()
+        handle = self._handle()
+        try:
+            found, starts = _cell_pairs(
+                lambda result: api.triangle_utils_layers_barrier_pairs(
+                    handle, len(points), point_pointer, result
+                )
+            )
+        finally:
+            api.triangle_utils_layers_free(handle)
+        layers, cells, nodes = (
+            a.reshape(-1, 2) for a in self._layer_cells(found.ravel())
+        )
+        return LayerCellPairs(layers, cells, nodes, starts)
 
     def ghost_nodes(self):
         """The ghost nodes of the horizontal connections between active cells

@@ -29,7 +29,14 @@ Cases:
                          triangles along it, marked shared.
   - test_face_line_and_polygon : a fault and a lake added as face features lie
                          on Voronoi faces, so every part of each is shared by
-                         two cells; no spacing is an error.
+                         two cells, the HFB's barrier pairs; no spacing is
+                         an error.
+  - test_barrier_pairs : the pairs of triangles, and of a hybrid grid's
+                         cells, a fault separates are on its left and right,
+                         in order along it; in layers only
+                         active cells are paired, with FloPy's HFB data for
+                         DISV and DISU and a hydchr for each pair; a line
+                         through Voronoi centers raises Error.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -279,11 +286,66 @@ def test_face_line_and_polygon():
         np.hypot(*np.subtract(lake[(i + 1) % 4], lake[i])) for i in range(4)
     )
     assert shore.lengths.sum() == pytest.approx(2 * perimeter)
+    # the HFB's pairs along the fault are those cells, left then right
+    pairs = tu.barrier_pairs(grid, fault)
+    assert pairs.cells.tolist() == parts.cells.reshape(-1, 2).tolist()
     with pytest.raises(tu.Error, match="face line 0 has a spacing of 0"):
         bad = tu.Geometry()
         bad.add_polygon([(0, 0), (10, 0), (10, 10)])
         bad.add_face_line([(1, 1), (5, 5)], 0)
         tu.generate(bad)
+
+
+def test_barrier_pairs():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+    mesh = tu.generate(
+        geometry, maximum_area=1, minimum_angle=28, conforming_delaunay=True
+    )
+    grid = tu.triangle_grid(mesh)
+    fault = [(0.3, 0.2), (9.6, 9.7)]
+    pairs = tu.barrier_pairs(grid, fault)
+    assert len(pairs.cells) > 0
+    assert np.all(np.diff(pairs.starts) >= 0)
+    # the first cell of each pair is on the fault's left
+    left, right = grid.centers[pairs.cells[:, 0]], grid.centers[pairs.cells[:, 1]]
+    dx, dy = np.subtract(fault[1], fault[0])
+
+    def side(points):
+        return dx * (points[:, 1] - fault[0][1]) - dy * (points[:, 0] - fault[0][0])
+
+    assert np.all(side(left) > 0)
+    assert np.all(side(right) < 0)
+    # in layers, only active cells are paired
+    cell_count = len(grid.cells)
+    idomain = np.ones((2, cell_count), dtype=int)
+    idomain[1, pairs.cells[0, 0]] = 0
+    layers = tu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=idomain)
+    found = layers.barrier_pairs(fault)
+    assert len(found.cells) == 2 * len(pairs.cells) - 1
+    assert found.layers[:, 0].tolist() == found.layers[:, 1].tolist()
+    data = found.hfbdata(1e-4)
+    assert data[0] == ((0, *pairs.cells[0][:1]), (0, *pairs.cells[0][1:]), 1e-4)
+    first = found.nodes[0]
+    assert found.hfbdata(1e-4, "disu", one_based=True)[0][:2] == (
+        (int(first[0]) + 1,),
+        (int(first[1]) + 1,),
+    )
+    hydchr = np.arange(len(found.cells), dtype=float)
+    assert [row[2] for row in found.hfbdata(hydchr)] == hydchr.tolist()
+    with pytest.raises(ValueError, match="hydchr has 2 rows"):
+        found.hfbdata([1.0, 2.0])
+    # in a hybrid grid, Voronoi cells around the middle, the pairs still have
+    # the fault's left first
+    middle = [i for i, v in enumerate(mesh.vertices) if 3 < v[0] < 7 and 3 < v[1] < 7]
+    hybrid = tu.hybrid_grid(mesh, middle)
+    pairs = tu.barrier_pairs(hybrid, fault)
+    assert len(pairs.cells) > 0
+    assert np.all(side(hybrid.centers[pairs.cells[:, 0]]) > 0)
+    assert np.all(side(hybrid.centers[pairs.cells[:, 1]]) < 0)
+    # a line through the centers of a Voronoi grid's cells separates none
+    with pytest.raises(tu.Error, match="passes through the center of cell"):
+        tu.barrier_pairs(tu.voronoi(mesh), [(0, 0), (10, 0), (10, 10)])
 
 
 def test_connections():

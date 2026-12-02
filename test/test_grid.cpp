@@ -5,7 +5,8 @@
 // cells past obtuse triangles, and needs ghost nodes only where its zones
 // meet; its cells are simple, with their centers inside. Face lines and
 // polygons lie on Voronoi faces for their whole length, corners and ends
-// included, in either direction.
+// included, in either direction, and the faces of the cell pairs they
+// separate, for HFB, are those faces.
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "connections.hpp"
+#include "features.hpp"
 #include "error.hpp"
 #include "geometry.hpp"
 #include "ghost_nodes.hpp"
@@ -850,6 +852,17 @@ TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
         const auto [length, on] = faces_on(grid, chain, closed, overshoot);
         EXPECT_NEAR(on, length, 1e-6 * length) << chain.size() << " points, closed " << closed;
         EXPECT_EQ(overshoot, 0);
+        // the faces of the pairs the line separates are the faces on it
+        std::vector<Point> barrier = chain;
+        if (closed && (chain.front().x != chain.back().x || chain.front().y != chain.back().y))
+            barrier.push_back(chain.front());
+        const Connections connections = connect_cells(grid);
+        double width = 0.0;
+        for (const CellPair & pair : barrier_pairs(grid, connections, barrier))
+            for (int k = connections.offsets[pair.left]; k < connections.offsets[pair.left + 1];
+                 k++)
+                if (connections.cells[k] == pair.right) width += connections.widths[k];
+        EXPECT_NEAR(width, length, 1e-6 * length) << chain.size() << " points, closed " << closed;
         // an open line's faces end at its ends: a cell corner is there
         if (!closed)
             for (const Point & end : {chain.front(), chain.back()})
