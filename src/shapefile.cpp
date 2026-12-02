@@ -91,20 +91,22 @@ std::pair<std::string, std::size_t> keyword_from(const std::string & text, std::
 }
 
 // The name of the item whose keyword ends at a position, the quoted text
-// that opens its brackets, or "" if it has none.
-std::string name_after(const std::string & text, std::size_t at)
+// that opens its brackets, or "" if it has none, and where the name ends.
+std::pair<std::string, std::size_t> name_after(const std::string & text, std::size_t at)
 {
+    const std::size_t start = at;
     auto skip_spaces = [&]
     {
         while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) at++;
     };
     skip_spaces();
-    if (at >= text.size() || (text[at] != '[' && text[at] != '(')) return "";
+    if (at >= text.size() || (text[at] != '[' && text[at] != '(')) return {"", start};
     at++;
     skip_spaces();
-    if (at >= text.size() || text[at] != '"') return "";
+    if (at >= text.size() || text[at] != '"') return {"", start};
     const std::size_t close = text.find('"', at + 1);
-    return close == std::string::npos ? "" : text.substr(at + 1, close - at - 1);
+    if (close == std::string::npos) return {"", start};
+    return {text.substr(at + 1, close - at - 1), close + 1};
 }
 
 // Throw Error if the shapefile's .prj file, if it has one, gives a
@@ -128,11 +130,9 @@ void check_projection(const std::string & name)
            HOLDING_KEYWORDS.end())
     {
         // past the holding system's name, if it has one, to what it holds
-        const std::string held = name_after(text, end);
-        const std::size_t past = held.empty() ? end : text.find('"', text.find('"', end) + 1) + 1;
-        std::tie(keyword, end) = keyword_from(text, past);
+        std::tie(keyword, end) = keyword_from(text, name_after(text, end).second);
     }
-    const std::string system = name_after(text, end);
+    const std::string system = name_after(text, end).first;
     if (std::find(GEOGRAPHIC_KEYWORDS.begin(), GEOGRAPHIC_KEYWORDS.end(), keyword) ==
         GEOGRAPHIC_KEYWORDS.end())
         return;

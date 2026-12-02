@@ -392,7 +392,7 @@ TEST(Shapefile, GeographicCoordinatesAreAnError)
               "the coordinates of " + points +
                   " are geographic (GCS_WGS_1984), in degrees; project them to a coordinate "
                   "system in feet or meters");
-    // a lowercase keyword, in a compound system with a height, and with no name
+    // a lowercase keyword, in a compound system with a height
     write_prj("compd_cs[\"with height\",geogcs[\"NAD83\"],VERT_CS[\"NAVD88\"]]");
     EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (NAD83)"),
