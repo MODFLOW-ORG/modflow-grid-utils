@@ -30,19 +30,21 @@ cell with the closest center), #74 (a line along a face in both cells), #75
 (lines and polygons on Voronoi cell faces).
 
 1. #76 the pairs of connected cells a barrier line separates, for HFB
-2. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
-3. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
-4. #14 grid quality report
-5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-6. #20 different refinement by layer
-7. #15 structured grids, merging cells, and refinement by a field
-8. #21 user guide
-9. #90 the project renamed triangle-mfutils
-10. #82 the repository moved to MODFLOW-ORG
-11. #22 Read the Docs
-12. #24 release notes
-13. #80 a package build portable to a conda-forge feedstock
-14. #10 release and conda-forge package
+2. #93 a face line simplified before its vertex pairs are placed
+3. #94 a face line that ends on the model boundary
+4. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
+5. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
+6. #14 grid quality report
+7. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+8. #20 different refinement by layer
+9. #15 structured grids, merging cells, and refinement by a field
+10. #21 user guide
+11. #90 the project renamed triangle-mfutils
+12. #82 the repository moved to MODFLOW-ORG
+13. #22 Read the Docs
+14. #24 release notes
+15. #80 a package build portable to a conda-forge feedstock
+16. #10 release and conda-forge package
 
 ## Triangle
 
