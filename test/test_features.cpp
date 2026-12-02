@@ -2,9 +2,12 @@
 // line's or segments' length, and the cells are in order along the line;
 // points and lines with elevations are also in the layer that holds them,
 // one with thickness where one without it shares their elevation, and one
-// without only where none with thickness holds it.
+// without only where none with thickness holds it. The cell pairs a barrier
+// line separates are on its two sides, their faces form one wall along it,
+// and in layers only active cells are paired.
 
 #include <array>
+#include <map>
 #include <cmath>
 #include <set>
 #include <string>
@@ -12,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include "connections.hpp"
 #include "error.hpp"
 #include "features.hpp"
 #include "geometry.hpp"
@@ -659,4 +663,101 @@ TEST(Features, ErrorsWithElevationsGiveTheReason)
     EXPECT_EQ(
         reason([&] { layer_cells_along_line(grid, layers, {{0.5, 0.5, 1.0}, {1.0, 1.0, NAN}}); }),
         "point 1 of the line is not finite");
+}
+
+TEST(Features, BarrierBetweenColumnsSeparatesEachRow)
+{
+    const Grid grid = squares(3);
+    const auto pairs = barrier_pairs(grid, connect_cells(grid), {{1.0, -1.0}, {1.0, 4.0}});
+    ASSERT_EQ(pairs.size(), 3u);
+    for (int row = 0; row < 3; row++)
+    {
+        // going up, the first column is on the left
+        EXPECT_EQ(pairs[row].left, 3 * row);
+        EXPECT_EQ(pairs[row].right, 3 * row + 1);
+        EXPECT_NEAR(pairs[row].start, row + 1.5, TOLERANCE);
+    }
+}
+
+TEST(Features, BarrierAcrossTrianglesIsAContinuousWall)
+{
+    const Grid grid = triangle_grid(square_mesh(), TriangleCenter::CENTROID);
+    const std::vector<Point> line{{0.3, 0.2}, {6.1, 4.3}, {9.6, 9.7}};
+    const auto pairs = barrier_pairs(grid, connect_cells(grid), line);
+    ASSERT_FALSE(pairs.empty());
+    // each pair's centers are on either side, and the faces they share meet
+    // end to end in one chain from near one end of the line to the other
+    std::map<int, int> degree;
+    double start = 0.0;
+    for (const CellPair & pair : pairs)
+    {
+        EXPECT_GE(pair.start, start);
+        start = pair.start;
+        const Point a = along(line, pair.start);
+        const Point b = along(line, pair.start + 1e-3);
+        const Point & left = grid.centers[pair.left];
+        const Point & right = grid.centers[pair.right];
+        EXPECT_GT((b.x - a.x) * (left.y - a.y) - (b.y - a.y) * (left.x - a.x), 0.0);
+        EXPECT_LT((b.x - a.x) * (right.y - a.y) - (b.y - a.y) * (right.x - a.x), 0.0);
+        int shared = 0;
+        for (int corner : grid.cells[pair.left])
+            for (int other : grid.cells[pair.right])
+                if (corner == other) degree[corner]++, shared++;
+        EXPECT_EQ(shared, 2);
+    }
+    std::vector<int> ends;
+    for (const auto & [corner, count] : degree)
+        if (count % 2 == 1) ends.push_back(corner);
+    ASSERT_EQ(ends.size(), 2u);
+    EXPECT_EQ(static_cast<int>(pairs.size()), static_cast<int>(degree.size()) - 1);
+    for (const Point & end : {line.front(), line.back()})
+    {
+        double nearest = HUGE_VAL;
+        for (int corner : ends)
+            nearest = std::min(nearest, std::hypot(grid.vertices[corner].x - end.x,
+                                                   grid.vertices[corner].y - end.y));
+        EXPECT_LT(nearest, 2.0);
+    }
+}
+
+TEST(Features, BarrierPairsInLayersAreActiveCells)
+{
+    const Grid grid = squares(2);
+    std::vector<int> idomain(8, 1);
+    // the second layer's first cell is not in the model
+    idomain[6] = 0;
+    const Layers layers = layer_grid(grid, 2, std::vector<double>(4, 10.0),
+                                     {5.0, 5.0, 5.0, 5.0, 0.0, 0.0, 0.0, 0.0}, idomain, 0.0);
+    const auto pairs =
+        layer_barrier_pairs(grid, connect_cells(grid), layers, {{1.0, 0.0}, {1.0, 2.0}});
+    std::vector<std::array<int, 2>> found;
+    for (const CellPair & pair : pairs) found.push_back({pair.left, pair.right});
+    EXPECT_EQ(found, (std::vector<std::array<int, 2>>{{0, 1}, {2, 3}, {4, 5}}));
+}
+
+TEST(Features, BarrierErrorsGiveTheReason)
+{
+    const Mesh mesh = square_mesh();
+    const Grid voronoi = voronoi_grid(mesh);
+    const Grid grid = squares(2);
+    auto reason = [](const auto & call)
+    {
+        try
+        {
+            call();
+        }
+        catch (const Error & error)
+        {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    EXPECT_EQ(reason([&] { barrier_pairs(grid, connect_cells(grid), {{1.0, 1.0}}); }),
+              "the line has 1 points, but it needs at least 2");
+    EXPECT_EQ(reason([&] { barrier_pairs(grid, connect_cells(squares(3)), {{1, 0}, {1, 2}}); }),
+              "the connections have 9 cells, but the grid has 4");
+    // the river's vertices are the Voronoi cells' centers
+    EXPECT_EQ(reason([&] { barrier_pairs(voronoi, connect_cells(voronoi), RIVER_LINE); })
+                  .rfind("the line passes through the center of cell ", 0),
+              0u);
 }

@@ -11,6 +11,8 @@ work with two-dimensional triangular meshes:
   points, lines the mesh follows, and rings of finer triangles around wells
 - **Put lines and polygons on Voronoi cell faces**, such as a fault for HFB
   or a lake's shore, from vertex pairs mirrored across them
+- **Find the cell pairs a barrier separates**, for HFB, in Voronoi, triangle,
+  and hybrid grids
 
 ## Design
 
@@ -138,6 +140,14 @@ center normal to the face, with two contributing cells and their weights,
 so the flow of a linear head is exact. A Voronoi grid needs none. In
 Python, the layers' `ghost_nodes()` gives them, and its `gncdata()` gives
 the rows of FloPy's GNC package.
+`triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
+either side of a line, such as a fault, for the HFB package: those whose
+centers are joined across it an odd number of times, so the faces between them
+form one barrier along it, on a face line or zigzagging across triangles. A
+line through a cell's center, as through a Voronoi grid's, is an error.
+`triangle_utils_layers_barrier_pairs()` gives those of active cells in each
+layer; in Python, the layers' `barrier_pairs()` gives them, and its
+`hfbdata()` gives the rows of FloPy's HFB package.
 `triangle_utils_grid_create()` makes a grid from a caller's
 arrays. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run

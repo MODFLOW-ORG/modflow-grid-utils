@@ -86,6 +86,11 @@
     triangle_utils_layers_cell_nodes;
     triangle_utils_layers_point_cells;
     triangle_utils_layers_line_cells;
+    triangle_utils_grid_barrier_pairs;
+    triangle_utils_cell_pairs_free;
+    triangle_utils_cell_pairs_count;
+    triangle_utils_cell_pairs;
+    triangle_utils_layers_barrier_pairs;
   local:
     *;
 };

@@ -1,12 +1,13 @@
 // Points, lines, and marked segments mapped to the cells of a grid, for
-// MODFLOW wells (WEL, MAW), stream reaches (SFR), and boundaries (RIV, DRN,
-// GHB, CHD).
+// MODFLOW wells (WEL, MAW), stream reaches (SFR), boundaries (RIV, DRN,
+// GHB, CHD), and barriers (HFB).
 
 #ifndef TRIANGLE_UTILS_FEATURES_HPP
 #define TRIANGLE_UTILS_FEATURES_HPP
 
 #include <vector>
 
+#include "connections.hpp"
 #include "grid.hpp"
 #include "layers.hpp"
 #include "mesh.hpp"
@@ -84,6 +85,31 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
 // grid, or the line has fewer than 2 points or a point not finite.
 std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
                                                const std::vector<Point3> & line);
+
+// Two connected cells a line separates: the cell on the line's left and the
+// one on its right, and where the line first crosses their connection.
+struct CellPair
+{
+    int left = 0;
+    int right = 0;
+    double start = 0.0;
+};
+
+// The pairs of connected cells on opposite sides of a line, such as a fault
+// for HFB: those whose connection, the segment between their centers, crosses
+// it an odd number of times, each once, in order along the line. A line that
+// ends on its first point is closed, and an open line's ends separate no
+// cells. Throws Error if the line has fewer than 2 points or a point not
+// finite, or passes through the center of a cell with a connection it meets,
+// as a line through the cells' centers in a Voronoi grid does.
+std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & connections,
+                                    const std::vector<Point> & line);
+
+// The pairs of active cells in the layers (layer * cell_count + cell) that a
+// line separates, as barrier_pairs(), layer by layer. Throws Error as
+// barrier_pairs() does, or if the layers are not of the grid.
+std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections & connections,
+                                          const Layers & layers, const std::vector<Point> & line);
 
 } // namespace triangle_utils
 

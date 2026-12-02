@@ -211,9 +211,8 @@ face_mesh = tu.generate(
     conforming_delaunay=True,
 )
 face_grid = tu.voronoi(face_mesh)
-# the HFB's cell pairs: each part of the fault is in the cells on both sides
-fault_cells = tu.cells_along_line(face_grid, FAULT, both_sides=True)
-hfb_pairs = fault_cells.cells.reshape(-1, 2)
+# the HFB's cell pairs: the connected cells on either side of the fault
+hfb_pairs = tu.barrier_pairs(face_grid, FAULT).cells
 lake_cells = np.flatnonzero(inside_polygon(face_grid.centers, LAKE))
 
 

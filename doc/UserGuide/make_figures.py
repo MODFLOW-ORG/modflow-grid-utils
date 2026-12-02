@@ -70,7 +70,6 @@ from valley import (  # noqa: E402
     delaunay_refined,
     face_grid,
     face_mesh,
-    fault_cells,
     features,
     ghost_nodes,
     grid,
@@ -1473,13 +1472,20 @@ def main():
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
     # the fault and the lake's shore lie on faces for their whole length, and
-    # the fault's parts come in pairs of cells, one on each side
+    # the faces of the HFB's cell pairs are the fault
     fault_on, fault_length = faces_on(face_grid, FAULT, False)
     shore_on, shore_length = faces_on(face_grid, LAKE, True)
+    hfb_width = sum(
+        np.hypot(*np.diff(face_grid.vertices[shared], axis=0)[0])
+        for shared in (
+            sorted(set(face_grid.cells[first]) & set(face_grid.cells[second]))
+            for first, second in hfb_pairs
+        )
+    )
     if not (
         np.isclose(fault_on, fault_length)
         and np.isclose(shore_on, shore_length)
-        and fault_cells.shared.all()
+        and np.isclose(hfb_width, fault_length)
     ):
         raise ValueError("the fault or the lake's shore is not on the grid's faces")
     faces_figure()
