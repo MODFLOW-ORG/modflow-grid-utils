@@ -269,6 +269,31 @@ TEST(Geometry, HolesThatCrossOrNestWarn)
     EXPECT_NEAR(total_area(mesh), 200.0 - 29.0, 1e-9);
 }
 
+TEST(Geometry, HolesThatTouchOrLieOutsideWarnOnlyIfTheyCross)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    // a diamond across the edge x = 10 that meets it only at vertices, a
+    // square touching the edge from inside at a vertex, two squares
+    // overlapping outside the polygon, and one inside another outside it
+    geometry.hole_polygons.push_back({{{8.0, 5.0}, {10.0, 3.0}, {12.0, 5.0}, {10.0, 7.0}}});
+    geometry.hole_polygons.push_back({{{1.0, 1.0}, {2.0, 0.0}, {3.0, 1.0}, {2.0, 2.0}}});
+    geometry.hole_polygons.push_back(square(20.0, 24.0));
+    geometry.hole_polygons.push_back(square(22.0, 26.0));
+    geometry.hole_polygons.push_back(square(21.0, 21.5));
+    warnings().clear();
+    generate_mesh(geometry, {});
+    const std::string outside =
+        " is outside the polygons or inside a hole, and is left out of the mesh";
+    EXPECT_EQ(
+        warnings(),
+        (std::vector<std::string>{
+            "hole polygon 0 crosses the edge of polygon 0 near (10, 3), so its marker "
+            "marks part of the model boundary",
+            "hole polygon 2 near (20, 20)" + outside, "hole polygon 3 near (22, 22)" + outside,
+            "hole polygon 4 near (21, 21)" + outside}));
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner

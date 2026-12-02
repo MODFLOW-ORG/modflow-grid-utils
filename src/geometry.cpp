@@ -608,33 +608,97 @@ std::vector<bool> warn_holes(const Geometry & geometry)
         return in_polygons({point.x + nx, point.y + ny}) !=
                in_polygons({point.x - nx, point.y - ny});
     };
-    const auto any = [](const Point &, const Point &, const Point &) { return true; };
+    const auto in_domain = [&](const Point & point, const Point &, const Point &)
+    { return in_polygons(point); };
+    // the chains' extents overlap
+    const auto overlap = [](const std::vector<Point> & first, const std::vector<Point> & second)
+    {
+        const auto box = [](const std::vector<Point> & chain)
+        {
+            std::array<double, 4> result{HUGE_VAL, HUGE_VAL, -HUGE_VAL, -HUGE_VAL};
+            for (const Point & point : chain)
+                result = {std::min(result[0], point.x), std::min(result[1], point.y),
+                          std::max(result[2], point.x), std::max(result[3], point.y)};
+            return result;
+        };
+        const auto one = box(first), two = box(second);
+        return one[0] <= two[2] && two[0] <= one[2] && one[1] <= two[3] && two[1] <= one[3];
+    };
+    // the middles of a chain's edges, which tell where it goes when it only
+    // touches another chain at vertices
+    const auto middles = [](const std::vector<Point> & chain)
+    {
+        std::vector<Point> result;
+        for (std::size_t index = 0; index < chain.size(); index++)
+        {
+            const Point & a = chain[index];
+            const Point & b = chain[(index + 1) % chain.size()];
+            result.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+        }
+        return result;
+    };
+    // the vertex between an edge whose middle is in and one whose middle is
+    // out, of a chain that meets another only at vertices
+    const auto straddle = [](const std::vector<Point> & chain, const std::vector<Point> & middle,
+                             const std::function<int(const Point &)> & where)
+    {
+        std::optional<Point> result;
+        for (std::size_t index = 0; index < chain.size() && !result; index++)
+        {
+            const int before = where(middle[(index + chain.size() - 1) % chain.size()]);
+            const int after = where(middle[index]);
+            if (before >= 0 && after >= 0 && before != after) result = chain[index];
+        }
+        return result;
+    };
     const auto & holes = geometry.hole_polygons;
     std::vector<bool> nested(holes.size(), false);
     for (std::size_t hole = 0; hole < holes.size(); hole++)
     {
+        const auto & points = holes[hole].points;
+        const auto middle = middles(points);
         for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
-            if (const auto point =
-                    crossing(holes[hole].points, geometry.polygons[polygon].points, on_boundary))
+        {
+            const auto & edge = geometry.polygons[polygon].points;
+            if (!overlap(points, edge)) continue;
+            auto point = crossing(points, edge, on_boundary);
+            if (!point)
+                // in this polygon, or outside every polygon
+                point = straddle(points, middle, [&](const Point & at)
+                                 { return inside(at, edge)  ? 1
+                                          : in_polygons(at) ? -1
+                                                            : 0; });
+            if (point)
             {
                 warn("hole polygon ", hole, " crosses the edge of polygon ", polygon, " near ",
                      near(*point), ", so its marker marks part of the model boundary");
                 break;
             }
+        }
         for (std::size_t other = 0; other < holes.size(); other++)
         {
-            if (other == hole) continue;
+            if (other == hole || !overlap(points, holes[other].points)) continue;
+            const auto & around = holes[other].points;
             if (other > hole)
-                if (const auto point = crossing(holes[hole].points, holes[other].points, any))
+            {
+                auto point = crossing(points, around, in_domain);
+                if (!point)
+                {
+                    point = straddle(points, middle,
+                                     [&](const Point & at) { return inside(at, around) ? 1 : 0; });
+                    if (point && !in_polygons(*point)) point.reset();
+                }
+                if (point)
                 {
                     warn("hole polygons ", hole, " and ", other, " cross near ", near(*point));
                     continue;
                 }
+            }
             if (!nested[hole] &&
-                std::all_of(holes[hole].points.begin(), holes[hole].points.end(),
-                            [&](const Point & point)
-                            { return inside(point, holes[other].points); }) &&
-                !crossing(holes[hole].points, holes[other].points, any))
+                std::all_of(middle.begin(), middle.end(),
+                            [&](const Point & at) { return inside(at, around); }) &&
+                std::any_of(middle.begin(), middle.end(), in_polygons) &&
+                !crossing(points, around, in_domain))
             {
                 warn("hole polygon ", hole, " is inside hole polygon ", other);
                 nested[hole] = true;
