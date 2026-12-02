@@ -95,7 +95,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   dependency); the user guide's figures and the Python tests use it.
 - `doc/UserGuide/` — the user guide: `triangle-utils.tex` and `.bib`, in the
   usgslatex class as gridgen's release notes are; `valley.py`, the guide's
-  example, which meshes the valley and builds its grid; `valley_gis.py`,
+  example, which meshes the valley and builds its grid, and a second grid
+  with a fault and the lake's shore on its faces; `valley_gis.py`,
   which builds the valley's geometry from shapefiles; `valley_files.py` and
   `valley_commands.txt`, the command-line example's files, with the valley's
   surfaces at a mesh's vertices, and commands; `uniform_flow.py`, the

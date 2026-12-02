@@ -40,6 +40,15 @@ constexpr double SPLIT_TOLERANCE = 1e-12;
 // the largest minimum angle; Triangle may not finish above it
 constexpr double MAX_MINIMUM_ANGLE = 34.0;
 
+// lengths, and the cosine of a right angle, equal within round-off
+constexpr double SAME_FRACTION = 1e-9;
+constexpr double SAME_ANGLE = 1e-9;
+
+// the distance from a face line or polygon, in radii of its vertex pairs,
+// within which other free vertices are removed; the pairs are one radius
+// from the line's piece ends
+constexpr double FACE_CLEARANCE = 1.5;
+
 void check_finite(const Point & point, const char * what, std::size_t item)
 {
     if (!std::isfinite(point.x) || !std::isfinite(point.y))
@@ -335,6 +344,108 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
     mesh = std::move(kept);
 }
 
+// The vertex pairs that put a face line or polygon on Voronoi faces. The
+// line is cut into pieces no longer than its spacing, and each piece gets a
+// pair mirrored across its middle, each as far from both its ends as the
+// radius, spacing / sqrt(2), so every piece end is a Voronoi vertex on the
+// line. At a corner of 90 degrees or less the two edges share the vertex
+// inside it, which would otherwise cross; an open line's ends get a vertex
+// beyond them, so its faces stop there.
+std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * what,
+                                 std::size_t item)
+{
+    if (!(chain.spacing > 0.0 && std::isfinite(chain.spacing)))
+        throw Error(message(what, " ", item, " has a spacing of ", chain.spacing,
+                            ", but it must be positive"));
+    const std::vector<Point> & p = chain.points;
+    const std::size_t n = p.size();
+    const double radius = chain.spacing / std::sqrt(2.0);
+    const auto unit = [&](const Point & from, const Point & to)
+    {
+        const double length = std::hypot(to.x - from.x, to.y - from.y);
+        if (length == 0.0) throw Error(message(what, " ", item, " repeats a point"));
+        return Point{(to.x - from.x) / length, (to.y - from.y) / length};
+    };
+    // g mirrored across the line through a along unit u
+    const auto mirror = [](const Point & g, const Point & a, const Point & u)
+    {
+        const double along = (g.x - a.x) * u.x + (g.y - a.y) * u.y;
+        return Point{2.0 * (a.x + along * u.x) - g.x, 2.0 * (a.y + along * u.y) - g.y};
+    };
+    // at each corner of 90 degrees or less, the shared vertex and the length
+    // of the first piece on either side
+    std::vector<bool> sharp(n, false);
+    std::vector<Point> shared(n);
+    std::vector<double> first(n, 0.0);
+    for (std::size_t i = closed ? 0 : 1; i < (closed ? n : n - 1); i++)
+    {
+        const Point & c = p[i];
+        const Point u1 = unit(c, p[(i + n - 1) % n]);
+        const Point u2 = unit(c, p[(i + 1) % n]);
+        const double cosine = std::clamp(u1.x * u2.x + u1.y * u2.y, -1.0, 1.0);
+        if (cosine < -SAME_ANGLE) continue;
+        const double angle = std::acos(cosine);
+        const double bx = u1.x + u2.x, by = u1.y + u2.y;
+        const double b = std::hypot(bx, by);
+        sharp[i] = true;
+        shared[i] = {c.x + radius * bx / b, c.y + radius * by / b};
+        first[i] = 2.0 * radius * std::cos(angle / 2.0);
+    }
+    std::vector<Point> vertices;
+    const std::size_t segments = closed ? n : n - 1;
+    for (std::size_t k = 0; k < segments; k++)
+    {
+        const std::size_t i0 = k, i1 = (k + 1) % n;
+        const Point & a = p[i0];
+        const Point u = unit(a, p[i1]);
+        const double length = std::hypot(p[i1].x - a.x, p[i1].y - a.y);
+        const double start = sharp[i0] ? first[i0] : 0.0;
+        const double end = sharp[i1] ? first[i1] : 0.0;
+        const double middle = length - start - end;
+        if (middle < -SAME_FRACTION * length)
+            throw Error(message(what, " ", item, "'s segment ", k,
+                                " is too short for the corners at its ends"));
+        if (sharp[i0]) vertices.insert(vertices.end(), {shared[i0], mirror(shared[i0], a, u)});
+        const int pieces = middle > SAME_FRACTION * length
+                               ? static_cast<int>(std::ceil(middle / chain.spacing - SAME_FRACTION))
+                               : 0;
+        for (int piece = 0; piece < pieces; piece++)
+        {
+            const double half = middle / pieces / 2.0;
+            const double along = start + (2 * piece + 1) * half;
+            const double offset = std::sqrt(radius * radius - half * half);
+            const Point m{a.x + along * u.x, a.y + along * u.y};
+            vertices.insert(vertices.end(), {{m.x - offset * u.y, m.y + offset * u.x},
+                                             {m.x + offset * u.y, m.y - offset * u.x}});
+        }
+        if (sharp[i1]) vertices.push_back(mirror(shared[i1], a, u));
+    }
+    if (!closed)
+        for (const auto & [e, f] : {std::pair{p[0], p[1]}, std::pair{p[n - 1], p[n - 2]}})
+        {
+            const Point u = unit(f, e);
+            vertices.push_back({e.x + radius * u.x, e.y + radius * u.y});
+        }
+    return vertices;
+}
+
+// The distance from a point to a chain.
+double distance_to(const Point & point, const std::vector<Point> & chain, bool closed)
+{
+    double nearest = HUGE_VAL;
+    const std::size_t n = chain.size();
+    for (std::size_t k = 0; k < (closed ? n : n - 1); k++)
+    {
+        const Point & a = chain[k];
+        const Point & b = chain[(k + 1) % n];
+        const double dx = b.x - a.x, dy = b.y - a.y;
+        const double t = std::clamp(
+            ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+        nearest = std::min(nearest, std::hypot(point.x - a.x - t * dx, point.y - a.y - t * dy));
+    }
+    return nearest;
+}
+
 } // namespace
 
 std::vector<Point> densify(const Chain & chain, bool closed)
@@ -513,6 +624,25 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         check_finite(geometry.points[point], "point", point);
         fixed.push_back(builder.add_vertex(geometry.points[point]));
     }
+    // the face lines' and polygons' vertex pairs, which stay in place
+    struct Face
+    {
+        const std::vector<Point> * points;
+        bool closed;
+        double radius;
+    };
+    std::vector<Face> faces;
+    for (const auto & [chains, closed, what] :
+         {std::tuple{&geometry.face_lines, false, "face line"},
+          std::tuple{&geometry.face_polygons, true, "face polygon"}})
+        for (std::size_t item = 0; item < chains->size(); item++)
+        {
+            const Chain & chain = (*chains)[item];
+            check_chain(chain, closed ? 3 : 2, what, item);
+            for (const Point & point : face_vertices(chain, closed, what, item))
+                fixed.push_back(builder.add_vertex(point));
+            faces.push_back({&chain.points, closed, chain.spacing / std::sqrt(2.0)});
+        }
     for (std::size_t hole = 0; hole < holes.size(); hole++) check_finite(holes[hole], "hole", hole);
 
     std::vector<double> region_list;
@@ -558,6 +688,57 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     std::sort(fixed.begin(), fixed.end());
     fixed.erase(std::unique(fixed.begin(), fixed.end()), fixed.end());
     mesh.fixed_vertices = fixed;
+
+    if (!faces.empty())
+    {
+        // the vertices Triangle added near a face line or polygon are removed,
+        // except on segments, and the rest meshed again without adding any
+        std::vector<bool> kept(mesh.vertices.size(), true);
+        std::vector<bool> on_segment(mesh.vertices.size(), false);
+        for (const auto & segment : mesh.segments)
+            for (const int end : segment) on_segment[end] = true;
+        for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+        {
+            if (on_segment[vertex] || std::binary_search(fixed.begin(), fixed.end(), vertex))
+                continue;
+            for (const Face & face : faces)
+                if (distance_to(mesh.vertices[vertex], *face.points, face.closed) <
+                    FACE_CLEARANCE * face.radius)
+                    kept[vertex] = false;
+        }
+        std::vector<int> renumbered(mesh.vertices.size(), -1);
+        std::vector<Point> vertices;
+        for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+            if (kept[vertex])
+            {
+                renumbered[vertex] = static_cast<int>(vertices.size());
+                vertices.push_back(mesh.vertices[vertex]);
+            }
+        std::vector<std::array<int, 2>> segments;
+        for (const auto & segment : mesh.segments)
+            segments.push_back({renumbered[segment[0]], renumbered[segment[1]]});
+        std::vector<int> markers = mesh.segment_markers;
+        triangulateio again{};
+        again.pointlist = vertices.empty() ? nullptr : &vertices[0].x;
+        again.numberofpoints = static_cast<int>(vertices.size());
+        again.segmentlist = segments.empty() ? nullptr : segments[0].data();
+        again.segmentmarkerlist = markers.empty() ? nullptr : markers.data();
+        again.numberofsegments = static_cast<int>(segments.size());
+        again.holelist = input.holelist;
+        again.numberofholes = input.numberofholes;
+        again.regionlist = input.regionlist;
+        again.numberofregions = input.numberofregions;
+        // the same switches without refinement: no area limits or minimum angle
+        std::string plain = "pzn";
+        if (!regions.empty()) plain += "A";
+        if (options.conforming_delaunay) plain += "D";
+        TriangleOutput second;
+        run_triangle(plain, again, second);
+        mesh = from_triangulateio(second.get());
+        std::vector<int> moved;
+        for (const int vertex : fixed) moved.push_back(renumbered[vertex]);
+        mesh.fixed_vertices = moved;
+    }
 
     // Triangle's removal of a hole stops at any segment, and a line or ring
     // that leaves the polygons encloses area outside them, so remove the

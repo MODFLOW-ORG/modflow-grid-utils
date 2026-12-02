@@ -60,6 +60,12 @@ struct Geometry
     // open lines the mesh follows, such as rivers
     std::vector<Chain> lines;
     std::vector<Ring> rings;
+    // open lines and polygons that the faces of a Voronoi grid of the mesh
+    // follow, such as a fault for HFB or a lake's shore, from vertex pairs
+    // mirrored across them a spacing apart; they are not segments, and must
+    // not cross or come within about two spacings of each other or a segment
+    std::vector<Chain> face_lines;
+    std::vector<Chain> face_polygons;
 };
 
 // The kind of a feature read from a GIS.
@@ -110,15 +116,17 @@ struct MeshOptions
     bool conforming_delaunay = false;
 };
 
-// Mesh the geometry. The mesh covers the polygons (or what the segments
-// enclose, without polygons), less everything inside a hole polygon, and has
-// only the vertices its triangles use. A region's attribute and limit, and a
-// ring's, spread only up to segments. A repeated segment keeps the first
-// one's marker, and segments and vertices with marker 0 on the mesh's
-// boundary get marker 1, as Triangle gives them. The mesh has neighbors and
-// segments, and one triangle attribute, its region's, when there are regions
-// or rings. Throws Error if the geometry or options are not valid, Triangle
-// cannot mesh them, or no triangle is left.
+// Mesh the geometry. With face lines or polygons, the free vertices near them
+// are removed after meshing and the rest meshed again without refinement, so
+// no other vertex pulls the faces off them. The mesh covers the polygons (or
+// what the segments enclose, without polygons), less everything inside a hole
+// polygon, and has only the vertices its triangles use. A region's attribute
+// and limit, and a ring's, spread only up to segments. A repeated segment
+// keeps the first one's marker, and segments and vertices with marker 0 on the
+// mesh's boundary get marker 1, as Triangle gives them. The mesh has neighbors
+// and segments, and one triangle attribute, its region's, when there are
+// regions or rings. Throws Error if the geometry or options are not valid,
+// Triangle cannot mesh them, or no triangle is left.
 Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options);
 
 // Add features to geometry: polygons, hole polygons, and lines with their

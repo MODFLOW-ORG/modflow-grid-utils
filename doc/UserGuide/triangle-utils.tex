@@ -278,6 +278,24 @@ Each stream's cells are found from its own line, the boundary's from the segment
   \label{fig:features}
 \end{figure}
 
+\section{Lines and Polygons on Cell Faces}
+
+A fault that is a barrier to flow is represented in MODFLOW 6 by the Horizontal Flow Barrier (HFB) package, which lowers the conductance between pairs of cells that share a face. The fault then has to lie on faces, but a line added to the geometry lies on vertices of the mesh, which are the centers of Voronoi cells, so its cells straddle it. The same holds for a lake's shore or the edge of a zone: each cell along it is partly inside and partly outside. A face line or face polygon puts such a feature on the faces of a Voronoi grid instead, as \citet{mohamed2024centroidal} did for faults. It is not a segment. Instead, it is divided into pieces no longer than a given spacing, and a pair of vertices is placed across the middle of each piece, mirrored across it. Each vertex of a pair is $1/\sqrt{2}$ of the spacing from both ends of its piece, so the four vertices around each piece end are equally far from it, and the end is a corner of the Voronoi cells, on the line. At a corner of 90 degrees or less, the two edges share the vertex inside the corner, and beyond each end of an open line, another vertex stops the faces at the end. The free vertices that Triangle adds near the feature would pull the faces off it, so after meshing they are removed and the rest meshed again without refinement. That can leave small angles beside the feature. A face line or polygon must not cross another, or a segment, or come within about two spacings of one, and the mesh is not refined or improved afterward, which would move or add vertices near it.
+
+Figure~\ref{fig:faces} shows the valley's Voronoi grid with a fault between the river and the tributary as a face line, and the lake's shore as a face polygon, with pieces no longer than \faultspacing~m along the fault and \lakespacing~m along the shore. The fault's \faultlength~m and the shore's \shorelength~m lie on faces for their whole length. The grid has \facecells\ cells, \facelakecells\ of them centered in the lake. Along the fault, the cells on both sides of each part (\texttt{both\_sides}) give the \hfbpairs\ pairs of cells for the HFB package. Since the shore is not a segment, the lake is not a region of the mesh, and its cells are those centered inside it.
+
+\codelead
+The geometry is that of the valley, with the lake's shore and the fault added as face features and no region for the lake:
+
+\excerpt{faces}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{face_grid.pdf}
+  \caption{Voronoi grid of the example valley with a fault and the lake's shore on its faces, with the windows of panels \textit{B}--\textit{D} (boxes). The faces of the HFB's cell pairs are drawn along the fault, and the lake's cells are those centered inside its shore. \textit{A}, the valley. \textit{B}, at the fault's bend. \textit{C}, at the fault's end, where its faces stop. \textit{D}, at a corner of the lake's shore. The cell centers (dots) are the vertices of the mesh}
+  \label{fig:faces}
+\end{figure}
+
 \section{Adding Layers}
 
 A MODFLOW 6 model is layered with the same horizontal grid in each layer. The vertex discretization (DISV) takes the top of each cell and the bottom of each cell in each layer, and an IDOMAIN value for each cell in each layer, which marks it active, outside the model (0), or a vertical pass-through cell ($-1$), through which the cells above and below it are connected as if it were not there. triangle-utils takes the same arrays and returns them for DISV, with the DISU arrays of the same layers. In DISU each active cell is a node, numbered layer by layer, with its top, bottom, and area. A node is connected to the active cells beside it in its layer by the connections of Figure~\ref{fig:connections}. It is connected to the active cells above and below it, through any pass-through cells between, by a vertical connection. The distance (CL12) of that connection is half the node's thickness, and the area (HWVA) of that connection is the cell's area, as MODFLOW 6 connects the layers of DISV. A cell outside the model breaks the vertical connection. MODFLOW 6 does not take pass-through cells in DISU, so they are left out of the nodes, and the DISV and DISU of the same layers give the same heads.

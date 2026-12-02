@@ -9,6 +9,8 @@ work with two-dimensional triangular meshes:
   MODFLOW 6 DISV grids
 - **Generate** a mesh from geometry in memory: polygons, holes, regions,
   points, lines the mesh follows, and rings of finer triangles around wells
+- **Put lines and polygons on Voronoi cell faces**, such as a fault for HFB
+  or a lake's shore, from vertex pairs mirrored across them
 
 ## Design
 
@@ -34,7 +36,13 @@ coordinates that differ in their last digits match), and conforming Delaunay
 triangles if a Voronoi grid will follow. The mesh covers the polygons, less
 everything inside a hole polygon, including polygons, lines, and rings there. A
 region's attribute and limit spread only up to segments, so a line across a
-polygon, or a ring, needs a region on each side. Where segments repeat, the
+polygon, or a ring, needs a region on each side.
+`triangle_utils_geometry_add_face_line()` and `_add_face_polygon()` add a
+line or polygon that the faces of the mesh's Voronoi grid follow, such as a
+fault for HFB or a lake's shore, from fixed vertex pairs mirrored across it no
+farther than a spacing apart; it is not a segment, the free vertices near it
+are removed and the rest meshed again without refinement, and it must not
+cross or come within about two spacings of another or of a segment. Where segments repeat, the
 first one's marker is kept, and segments with marker 0 on the mesh's boundary
 get marker 1, as Triangle gives them. `triangle_utils_mesh_refine()` refines a
 mesh by its area limits, a maximum area, and a minimum and maximum angle,

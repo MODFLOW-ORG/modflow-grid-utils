@@ -3,7 +3,9 @@
 // each vertex once, and connect centers perpendicular to their shared faces;
 // a hybrid grid centers a cell on each feature vertex, grows its Voronoi
 // cells past obtuse triangles, and needs ghost nodes only where its zones
-// meet; its cells are simple, with their centers inside.
+// meet; its cells are simple, with their centers inside. Face lines and
+// polygons lie on Voronoi faces for their whole length, corners and ends
+// included, in either direction.
 
 #include <algorithm>
 #include <cmath>
@@ -275,6 +277,53 @@ std::vector<std::array<int, 4>> check_tiling(const Grid & grid, const Mesh & mes
             EXPECT_GT(std::hypot(sorted[j].x - sorted[i].x, sorted[j].y - sorted[i].y),
                       1e-9 * scale);
     return shared;
+}
+
+// The distance from a point to a chain.
+double chain_distance(const Point & p, const std::vector<Point> & chain, bool closed)
+{
+    double nearest = HUGE_VAL;
+    const std::size_t n = chain.size();
+    for (std::size_t k = 0; k < (closed ? n : n - 1); k++)
+    {
+        const Point & a = chain[k];
+        const Point & b = chain[(k + 1) % n];
+        const double dx = b.x - a.x, dy = b.y - a.y;
+        const double t =
+            std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+        nearest = std::min(nearest, std::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+    }
+    return nearest;
+}
+
+// The length of a chain, and the length of the grid's faces on it; faces
+// that run on past it are counted in overshoot.
+std::pair<double, double> faces_on(const Grid & grid, const std::vector<Point> & chain, bool closed,
+                                   int & overshoot)
+{
+    double length = 0.0;
+    for (std::size_t k = 0; k < (closed ? chain.size() : chain.size() - 1); k++)
+        length += std::hypot(chain[(k + 1) % chain.size()].x - chain[k].x,
+                             chain[(k + 1) % chain.size()].y - chain[k].y);
+    double on = 0.0;
+    overshoot = 0;
+    std::map<std::pair<int, int>, bool> seen;
+    for (const auto & cell : grid.cells)
+        for (std::size_t i = 0; i < cell.size(); i++)
+        {
+            const auto edge = std::minmax(cell[i], cell[(i + 1) % cell.size()]);
+            if (!seen.emplace(edge, true).second) continue;
+            const Point & a = grid.vertices[edge.first];
+            const Point & b = grid.vertices[edge.second];
+            const Point middle{(a.x + b.x) / 2.0, (a.y + b.y) / 2.0};
+            const double near = 1e-6;
+            if (chain_distance(middle, chain, closed) > near) continue;
+            if (chain_distance(a, chain, closed) < near && chain_distance(b, chain, closed) < near)
+                on += std::hypot(b.x - a.x, b.y - a.y);
+            else
+                overshoot++;
+        }
+    return {length, on};
 }
 
 } // namespace
@@ -747,4 +796,30 @@ TEST(Grid, ErrorsGiveTheReason)
     barely.vertices = {{0.0, 0.0}, {2.0, 0.0}, {1.0, 0.99999}};
     barely.triangles = {{0, 1, 2}};
     EXPECT_NE(reason(barely).find("is 90.0005729"), std::string::npos) << reason(barely);
+}
+
+TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
+{
+    const std::vector<Point> box{{0, 0}, {1000, 0}, {1000, 600}, {0, 600}};
+    const std::vector<Point> fault{{100, 100}, {500, 250}, {900, 500}};
+    // corners of 76, 86, 90, and 108 degrees
+    const std::vector<Point> lake{{600, 300}, {800, 300}, {800, 450}, {650, 500}};
+    const std::vector<Point> zigzag{{100, 400}, {250, 550}, {300, 380}, {450, 560}};
+    const std::vector<Point> clockwise(lake.rbegin(), lake.rend());
+    for (const auto & [chain, closed] : {std::pair{fault, false}, std::pair{lake, true},
+                                         std::pair{clockwise, true}, std::pair{zigzag, false}})
+    {
+        Geometry geometry;
+        geometry.polygons.push_back({box, 50.0, 1});
+        (closed ? geometry.face_polygons : geometry.face_lines).push_back({chain, 20.0, 0});
+        MeshOptions options;
+        options.maximum_area = 2000.0;
+        options.minimum_angle = 28.0;
+        options.conforming_delaunay = true;
+        const Grid grid = voronoi_grid(generate_mesh(geometry, options));
+        int overshoot = 0;
+        const auto [length, on] = faces_on(grid, chain, closed, overshoot);
+        EXPECT_NEAR(on, length, 1e-6 * length) << chain.size() << " points, closed " << closed;
+        EXPECT_EQ(overshoot, 0);
+    }
 }

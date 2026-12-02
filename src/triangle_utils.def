@@ -22,6 +22,8 @@ EXPORTS
   triangle_utils_geometry_add_polygon
   triangle_utils_geometry_add_hole_polygon
   triangle_utils_geometry_add_line
+  triangle_utils_geometry_add_face_line
+  triangle_utils_geometry_add_face_polygon
   triangle_utils_geometry_add_hole
   triangle_utils_geometry_add_region
   triangle_utils_geometry_add_points

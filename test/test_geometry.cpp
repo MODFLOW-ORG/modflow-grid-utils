@@ -1,5 +1,7 @@
 // Tests meshing geometry: the mesh covers the domain, follows every boundary
-// and line, carries region attributes and limits, and merges repeated points.
+// and line, carries region attributes and limits, and merges repeated points;
+// a face line or polygon with no spacing, a repeated point, or corners too
+// close together is an error.
 
 #include <algorithm>
 #include <cmath>
@@ -522,6 +524,21 @@ TEST(Geometry, ErrorsGiveTheReason)
     EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
               "the mesh has no triangles; close the domain's boundary with polygons or segments");
     geometry.lines.clear();
+
+    // a face line needs a spacing; a polygon's corners need room on each edge
+    geometry.polygons = {{{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}}};
+    geometry.face_lines.push_back({{{10.0, 10.0}, {90.0, 90.0}}});
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "face line 0 has a spacing of 0, but it must be positive");
+    geometry.face_lines = {{{{10.0, 10.0}, {10.0, 10.0}, {90.0, 90.0}}, 5.0}};
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }), "face line 0 repeats a point");
+    geometry.face_lines.clear();
+    // corners of 90 degrees take 20 of each 10-unit edge
+    geometry.face_polygons.push_back(
+        {{{40.0, 40.0}, {50.0, 40.0}, {50.0, 50.0}, {40.0, 50.0}}, 20.0});
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "face polygon 0's segment 0 is too short for the corners at its ends");
+    geometry.face_polygons.clear();
 
     // Triangle's own reason
     geometry.polygons.clear();
