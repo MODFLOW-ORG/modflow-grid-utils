@@ -900,11 +900,11 @@ def barrier_pairs(grid, line):
     """The pairs of connected cells on opposite sides of a line of (x, y)
     points, such as a fault for HFB: those whose connection, the segment
     between their centers, crosses it an odd number of times, each once, in
-    order along the line, the cell on the line's left first. A line that ends
-    on its first point is closed. An error if the line runs along a
-    connection or through the center of a cell with a connection it meets, as
-    a line through the cells' centers in a Voronoi grid does, or the grid's
-    cells cannot be connected."""
+    order along the line, the cell on the line's left, where it crosses
+    nearest that cell, first. A line that ends on its first point is closed.
+    An error if the line runs along a connection or through the center of a
+    cell with a connection it meets, as a line through the cells' centers in
+    a Voronoi grid does, or the grid's cells cannot be connected."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)

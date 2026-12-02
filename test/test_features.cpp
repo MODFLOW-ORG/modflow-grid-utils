@@ -769,6 +769,34 @@ TEST(Features, ConcaveBarrierHasItsInsideOnTheLeft)
     }
 }
 
+TEST(Features, BarrierThroughAConnectionAtAVertexSeparatesWhereItTurns)
+{
+    const Grid grid = squares(2);
+    const Connections connections = connect_cells(grid);
+    // a vertex at the middle of the connection of cells 0 and 1: a line that
+    // folds back there separates them, cell 0 inside the turn on its left,
+    // then cells 0 and 2 on the way back
+    const auto folded = barrier_pairs(grid, connections, {{0.2, 0.0}, {1.0, 0.5}, {0.2, 1.0}});
+    ASSERT_EQ(folded.size(), 2u);
+    EXPECT_EQ(folded[0].left, 0);
+    EXPECT_EQ(folded[0].right, 1);
+    EXPECT_NEAR(folded[0].start, std::hypot(0.8, 0.5), TOLERANCE);
+    EXPECT_EQ(folded[1].left, 0);
+    EXPECT_EQ(folded[1].right, 2);
+    // one that goes on through separates them once, then cells 3 and 1
+    const auto through = barrier_pairs(grid, connections, {{0.2, 0.0}, {1.0, 0.5}, {1.8, 1.0}});
+    ASSERT_EQ(through.size(), 2u);
+    EXPECT_EQ(through[0].left, 0);
+    EXPECT_EQ(through[0].right, 1);
+    EXPECT_EQ(through[1].left, 3);
+    EXPECT_EQ(through[1].right, 1);
+    // an open line's end there separates nothing; its faces above it do
+    const auto ending = barrier_pairs(grid, connections, {{1.0, 0.5}, {1.0, 2.0}});
+    ASSERT_EQ(ending.size(), 1u);
+    EXPECT_EQ(ending[0].left, 2);
+    EXPECT_EQ(ending[0].right, 3);
+}
+
 TEST(Features, BarrierPairsInLayersAreActiveCells)
 {
     const Grid grid = squares(2);

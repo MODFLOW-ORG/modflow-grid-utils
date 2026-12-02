@@ -7,7 +7,10 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <iomanip>
 #include <numbers>
+#include <sstream>
+#include <string>
 #include <set>
 #include <utility>
 #include <vector>
@@ -752,10 +755,19 @@ void add_crossing(std::map<std::pair<int, int>, Crossings> & crossings, std::siz
     found.count++;
 }
 
+// A point as "(x, y)", with the digits that locate it in projected
+// coordinates.
+std::string located(const Point & point)
+{
+    std::ostringstream text;
+    text << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
+    return text.str();
+}
+
 [[noreturn]] void center_on_line(std::size_t cell, const Point & center)
 {
-    throw Error(message("the line passes through the center of cell ", cell, " near (", center.x,
-                        ", ", center.y, "), so it does not separate the cells there"));
+    throw Error(message("the line passes through the center of cell ", cell, " near ",
+                        located(center), ", so it does not separate the cells there"));
 }
 
 } // namespace
@@ -831,8 +843,7 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                     continue;
                 if (std::abs(side_a) <= tolerance && std::abs(side_b) <= tolerance)
                     throw Error(message("the line runs along the connection of cells ", a, " and ",
-                                        b, " near (", p.x, ", ", p.y,
-                                        "), so it does not separate them"));
+                                        b, " near ", located(p), ", so it does not separate them"));
                 if (std::abs(side_a) <= tolerance) center_on_line(a, ca);
                 if (std::abs(side_b) <= tolerance) center_on_line(b, cb);
                 // a connection through a point of the line is found there

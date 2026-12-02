@@ -97,12 +97,13 @@ struct CellPair
 
 // The pairs of connected cells on opposite sides of a line, such as a fault
 // for HFB: those whose connection, the segment between their centers, crosses
-// it an odd number of times, each once, in order along the line. A line that
-// ends on its first point is closed, and an open line's ends separate no
-// cells. Throws Error if the line has fewer than 2 points or a point not
-// finite, runs along a connection or through the center of a cell with a
-// connection it meets, as a line through the cells' centers in a Voronoi
-// grid does, or the grid's cells cannot be connected.
+// it an odd number of times, each once, in order along the line, the cell on
+// its left, where it crosses nearest that cell, first. A line that ends on its
+// first point is closed, and an open line's ends separate no cells. Throws
+// Error if the line has fewer than 2 points or a point not finite, runs along
+// a connection or through the center of a cell with a connection it meets, as
+// a line through the cells' centers in a Voronoi grid does, or the grid's
+// cells cannot be connected.
 std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & connections,
                                     const std::vector<Point> & line);
 

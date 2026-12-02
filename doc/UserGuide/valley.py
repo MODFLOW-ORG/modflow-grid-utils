@@ -366,7 +366,7 @@ lake_below = [
 ]
 # the connectiondata of FloPy's ModflowGwflak: the lake, the connection,
 # the cellid, the type, the lakebed leakance, the bottom and top of a
-# horizontal connection (0 for the cell's), its length, the width-weighted
+# horizontal connection (equal, for the cell's), its length, the width-weighted
 # distance, and its width
 lak_connections = [
     (0, (0, int(cell)), "horizontal", LAKEBED_LEAKANCE, 0.0, 0.0, total / width, width)
