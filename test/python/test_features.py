@@ -482,7 +482,13 @@ def test_read_shapefile(tmp_path):
     geopandas.GeoDataFrame(
         geometry=[MultiPoint([(-89.4, 43.1)])], crs="EPSG:4326"
     ).to_file(geographic)
-    with pytest.raises(tu.Error, match=r"are geographic \(GCS_WGS_1984\), in degrees"):
+    with pytest.raises(tu.Error, match=r"are geographic \(.*\), in degrees"):
+        tu.read_shapefile(geographic)
+    # after a UTF-8 byte-order mark, which the process's locale may count as
+    # letters
+    prj = geographic.with_suffix(".prj")
+    prj.write_bytes(b"\xef\xbb\xbf" + prj.read_bytes())
+    with pytest.raises(tu.Error, match="are geographic"):
         tu.read_shapefile(geographic)
 
     outer, inner, strip = 2, 3, 0

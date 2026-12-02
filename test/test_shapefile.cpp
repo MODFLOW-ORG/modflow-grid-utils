@@ -392,6 +392,20 @@ TEST(Shapefile, GeographicCoordinatesAreAnError)
               "the coordinates of " + points +
                   " are geographic (GCS_WGS_1984), in degrees; project them to a coordinate "
                   "system in feet or meters");
+    // a lowercase keyword, in a compound system with a height, and with no name
+    write_prj("compd_cs[\"with height\",geogcs[\"NAD83\"],VERT_CS[\"NAVD88\"]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (NAD83)"),
+              std::string::npos);
+    write_prj("GEOGCS[]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (GEOGCS)"),
+              std::string::npos);
+    // UTF-16, and a name given with the .dbf's extension, as shapelib takes it
+    write_prj(std::string("\xFF\xFEG\0E\0O\0G\0C\0S\0[\0\"\0W\0\"\0]\0", 22));
+    EXPECT_NE(error_of([&] { read_shapefile(points + ".dbf", fields("", "", "", 0.0)); })
+                  .find("are geographic (W)"),
+              std::string::npos);
     // WKT 2, after a byte-order mark and white space
     write_prj("\xEF\xBB\xBF\n GEOGCRS[\"WGS 84\",DATUM[\"World Geodetic System 1984\"]]");
     EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })

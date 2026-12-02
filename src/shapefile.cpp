@@ -4,13 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -62,43 +62,71 @@ Error open_error(const std::string & name)
                          shapelib_message.empty() ? "" : ": " + shapelib_message));
 }
 
-// The root keywords of the well-known text of a geographic coordinate
-// system, in degrees: ESRI's and WKT 1's, and WKT 2's
-const std::vector<std::string> GEOGRAPHIC_ROOTS{"GEOGCS", "GEOGCRS", "GEOGRAPHICCRS", "GEODCRS",
-                                                "GEODETICCRS"};
+// The keywords of the well-known text of a geographic coordinate system, in
+// degrees: ESRI's and WKT 1's, and WKT 2's
+const std::vector<std::string> GEOGRAPHIC_KEYWORDS{"GEOGCS", "GEOGCRS", "GEOGRAPHICCRS", "GEODCRS",
+                                                   "GEODETICCRS"};
+// those of a compound system, whose first part is the horizontal one
+const std::vector<std::string> COMPOUND_KEYWORDS{"COMPD_CS", "COMPOUNDCRS"};
+
+// Whether a character is part of a keyword; ASCII only, since the locale
+// may count the bytes of a byte-order mark as letters.
+bool keyword_character(char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+// The next keyword from a position in well-known text, upper case, and
+// where it ends.
+std::pair<std::string, std::size_t> keyword_from(const std::string & text, std::size_t at)
+{
+    while (at < text.size() && !keyword_character(text[at])) at++;
+    std::string keyword;
+    for (; at < text.size() && keyword_character(text[at]); at++)
+        keyword +=
+            static_cast<char>(text[at] >= 'a' && text[at] <= 'z' ? text[at] - 'a' + 'A' : text[at]);
+    return {keyword, at};
+}
+
+// The first quoted text from a position, and where it ends, or "" and the
+// end of the text.
+std::pair<std::string, std::size_t> quoted_from(const std::string & text, std::size_t at)
+{
+    const std::size_t open = text.find('"', at);
+    const std::size_t close = open == std::string::npos ? open : text.find('"', open + 1);
+    if (close == std::string::npos) return {"", text.size()};
+    return {text.substr(open + 1, close - open - 1), close + 1};
+}
 
 // Throw Error if the shapefile's .prj file, if it has one, gives a
 // geographic coordinate system, since the mesh is in x and y.
 void check_projection(const std::string & name)
 {
+    // the name without its extension, as shapelib opens the files
     std::string base = name;
-    if (base.size() > 4)
-    {
-        std::string extension = base.substr(base.size() - 4);
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (extension == ".shp") base.resize(base.size() - 4);
-    }
+    const std::size_t dot = base.find_last_of('.');
+    const std::size_t separator = base.find_last_of("/\\");
+    if (dot != std::string::npos && (separator == std::string::npos || dot > separator))
+        base.resize(dot);
     std::ifstream file(base + ".prj");
     if (!file) file.open(base + ".PRJ");
     if (!file) return;
-    const std::string text((std::istreambuf_iterator<char>(file)),
-                           std::istreambuf_iterator<char>());
-    std::size_t start = 0;
-    while (start < text.size() && !std::isalpha(static_cast<unsigned char>(text[start]))) start++;
-    std::size_t end = start;
-    while (end < text.size() && std::isalpha(static_cast<unsigned char>(text[end]))) end++;
-    std::string root = text.substr(start, end - start);
-    std::transform(root.begin(), root.end(), root.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    if (std::find(GEOGRAPHIC_ROOTS.begin(), GEOGRAPHIC_ROOTS.end(), root) == GEOGRAPHIC_ROOTS.end())
+    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    // UTF-16 text, as some programs write, read as its ASCII characters
+    text.erase(std::remove(text.begin(), text.end(), '\0'), text.end());
+    auto [keyword, end] = keyword_from(text, 0);
+    auto [system, after] = quoted_from(text, end);
+    if (std::find(COMPOUND_KEYWORDS.begin(), COMPOUND_KEYWORDS.end(), keyword) !=
+        COMPOUND_KEYWORDS.end())
+    {
+        std::tie(keyword, end) = keyword_from(text, after);
+        std::tie(system, after) = quoted_from(text, end);
+    }
+    if (std::find(GEOGRAPHIC_KEYWORDS.begin(), GEOGRAPHIC_KEYWORDS.end(), keyword) ==
+        GEOGRAPHIC_KEYWORDS.end())
         return;
-    // the coordinate system's name, the first quoted text
-    const std::size_t open = text.find('"', end);
-    const std::size_t close = open == std::string::npos ? open : text.find('"', open + 1);
-    const std::string system =
-        close == std::string::npos ? root : text.substr(open + 1, close - open - 1);
-    throw Error(message("the coordinates of ", name, " are geographic (", system,
+    throw Error(message("the coordinates of ", name, " are geographic (",
+                        system.empty() ? keyword : system,
                         "), in degrees; project them to a coordinate system in feet or "
                         "meters"));
 }

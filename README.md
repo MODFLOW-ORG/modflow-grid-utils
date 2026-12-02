@@ -128,7 +128,8 @@ decimals, or text. `triangle_utils_geometry_add_features()` adds them to
 geometry, with points as vertices, regions, or holes, and
 `triangle_utils_features()` gives their points for the mapping functions.
 A shapefile whose `.prj` file gives a geographic coordinate system, in
-degrees, is an error.
+degrees, is an error; without a `.prj` file, its coordinates are taken as
+given.
 `triangle_utils_layers_point_cells()` and
 `triangle_utils_layers_line_cells()` map points and lines given with
 elevations, such as well screens, to the cells of the layers that hold them,
