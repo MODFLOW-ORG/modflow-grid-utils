@@ -747,8 +747,10 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
         }
         distance += length;
     }
-    // a line in the grid but above or below the layers meets no cell of them
-    if (parts.empty() && (!met || distance > 0.0))
+    // a line in the grid but above or below the layers meets no cell of
+    // them; one of no length, as a point, only if that point is outside them
+    const int first = finder.closest_cell_at({line.front().x, line.front().y});
+    if (parts.empty() && (!met || distance > 0.0 || layer_at(layers, first, line.front().z) < 0))
         warn("the line from ", located({line.front().x, line.front().y}),
              " meets no cell of the grid or the layers");
     return parts;

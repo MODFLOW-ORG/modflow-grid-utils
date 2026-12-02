@@ -691,15 +691,17 @@ def test_warnings():
     with pytest.warns(tu.TriangleUtilsWarning) as caught:
         mesh = tu.generate(geometry, minimum_angle=25, conforming_delaunay=True)
     assert [str(warning.message) for warning in caught] == [
-        "line 0 near (12, 1) is outside the polygons or inside a hole polygon, "
+        "line 0 near (12, 1) is outside the polygons or inside a hole, "
         "and is left out of the mesh"
     ]
     # reported where the module was called
     assert caught[0].filename == __file__
     grid = tu.voronoi(mesh)
     outside = "the line from \\(12, 1\\) meets no cell of the grid"
-    with pytest.warns(tu.TriangleUtilsWarning, match=outside):
+    with pytest.warns(tu.TriangleUtilsWarning, match=outside) as caught:
         assert len(tu.cells_along_line(grid, [(12, 1), (15, 1)]).cells) == 0
+    # through a helper of the module, still at the caller's line
+    assert caught[0].filename == __file__
     with pytest.warns(tu.TriangleUtilsWarning, match=outside):
         assert len(tu.barrier_pairs(grid, [(12, 1), (15, 1)]).cells) == 0
     # raised as an error, the warning still frees the mesh

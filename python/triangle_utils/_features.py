@@ -164,6 +164,9 @@ def read_features(
     unit warns, and a source without a CRS is taken to be projected."""
     frame = _frame(source, layer)
     crs = getattr(frame, "crs", None)
+    # the horizontal part of a compound CRS, and the source of a bound one
+    while crs is not None and (crs.is_compound or crs.is_bound):
+        crs = crs.sub_crs_list[0] if crs.is_compound else crs.source_crs
     if crs is not None and crs.is_geographic:
         raise ValueError(
             f"the coordinates are geographic ({crs.name}); project them, for "

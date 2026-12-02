@@ -22,15 +22,16 @@ Cases:
   - test_multipatch    : a multipatch of rings is a polygon with a hole; one
                          of triangle strips raises ValueError.
   - test_crs           : a geographic CRS raises ValueError; a projected one
-                         or none is read, and one in kilometers warns.
+                         or none is read, and one in kilometers warns, also
+                         with a height as a compound CRS.
   - test_read_shapefile : the library's reader gives the features geopandas
                          does, with their z, from shapefiles of polygons with
                          holes, lines with z, and points, with integer,
                          decimal, and text fields and null shapes, and from
                          multipatch rings; a .prj file in latitude and
                          longitude raises Error, and one in kilometers
-                         warns; a missing field or file, a marker that is not whole,
-                         and a multipatch of triangles raise.
+                         warns; a missing field or file, a marker that is
+                         not whole, and a multipatch of triangles raise.
   - test_c_api_features : the C API reads a shapefile's points, values, and
                          z, none for a shapefile without it, and adds them to
                          geometry; wrong counts, null
@@ -342,6 +343,8 @@ def test_crs():
     utm = "+proj=utm +zone=16 +datum=NAD83 +units="
     with pytest.warns(tu.TriangleUtilsWarning, match=r"are in kilometre \(1000"):
         tu.read_features(frame.to_crs(utm + "km"))
+    with pytest.warns(tu.TriangleUtilsWarning, match="kilometre"):
+        tu.read_features(frame.to_crs(utm + "km +vunits=m"))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         tu.read_features(frame.to_crs(utm + "us-ft"))

@@ -311,7 +311,7 @@ int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
    kept, and segments with marker 0 on the mesh's boundary get marker 1, as
    Triangle gives them. The mesh has neighbors and segments. A warning for
    each line, hole polygon, ring, and point the mesh leaves out, outside the
-   polygons or inside a hole polygon. *mesh is NULL after a failure. */
+   polygons or inside a hole. *mesh is NULL after a failure. */
 int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double maximum_area,
                                  double minimum_angle, double merge_distance,
                                  int conforming_delaunay, TriangleUtilsMesh ** mesh);

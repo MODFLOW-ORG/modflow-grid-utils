@@ -219,7 +219,7 @@ TEST(Geometry, FeaturesOutsideTheDomainWarn)
     warnings().clear();
     generate_mesh(geometry, {});
     const std::string outside =
-        " is outside the polygons or inside a hole polygon, and is left out of the mesh";
+        " is outside the polygons or inside a hole, and is left out of the mesh";
     EXPECT_EQ(warnings(), (std::vector<std::string>{"line 1 near (12, 1)" + outside,
                                                     "hole polygon 1 near (20, 20)" + outside,
                                                     "ring 1 near (30, 30)" + outside,

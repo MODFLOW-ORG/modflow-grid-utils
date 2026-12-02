@@ -24,7 +24,7 @@ nothing.
 A feature outside the model domain is left out with a warning rather than an
 error, since a regional GIS layer of wells or rivers often covers more than
 the model: `generate` warns of each line, hole polygon, ring, and point outside
-the polygons or inside a hole polygon, and the mapping functions of a line or
+the polygons or inside a hole, and the mapping functions of a line or
 point that meets no cell. A face line or polygon outside the mesh is still an
 error.
 

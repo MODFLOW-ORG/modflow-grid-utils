@@ -437,6 +437,10 @@ TEST(Features, FeaturesOutsideTheGridWarn)
     warnings().clear();
     layer_cells_along_line(squares(2), layers, {{0.5, 0.5, 7.0}, {0.5, 0.5, 7.0}});
     EXPECT_TRUE(warnings().empty());
+    // of no length, above the layers
+    layer_cells_along_line(squares(2), layers, {{0.5, 0.5, 11.0}, {0.5, 0.5, 11.0}});
+    EXPECT_EQ(warnings().size(), 1u);
+    warnings().clear();
     EXPECT_TRUE(
         layer_cells_along_line(squares(2), layers, {{0.5, 0.5, 11.0}, {0.5, 0.5, 12.0}}).empty());
     EXPECT_EQ(warnings(), (std::vector<std::string>{

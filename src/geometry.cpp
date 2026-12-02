@@ -537,7 +537,7 @@ double distance_to(const Point & point, const std::vector<Point> & chain, bool c
 }
 
 // Warn of each line, hole polygon, ring, and point the mesh has no part of,
-// as one outside the polygons or inside a hole polygon.
+// as one outside the polygons or inside a hole.
 void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point>> & circles,
                   const Mesh & mesh, double tolerance)
 {
@@ -580,7 +580,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
         std::ostringstream near;
         near << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
         warn(what, " ", item, " near ", near.str(),
-             " is outside the polygons or inside a hole polygon, and is left out of the mesh");
+             " is outside the polygons or inside a hole, and is left out of the mesh");
     };
     // whether a point is a vertex of the mesh
     const auto kept = [&](const Point & point) { return meets(vertices, {point}, false); };

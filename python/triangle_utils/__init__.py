@@ -475,7 +475,7 @@ def generate(
     conforming_delaunay=False,
 ):
     """Mesh the geometry; a limit of 0 is no limit. Warns of each line, hole
-    polygon, ring, and point outside the polygons or inside a hole polygon,
+    polygon, ring, and point outside the polygons or inside a hole,
     which the mesh leaves out."""
     api = _api()
     geometry_handle = geometry._handle()
