@@ -77,12 +77,14 @@ from valley import (  # noqa: E402
     hybrid,
     hybrid_ghost_nodes,
     improved,
+    lake_below,
     lake_cells,
     layers,
     mesh,
     refined,
     revised,
     screens,
+    shore_faces,
     stream_cells,
     triangle_layers,
     well_cells,
@@ -181,6 +183,7 @@ EXCERPTS = {
     ),
     "features": ("valley.py", "stream_cells =", "well_cells ="),
     "faces": ("valley.py", "face_geometry = tu.Geometry()", "lake_cells ="),
+    "lake": ("valley.py", "face_land, face_clay, face_base", "lak_connectiondata ="),
     "surfaces": ("valley.py", "def surfaces(", "def surfaces("),
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
@@ -1482,10 +1485,13 @@ def main():
             for first, second in hfb_pairs
         )
     )
+    # the lake's horizontal connections are as wide as its shore
+    lake_width = sum(width for width, _ in shore_faces.values())
     if not (
         np.isclose(fault_on, fault_length)
         and np.isclose(shore_on, shore_length)
         and np.isclose(hfb_width, fault_length)
+        and np.isclose(lake_width, shore_length)
     ):
         raise ValueError("the fault or the lake's shore is not on the grid's faces")
     faces_figure()
@@ -1517,6 +1523,8 @@ def main():
         "faultspacing": f"{FAULT_SPACING:,.0f}",
         "faultlength": f"{fault_length:,.0f}",
         "hfbpairs": len(hfb_pairs),
+        "lakehorizontal": len(shore_faces),
+        "lakevertical": len(lake_below),
         "facelakecells": len(lake_cells),
         "shorelength": f"{shore_length:,.0f}",
         "voronoivertices": f"{len(grid.vertices):,}",
