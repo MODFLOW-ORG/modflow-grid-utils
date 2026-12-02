@@ -424,6 +424,9 @@ TEST(Features, FeaturesOutsideTheGridWarn)
     warnings().clear();
     EXPECT_TRUE(barrier_pairs(grid, connections, {{0.2, 0.2}, {0.4, 0.4}}).empty());
     cells_along_line(grid, {{-1.0, 0.5}, {4.0, 0.5}});
+    // a line of no length inside the grid has no parts, but is in it
+    EXPECT_TRUE(cells_along_line(grid, {{0.5, 0.5}, {0.5, 0.5}}).empty());
+    EXPECT_TRUE(barrier_pairs(grid, connections, {{0.5, 0.5}, {0.5, 0.5}}).empty());
     EXPECT_TRUE(warnings().empty());
     // with elevations
     const Layers layers = two_layers(squares(2));
@@ -432,6 +435,8 @@ TEST(Features, FeaturesOutsideTheGridWarn)
               (std::vector<std::string>{
                   "point 1 at (0.5, 0.5) and elevation 10.5 is outside the grid or the layers"}));
     warnings().clear();
+    layer_cells_along_line(squares(2), layers, {{0.5, 0.5, 7.0}, {0.5, 0.5, 7.0}});
+    EXPECT_TRUE(warnings().empty());
     EXPECT_TRUE(
         layer_cells_along_line(squares(2), layers, {{0.5, 0.5, 11.0}, {0.5, 0.5, 12.0}}).empty());
     EXPECT_EQ(warnings(), (std::vector<std::string>{

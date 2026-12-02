@@ -92,7 +92,9 @@ def _caller_level():
     # the stack level of the first frame outside the package
     level = 1
     frame = sys._getframe(1)
-    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE):
+    while frame is not None and os.path.abspath(frame.f_code.co_filename).startswith(
+        _PACKAGE + os.sep
+    ):
         frame = frame.f_back
         level += 1
     return level
@@ -477,8 +479,10 @@ def generate(
     which the mesh leaves out."""
     api = _api()
     geometry_handle = geometry._handle()
+    mesh_handle = MESH_POINTER()
     try:
-        mesh_handle = MESH_POINTER()
+        # checked inside, since a warning raised as an error leaves the mesh
+        # to free
         _check(
             api.triangle_utils_mesh_generate(
                 geometry_handle,
@@ -489,11 +493,9 @@ def generate(
                 ctypes.byref(mesh_handle),
             )
         )
-    finally:
-        api.triangle_utils_geometry_free(geometry_handle)
-    try:
         return _from_handle(mesh_handle)
     finally:
+        api.triangle_utils_geometry_free(geometry_handle)
         api.triangle_utils_mesh_free(mesh_handle)
 
 
@@ -806,8 +808,8 @@ def _cell_lengths(build):
     """The cell lengths a C API function returns."""
     api = _api()
     handle = CELL_LENGTHS_POINTER()
-    _check(build(ctypes.byref(handle)))
     try:
+        _check(build(ctypes.byref(handle)))
         count = ctypes.c_int()
         _check(api.triangle_utils_cell_lengths_count(handle, ctypes.byref(count)))
         cells, cell_pointer = _ints(np.zeros(count.value))
@@ -902,8 +904,8 @@ def _cell_pairs(build):
     function."""
     api = _api()
     handle = CELL_PAIRS_POINTER()
-    _check(build(ctypes.byref(handle)))
     try:
+        _check(build(ctypes.byref(handle)))
         count = ctypes.c_int()
         _check(api.triangle_utils_cell_pairs_count(handle, ctypes.byref(count)))
         left, left_pointer = _ints(np.zeros(count.value))
@@ -1232,7 +1234,7 @@ class Layers:
         ends; a point on a face or corner is in the cell there with the closest
         center, the lowest-numbered on a tie, and one on a bottom in the layer
         above it; a layer without thickness holds it only where no layer with
-        thickness does."""
+        thickness does. Warns of each point outside the grid or the layers."""
         xyz, point_pointer = _doubles(_rows(points, 3, "points", np.float64))
         found, found_pointer = _ints(np.zeros(len(xyz)))
         api = _api()
@@ -1251,8 +1253,8 @@ class Layers:
         """The cells in the layers along a line of (x, y, z) points, such as a
         well screen, in order, with the length of line in each, in three
         dimensions; the line crosses into the next layer at a bottom, and
-        parts outside the grid or the layers are left out. Otherwise as
-        cells_along_line()."""
+        parts outside the grid or the layers are left out, with a warning if
+        the line meets no cell. Otherwise as cells_along_line()."""
         points, point_pointer = _doubles(_rows(line, 3, "line", np.float64))
         api = _api()
         handle = self._handle()
@@ -1453,12 +1455,12 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
             arguments += [None, _int(number, "marker") if whole else number]
     api = _api()
     handle = FEATURES_POINTER()
-    _check(
-        api.triangle_utils_shapefile_read(
-            os.fsencode(name), *arguments, ctypes.byref(handle)
-        )
-    )
     try:
+        _check(
+            api.triangle_utils_shapefile_read(
+                os.fsencode(name), *arguments, ctypes.byref(handle)
+            )
+        )
         feature_count = ctypes.c_int()
         point_count = ctypes.c_int()
         _check(

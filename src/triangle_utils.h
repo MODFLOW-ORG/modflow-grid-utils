@@ -488,9 +488,9 @@ int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
                                             TriangleUtilsCellLengths ** cell_lengths);
 
 /* The cell containing each of point_count points, such as WEL or MAW wells, or
-   -1 outside the grid, with a warning; a point on a face or corner is in the cell there with
-   the closest center, the lowest-numbered on a tie. cells has point_count
-   values. */
+   -1 outside the grid, with a warning; a point on a face or corner is in the
+   cell there with the closest center, the lowest-numbered on a tie. cells has
+   point_count values. */
 int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_count,
                                     const double * point_xy, int * cells);
 

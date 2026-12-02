@@ -227,6 +227,23 @@ TEST(Geometry, FeaturesOutsideTheDomainWarn)
                                                     "point 2 near (20, 20)" + outside}));
 }
 
+TEST(Geometry, FeaturesThatReachTheDomainDoNotWarn)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.hole_polygons.push_back(square(6.0, 8.0));
+    // a densified line from outside into the hole polygon, a ring whose
+    // circle encloses the square around a center inside it, and a densified
+    // line outside, which still warns
+    geometry.lines.push_back({{{-2.0, 7.0}, {7.0, 7.0}}, 0.5});
+    geometry.lines.push_back({{{12.0, 1.0}, {15.0, 1.0}}, 0.5});
+    geometry.rings.push_back({{5.0, 5.0}, 100.0, 16, 0.0, 0.0, 0});
+    warnings().clear();
+    generate_mesh(geometry, {});
+    ASSERT_EQ(warnings().size(), 1u);
+    EXPECT_EQ(warnings()[0].rfind("line 1 near (12, 1)", 0), 0u);
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner

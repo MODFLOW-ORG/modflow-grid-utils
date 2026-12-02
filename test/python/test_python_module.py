@@ -37,9 +37,10 @@ Cases:
                          active cells are paired, with FloPy's HFB data for
                          DISV and DISU and a hydchr for each pair; a line
                          through Voronoi centers raises Error.
-  - test_warnings      : a line outside the square warns from generate, and
-                         from cells_along_line and barrier_pairs, at the
-                         caller's line; a line inside warns of nothing.
+  - test_warnings      : a line outside the square warns from generate, at
+                         the caller's line, and from cells_along_line and
+                         barrier_pairs; a line inside warns of nothing, and
+                         a warning raised as an error still frees the mesh.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -701,6 +702,11 @@ def test_warnings():
         assert len(tu.cells_along_line(grid, [(12, 1), (15, 1)]).cells) == 0
     with pytest.warns(tu.TriangleUtilsWarning, match=outside):
         assert len(tu.barrier_pairs(grid, [(12, 1), (15, 1)]).cells) == 0
+    # raised as an error, the warning still frees the mesh
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(tu.TriangleUtilsWarning):
+            tu.generate(geometry)
     # a call that leaves nothing out warns of nothing
     with warnings.catch_warnings():
         warnings.simplefilter("error")

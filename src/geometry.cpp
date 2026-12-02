@@ -582,18 +582,23 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
         warn(what, " ", item, " near ", near.str(),
              " is outside the polygons or inside a hole polygon, and is left out of the mesh");
     };
+    // whether a point is a vertex of the mesh
+    const auto kept = [&](const Point & point) { return meets(vertices, {point}, false); };
+    // a vertex of the chain in the mesh before its segments, which can be many
+    const auto chain_meets = [&](const std::vector<Point> & chain, bool closed)
+    { return std::any_of(chain.begin(), chain.end(), kept) || meets(middles, chain, closed); };
     for (std::size_t line = 0; line < geometry.lines.size(); line++)
-        if (!meets(middles, geometry.lines[line].points, false))
+        if (!chain_meets(geometry.lines[line].points, false))
             warn_chain("line", line, geometry.lines[line].points[0]);
     for (std::size_t hole = 0; hole < geometry.hole_polygons.size(); hole++)
-        if (!meets(middles, geometry.hole_polygons[hole].points, true))
+        if (!chain_meets(geometry.hole_polygons[hole].points, true))
             warn_chain("hole polygon", hole, geometry.hole_polygons[hole].points[0]);
     for (std::size_t ring = 0; ring < circles.size(); ring++)
-        if (!meets(middles, circles[ring], true))
+        // its center is a vertex, and its region seeds the area around it
+        if (!kept(geometry.rings[ring].center) && !chain_meets(circles[ring], true))
             warn_chain("ring", ring, geometry.rings[ring].center);
     for (std::size_t point = 0; point < geometry.points.size(); point++)
-        if (!meets(vertices, {geometry.points[point]}, false))
-            warn_chain("point", point, geometry.points[point]);
+        if (!kept(geometry.points[point])) warn_chain("point", point, geometry.points[point]);
 }
 
 } // namespace

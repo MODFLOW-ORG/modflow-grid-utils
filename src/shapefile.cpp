@@ -9,7 +9,9 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <locale>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -146,9 +148,12 @@ std::pair<std::string, double> projected_unit(const std::string & text, std::siz
                 const auto [unit, end] = name_after(text, at);
                 std::size_t comma = text.find(',', end);
                 if (comma == std::string::npos) break;
-                char * stop = nullptr;
-                const double meters = std::strtod(text.c_str() + comma + 1, &stop);
-                return {unit, stop == text.c_str() + comma + 1 ? 0.0 : meters};
+                // read in the classic locale, whatever the process's is
+                std::istringstream number(text.substr(comma + 1));
+                number.imbue(std::locale::classic());
+                double meters = 0.0;
+                if (!(number >> meters)) meters = 0.0;
+                return {unit, meters};
             }
             open.push_back(keyword);
             keyword.clear();
