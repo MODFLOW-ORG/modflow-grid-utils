@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
@@ -57,6 +60,47 @@ Error open_error(const std::string & name)
 {
     return Error(message("cannot open the shapefile ", name,
                          shapelib_message.empty() ? "" : ": " + shapelib_message));
+}
+
+// The root keywords of the well-known text of a geographic coordinate
+// system, in degrees: ESRI's and WKT 1's, and WKT 2's
+const std::vector<std::string> GEOGRAPHIC_ROOTS{"GEOGCS", "GEOGCRS", "GEOGRAPHICCRS", "GEODCRS",
+                                                "GEODETICCRS"};
+
+// Throw Error if the shapefile's .prj file, if it has one, gives a
+// geographic coordinate system, since the mesh is in x and y.
+void check_projection(const std::string & name)
+{
+    std::string base = name;
+    if (base.size() > 4)
+    {
+        std::string extension = base.substr(base.size() - 4);
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (extension == ".shp") base.resize(base.size() - 4);
+    }
+    std::ifstream file(base + ".prj");
+    if (!file) file.open(base + ".PRJ");
+    if (!file) return;
+    const std::string text((std::istreambuf_iterator<char>(file)),
+                           std::istreambuf_iterator<char>());
+    std::size_t start = 0;
+    while (start < text.size() && !std::isalpha(static_cast<unsigned char>(text[start]))) start++;
+    std::size_t end = start;
+    while (end < text.size() && std::isalpha(static_cast<unsigned char>(text[end]))) end++;
+    std::string root = text.substr(start, end - start);
+    std::transform(root.begin(), root.end(), root.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (std::find(GEOGRAPHIC_ROOTS.begin(), GEOGRAPHIC_ROOTS.end(), root) == GEOGRAPHIC_ROOTS.end())
+        return;
+    // the coordinate system's name, the first quoted text
+    const std::size_t open = text.find('"', end);
+    const std::size_t close = open == std::string::npos ? open : text.find('"', open + 1);
+    const std::string system =
+        close == std::string::npos ? root : text.substr(open + 1, close - open - 1);
+    throw Error(message("the coordinates of ", name, " are geographic (", system,
+                        "), in degrees; project them to a coordinate system in feet or "
+                        "meters"));
 }
 
 // Twice the signed area of a ring, positive if counterclockwise.
@@ -178,6 +222,7 @@ private:
 
 std::vector<Feature> read_shapefile(const std::string & name, const FeatureValues & values)
 {
+    check_projection(name);
     const SAHooks file_hooks = hooks();
     shapelib_message.clear();
     const std::unique_ptr<SHPInfo, ShapeFileClose> shapes(
