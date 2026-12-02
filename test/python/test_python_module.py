@@ -37,6 +37,9 @@ Cases:
                          active cells are paired, with FloPy's HFB data for
                          DISV and DISU and a hydchr for each pair; a line
                          through Voronoi centers raises Error.
+  - test_warnings      : a line outside the square warns from generate, and
+                         from cells_along_line and barrier_pairs, at the
+                         caller's line; a line inside warns of nothing.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -80,6 +83,7 @@ Cases:
 """
 
 import itertools
+import warnings
 
 import numpy as np
 import pytest
@@ -236,7 +240,8 @@ def test_cells():
         tu.cells_along_line(bad, river)
     # the ring's center is a vertex of the mesh, so in its own cell
     center = mesh.vertices[mesh.fixed_vertices[0]]
-    cells = tu.cells_at_points(grid, [center, (20.0, 20.0)])
+    with pytest.warns(tu.TriangleUtilsWarning, match=r"point 1 at \(20, 20\)"):
+        cells = tu.cells_at_points(grid, [center, (20.0, 20.0)])
     np.testing.assert_array_equal(grid.centers[cells[0]], center)
     assert cells[1] == -1
     centerless = tu.Grid(grid.vertices, grid.cells, grid.centers[:1], None, None)
@@ -543,7 +548,10 @@ def test_layer_cells():
     np.testing.assert_array_equal(found.layers, 0)
     np.testing.assert_array_equal(found.cells, cells)
     np.testing.assert_array_equal(found.nodes, layers.nodes[0])
-    found = layers.cells_at_points([(*grid.centers[0], 4.9), (5, 5, 10.5), (20, 5, 1)])
+    with pytest.warns(tu.TriangleUtilsWarning, match="outside the grid or the layers"):
+        found = layers.cells_at_points(
+            [(*grid.centers[0], 4.9), (5, 5, 10.5), (20, 5, 1)]
+        )
     np.testing.assert_array_equal(found.layers, [1, -1, -1])
     np.testing.assert_array_equal(found.cells, [0, -1, -1])
     np.testing.assert_array_equal(found.nodes, [-1, -1, -1])
@@ -673,3 +681,27 @@ def test_error():
     geometry.add_points([(0, 0), (1, 0)])
     with pytest.raises(tu.Error, match="at least three input vertices"):
         tu.generate(geometry)
+
+
+def test_warnings():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
+    geometry.add_line([(12, 1), (15, 1)])
+    with pytest.warns(tu.TriangleUtilsWarning) as caught:
+        mesh = tu.generate(geometry, minimum_angle=25, conforming_delaunay=True)
+    assert [str(warning.message) for warning in caught] == [
+        "line 0 near (12, 1) is outside the polygons or inside a hole polygon, "
+        "and is left out of the mesh"
+    ]
+    # reported where the module was called
+    assert caught[0].filename == __file__
+    grid = tu.voronoi(mesh)
+    outside = "the line from \\(12, 1\\) meets no cell of the grid"
+    with pytest.warns(tu.TriangleUtilsWarning, match=outside):
+        assert len(tu.cells_along_line(grid, [(12, 1), (15, 1)]).cells) == 0
+    with pytest.warns(tu.TriangleUtilsWarning, match=outside):
+        assert len(tu.barrier_pairs(grid, [(12, 1), (15, 1)]).cells) == 0
+    # a call that leaves nothing out warns of nothing
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tu.cells_along_line(grid, [(1, 1), (9, 9)])

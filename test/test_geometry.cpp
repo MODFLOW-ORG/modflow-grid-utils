@@ -200,6 +200,33 @@ TEST(Geometry, LinesOutsideThePolygonsAddNoArea)
     EXPECT_NEAR(length_on(mesh, {5.0, 5.0}, {5.0, 15.0}), 5.0, TOLERANCE);
 }
 
+TEST(Geometry, FeaturesOutsideTheDomainWarn)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    // a hole polygon inside and one outside
+    geometry.hole_polygons.push_back(square(6.0, 8.0));
+    geometry.hole_polygons.push_back(square(20.0, 25.0));
+    // lines across the square, outside it, and along its edge
+    geometry.lines.push_back({{{-2.0, 5.0}, {12.0, 5.0}}});
+    geometry.lines.push_back({{{12.0, 1.0}, {15.0, 1.0}}});
+    geometry.lines.push_back({{{0.0, 0.0}, {10.0, 0.0}}});
+    // rings across the edge and outside
+    geometry.rings.push_back({{10.0, 2.0}, 1.0, 8, 0.0, 0.0, 0});
+    geometry.rings.push_back({{30.0, 30.0}, 1.0, 8, 0.0, 0.0, 0});
+    // points inside, inside the hole polygon, and outside
+    geometry.points = {{2.0, 2.0}, {7.0, 7.0}, {20.0, 20.0}};
+    warnings().clear();
+    generate_mesh(geometry, {});
+    const std::string outside =
+        " is outside the polygons or inside a hole polygon, and is left out of the mesh";
+    EXPECT_EQ(warnings(), (std::vector<std::string>{"line 1 near (12, 1)" + outside,
+                                                    "hole polygon 1 near (20, 20)" + outside,
+                                                    "ring 1 near (30, 30)" + outside,
+                                                    "point 1 near (7, 7)" + outside,
+                                                    "point 2 near (20, 20)" + outside}));
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner

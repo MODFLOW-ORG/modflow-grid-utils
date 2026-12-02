@@ -9,6 +9,8 @@ given in the form FloPy's DISV package takes.
 import ctypes
 import itertools
 import os
+import sys
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -24,6 +26,7 @@ from ._library import (
     LAYERS_POINTER,
     MESH_POINTER,
     OK,
+    TriangleUtilsWarning,
     load,
 )
 
@@ -42,6 +45,7 @@ __all__ = [
     "LayerCells",
     "Layers",
     "Mesh",
+    "TriangleUtilsWarning",
     "barrier_pairs",
     "cells_along_line",
     "cells_at_points",
@@ -77,11 +81,28 @@ def _api():
     return _library
 
 
+_PACKAGE = os.path.dirname(os.path.abspath(__file__))
+
+
 class Error(RuntimeError):
     """An error the library reports, with its reason."""
 
 
+def _caller_level():
+    # the stack level of the first frame outside the package
+    level = 1
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE):
+        frame = frame.f_back
+        level += 1
+    return level
+
+
 def _check(status):
+    api = _api()
+    for index in range(api.triangle_utils_warning_count()):
+        message = api.triangle_utils_warning(index).decode()
+        warnings.warn(message, TriangleUtilsWarning, stacklevel=_caller_level())
     if status != OK:
         raise Error(_api().triangle_utils_last_error().decode())
 
@@ -451,7 +472,9 @@ def generate(
     merge_distance=0.0,
     conforming_delaunay=False,
 ):
-    """Mesh the geometry; a limit of 0 is no limit."""
+    """Mesh the geometry; a limit of 0 is no limit. Warns of each line, hole
+    polygon, ring, and point outside the polygons or inside a hole polygon,
+    which the mesh leaves out."""
     api = _api()
     geometry_handle = geometry._handle()
     try:
@@ -807,7 +830,7 @@ def cells_along_line(grid, line, both_sides=False):
     or RIV, in order, with the length of line in each; a part along a face two
     cells share is in the cell on the line's left, or with both_sides in both,
     the left first, marked shared, so a RIV, DRN, or GHB can be given to
-    both."""
+    both. Warns if the line meets no cell."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -846,8 +869,8 @@ def cells_on_segments(grid, mesh, marker, both_sides=False):
 
 def cells_at_points(grid, points):
     """The cell containing each (x, y) point, such as a WEL or MAW well, or -1
-    outside the grid; a point on a face or corner is in the cell there with the
-    closest center, the lowest-numbered on a tie."""
+    outside the grid, with a warning; a point on a face or corner is in the
+    cell there with the closest center, the lowest-numbered on a tie."""
     xy, point_pointer = _doubles(_rows(points, 2, "points", np.float64))
     cells, cell_pointer = _ints(np.zeros(len(xy)))
     api = _api()
@@ -904,7 +927,8 @@ def barrier_pairs(grid, line):
     nearest that cell, first. A line that ends on its first point is closed.
     An error if the line runs along a connection or through the center of a
     cell with a connection it meets, as a line through the cells' centers in
-    a Voronoi grid does, or the grid's cells cannot be connected."""
+    a Voronoi grid does, or the grid's cells cannot be connected; a warning
+    if it meets no cell."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -1414,7 +1438,7 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
     Each value is a number or the name of the .dbf field that holds it; a
     marker must be a whole number. The coordinates are taken as given, and
     must be projected in feet or meters; a .prj file that gives a geographic
-    coordinate system raises Error."""
+    coordinate system raises Error, and one in another projected unit warns."""
     arguments = []
     for value, whole in (
         (marker, True),

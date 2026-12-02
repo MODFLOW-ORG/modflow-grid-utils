@@ -407,6 +407,37 @@ TEST(Features, PointsAreInTheCellsThatContainThem)
         EXPECT_EQ(voronoi.sources[at_vertices[vertex]], static_cast<int>(vertex));
 }
 
+TEST(Features, FeaturesOutsideTheGridWarn)
+{
+    const Grid grid = squares(3);
+    const Connections connections = connect_cells(grid);
+    warnings().clear();
+    cells_at_points(grid, {{1.5, 1.5}, {4.0, 1.0}});
+    EXPECT_EQ(warnings(), (std::vector<std::string>{"point 1 at (4, 1) is outside the grid"}));
+    warnings().clear();
+    EXPECT_TRUE(cells_along_line(grid, {{5.0, 5.0}, {6.0, 6.0}}).empty());
+    EXPECT_TRUE(barrier_pairs(grid, connections, {{5.0, -1.0}, {5.0, 4.0}}).empty());
+    EXPECT_EQ(warnings(),
+              (std::vector<std::string>{"the line from (5, 5) meets no cell of the grid",
+                                        "the line from (5, -1) meets no cell of the grid"}));
+    // a line inside one cell separates no cells, but meets the grid
+    warnings().clear();
+    EXPECT_TRUE(barrier_pairs(grid, connections, {{0.2, 0.2}, {0.4, 0.4}}).empty());
+    cells_along_line(grid, {{-1.0, 0.5}, {4.0, 0.5}});
+    EXPECT_TRUE(warnings().empty());
+    // with elevations
+    const Layers layers = two_layers(squares(2));
+    layer_cells_at_points(squares(2), layers, {{0.5, 0.5, 7.0}, {0.5, 0.5, 10.5}});
+    EXPECT_EQ(warnings(),
+              (std::vector<std::string>{
+                  "point 1 at (0.5, 0.5) and elevation 10.5 is outside the grid or the layers"}));
+    warnings().clear();
+    EXPECT_TRUE(
+        layer_cells_along_line(squares(2), layers, {{0.5, 0.5, 11.0}, {0.5, 0.5, 12.0}}).empty());
+    EXPECT_EQ(warnings(), (std::vector<std::string>{
+                              "the line from (0.5, 0.5) meets no cell of the grid or the layers"}));
+}
+
 TEST(Features, PointsOnAFaceOrCornerAreInTheCellWithTheClosestCenter)
 {
     Grid grid = squares(3);

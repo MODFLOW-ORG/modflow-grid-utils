@@ -429,3 +429,46 @@ TEST(Shapefile, GeographicCoordinatesAreAnError)
                   .find("are geographic (WGS 84)"),
               std::string::npos);
 }
+
+TEST(Shapefile, ProjectedUnitsOtherThanFeetOrMetersWarn)
+{
+    const Folder folder("units");
+    const std::string points = folder / "points";
+    SHPHandle file = SHPCreate(points.c_str(), SHPT_POINT);
+    write_shape(file, SHPT_POINT, {{{1.0, 2.0}}});
+    SHPClose(file);
+    // the warnings of reading with a .prj file
+    auto read_with = [&](const std::string & text)
+    {
+        {
+            std::ofstream prj(points + ".prj");
+            prj << text;
+        }
+        warnings().clear();
+        EXPECT_EQ(read_shapefile(points, fields("", "", "", 0.0)).size(), 1u);
+        return warnings();
+    };
+    // meters and US survey feet, after the geographic system's degrees
+    EXPECT_TRUE(read_with("PROJCS[\"UTM\",GEOGCS[\"NAD83\",UNIT[\"Degree\",0.0174532925]],"
+                          "PARAMETER[\"False_Easting\",500000.0],UNIT[\"Meter\",1.0]]")
+                    .empty());
+    EXPECT_TRUE(read_with("PROJCS[\"State Plane\",GEOGCS[\"NAD83\"],"
+                          "UNIT[\"Foot_US\",0.3048006096012192]]")
+                    .empty());
+    EXPECT_EQ(read_with("PROJCS[\"UTM\",GEOGCS[\"NAD83\"],UNIT[\"Kilometer\",1000.0]]"),
+              (std::vector<std::string>{"the coordinates of " + points +
+                                        " are in Kilometer (1000 m), not feet or meters, so "
+                                        "lengths and areas are in that unit"}));
+    // WKT 2: the unit of the axes, not that of the conversion's parameters
+    EXPECT_TRUE(read_with("PROJCRS[\"p\",BASEGEOGCRS[\"g\",ANGLEUNIT[\"degree\",0.01745]],"
+                          "CONVERSION[\"c\",PARAMETER[\"False easting\",0,"
+                          "LENGTHUNIT[\"kilometre\",1000]]],CS[Cartesian,2],"
+                          "AXIS[\"x\",east,LENGTHUNIT[\"US survey foot\",0.304800609601219]],"
+                          "AXIS[\"y\",north,LENGTHUNIT[\"US survey foot\",0.304800609601219]]]")
+                    .empty());
+    const auto miles = read_with("PROJCRS[\"p\",CONVERSION[\"c\",PARAMETER[\"x\",0,"
+                                 "LENGTHUNIT[\"metre\",1]]],CS[Cartesian,2],AXIS[\"x\",east],"
+                                 "AXIS[\"y\",north],LENGTHUNIT[\"US survey mile\",1609.347]]");
+    ASSERT_EQ(miles.size(), 1u);
+    EXPECT_NE(miles[0].find("are in US survey mile (1609.35 m)"), std::string::npos);
+}

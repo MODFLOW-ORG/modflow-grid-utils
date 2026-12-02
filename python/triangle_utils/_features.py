@@ -7,11 +7,16 @@ read.
 """
 
 import os
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
 
+from ._library import TriangleUtilsWarning
+
 KINDS = ("polygon", "hole_polygon", "line", "point")
+# the meters in a meter, an international foot, and a US survey foot
+UNIT_METERS = (1.0, 0.3048, 1200.0 / 3937.0)
 
 
 @dataclass(eq=False)
@@ -155,8 +160,8 @@ def read_features(
     every polygon is counterclockwise, empty and null shapes are skipped, a
     feature's row is its position in the source, and its z is that of its
     points if the source has it. Coordinates must be projected in feet or
-    meters: a geographic CRS raises ValueError, and a source without a CRS
-    is taken to be projected."""
+    meters: a geographic CRS raises ValueError, a projected one in another
+    unit warns, and a source without a CRS is taken to be projected."""
     frame = _frame(source, layer)
     crs = getattr(frame, "crs", None)
     if crs is not None and crs.is_geographic:
@@ -164,6 +169,16 @@ def read_features(
             f"the coordinates are geographic ({crs.name}); project them, for "
             "example with GeoDataFrame.to_crs()"
         )
+    if crs is not None and crs.is_projected and crs.axis_info:
+        unit = crs.axis_info[0]
+        meters = unit.unit_conversion_factor
+        if not any(abs(meters - known) <= 1e-6 * known for known in UNIT_METERS):
+            warnings.warn(
+                f"the coordinates are in {unit.unit_name} ({meters} m), not feet "
+                "or meters, so lengths and areas are in that unit",
+                TriangleUtilsWarning,
+                stacklevel=2,
+            )
     # each value's function of a row, with numbers checked now and a
     # column's values when their row has a shape, since a null shape's may
     # be missing

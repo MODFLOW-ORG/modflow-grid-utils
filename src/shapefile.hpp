@@ -33,7 +33,8 @@ struct FeatureValues
 // their multi-part and Z and M forms, and multipatch rings; a polygon's
 // holes are hole polygons with its values. Null and empty shapes are
 // skipped. Coordinates must be projected in feet or meters, and are taken
-// as given without a .prj file. Throws Error if the .prj file gives a
+// as given without a .prj file. Warns if the .prj file gives a projected unit
+// other than feet or meters. Throws Error if the .prj file gives a
 // geographic coordinate system, a file cannot be read, a field is not found
 // or not a number, a value is missing, a marker is not a whole number, or a
 // multipatch has triangles.

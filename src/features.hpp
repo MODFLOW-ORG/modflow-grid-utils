@@ -42,7 +42,8 @@ struct CellLength
 // two cells share is in both, the left first, each with the part's length and
 // marked shared, so a RIV, DRN, or GHB along a triangle's edge can be given to
 // both cells; a part inside a cell that thin is shared by the cells on either
-// side. Parts outside the grid are left out. Throws Error if the line has
+// side. Parts outside the grid are left out, with a warning if none is left.
+// Throws Error if the line has
 // fewer than 2 points or a point not finite.
 std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line,
                                          bool both_sides = false);
@@ -61,7 +62,7 @@ std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, 
                                           bool both_sides = false);
 
 // The cell containing each point, such as a WEL or MAW well, or -1 outside the
-// grid; a point on a face or corner is in the cell there with the closest
+// grid, with a warning; a point on a face or corner is in the cell there with the closest
 // center, the lowest-numbered on a tie. Throws Error if a point is not finite.
 std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & points);
 
@@ -99,7 +100,8 @@ struct CellPair
 // for HFB: those whose connection, the segment between their centers, crosses
 // it an odd number of times, each once, in order along the line, the cell on
 // its left, where it crosses nearest that cell, first. A line that ends on its
-// first point is closed, and an open line's ends separate no cells. Throws
+// first point is closed, and an open line's ends separate no cells; a warning
+// if the line meets no cell. Throws
 // Error if the line has fewer than 2 points or a point not finite, runs along
 // a connection or through the center of a cell with a connection it meets, as
 // a line through the cells' centers in a Voronoi grid does, or the grid's

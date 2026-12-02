@@ -71,6 +71,14 @@ const std::vector<std::string> GEOGRAPHIC_KEYWORDS{"GEOGCS", "GEOGCRS", "GEOGRAP
 // system's horizontal part, and the source of a bound system
 const std::vector<std::string> HOLDING_KEYWORDS{"COMPD_CS", "COMPOUNDCRS", "BOUNDCRS", "SOURCECRS"};
 
+// those of a projected system, whose unit is checked
+const std::vector<std::string> PROJECTED_KEYWORDS{"PROJCS", "PROJCRS", "PROJECTEDCRS"};
+// the meters in a meter, an international foot, and a US survey foot, which
+// a projected system's unit may be
+constexpr double UNIT_METERS[]{1.0, 0.3048, 1200.0 / 3937.0};
+// the fraction within which a unit's meters match
+constexpr double UNIT_FRACTION = 1e-6;
+
 // Whether a character is part of a keyword; ASCII only, since the locale
 // may count the bytes of a byte-order mark as letters.
 bool keyword_character(char c)
@@ -109,8 +117,58 @@ std::pair<std::string, std::size_t> name_after(const std::string & text, std::si
     return {text.substr(at + 1, close - at - 1), close + 1};
 }
 
+// The name and meters of the unit of the projected system whose keyword
+// ends at a position: its UNIT or LENGTHUNIT, or that of its first axis;
+// a unit inside another item, such as a parameter's, is not its own. The
+// meters are 0 if none is found.
+std::pair<std::string, double> projected_unit(const std::string & text, std::size_t at)
+{
+    // the keywords of the items open around the position
+    std::vector<std::string> open;
+    std::string keyword;
+    for (; at < text.size(); at++)
+    {
+        const char c = text[at];
+        if (c == '"')
+        {
+            const std::size_t close = text.find('"', at + 1);
+            if (close == std::string::npos) break;
+            at = close;
+            keyword.clear();
+        }
+        else if (keyword_character(c))
+            keyword += static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+        else if (c == '[' || c == '(')
+        {
+            const bool own = open.size() == 1 || (open.size() == 2 && open[1] == "AXIS");
+            if (own && (keyword == "UNIT" || keyword == "LENGTHUNIT"))
+            {
+                const auto [unit, end] = name_after(text, at);
+                std::size_t comma = text.find(',', end);
+                if (comma == std::string::npos) break;
+                char * stop = nullptr;
+                const double meters = std::strtod(text.c_str() + comma + 1, &stop);
+                return {unit, stop == text.c_str() + comma + 1 ? 0.0 : meters};
+            }
+            open.push_back(keyword);
+            keyword.clear();
+        }
+        else if (c == ']' || c == ')')
+        {
+            if (open.empty()) break;
+            open.pop_back();
+            if (open.empty()) break;
+            keyword.clear();
+        }
+        else if (!std::isspace(static_cast<unsigned char>(c)))
+            keyword.clear();
+    }
+    return {"", 0.0};
+}
+
 // Throw Error if the shapefile's .prj file, if it has one, gives a
-// geographic coordinate system, since the mesh is in x and y.
+// geographic coordinate system, since the mesh is in x and y, and warn if it
+// gives a projected one in a unit other than feet or meters.
 void check_projection(const std::string & name)
 {
     // the name without its extension, as shapelib opens the files
@@ -133,6 +191,17 @@ void check_projection(const std::string & name)
         std::tie(keyword, end) = keyword_from(text, name_after(text, end).second);
     }
     const std::string system = name_after(text, end).first;
+    if (std::find(PROJECTED_KEYWORDS.begin(), PROJECTED_KEYWORDS.end(), keyword) !=
+        PROJECTED_KEYWORDS.end())
+    {
+        const auto [unit, meters] = projected_unit(text, end);
+        if (meters > 0.0 &&
+            std::none_of(std::begin(UNIT_METERS), std::end(UNIT_METERS), [&](double known)
+                         { return std::abs(meters - known) <= UNIT_FRACTION * known; }))
+            warn("the coordinates of ", name, " are in ", unit.empty() ? "a unit" : unit, " (",
+                 meters, " m), not feet or meters, so lengths and areas are in that unit");
+        return;
+    }
     if (std::find(GEOGRAPHIC_KEYWORDS.begin(), GEOGRAPHIC_KEYWORDS.end(), keyword) ==
         GEOGRAPHIC_KEYWORDS.end())
         return;

@@ -62,10 +62,17 @@ DOUBLE = ctypes.c_double
 INT_ARRAY = ctypes.POINTER(ctypes.c_int)
 DOUBLE_ARRAY = ctypes.POINTER(ctypes.c_double)
 
+
+class TriangleUtilsWarning(UserWarning):
+    """A warning the library reports, such as a feature outside the domain."""
+
+
 # the result and argument types of each function, by name without its
 # triangle_utils_ prefix
 SIGNATURES = {
     "last_error": (ctypes.c_char_p, []),
+    "warning_count": (INT, []),
+    "warning": (ctypes.c_char_p, [INT]),
     "version": (ctypes.c_char_p, []),
     "version_numbers": (None, [INT_ARRAY] * 3),
     "triangle_version": (ctypes.c_char_p, []),

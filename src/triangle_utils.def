@@ -1,5 +1,7 @@
 EXPORTS
   triangle_utils_last_error
+  triangle_utils_warning_count
+  triangle_utils_warning
   triangle_utils_version
   triangle_utils_version_numbers
   triangle_utils_triangle_version
