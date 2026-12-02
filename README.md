@@ -14,6 +14,13 @@ work with two-dimensional triangular meshes:
 - **Find the cell pairs a barrier separates**, for HFB, in Voronoi, triangle,
   and hybrid grids
 
+Every coordinate given to triangle-utils, of features and of the points and
+lines mapped to cells, must be in one projected coordinate system in feet or
+meters, the length units of the MODFLOW model. Areas, spacings, and the
+distances and widths of cell connections are in those units, and coordinates
+in degrees, such as WGS 84 latitude and longitude, give a mesh that means
+nothing.
+
 ## Design
 
 The utilities are a C++20 library with a C API, so they can be called in
@@ -120,7 +127,9 @@ is a number or comes from a field of the `.dbf` file, which may hold integers,
 decimals, or text. `triangle_utils_geometry_add_features()` adds them to
 geometry, with points as vertices, regions, or holes, and
 `triangle_utils_features()` gives their points for the mapping functions.
-Coordinates are taken as given; the `.prj` file is not read.
+A shapefile whose `.prj` file gives a geographic coordinate system, in
+degrees, is an error; without a `.prj` file, its coordinates are taken as
+given.
 `triangle_utils_layers_point_cells()` and
 `triangle_utils_layers_line_cells()` map points and lines given with
 elevations, such as well screens, to the cells of the layers that hold them,

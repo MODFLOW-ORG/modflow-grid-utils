@@ -154,8 +154,9 @@ def read_features(
     column that holds it. A polygon's holes are hole polygons with its values,
     every polygon is counterclockwise, empty and null shapes are skipped, a
     feature's row is its position in the source, and its z is that of its
-    points if the source has it. A geographic CRS raises
-    ValueError; a source without a CRS is taken to be projected."""
+    points if the source has it. Coordinates must be projected in feet or
+    meters: a geographic CRS raises ValueError, and a source without a CRS
+    is taken to be projected."""
     frame = _frame(source, layer)
     crs = getattr(frame, "crs", None)
     if crs is not None and crs.is_geographic:

@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <string>
 #include <vector>
@@ -367,4 +368,64 @@ TEST(Shapefile, FeaturesMeshAsTheirCoordinates)
     add_features(holes, read_shapefile(points, fields("", "", "", 0.0)), PointsAs::HOLES);
     ASSERT_EQ(holes.holes.size(), 1u);
     EXPECT_EQ(holes.holes[0].x, 3.0);
+}
+
+TEST(Shapefile, GeographicCoordinatesAreAnError)
+{
+    const Folder folder("projection");
+    const std::string points = folder / "points";
+    SHPHandle file = SHPCreate(points.c_str(), SHPT_POINT);
+    write_shape(file, SHPT_POINT, {{{-89.4, 43.1}}});
+    SHPClose(file);
+    auto write_prj = [&](const std::string & text)
+    {
+        std::ofstream prj(points + ".prj");
+        prj << text;
+    };
+    // no .prj file: taken as given
+    EXPECT_EQ(read_shapefile(points, fields("", "", "", 0.0)).size(), 1u);
+    write_prj("PROJCS[\"NAD_1983_UTM_Zone_16N\",GEOGCS[\"GCS_North_American_1983\"],"
+              "UNIT[\"Meter\",1.0]]");
+    EXPECT_EQ(read_shapefile(points + ".shp", fields("", "", "", 0.0)).size(), 1u);
+    write_prj("GEOGCS[\"GCS_WGS_1984\",DATUM[\"D_WGS_1984\"],UNIT[\"Degree\",0.0174532925]]");
+    EXPECT_EQ(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); }),
+              "the coordinates of " + points +
+                  " are geographic (GCS_WGS_1984), in degrees; project them to a coordinate "
+                  "system in feet or meters");
+    // a lowercase keyword, in a compound system with a height
+    write_prj("compd_cs[\"with height\",geogcs[\"NAD83\"],VERT_CS[\"NAVD88\"]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (NAD83)"),
+              std::string::npos);
+    // a bound system's source, and a compound system's unnamed first part
+    write_prj("BOUNDCRS[SOURCECRS[GEOGCRS[\"WGS 84\"]],TARGETCRS[GEOGCRS[\"x\"]]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (WGS 84)"),
+              std::string::npos);
+    write_prj("COMPOUNDCRS[\"a\",GEOGCRS[],VERTCRS[\"v\"]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (GEOGCRS)"),
+              std::string::npos);
+    // a .prj without its shapefile cannot be opened
+    {
+        std::ofstream prj(folder / "alone.prj");
+        prj << "GEOGCS[\"GCS_WGS_1984\"]";
+    }
+    EXPECT_NE(error_of([&] { read_shapefile(folder / "alone", fields("", "", "", 0.0)); })
+                  .find("cannot open the shapefile"),
+              std::string::npos);
+    write_prj("GEOGCS[]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (GEOGCS)"),
+              std::string::npos);
+    // UTF-16, and a name given with the .dbf's extension, as shapelib takes it
+    write_prj(std::string("\xFF\xFEG\0E\0O\0G\0C\0S\0[\0\"\0W\0\"\0]\0", 24));
+    EXPECT_NE(error_of([&] { read_shapefile(points + ".dbf", fields("", "", "", 0.0)); })
+                  .find("are geographic (W)"),
+              std::string::npos);
+    // WKT 2, after a byte-order mark and white space
+    write_prj("\xEF\xBB\xBF\n GEOGCRS[\"WGS 84\",DATUM[\"World Geodetic System 1984\"]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (WGS 84)"),
+              std::string::npos);
 }

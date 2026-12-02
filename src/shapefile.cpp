@@ -3,11 +3,15 @@
 #include "shapefile.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -57,6 +61,85 @@ Error open_error(const std::string & name)
 {
     return Error(message("cannot open the shapefile ", name,
                          shapelib_message.empty() ? "" : ": " + shapelib_message));
+}
+
+// The keywords of the well-known text of a geographic coordinate system, in
+// degrees: ESRI's and WKT 1's, and WKT 2's
+const std::vector<std::string> GEOGRAPHIC_KEYWORDS{"GEOGCS", "GEOGCRS", "GEOGRAPHICCRS", "GEODCRS",
+                                                   "GEODETICCRS"};
+// those of a system that holds another first, the one checked: a compound
+// system's horizontal part, and the source of a bound system
+const std::vector<std::string> HOLDING_KEYWORDS{"COMPD_CS", "COMPOUNDCRS", "BOUNDCRS", "SOURCECRS"};
+
+// Whether a character is part of a keyword; ASCII only, since the locale
+// may count the bytes of a byte-order mark as letters.
+bool keyword_character(char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+// The next keyword from a position in well-known text, upper case, and
+// where it ends.
+std::pair<std::string, std::size_t> keyword_from(const std::string & text, std::size_t at)
+{
+    while (at < text.size() && !keyword_character(text[at])) at++;
+    std::string keyword;
+    for (; at < text.size() && keyword_character(text[at]); at++)
+        keyword +=
+            static_cast<char>(text[at] >= 'a' && text[at] <= 'z' ? text[at] - 'a' + 'A' : text[at]);
+    return {keyword, at};
+}
+
+// The name of the item whose keyword ends at a position, the quoted text
+// that opens its brackets, or "" if it has none, and where the name ends.
+std::pair<std::string, std::size_t> name_after(const std::string & text, std::size_t at)
+{
+    const std::size_t start = at;
+    auto skip_spaces = [&]
+    {
+        while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) at++;
+    };
+    skip_spaces();
+    if (at >= text.size() || (text[at] != '[' && text[at] != '(')) return {"", start};
+    at++;
+    skip_spaces();
+    if (at >= text.size() || text[at] != '"') return {"", start};
+    const std::size_t close = text.find('"', at + 1);
+    if (close == std::string::npos) return {"", start};
+    return {text.substr(at + 1, close - at - 1), close + 1};
+}
+
+// Throw Error if the shapefile's .prj file, if it has one, gives a
+// geographic coordinate system, since the mesh is in x and y.
+void check_projection(const std::string & name)
+{
+    // the name without its extension, as shapelib opens the files
+    std::string base = name;
+    const std::size_t dot = base.find_last_of('.');
+    const std::size_t separator = base.find_last_of("/\\");
+    if (dot != std::string::npos && (separator == std::string::npos || dot > separator))
+        base.resize(dot);
+    std::ifstream file(base + ".prj");
+    if (!file) file.open(base + ".PRJ");
+    if (!file) return;
+    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    // UTF-16 text, as some programs write, read as its ASCII characters
+    text.erase(std::remove(text.begin(), text.end(), '\0'), text.end());
+    auto [keyword, end] = keyword_from(text, 0);
+    while (std::find(HOLDING_KEYWORDS.begin(), HOLDING_KEYWORDS.end(), keyword) !=
+           HOLDING_KEYWORDS.end())
+    {
+        // past the holding system's name, if it has one, to what it holds
+        std::tie(keyword, end) = keyword_from(text, name_after(text, end).second);
+    }
+    const std::string system = name_after(text, end).first;
+    if (std::find(GEOGRAPHIC_KEYWORDS.begin(), GEOGRAPHIC_KEYWORDS.end(), keyword) ==
+        GEOGRAPHIC_KEYWORDS.end())
+        return;
+    throw Error(message("the coordinates of ", name, " are geographic (",
+                        system.empty() ? keyword : system,
+                        "), in degrees; project them to a coordinate system in feet or "
+                        "meters"));
 }
 
 // Twice the signed area of a ring, positive if counterclockwise.
@@ -183,6 +266,7 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
     const std::unique_ptr<SHPInfo, ShapeFileClose> shapes(
         SHPOpenLL(name.c_str(), "rb", &file_hooks));
     if (!shapes) throw open_error(name);
+    check_projection(name);
     int shape_count = 0, shape_type = 0;
     SHPGetInfo(shapes.get(), &shape_count, &shape_type, nullptr, nullptr);
 

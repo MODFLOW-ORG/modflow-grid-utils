@@ -244,10 +244,11 @@ int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x,
    counterclockwise. Null and empty shapes are skipped. Each value is read
    from the .dbf field named, or is the number given if the field name is
    NULL or ""; a field of integers, decimals, or text that is a number can
-   be read, and a marker must be a whole number. Coordinates are taken as
-   given, in one projected coordinate system; the .prj file is not read. An
-   error if a file cannot be read, a field is not found, is not a number,
-   or has no value in a row with a shape, or a multipatch has triangles.
+   be read, and a marker must be a whole number. Coordinates must be
+   projected in feet or meters, and are taken as given without a .prj file.
+   An error if the .prj file gives a geographic coordinate system, a file
+   cannot be read, a field is not found, is not a number, or has no value in
+   a row with a shape, or a multipatch has triangles.
    *features is NULL after a failure. */
 int triangle_utils_shapefile_read(const char * name, const char * marker_field, int marker,
                                   const char * spacing_field, double spacing,

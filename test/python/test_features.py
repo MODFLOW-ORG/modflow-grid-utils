@@ -27,7 +27,8 @@ Cases:
                          does, with their z, from shapefiles of polygons with
                          holes, lines with z, and points, with integer,
                          decimal, and text fields and null shapes, and from
-                         multipatch rings;
+                         multipatch rings; a .prj file in latitude and
+                         longitude raises Error;
                          a missing field or file, a marker that is not whole,
                          and a multipatch of triangles raise.
   - test_c_api_features : the C API reads a shapefile's points, values, and
@@ -476,6 +477,19 @@ def test_read_shapefile(tmp_path):
         tu.read_shapefile(tmp_path / "points.shp", marker=1.5)
     with pytest.raises(tu.Error, match="cannot open the shapefile"):
         tu.read_shapefile(tmp_path / "none.shp")
+    # a .prj file of latitude and longitude, as geopandas writes it
+    geographic = tmp_path / "geographic.shp"
+    geopandas.GeoDataFrame(
+        geometry=[MultiPoint([(-89.4, 43.1)])], crs="EPSG:4326"
+    ).to_file(geographic)
+    with pytest.raises(tu.Error, match=r"are geographic \(.*\), in degrees"):
+        tu.read_shapefile(geographic)
+    # after a UTF-8 byte-order mark, which the process's locale may count as
+    # letters
+    prj = geographic.with_suffix(".prj")
+    prj.write_bytes(b"\xef\xbb\xbf" + prj.read_bytes())
+    with pytest.raises(tu.Error, match="are geographic"):
+        tu.read_shapefile(geographic)
 
     outer, inner, strip = 2, 3, 0
     ring = np.array([*square, square[0]], dtype=float)

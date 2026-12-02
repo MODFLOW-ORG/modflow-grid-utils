@@ -83,7 +83,8 @@ holes (-H). --marker, --feature-spacing, --attribute, and --area-limit set
 the values of the next shapefile, each a number, or else the name of a
 field of its .dbf file: the marker of the segments, the spacing of the
 points added along them, and a region's attribute and area limit (0, none).
-Coordinates are taken as given; the .prj file is not read.
+Coordinates must be in one projected coordinate system in feet or meters;
+a shapefile whose .prj file gives a geographic one is an error.
 
 Options:
   -h, --help                show this help

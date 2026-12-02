@@ -1412,8 +1412,9 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
     the library, without geopandas, as read_features() reads them.
 
     Each value is a number or the name of the .dbf field that holds it; a
-    marker must be a whole number. The .prj file is not read, so the
-    coordinates are taken as given."""
+    marker must be a whole number. The coordinates are taken as given, and
+    must be projected in feet or meters; a .prj file that gives a geographic
+    coordinate system raises Error."""
     arguments = []
     for value, whole in (
         (marker, True),
