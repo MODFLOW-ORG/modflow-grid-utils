@@ -121,6 +121,13 @@ In Python, with the module imported as \texttt{tu} (\texttt{import triangle\_uti
 
 \excerpt{generate}{valley.py}
 
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{generated_mesh.pdf}
+  \caption{Mesh generated for the example valley, colored by region. \textit{A}, the valley, with the river and its tributary, the lake, the rings around the three wells, and the windows of panels \textit{B}--\textit{D} (boxes). \textit{B}, the mesh around the well at x = \wellx~m and y = \welly~m. The ring around each well gives it triangles of no more than \wellarea~m$^2$ while the triangles around the ring grow to the size of those in the aquifer. \textit{C}, the mesh at the confluence, whose triangles are smallest along the streams and grow away from them. \textit{D}, the mesh on the lake's shore, whose triangles are no larger than \lakearea~m$^2$ in the lake}
+  \label{fig:generated}
+\end{figure}
+
 \subsection*{Features From a GIS}
 
 Features drawn in a GIS are read with \texttt{read\_features}, from a shapefile, GeoPackage, or GeoJSON file, a GeoDataFrame, or shapely geometries; it needs geopandas, installed with the module as triangle-utils[gis]. It returns each part of each feature, with the points the functions of this guide take, the row of the table it came from, and its marker, spacing, region attribute, and area limit, each given as a number or as the name of the column that holds it. A polygon's holes are returned as hole polygons, and every polygon's points run counterclockwise, as in valley.py, although a shapefile stores an outer boundary clockwise. The mesh is in x and y coordinates, so the features must be in a projected coordinate system. Features in a geographic coordinate system are an error, and features with no coordinate system are taken to be projected.
@@ -135,13 +142,6 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 \excerpt{shapefile}{valley_gis.py}
 
 \noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{generated_mesh.pdf}
-  \caption{Mesh generated for the example valley, colored by region. \textit{A}, the valley, with the river and its tributary, the lake, the rings around the three wells, and the windows of panels \textit{B}--\textit{D} (boxes). \textit{B}, the mesh around the well at x = \wellx~m and y = \welly~m. The ring around each well gives it triangles of no more than \wellarea~m$^2$ while the triangles around the ring grow to the size of those in the aquifer. \textit{C}, the mesh at the confluence, whose triangles are smallest along the streams and grow away from them. \textit{D}, the mesh on the lake's shore, whose triangles are no larger than \lakearea~m$^2$ in the lake}
-  \label{fig:generated}
-\end{figure}
 
 \section{Refining a Mesh}
 
@@ -223,7 +223,7 @@ The mesh of the Voronoi grid is generated and refined as before, with conforming
   \label{fig:voronoi}
 \end{figure}
 
-\subsection*{Triangle Grid}
+\subsection*{Grid of Triangles}
 
 A grid can also be made of the triangles themselves, centered on their centroids or their circumcenters. A circumcenter also gives faces perpendicular to the lines between centers, but it lies outside an obtuse triangle, so the obtuse triangles are refined and improved first. Either grid is written as the vertices and cells of a MODFLOW 6 DISV file.
 
@@ -316,7 +316,7 @@ The geometry is that of the valley, with the lake's shore and the fault added as
 
 A MODFLOW 6 model is layered with the same horizontal grid in each layer. The vertex discretization (DISV) takes the top of each cell and the bottom of each cell in each layer, and an IDOMAIN value for each cell in each layer, which marks it active, outside the model (0), or a vertical pass-through cell ($-1$), through which the cells above and below it are connected as if it were not there. triangle-utils takes the same arrays and returns them for DISV, with the DISU arrays of the same layers. In DISU each active cell is a node, numbered layer by layer, with its top, bottom, and area. A node is connected to the active cells beside it in its layer by the connections of Figure~\ref{fig:connections}. It is connected to the active cells above and below it, through any pass-through cells between, by a vertical connection. The distance (CL12) of that connection is half the node's thickness, and the area (HWVA) of that connection is the cell's area, as MODFLOW 6 connects the layers of DISV. A cell outside the model breaks the vertical connection. MODFLOW 6 does not take pass-through cells in DISU, so they are left out of the nodes, and the DISV and DISU of the same layers give the same heads.
 
-\subsection*{Elevations}
+\subsection*{Elevations and the Valley's Layers}
 
 Elevations are often known at points, such as the land surface from a digital elevation model or the base of a unit from boreholes. triangle-utils interpolates values given at the mesh's vertices linearly to each cell's center, over the triangle that contains it; a Voronoi cell is centered on a vertex and takes that vertex's value. A cell's top is the bottom of the cell above it, as in MODFLOW. A layer whose bottom is not below the surface above it is an error that names the cell and layer, unless a minimum thickness is given. Interpolated surfaces of a unit that pinches out can produce such a layer. When a minimum thickness is given, an active cell thinner than the minimum becomes a pass-through cell, so the units above and below the cell are connected through it. Where the cell's bottom is above its top, the bottom is moved up to the top, so the cell below does not overlap the cells above. The thickness of a cell outside the model or given as pass-through is not checked, but its bottom, which is the top of the cell below, must not be above its top.
 
