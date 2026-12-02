@@ -1,7 +1,9 @@
 /* The triangle-utils C API.
 
    Each function that can fail returns a status code; after a status other
-   than TRIANGLE_UTILS_OK, triangle_utils_last_error() gives the reason.
+   than TRIANGLE_UTILS_OK, triangle_utils_last_error() gives the reason,
+   and triangle_utils_warning() gives the input a call left out, such as a
+   feature outside the model domain.
    The version is the API version: before 1.0.0 a minor version may change
    the API incompatibly, and from 1.0.0 on only a major version does.
    Calls must not run concurrently, since Triangle keeps global state, and
@@ -77,6 +79,13 @@ typedef struct TriangleUtilsFeatures TriangleUtilsFeatures;
    string after a function that returns a status succeeded; valid until the
    next such call. */
 const char * triangle_utils_last_error(void);
+
+/* The number of warnings of the last function that returns a status. */
+int triangle_utils_warning_count(void);
+
+/* A warning of the last function that returns a status, or NULL if the
+   index is out of range; valid until the next such call. */
+const char * triangle_utils_warning(int index);
 
 /* The library's version, such as "0.1.0". */
 const char * triangle_utils_version(void);
@@ -246,7 +255,8 @@ int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x,
    NULL or ""; a field of integers, decimals, or text that is a number can
    be read, and a marker must be a whole number. Coordinates must be
    projected in feet or meters, and are taken as given without a .prj file.
-   An error if the .prj file gives a geographic coordinate system, a file
+   A warning if the .prj file gives a projected unit other than feet or
+   meters. An error if it gives a geographic coordinate system, a file
    cannot be read, a field is not found, is not a number, or has no value in
    a row with a shape, or a multipatch has triangles.
    *features is NULL after a failure. */
@@ -299,8 +309,9 @@ int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
    polygon, and has only the vertices its triangles use. Where segments
    repeat, including the pieces of split segments, the first one's marker is
    kept, and segments with marker 0 on the mesh's boundary get marker 1, as
-   Triangle gives them. The mesh has neighbors and segments. *mesh is NULL
-   after a failure. */
+   Triangle gives them. The mesh has neighbors and segments. A warning for
+   each line, hole polygon, ring, and point the mesh leaves out, outside the
+   polygons or inside a hole. *mesh is NULL after a failure. */
 int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double maximum_area,
                                  double minimum_angle, double merge_distance,
                                  int conforming_delaunay, TriangleUtilsMesh ** mesh);
@@ -445,7 +456,8 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
    reaches or RIV, in order, with the length of line in each; a cell the line
    enters twice appears twice, a part along a face is in the cell on the line's
    left, or on its right where none is on the left, and parts outside the grid
-   are left out. *cell_lengths is NULL after a failure. */
+   are left out, with a warning if no part is left. *cell_lengths is NULL after
+   a failure. */
 int triangle_utils_grid_line_cells(const TriangleUtilsGrid * grid, int point_count,
                                    const double * point_xy,
                                    TriangleUtilsCellLengths ** cell_lengths);
@@ -476,9 +488,9 @@ int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
                                             TriangleUtilsCellLengths ** cell_lengths);
 
 /* The cell containing each of point_count points, such as WEL or MAW wells, or
-   -1 outside the grid; a point on a face or corner is in the cell there with
-   the closest center, the lowest-numbered on a tie. cells has point_count
-   values. */
+   -1 outside the grid, with a warning; a point on a face or corner is in the
+   cell there with the closest center, the lowest-numbered on a tie. cells has
+   point_count values. */
 int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_count,
                                     const double * point_xy, int * cells);
 

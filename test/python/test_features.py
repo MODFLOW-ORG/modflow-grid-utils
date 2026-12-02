@@ -22,15 +22,16 @@ Cases:
   - test_multipatch    : a multipatch of rings is a polygon with a hole; one
                          of triangle strips raises ValueError.
   - test_crs           : a geographic CRS raises ValueError; a projected one
-                         or none is read.
+                         or none is read, and one in kilometers warns, also
+                         with a height as a compound CRS.
   - test_read_shapefile : the library's reader gives the features geopandas
                          does, with their z, from shapefiles of polygons with
                          holes, lines with z, and points, with integer,
                          decimal, and text fields and null shapes, and from
                          multipatch rings; a .prj file in latitude and
-                         longitude raises Error;
-                         a missing field or file, a marker that is not whole,
-                         and a multipatch of triangles raise.
+                         longitude raises Error, and one in kilometers
+                         warns; a missing field or file, a marker that is
+                         not whole, and a multipatch of triangles raise.
   - test_c_api_features : the C API reads a shapefile's points, values, and
                          z, none for a shapefile without it, and adds them to
                          geometry; wrong counts, null
@@ -44,6 +45,7 @@ Cases:
 
 import runpy
 import struct
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -337,6 +339,15 @@ def test_crs():
     projected = tu.read_features(frame.to_crs("EPSG:26916"))
     assert projected[0].points[0, 0] > 1000
     assert len(tu.read_features(geopandas.GeoDataFrame(geometry=point))) == 1
+    # a projected CRS in kilometers warns; one in US survey feet does not
+    utm = "+proj=utm +zone=16 +datum=NAD83 +units="
+    with pytest.warns(tu.TriangleUtilsWarning, match=r"are in kilometre \(1000"):
+        tu.read_features(frame.to_crs(utm + "km"))
+    with pytest.warns(tu.TriangleUtilsWarning, match="kilometre"):
+        tu.read_features(frame.to_crs(utm + "km +vunits=m"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tu.read_features(frame.to_crs(utm + "us-ft"))
 
 
 def test_bad_values():
@@ -490,6 +501,14 @@ def test_read_shapefile(tmp_path):
     prj.write_bytes(b"\xef\xbb\xbf" + prj.read_bytes())
     with pytest.raises(tu.Error, match="are geographic"):
         tu.read_shapefile(geographic)
+    # a .prj file in kilometers, as geopandas writes it
+    kilometers = tmp_path / "kilometers.shp"
+    geopandas.GeoDataFrame(
+        geometry=[MultiPoint([(300.0, 4775.0)])],
+        crs="+proj=utm +zone=16 +datum=NAD83 +units=km",
+    ).to_file(kilometers)
+    with pytest.warns(tu.TriangleUtilsWarning, match=r"\(1000 m\), not feet or meters"):
+        tu.read_shapefile(kilometers)
 
     outer, inner, strip = 2, 3, 0
     ring = np.array([*square, square[0]], dtype=float)

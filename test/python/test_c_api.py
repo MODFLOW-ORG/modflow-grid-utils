@@ -11,7 +11,8 @@ Cases:
   - test_license       : the license names CC0, and Triangle's copyright
                          names its author and its terms.
   - test_mesh          : a mesh of the unit square reports its counts and
-                         clears the last error of an earlier failure.
+                         clears the last error of an earlier failure, with
+                         no warnings.
   - test_empty_mesh    : a mesh with no vertices or triangles is valid.
   - test_mesh_error    : a clockwise triangle, a corner out of range, and a
                          vertex not finite are errors with their reason, and
@@ -27,7 +28,8 @@ Cases:
                          their counts, clockwise cells, centers, and sources;
                          wrong counts, a bad center, and null pointers are
                          invalid arguments, and the grid is null.
-  - test_grid_create   : a grid from arrays maps a line to its cells, and a
+  - test_grid_create   : a grid from arrays maps a line to its cells, warns
+                         of a line beyond it, and a
                          line along their face to both, marked shared; bad
                          offsets and null pointers are invalid arguments, and
                          the result is null.
@@ -135,6 +137,8 @@ def test_mesh(library):
     try:
         assert status == OK
         assert library.triangle_utils_last_error() == b""
+        assert library.triangle_utils_warning_count() == 0
+        assert library.triangle_utils_warning(0) is None
         vertex_count = ctypes.c_int(-1)
         triangle_count = ctypes.c_int(-1)
         status = library.triangle_utils_mesh_counts(
@@ -421,6 +425,27 @@ def test_grid_create(library):
     )
     assert status == OK
     try:
+        # a line beyond the square warns, until the next call
+        outside = (ctypes.c_double * 4)(2, 0.5, 3, 0.5)
+        result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+        status = library.triangle_utils_grid_line_cells(
+            grid, 2, outside, ctypes.byref(result)
+        )
+        assert status == OK
+        library.triangle_utils_cell_lengths_free(result)
+        assert library.triangle_utils_warning_count() == 1
+        assert library.triangle_utils_warning(0) == (
+            b"the line from (2, 0.5) meets no cell of the grid"
+        )
+        assert library.triangle_utils_warning(1) is None
+        count = ctypes.c_int()
+        assert (
+            library.triangle_utils_grid_counts(
+                grid, ctypes.byref(count), ctypes.byref(count), ctypes.byref(count)
+            )
+            == OK
+        )
+        assert library.triangle_utils_warning_count() == 0
         line = (ctypes.c_double * 4)(0, 0.5, 1, 0.5)
         result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
         status = library.triangle_utils_grid_line_cells(

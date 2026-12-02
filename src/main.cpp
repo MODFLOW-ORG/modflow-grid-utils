@@ -84,7 +84,9 @@ the values of the next shapefile, each a number, or else the name of a
 field of its .dbf file: the marker of the segments, the spacing of the
 points added along them, and a region's attribute and area limit (0, none).
 Coordinates must be in one projected coordinate system in feet or meters;
-a shapefile whose .prj file gives a geographic one is an error.
+a shapefile whose .prj file gives a geographic one is an error, and one in
+another projected unit a warning. A line, hole polygon, ring, or point
+outside the domain is left out with a warning.
 
 Options:
   -h, --help                show this help
@@ -329,9 +331,12 @@ public:
     explicit UsageError(const std::string & message) : std::runtime_error(message) {}
 };
 
-// Throw Error with the C API's reason if a call did not succeed.
+// Print the C API's warnings, and throw Error with its reason if a call did
+// not succeed.
 void check_status(int status)
 {
+    for (int index = 0; index < triangle_utils_warning_count(); index++)
+        std::cerr << PROGRAM << ": warning: " << triangle_utils_warning(index) << "\n";
     if (status != TRIANGLE_UTILS_OK) throw triangle_utils::Error(triangle_utils_last_error());
 }
 

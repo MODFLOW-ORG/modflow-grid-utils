@@ -98,6 +98,7 @@ void set_last_error(const char * reason)
 // Run an action and return its status, keeping the reason for an error.
 template <typename Action> int call(Action && action) noexcept
 {
+    triangle_utils::warnings().clear();
     try
     {
         action();
@@ -155,6 +156,18 @@ void check_count(int count, const char * name)
 const char * triangle_utils_last_error(void)
 {
     return last_error;
+}
+
+int triangle_utils_warning_count(void)
+{
+    return static_cast<int>(triangle_utils::warnings().size());
+}
+
+const char * triangle_utils_warning(int index)
+{
+    const auto & kept = triangle_utils::warnings();
+    if (index < 0 || static_cast<std::size_t>(index) >= kept.size()) return nullptr;
+    return kept[index].c_str();
 }
 
 const char * triangle_utils_version(void)

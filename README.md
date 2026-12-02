@@ -21,6 +21,13 @@ distances and widths of cell connections are in those units, and coordinates
 in degrees, such as WGS 84 latitude and longitude, give a mesh that means
 nothing.
 
+A feature outside the model domain is left out with a warning rather than an
+error, since a regional GIS layer of wells or rivers often covers more than
+the model: `generate` warns of each line, hole polygon, ring, and point outside
+the polygons or inside a hole, and the mapping functions of a line or
+point that meets no cell. A face line or polygon outside the mesh is still an
+error.
+
 ## Design
 
 The utilities are a C++20 library with a C API, so they can be called in
@@ -34,7 +41,9 @@ no other library or Python.
 
 `triangle_utils.h` declares the API and documents each function. A function
 that can fail returns a status code, and `triangle_utils_last_error()` gives
-the reason, which includes Triangle's own when it cannot mesh the input. A mesh
+the reason, which includes Triangle's own when it cannot mesh the input;
+`triangle_utils_warning_count()` and `triangle_utils_warning()` give the
+warnings of the last call, such as a feature outside the domain. A mesh
 is an opaque handle with create and free functions, and getters for its arrays.
 Geometry is a handle that polygons, hole polygons, holes, regions, points,
 lines, and rings are added to, each with its own spacing and marker where it
@@ -128,7 +137,8 @@ decimals, or text. `triangle_utils_geometry_add_features()` adds them to
 geometry, with points as vertices, regions, or holes, and
 `triangle_utils_features()` gives their points for the mapping functions.
 A shapefile whose `.prj` file gives a geographic coordinate system, in
-degrees, is an error; without a `.prj` file, its coordinates are taken as
+degrees, is an error, and one in a projected unit other than feet or meters,
+such as kilometers, warns; without a `.prj` file, its coordinates are taken as
 given.
 `triangle_utils_layers_point_cells()` and
 `triangle_utils_layers_line_cells()` map points and lines given with
@@ -178,7 +188,9 @@ into the library, and the package needs only NumPy. `read_features()`,
 which reads features from shapefiles, GeoPackages, GeoJSON, GeoDataFrames,
 and shapely geometries, also needs geopandas, an optional dependency
 (`pip install triangle-utils[gis]`); `read_shapefile()` reads shapefiles
-the same way through the library, without geopandas. `pixi run wheel`
+the same way through the library, without geopandas. The library's warnings
+are raised with `warnings.warn` as `TriangleUtilsWarning`, and the program
+prints them to standard error. `pixi run wheel`
 builds the wheel for
 this platform and the pixi environment's Python in `dist/`, to install with
 `pip install`. CI builds and tests a wheel for each of Linux

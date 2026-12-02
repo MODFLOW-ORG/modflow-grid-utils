@@ -16,6 +16,7 @@
 #include <sstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "error.hpp"
 #include "run_triangle.hpp"
@@ -535,6 +536,71 @@ double distance_to(const Point & point, const std::vector<Point> & chain, bool c
     return nearest;
 }
 
+// Warn of each line, hole polygon, ring, and point the mesh has no part of,
+// as one outside the polygons or inside a hole.
+void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point>> & circles,
+                  const Mesh & mesh, double tolerance)
+{
+    // the mesh's vertices and segment middles, by x
+    std::vector<Point> vertices = mesh.vertices;
+    std::vector<Point> middles;
+    for (const auto & segment : mesh.segments)
+    {
+        const Point & a = mesh.vertices[segment[0]];
+        const Point & b = mesh.vertices[segment[1]];
+        middles.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+    }
+    const auto by_x = [](const Point & a, const Point & b) { return a.x < b.x; };
+    std::sort(vertices.begin(), vertices.end(), by_x);
+    std::sort(middles.begin(), middles.end(), by_x);
+    // twice the merge tolerance, since merging moves a vertex up to it
+    const double reach = 2.0 * tolerance;
+    // whether a point of the sorted list within the chain's extent is on it
+    const auto meets =
+        [&](const std::vector<Point> & sorted, const std::vector<Point> & chain, bool closed)
+    {
+        Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
+        for (const Point & point : chain)
+        {
+            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+        }
+        auto it = std::lower_bound(sorted.begin(), sorted.end(), Point{low.x - reach, 0.0}, by_x);
+        for (; it != sorted.end() && it->x <= high.x + reach; ++it)
+        {
+            if (it->y < low.y - reach || it->y > high.y + reach) continue;
+            if (chain.size() == 1 ? std::hypot(it->x - chain[0].x, it->y - chain[0].y) <= reach
+                                  : distance_to(*it, chain, closed) <= reach)
+                return true;
+        }
+        return false;
+    };
+    const auto warn_chain = [&](const char * what, std::size_t item, const Point & point)
+    {
+        std::ostringstream near;
+        near << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
+        warn(what, " ", item, " near ", near.str(),
+             " is outside the polygons or inside a hole, and is left out of the mesh");
+    };
+    // whether a point is a vertex of the mesh
+    const auto kept = [&](const Point & point) { return meets(vertices, {point}, false); };
+    // a vertex of the chain in the mesh before its segments, which can be many
+    const auto chain_meets = [&](const std::vector<Point> & chain, bool closed)
+    { return std::any_of(chain.begin(), chain.end(), kept) || meets(middles, chain, closed); };
+    for (std::size_t line = 0; line < geometry.lines.size(); line++)
+        if (!chain_meets(geometry.lines[line].points, false))
+            warn_chain("line", line, geometry.lines[line].points[0]);
+    for (std::size_t hole = 0; hole < geometry.hole_polygons.size(); hole++)
+        if (!chain_meets(geometry.hole_polygons[hole].points, true))
+            warn_chain("hole polygon", hole, geometry.hole_polygons[hole].points[0]);
+    for (std::size_t ring = 0; ring < circles.size(); ring++)
+        // its center is a vertex, and its region seeds the area around it
+        if (!kept(geometry.rings[ring].center) && !chain_meets(circles[ring], true))
+            warn_chain("ring", ring, geometry.rings[ring].center);
+    for (std::size_t point = 0; point < geometry.points.size(); point++)
+        if (!kept(geometry.points[point])) warn_chain("point", point, geometry.points[point]);
+}
+
 } // namespace
 
 std::vector<Point> densify(const Chain & chain, bool closed)
@@ -654,6 +720,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     std::vector<int> fixed;
     std::vector<Point> holes = geometry.holes;
     std::vector<Region> regions = geometry.regions;
+    std::vector<std::vector<Point>> circles;
 
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
     {
@@ -705,6 +772,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                               item.center.y + item.radius * std::sin(angle)});
         }
         builder.add_chain(circle, true, item.marker);
+        circles.push_back(circle);
         fixed.push_back(builder.add_vertex(item.center));
         regions.push_back({item.center, item.attribute, item.area_limit});
     }
@@ -929,6 +997,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                         });
             }
     }
+    warn_outside(geometry, circles, mesh, tolerance);
     return mesh;
 }
 

@@ -74,7 +74,8 @@ Cases:
   - test_cells         : a line across the box and the box's boundary print
                          their cells, numbered from 1, whose lengths sum to
                          the line's length in the box and to the boundary's,
-                         and points print their cells, 0 outside the box;
+                         and points print their cells, 0 outside the box,
+                         with a warning;
                          with -s, the boundary's cells are marked not shared,
                          and an edge two triangles share is in both, shared.
   - test_cells_errors  : a bad line file and a marker no segment has exit 1
@@ -946,8 +947,11 @@ def test_cells(tmp_path):
     assert all(1 <= cell <= vertex_total for cell, _, _ in cells)
     # a point of the box's corner and one outside it
     (tmp_path / "points.txt").write_text("0 0\n5 5\n")
-    status, output, _ = run("cells", "-p", str(tmp_path / "points.txt"), f"{base}.1")
+    status, output, errors = run(
+        "cells", "-p", str(tmp_path / "points.txt"), f"{base}.1"
+    )
     assert status == 0
+    assert errors.endswith("warning: point 1 at (5, 5) is outside the grid\n")
     rows = [line.split() for line in output.splitlines()[1:]]
     assert [row[0] for row in rows] == ["1", "2"]
     assert int(rows[0][1]) >= 1

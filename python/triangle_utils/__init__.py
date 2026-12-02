@@ -9,6 +9,8 @@ given in the form FloPy's DISV package takes.
 import ctypes
 import itertools
 import os
+import sys
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -24,6 +26,7 @@ from ._library import (
     LAYERS_POINTER,
     MESH_POINTER,
     OK,
+    TriangleUtilsWarning,
     load,
 )
 
@@ -42,6 +45,7 @@ __all__ = [
     "LayerCells",
     "Layers",
     "Mesh",
+    "TriangleUtilsWarning",
     "barrier_pairs",
     "cells_along_line",
     "cells_at_points",
@@ -77,13 +81,32 @@ def _api():
     return _library
 
 
+_PACKAGE = os.path.dirname(os.path.abspath(__file__))
+
+
 class Error(RuntimeError):
     """An error the library reports, with its reason."""
 
 
+def _caller_level():
+    # the stack level of the first frame outside the package
+    level = 1
+    frame = sys._getframe(1)
+    while frame is not None and os.path.abspath(frame.f_code.co_filename).startswith(
+        _PACKAGE + os.sep
+    ):
+        frame = frame.f_back
+        level += 1
+    return level
+
+
 def _check(status):
+    api = _api()
     if status != OK:
-        raise Error(_api().triangle_utils_last_error().decode())
+        raise Error(api.triangle_utils_last_error().decode())
+    for index in range(api.triangle_utils_warning_count()):
+        message = api.triangle_utils_warning(index).decode()
+        warnings.warn(message, TriangleUtilsWarning, stacklevel=_caller_level())
 
 
 # _doubles and _ints return the array with its pointer: the array must be kept
@@ -451,11 +474,15 @@ def generate(
     merge_distance=0.0,
     conforming_delaunay=False,
 ):
-    """Mesh the geometry; a limit of 0 is no limit."""
+    """Mesh the geometry; a limit of 0 is no limit. Warns of each line, hole
+    polygon, ring, and point outside the polygons or inside a hole,
+    which the mesh leaves out."""
     api = _api()
     geometry_handle = geometry._handle()
+    mesh_handle = MESH_POINTER()
     try:
-        mesh_handle = MESH_POINTER()
+        # checked inside, since a warning raised as an error leaves the mesh
+        # to free
         _check(
             api.triangle_utils_mesh_generate(
                 geometry_handle,
@@ -466,11 +493,9 @@ def generate(
                 ctypes.byref(mesh_handle),
             )
         )
-    finally:
-        api.triangle_utils_geometry_free(geometry_handle)
-    try:
         return _from_handle(mesh_handle)
     finally:
+        api.triangle_utils_geometry_free(geometry_handle)
         api.triangle_utils_mesh_free(mesh_handle)
 
 
@@ -783,8 +808,8 @@ def _cell_lengths(build):
     """The cell lengths a C API function returns."""
     api = _api()
     handle = CELL_LENGTHS_POINTER()
-    _check(build(ctypes.byref(handle)))
     try:
+        _check(build(ctypes.byref(handle)))
         count = ctypes.c_int()
         _check(api.triangle_utils_cell_lengths_count(handle, ctypes.byref(count)))
         cells, cell_pointer = _ints(np.zeros(count.value))
@@ -807,7 +832,7 @@ def cells_along_line(grid, line, both_sides=False):
     or RIV, in order, with the length of line in each; a part along a face two
     cells share is in the cell on the line's left, or with both_sides in both,
     the left first, marked shared, so a RIV, DRN, or GHB can be given to
-    both."""
+    both. Warns if the line meets no cell."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -846,8 +871,8 @@ def cells_on_segments(grid, mesh, marker, both_sides=False):
 
 def cells_at_points(grid, points):
     """The cell containing each (x, y) point, such as a WEL or MAW well, or -1
-    outside the grid; a point on a face or corner is in the cell there with the
-    closest center, the lowest-numbered on a tie."""
+    outside the grid, with a warning; a point on a face or corner is in the
+    cell there with the closest center, the lowest-numbered on a tie."""
     xy, point_pointer = _doubles(_rows(points, 2, "points", np.float64))
     cells, cell_pointer = _ints(np.zeros(len(xy)))
     api = _api()
@@ -879,8 +904,8 @@ def _cell_pairs(build):
     function."""
     api = _api()
     handle = CELL_PAIRS_POINTER()
-    _check(build(ctypes.byref(handle)))
     try:
+        _check(build(ctypes.byref(handle)))
         count = ctypes.c_int()
         _check(api.triangle_utils_cell_pairs_count(handle, ctypes.byref(count)))
         left, left_pointer = _ints(np.zeros(count.value))
@@ -904,7 +929,8 @@ def barrier_pairs(grid, line):
     nearest that cell, first. A line that ends on its first point is closed.
     An error if the line runs along a connection or through the center of a
     cell with a connection it meets, as a line through the cells' centers in
-    a Voronoi grid does, or the grid's cells cannot be connected."""
+    a Voronoi grid does, or the grid's cells cannot be connected; a warning
+    if it meets no cell."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -1208,7 +1234,7 @@ class Layers:
         ends; a point on a face or corner is in the cell there with the closest
         center, the lowest-numbered on a tie, and one on a bottom in the layer
         above it; a layer without thickness holds it only where no layer with
-        thickness does."""
+        thickness does. Warns of each point outside the grid or the layers."""
         xyz, point_pointer = _doubles(_rows(points, 3, "points", np.float64))
         found, found_pointer = _ints(np.zeros(len(xyz)))
         api = _api()
@@ -1227,8 +1253,8 @@ class Layers:
         """The cells in the layers along a line of (x, y, z) points, such as a
         well screen, in order, with the length of line in each, in three
         dimensions; the line crosses into the next layer at a bottom, and
-        parts outside the grid or the layers are left out. Otherwise as
-        cells_along_line()."""
+        parts outside the grid or the layers are left out, with a warning if
+        the line meets no cell. Otherwise as cells_along_line()."""
         points, point_pointer = _doubles(_rows(line, 3, "line", np.float64))
         api = _api()
         handle = self._handle()
@@ -1414,7 +1440,7 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
     Each value is a number or the name of the .dbf field that holds it; a
     marker must be a whole number. The coordinates are taken as given, and
     must be projected in feet or meters; a .prj file that gives a geographic
-    coordinate system raises Error."""
+    coordinate system raises Error, and one in another projected unit warns."""
     arguments = []
     for value, whole in (
         (marker, True),
@@ -1429,12 +1455,12 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
             arguments += [None, _int(number, "marker") if whole else number]
     api = _api()
     handle = FEATURES_POINTER()
-    _check(
-        api.triangle_utils_shapefile_read(
-            os.fsencode(name), *arguments, ctypes.byref(handle)
-        )
-    )
     try:
+        _check(
+            api.triangle_utils_shapefile_read(
+                os.fsencode(name), *arguments, ctypes.byref(handle)
+            )
+        )
         feature_count = ctypes.c_int()
         point_count = ctypes.c_int()
         _check(

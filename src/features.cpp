@@ -466,10 +466,19 @@ void check_layers(const Grid & grid, const Layers & layers)
                             grid.cells.size()));
 }
 
-} // namespace
+// A point as "(x, y)", with the digits that locate it in projected
+// coordinates.
+std::string located(const Point & point)
+{
+    std::ostringstream text;
+    text << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
+    return text.str();
+}
 
-std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line,
-                                         bool both_sides)
+// The parts of a line in the cells, as cells_along_line() without its
+// warning.
+std::vector<CellLength> parts_along(const Grid & grid, const std::vector<Point> & line,
+                                    bool both_sides)
 {
     check_grid(grid);
     check_line(line);
@@ -482,6 +491,26 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
         add_parts(finder, line[i], line[i + 1], distance, parts, outside, both_sides);
         distance += std::hypot(line[i + 1].x - line[i].x, line[i + 1].y - line[i].y);
     }
+    return parts;
+}
+
+// Whether a line of one point repeated is in a cell, as a line of no
+// length has no parts.
+bool point_line_in(const Grid & grid, const std::vector<Point> & line)
+{
+    for (const Point & point : line)
+        if (point.x != line.front().x || point.y != line.front().y) return false;
+    return CellFinder(grid).closest_cell_at(line.front()) >= 0;
+}
+
+} // namespace
+
+std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Point> & line,
+                                         bool both_sides)
+{
+    auto parts = parts_along(grid, line, both_sides);
+    if (parts.empty() && !point_line_in(grid, line))
+        warn("the line from ", located(line.front()), " meets no cell of the grid");
     return parts;
 }
 
@@ -638,7 +667,12 @@ std::vector<int> cells_at_points(const Grid & grid, const std::vector<Point> & p
             throw Error(message("point ", point, " is not finite"));
     const CellFinder finder(grid);
     std::vector<int> cells;
-    for (const Point & point : points) cells.push_back(finder.closest_cell_at(point));
+    for (std::size_t point = 0; point < points.size(); point++)
+    {
+        cells.push_back(finder.closest_cell_at(points[point]));
+        if (cells.back() < 0)
+            warn("point ", point, " at ", located(points[point]), " is outside the grid");
+    }
     return cells;
 }
 
@@ -657,6 +691,9 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
         const int cell = finder.closest_cell_at({point.x, point.y});
         const int layer = cell < 0 ? -1 : layer_at(layers, cell, point.z);
         cells.push_back(layer < 0 ? -1 : layer * layers.cell_count + cell);
+        if (cells.back() < 0)
+            warn("point ", cells.size() - 1, " at ", located({point.x, point.y}), " and elevation ",
+                 point.z, " is outside the grid or the layers");
     }
     return cells;
 }
@@ -675,6 +712,8 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
     std::vector<CellLength> parts;
     double distance = 0.0;
     bool outside = true;
+    // whether a point or part is in the grid
+    bool met = false;
     for (std::size_t i = 0; i + 1 < line.size(); i++)
     {
         const Point3 & p = line[i];
@@ -685,6 +724,7 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
         {
             // vertical, such as a well screen
             const int cell = finder.closest_cell_at({p.x, p.y});
+            met = met || cell >= 0;
             if (cell < 0)
                 outside = true;
             else if (length > 0.0)
@@ -696,6 +736,7 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
             for (std::size_t j = 0; j + 1 < at.size(); j++)
             {
                 const int cell = part_cell(finder, {p.x, p.y}, {q.x, q.y}, at[j], at[j + 1]);
+                met = met || cell >= 0;
                 if (cell < 0)
                     outside = true;
                 else
@@ -706,6 +747,12 @@ std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers &
         }
         distance += length;
     }
+    // a line in the grid but above or below the layers meets no cell of
+    // them; one of no length, as a point, only if that point is outside them
+    const int first = finder.closest_cell_at({line.front().x, line.front().y});
+    if (parts.empty() && (!met || distance > 0.0 || layer_at(layers, first, line.front().z) < 0))
+        warn("the line from ", located({line.front().x, line.front().y}),
+             " meets no cell of the grid or the layers");
     return parts;
 }
 
@@ -753,15 +800,6 @@ void add_crossing(std::map<std::pair<int, int>, Crossings> & crossings, std::siz
     }
     if (found.count == 0 || start < found.pair.start) found.pair.start = start;
     found.count++;
-}
-
-// A point as "(x, y)", with the digits that locate it in projected
-// coordinates.
-std::string located(const Point & point)
-{
-    std::ostringstream text;
-    text << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
-    return text.str();
 }
 
 [[noreturn]] void center_on_line(std::size_t cell, const Point & center)
@@ -881,6 +919,8 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
         if (found.count % 2 == 1) ordered.push_back(found.pair);
     std::stable_sort(ordered.begin(), ordered.end(),
                      [](const CellPair & x, const CellPair & y) { return x.start < y.start; });
+    if (ordered.empty() && parts_along(grid, line, false).empty() && !point_line_in(grid, line))
+        warn("the line from ", located(line.front()), " meets no cell of the grid");
     return ordered;
 }
 
