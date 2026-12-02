@@ -51,6 +51,13 @@ constexpr double FACE_MINIMUM_ANGLE = 35.0;
 // to meet, so the corner shares one rather than leaving two slivers
 constexpr double FACE_CROSS_MARGIN = 10.0;
 
+// the largest corner, in degrees, that shares its inside vertex; nearer
+// straight, the vertex's direction is lost to round-off
+constexpr double SHARED_MAXIMUM_ANGLE = 170.0;
+// the turn, in degrees, under which a point of a face line or polygon is
+// taken to be on a straight run and dropped
+constexpr double STRAIGHT_ANGLE = 0.01;
+
 // the distance from a face line or polygon, in radii of its vertex pairs,
 // within which other free vertices are removed; the pairs are one radius
 // from the line's piece ends
@@ -351,6 +358,14 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
     mesh = std::move(kept);
 }
 
+// A piece end or middle, and the distance within which no other vertex may
+// be, or the face line or polygon leaves the faces there.
+struct FaceCheck
+{
+    Point point;
+    double radius = 0.0;
+};
+
 // The vertex pairs that put a face line or polygon on Voronoi faces. Each
 // segment is cut into pieces no longer than the spacing, and each piece gets a
 // pair mirrored across its middle, each as far from both its ends as the
@@ -358,15 +373,6 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
 // line. Where the vertices inside a corner would meet or cross, as at a corner
 // of 90 degrees or less, the two edges share one; an open line's ends get a
 // vertex beyond them, so its faces stop there.
-// A point that no vertex of the mesh may be nearer than its radius to, or a
-// face line or polygon leaves the faces there: each piece end, and each
-// piece's middle.
-struct FaceCheck
-{
-    Point point;
-    double radius = 0.0;
-};
-
 std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * what,
                                  std::size_t item, std::vector<FaceCheck> & checks)
 {
@@ -377,6 +383,23 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
     // a polygon closed by repeating its first point, as a shapefile's is
     if (closed && p.size() > 3 && p.front().x == p.back().x && p.front().y == p.back().y)
         p.pop_back();
+    // points where the line goes on straight, as a straight fault digitized
+    // finely has, so its pieces are cut from the whole straight run
+    for (std::size_t i = closed ? 0 : 1;
+         p.size() > (closed ? 3u : 2u) && i < (closed ? p.size() : p.size() - 1);)
+    {
+        const std::size_t m = p.size();
+        const Point & a = p[(i + m - 1) % m];
+        const Point & c = p[i];
+        const Point & b = p[(i + 1) % m];
+        const double ax = c.x - a.x, ay = c.y - a.y, bx = b.x - c.x, by = b.y - c.y;
+        const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+        if (la > 0.0 && lb > 0.0 &&
+            (ax * bx + ay * by) / (la * lb) > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
+            p.erase(p.begin() + static_cast<std::ptrdiff_t>(i));
+        else
+            i++;
+    }
     const std::size_t n = p.size();
     const double radius = chain.spacing / std::sqrt(2.0);
     const auto unit = [&](const Point & from, const Point & to)
@@ -420,7 +443,10 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
                                 " degrees, but it must be at least ", FACE_MINIMUM_ANGLE));
         const bool cross = pair_angle((i + n - 1) % n) + pair_angle(i) >
                            angle - FACE_CROSS_MARGIN * std::numbers::pi / 180.0;
-        if (angle > std::numbers::pi / 2.0 + SAME_ANGLE && !cross) continue;
+        // a nearly straight corner has no vertex inside it to share
+        if ((angle > std::numbers::pi / 2.0 + SAME_ANGLE && !cross) ||
+            angle > SHARED_MAXIMUM_ANGLE * std::numbers::pi / 180.0)
+            continue;
         const double bx = u1.x + u2.x, by = u1.y + u2.y;
         const double b = std::hypot(bx, by);
         sharp[i] = true;

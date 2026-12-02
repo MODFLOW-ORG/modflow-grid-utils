@@ -36,22 +36,23 @@ coordinates that differ in their last digits match), and conforming Delaunay
 triangles if a Voronoi grid will follow. The mesh covers the polygons, less
 everything inside a hole polygon, including polygons, lines, and rings there. A
 region's attribute and limit spread only up to segments, so a line across a
-polygon, or a ring, needs a region on each side.
+polygon, or a ring, needs a region on each side. Where segments repeat, the
+first one's marker is kept, and segments with marker 0 on the mesh's boundary
+get marker 1, as Triangle gives them.
 `triangle_utils_geometry_add_face_line()` and `_add_face_polygon()` add a
 line or polygon that the faces of the mesh's Voronoi grid follow, such as a
 fault for HFB or a lake's shore, from fixed vertex pairs mirrored across it
 about a spacing apart; it is not a segment, and the free vertices near it are
 removed and the rest meshed again without refinement. Meshing fails, saying
 where, if it leaves the faces, as where it comes within about two spacings of
-another, a segment, or a point, or has a corner under 35 degrees. Where
-segments repeat, the first one's marker is kept, and segments with marker 0 on
-the mesh's boundary get marker 1, as Triangle gives them.
-`triangle_utils_mesh_refine()` refines a mesh by its area limits, a maximum
-area, and a minimum and maximum angle, keeping the segments, triangle
-attributes, and area limits set by `triangle_utils_mesh_set_segments()`,
-`_set_triangle_attributes()`, and `_set_area_limits()`; its triangles must not
-overlap, and each segment must be an edge. Triangle can reach a maximum angle
-of about 95 to 100 degrees, not 90, so a set number of splits stops it, and
+another, a segment, or a point, or has a corner under 35 degrees.
+`triangle_utils_mesh_refine()` refines a
+mesh by its area limits, a maximum area, and a minimum and maximum angle,
+keeping the segments, triangle attributes, and area limits set by
+`triangle_utils_mesh_set_segments()`, `_set_triangle_attributes()`, and
+`_set_area_limits()`; its triangles must not overlap, and each segment must be
+an edge. Triangle can reach a maximum angle of about 95 to 100 degrees, not 90,
+so a set number of splits stops it, and
 `triangle_utils_mesh_count_angles_over()` tells what is left. Refining gives
 boundary segments with marker 0 the marker 1, as generating does. Refining
 keeps triangle attributes and per-triangle area limits exact only where
@@ -67,21 +68,22 @@ boundary is centered on its edge, and is not convex where the boundary turns
 inward; a cell on a segment inside the mesh, such as a lake's shore, spans both
 sides and takes the attributes of the side with most of its area.
 `triangle_utils_mesh_triangle_grid()` makes the triangles the cells, centered
-on their centroids or circumcenters. `triangle_utils_mesh_hybrid_grid()` keeps
-Voronoi cells only for the vertices given, such as those
-`triangle_utils_mesh_feature_vertices()` finds on and near the segments with
-given markers, and makes the triangles the cells elsewhere; a triangle between
-them gives up the corner nearest each Voronoi cell's vertex, up to the
-midpoints of its edges or to its circumcenter, and the rest is one cell, whose
-connections need ghost nodes. The Voronoi cells grow past obtuse triangles, and
-`triangle_utils_grid_around_vertex()` tells which cells are around a vertex.
-Each grid lists each vertex once and each cell's corners clockwise, as MODFLOW
-6 DISV does. `triangle_utils_grid_line_cells()` gives the cells along a line,
-such as a river, in order, with the length of line in each, for stream reaches;
-a part along a face is in the cell on the line's left, or on its right where
-none is on the left. `triangle_utils_grid_segment_cells()` gives the cells on a
-mesh's segments with a marker, such as a boundary, each once, with the length
-of segment in each, for boundary conductances, in the order the segments were
+on their centroids or circumcenters. `triangle_utils_mesh_hybrid_grid()`
+keeps Voronoi cells only for the vertices given, such as those
+`triangle_utils_mesh_feature_vertices()` finds on and near the segments
+with given markers, and makes the triangles the cells elsewhere; a triangle
+between them gives up the corner nearest each Voronoi cell's vertex, up to
+the midpoints of its edges or to its circumcenter, and the rest is one cell,
+whose connections need ghost nodes. The Voronoi cells grow past obtuse
+triangles, and `triangle_utils_grid_around_vertex()` tells which cells are
+around a vertex. Each grid lists each vertex once and each cell's corners
+clockwise, as MODFLOW 6 DISV does.
+`triangle_utils_grid_line_cells()` gives the cells along a line, such as a
+river, in order, with the length of line in each, for stream reaches; a part
+along a face is in the cell on the line's left, or on its right where none is
+on the left. `triangle_utils_grid_segment_cells()` gives the cells on a mesh's
+segments with a marker, such as a boundary, each once, with the length of
+segment in each, for boundary conductances, in the order the segments were
 digitized; a segment between two cells, as inside a triangle grid, is in only
 one of them. `triangle_utils_grid_line_cells_sides()` and
 `triangle_utils_grid_segment_cells_sides()` put such a part in both cells
@@ -90,53 +92,56 @@ shared, so a river, drain, or general-head boundary along a face can be given
 to both cells and its conductance split between them.
 `triangle_utils_grid_point_cells()` gives the cell containing each point, such
 as a well, or for a point on a face or corner the cell there with the closest
-center. `triangle_utils_grid_connections()` gives, for each face two cells
-share at two common corners, the distance from each center to the face along
-its normal, the face's width, and the direction of its normal, for MODFLOW DISU
-(CL12, HWVA, and ANGLDEGX); a center on a face or beyond it, as an obtuse
-triangle's circumcenter, is an error. `triangle_utils_grid_layers()` gives a
-grid layers, from the top of each cell, the bottom of each cell in each layer,
-and IDOMAIN, and returns the DISV IDOMAIN, with an active cell thinner than a
-minimum thickness made a pass-through cell, and the DISU nodes and connections,
-which connect through pass-through cells as MODFLOW 6 does in DISV, and which
+center. `triangle_utils_grid_connections()` gives, for each face
+two cells share at two common corners, the distance from each center to the face along its normal,
+the face's width, and the direction of its normal, for MODFLOW DISU (CL12,
+HWVA, and ANGLDEGX); a center on a face or beyond it, as an obtuse triangle's
+circumcenter, is an error. `triangle_utils_grid_layers()` gives a grid layers,
+from the top of each cell, the bottom of each cell in each layer, and IDOMAIN,
+and returns the DISV IDOMAIN, with an active cell thinner than a minimum
+thickness made a pass-through cell, and the DISU nodes and connections, which
+connect through pass-through cells as MODFLOW 6 does in DISV, and which
 are an error, on the first DISU call, for a grid whose cells cannot be
-connected; `triangle_utils_layers_with_elevations()` gives the same layers with
-new elevations, from the IDOMAIN and minimum thickness they were given, so thin
-cells pass through, cells no longer thin are restored, and the DISU data follow
-the elevations, which editing TOP and BOT in DISU input does not do;
-`triangle_utils_grid_vertex_values()` interpolates values at the mesh's
-vertices, such as elevations, to the cell centers. In Python, `layer_grid()`
-returns them with the arguments of FloPy's DISV and DISU packages, and the
-layers' `with_elevations()` gives them with new elevations.
-`triangle_utils_shapefile_read()` reads a shapefile's features, one for each
-part of each point, line, polygon, or multipatch ring, with a polygon's holes
-as hole polygons and every polygon counterclockwise, skipping null shapes; each
-feature's marker, spacing, region attribute, and area limit is a number or
-comes from a field of the `.dbf` file, which may hold integers, decimals, or
-text. `triangle_utils_geometry_add_features()` adds them to geometry, with
-points as vertices, regions, or holes, and `triangle_utils_features()` gives
-their points for the mapping functions. Coordinates are taken as given; the
-`.prj` file is not read. `triangle_utils_layers_point_cells()` and
+connected; `triangle_utils_layers_with_elevations()` gives the same layers
+with new elevations, from the IDOMAIN and minimum thickness they were given,
+so thin cells pass through, cells no longer thin are restored, and the DISU
+data follow the elevations, which editing TOP and BOT in DISU input does not
+do; `triangle_utils_grid_vertex_values()` interpolates values at the mesh's
+vertices, such as elevations, to the cell centers. In Python,
+`layer_grid()` returns them with the arguments of FloPy's DISV and DISU
+packages, and the layers' `with_elevations()` gives them with new
+elevations. `triangle_utils_shapefile_read()` reads a shapefile's features,
+one for each part of each point, line, polygon, or multipatch ring, with a
+polygon's holes as hole polygons and every polygon counterclockwise, skipping
+null shapes; each feature's marker, spacing, region attribute, and area limit
+is a number or comes from a field of the `.dbf` file, which may hold integers,
+decimals, or text. `triangle_utils_geometry_add_features()` adds them to
+geometry, with points as vertices, regions, or holes, and
+`triangle_utils_features()` gives their points for the mapping functions.
+Coordinates are taken as given; the `.prj` file is not read.
+`triangle_utils_layers_point_cells()` and
 `triangle_utils_layers_line_cells()` map points and lines given with
-elevations, such as well screens, to the cells of the layers that hold them, a
-line split at each bottom with lengths in three dimensions, and
+elevations, such as well screens, to the cells of the layers that hold them,
+a line split at each bottom with lengths in three dimensions, and
 `triangle_utils_layers_cell_nodes()` gives each cell's DISU node;
 `triangle_utils_features_z()` gives the elevations of a shapefile's features.
 In Python, the layers' `cells_at_points()` and `cells_along_line()` give the
 layer, cell, and DISU node of each, and their `cellids()` give them as FloPy's
 DISV or DISU cellids, zero based or one based; a feature's `z` holds its
-elevations. `triangle_utils_layers_ghost_node_count()` and
-`triangle_utils_layers_ghost_nodes()` give the ghost nodes of the GNC package
-for a grid whose centers are not on lines normal to their faces, as in a
-triangle grid on centroids: one for each such horizontal connection between
-active cells, in one of its cells, on the line through the other center normal
-to the face, with two contributing cells and their weights, so the flow of a
-linear head is exact. A Voronoi grid needs none. In Python, the layers'
-`ghost_nodes()` gives them, and its `gncdata()` gives the rows of FloPy's GNC
-package. `triangle_utils_grid_create()` makes a grid from a caller's arrays.
-The API also returns the versions of triangle-utils and Triangle, the license,
-and Triangle's copyright notice. Calls must not run concurrently, since
-Triangle keeps global state.
+elevations.
+`triangle_utils_layers_ghost_node_count()` and
+`triangle_utils_layers_ghost_nodes()` give the ghost nodes of the GNC
+package for a grid whose centers are not on lines normal to their faces, as
+in a triangle grid on centroids: one for each such horizontal connection
+between active cells, in one of its cells, on the line through the other
+center normal to the face, with two contributing cells and their weights,
+so the flow of a linear head is exact. A Voronoi grid needs none. In
+Python, the layers' `ghost_nodes()` gives them, and its `gncdata()` gives
+the rows of FloPy's GNC package.
+`triangle_utils_grid_create()` makes a grid from a caller's
+arrays. The API also returns the versions of triangle-utils and
+Triangle, the license, and Triangle's copyright notice. Calls must not run
+concurrently, since Triangle keeps global state.
 
 ## User guide
 

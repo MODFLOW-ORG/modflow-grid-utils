@@ -817,13 +817,16 @@ TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
     const double turn = 95.0 * std::numbers::pi / 180.0;
     const std::vector<Point> obtuse{
         {200, 100}, {500, 100}, {500 - 300 * std::cos(turn), 100 + 300 * std::sin(turn)}};
-    // a polygon closed by repeating its first point, as a shapefile's is
+    // a polygon closed by repeating its first point, as a shapefile's is, and
+    // a straight fault digitized every 5, which had Triangle loop forever
     std::vector<Point> repeated = lake;
     repeated.push_back(lake.front());
+    std::vector<Point> dense;
+    for (int k = 0; k <= 80; k++) dense.push_back({200.0 + 5.0 * k, 300.0 + 0.3 * k});
     for (const auto & [chain, closed] :
          {std::pair{fault, false}, std::pair{lake, true}, std::pair{clockwise, true},
           std::pair{zigzag, false}, std::pair{curve, false}, std::pair{obtuse, false},
-          std::pair{repeated, true}})
+          std::pair{repeated, true}, std::pair{dense, false}})
     {
         Geometry geometry;
         geometry.polygons.push_back({box, 50.0, 1});
