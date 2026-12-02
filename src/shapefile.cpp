@@ -3,6 +3,7 @@
 #include "shapefile.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -66,8 +67,9 @@ Error open_error(const std::string & name)
 // degrees: ESRI's and WKT 1's, and WKT 2's
 const std::vector<std::string> GEOGRAPHIC_KEYWORDS{"GEOGCS", "GEOGCRS", "GEOGRAPHICCRS", "GEODCRS",
                                                    "GEODETICCRS"};
-// those of a compound system, whose first part is the horizontal one
-const std::vector<std::string> COMPOUND_KEYWORDS{"COMPD_CS", "COMPOUNDCRS"};
+// those of a system that holds another first, the one checked: a compound
+// system's horizontal part, and the source of a bound system
+const std::vector<std::string> HOLDING_KEYWORDS{"COMPD_CS", "COMPOUNDCRS", "BOUNDCRS", "SOURCECRS"};
 
 // Whether a character is part of a keyword; ASCII only, since the locale
 // may count the bytes of a byte-order mark as letters.
@@ -88,14 +90,21 @@ std::pair<std::string, std::size_t> keyword_from(const std::string & text, std::
     return {keyword, at};
 }
 
-// The first quoted text from a position, and where it ends, or "" and the
-// end of the text.
-std::pair<std::string, std::size_t> quoted_from(const std::string & text, std::size_t at)
+// The name of the item whose keyword ends at a position, the quoted text
+// that opens its brackets, or "" if it has none.
+std::string name_after(const std::string & text, std::size_t at)
 {
-    const std::size_t open = text.find('"', at);
-    const std::size_t close = open == std::string::npos ? open : text.find('"', open + 1);
-    if (close == std::string::npos) return {"", text.size()};
-    return {text.substr(open + 1, close - open - 1), close + 1};
+    auto skip_spaces = [&]
+    {
+        while (at < text.size() && std::isspace(static_cast<unsigned char>(text[at]))) at++;
+    };
+    skip_spaces();
+    if (at >= text.size() || (text[at] != '[' && text[at] != '(')) return "";
+    at++;
+    skip_spaces();
+    if (at >= text.size() || text[at] != '"') return "";
+    const std::size_t close = text.find('"', at + 1);
+    return close == std::string::npos ? "" : text.substr(at + 1, close - at - 1);
 }
 
 // Throw Error if the shapefile's .prj file, if it has one, gives a
@@ -115,13 +124,15 @@ void check_projection(const std::string & name)
     // UTF-16 text, as some programs write, read as its ASCII characters
     text.erase(std::remove(text.begin(), text.end(), '\0'), text.end());
     auto [keyword, end] = keyword_from(text, 0);
-    auto [system, after] = quoted_from(text, end);
-    if (std::find(COMPOUND_KEYWORDS.begin(), COMPOUND_KEYWORDS.end(), keyword) !=
-        COMPOUND_KEYWORDS.end())
+    while (std::find(HOLDING_KEYWORDS.begin(), HOLDING_KEYWORDS.end(), keyword) !=
+           HOLDING_KEYWORDS.end())
     {
-        std::tie(keyword, end) = keyword_from(text, after);
-        std::tie(system, after) = quoted_from(text, end);
+        // past the holding system's name, if it has one, to what it holds
+        const std::string held = name_after(text, end);
+        const std::size_t past = held.empty() ? end : text.find('"', text.find('"', end) + 1) + 1;
+        std::tie(keyword, end) = keyword_from(text, past);
     }
+    const std::string system = name_after(text, end);
     if (std::find(GEOGRAPHIC_KEYWORDS.begin(), GEOGRAPHIC_KEYWORDS.end(), keyword) ==
         GEOGRAPHIC_KEYWORDS.end())
         return;
@@ -250,12 +261,12 @@ private:
 
 std::vector<Feature> read_shapefile(const std::string & name, const FeatureValues & values)
 {
-    check_projection(name);
     const SAHooks file_hooks = hooks();
     shapelib_message.clear();
     const std::unique_ptr<SHPInfo, ShapeFileClose> shapes(
         SHPOpenLL(name.c_str(), "rb", &file_hooks));
     if (!shapes) throw open_error(name);
+    check_projection(name);
     int shape_count = 0, shape_type = 0;
     SHPGetInfo(shapes.get(), &shape_count, &shape_type, nullptr, nullptr);
 

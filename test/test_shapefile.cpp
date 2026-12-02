@@ -397,12 +397,29 @@ TEST(Shapefile, GeographicCoordinatesAreAnError)
     EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (NAD83)"),
               std::string::npos);
+    // a bound system's source, and a compound system's unnamed first part
+    write_prj("BOUNDCRS[SOURCECRS[GEOGCRS[\"WGS 84\"]],TARGETCRS[GEOGCRS[\"x\"]]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (WGS 84)"),
+              std::string::npos);
+    write_prj("COMPOUNDCRS[\"a\",GEOGCRS[],VERTCRS[\"v\"]]");
+    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+                  .find("are geographic (GEOGCRS)"),
+              std::string::npos);
+    // a .prj without its shapefile cannot be opened
+    {
+        std::ofstream prj(folder / "alone.prj");
+        prj << "GEOGCS[\"GCS_WGS_1984\"]";
+    }
+    EXPECT_NE(error_of([&] { read_shapefile(folder / "alone", fields("", "", "", 0.0)); })
+                  .find("cannot open the shapefile"),
+              std::string::npos);
     write_prj("GEOGCS[]");
     EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (GEOGCS)"),
               std::string::npos);
     // UTF-16, and a name given with the .dbf's extension, as shapelib takes it
-    write_prj(std::string("\xFF\xFEG\0E\0O\0G\0C\0S\0[\0\"\0W\0\"\0]\0", 22));
+    write_prj(std::string("\xFF\xFEG\0E\0O\0G\0C\0S\0[\0\"\0W\0\"\0]\0", 24));
     EXPECT_NE(error_of([&] { read_shapefile(points + ".dbf", fields("", "", "", 0.0)); })
                   .find("are geographic (W)"),
               std::string::npos);
