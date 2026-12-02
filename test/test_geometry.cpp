@@ -269,7 +269,7 @@ TEST(Geometry, HolesThatCrossOrNestWarn)
     EXPECT_NEAR(total_area(mesh), 200.0 - 29.0, 1e-9);
 }
 
-TEST(Geometry, HolesThatTouchOrLieOutsideWarnOnlyIfTheyCross)
+TEST(Geometry, HolesThatMeetAtVerticesOrLieOutside)
 {
     Geometry geometry;
     geometry.polygons.push_back(square(0.0, 10.0));
