@@ -343,8 +343,9 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
                                        int * fixed_vertices);
 
 /* Smoothing for triangle_utils_mesh_improve(): toward the average of a
-   vertex's neighbors, of its triangles' centroids weighted by area, or a
-   fifth of the way to its Voronoi cell's centroid (Lloyd's algorithm). Add
+   vertex's neighbors, of its triangles' centroids weighted by area, or the
+   damping fraction of the way to its Voronoi cell's centroid (Lloyd's
+   algorithm). Add
    TRIANGLE_UTILS_FIX_NEIGHBORS to also fix the neighbors of fixed vertices,
    such as wells. */
 #define TRIANGLE_UTILS_LAPLACIAN 0
@@ -360,7 +361,8 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
    maximum_angle degrees (over 60 and under 180; 90 puts every circumcenter
    inside its triangle), or the smallest angle only if it is 0. A
    minimum_angle below the mesh's trades smaller angles for fewer over
-   maximum_angle. Sweeps stop after iterations, or when no vertex moves
+   maximum_angle. Voronoi smoothing moves a vertex damping (over 0, up to 1)
+   of the way to its centroid in a sweep. Sweeps stop after iterations, or when no vertex moves
    farther than tolerance times the mean edge length, or, for Voronoi
    smoothing, when the mean centroid offset of the vertices that move is at
    most tolerance; a Voronoi move does not widen the angle it subtends
@@ -370,7 +372,7 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
    what is left. *improved is NULL after a failure. */
 int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, double maximum_angle,
                                 double minimum_angle, int iterations, double tolerance,
-                                TriangleUtilsMesh ** improved);
+                                double damping, TriangleUtilsMesh ** improved);
 
 /* The mean and largest distance from a vertex inside a mesh to the centroid
    of its Voronoi cell, divided by the square root of the cell's area; 0

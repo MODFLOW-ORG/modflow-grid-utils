@@ -109,7 +109,16 @@ SIGNATURES = {
     "mesh_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_improve": (
         INT,
-        [MESH_POINTER, INT, DOUBLE, DOUBLE, INT, DOUBLE, ctypes.POINTER(MESH_POINTER)],
+        [
+            MESH_POINTER,
+            INT,
+            DOUBLE,
+            DOUBLE,
+            INT,
+            DOUBLE,
+            DOUBLE,
+            ctypes.POINTER(MESH_POINTER),
+        ],
     ),
     "mesh_centroid_offsets": (INT, [MESH_POINTER, DOUBLE_ARRAY, DOUBLE_ARRAY]),
     "mesh_voronoi": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),

@@ -91,8 +91,9 @@ segments bound them, since Triangle averages them across the edges it flips.
 edges, toward a maximum angle such as 90 degrees, without making the smallest
 angle smaller unless a smaller minimum angle is given; a mesh's fixed vertices,
 which `generate` sets to its point features and ring centers, do not move.
-Voronoi smoothing (Lloyd's algorithm) moves each free vertex a fifth of the way
-to its Voronoi cell's centroid in each sweep, without widening an angle
+Voronoi smoothing (Lloyd's algorithm) moves each free vertex a fraction of the
+way to its Voronoi cell's centroid in each sweep, 0.2 by default or 1 for the
+full step, without widening an angle
 opposite a boundary edge or segment past 90 degrees, so the moves keep a
 conforming Delaunay mesh's circumcenters inside it; it stops when the mean centroid offset of the
 vertices that move, the distance from a vertex to its cell's centroid over the

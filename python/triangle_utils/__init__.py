@@ -592,11 +592,13 @@ def improve(
     iterations=100,
     tolerance=1e-4,
     fix_neighbors=False,
+    damping=0.2,
 ):
     """Improve a mesh by moving the vertices that are not fixed and flipping
     edges; smoothing is "laplacian", "centroidal", or "voronoi" (Lloyd's
     algorithm, which stops when the mean centroid offset of the vertices
-    that move is at most the tolerance), a minimum angle of 0 keeps the
+    that move is at most the tolerance, each vertex moving damping of the way
+    to its centroid in a sweep, 1 for the full step), a minimum angle of 0 keeps the
     mesh's smallest angle from decreasing, and fix_neighbors also fixes the
     neighbors of fixed vertices, such as wells."""
     choices = {"laplacian": 0, "centroidal": 1, "voronoi": 2}
@@ -618,6 +620,7 @@ def improve(
                 minimum_angle,
                 iterations,
                 tolerance,
+                damping,
                 ctypes.byref(improved),
             )
         )

@@ -159,8 +159,8 @@ Options:
                             does not decrease); lower trades smaller angles
                             for fewer over the maximum angle
   -s, --smoothing <s>       laplacian (default), centroidal, or voronoi:
-                            a fifth of the way to each Voronoi cell's
-                            centroid per sweep (Lloyd's algorithm)
+                            toward each Voronoi cell's centroid (Lloyd's
+                            algorithm)
   -F, --fix-neighbors       also keep in place the neighbors of vertices
                             with a nonzero marker, such as wells
   -n, --iterations <n>      the most sweeps over the vertices (default 100)
@@ -168,6 +168,9 @@ Options:
                             the mean edge length, or, for voronoi, when the
                             mean centroid offset of the vertices that move
                             is at most t (default 1e-4)
+  -d, --damping <d>         the fraction of the way to its centroid a vertex
+                            moves in a voronoi sweep, over 0 and up to 1
+                            (default 0.2; 1 is Lloyd's full step)
 
 The voronoi smoothing reports the mean and largest centroid offset, the
 distance from a vertex to its Voronoi cell's centroid divided by the square
@@ -780,6 +783,7 @@ int improve_command(const std::vector<std::string> & arguments)
     int smoothing = TRIANGLE_UTILS_LAPLACIAN;
     int iterations = 100;
     double tolerance = 1e-4;
+    double damping = 0.2;
     bool fix_neighbors = false;
     std::vector<std::string> bases;
     Options options("improve", arguments);
@@ -816,6 +820,8 @@ int improve_command(const std::vector<std::string> & arguments)
             iterations = options.integer();
         else if (options.is("-t", "--tolerance"))
             tolerance = options.number();
+        else if (options.is("-d", "--damping"))
+            damping = options.number();
         else if (options.is_option())
             options.unknown();
         else
@@ -835,7 +841,7 @@ int improve_command(const std::vector<std::string> & arguments)
             triangle_utils_mesh_centroid_offsets(mesh.get(), &mean_before, &largest_before));
     check_status(triangle_utils_mesh_improve(
         mesh.get(), smoothing + (fix_neighbors ? TRIANGLE_UTILS_FIX_NEIGHBORS : 0), maximum_angle,
-        minimum_angle, iterations, tolerance, &improved));
+        minimum_angle, iterations, tolerance, damping, &improved));
     const MeshHandle result(improved);
     write_mesh(result.get(), output_base, vertices.first_number, {});
     std::cout << output_base << ": " << mesh_summary(result.get());

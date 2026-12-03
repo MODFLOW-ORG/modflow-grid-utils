@@ -11,7 +11,8 @@ Cases:
                          keeps the area, and does not move the ring's center.
   - test_voronoi_smoothing : Voronoi smoothing reduces the mean centroid
                          offset, keeps the area and a valid Voronoi grid,
-                         stops at the first sweep within the tolerance, adds
+                         stops at the first sweep within the tolerance,
+                         converges faster with the full step, adds
                          few angles over a maximum angle, and with
                          fix_neighbors does not move the ring center's
                          neighbors.
@@ -175,6 +176,13 @@ def test_voronoi_smoothing():
         )
     ]
     assert sweeps and 0 < sweeps[0] < 30
+    # the full step converges faster, and a damping out of range is an error
+    full = tu.improve(mesh, smoothing="voronoi", iterations=5, damping=1.0)
+    damped = tu.improve(mesh, smoothing="voronoi", iterations=5, tolerance=0.0)
+    assert tu.centroid_offsets(full)[0] < tu.centroid_offsets(damped)[0]
+    assert len(tu.voronoi(full).cells) == len(full.vertices)
+    with pytest.raises(tu.Error, match="the damping is 0"):
+        tu.improve(mesh, smoothing="voronoi", damping=0.0)
     # with a maximum angle, each move keeps the angles around its vertex, so
     # only the flips after it can add an obtuse triangle, which is rare
     improved = tu.improve(mesh, maximum_angle=90)

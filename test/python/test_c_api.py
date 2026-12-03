@@ -291,7 +291,7 @@ def test_fixed_vertices(library):
 def improved_center(library, mesh):
     improved = not_null()
     status = library.triangle_utils_mesh_improve(
-        mesh, 0, 0.0, 0.0, 100, 1e-4, ctypes.byref(improved)
+        mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, ctypes.byref(improved)
     )
     assert status == OK
     try:
@@ -314,12 +314,14 @@ def test_improve(library):
         assert improved_center(library, mesh) == (0.3, 0.4)
         improved = not_null()
         status = library.triangle_utils_mesh_improve(
-            mesh, 3, 0.0, 0.0, 100, 1e-4, ctypes.byref(improved)
+            mesh, 3, 0.0, 0.0, 100, 1e-4, 0.2, ctypes.byref(improved)
         )
         assert status == INVALID_ARGUMENT
         assert not improved
         assert b"the smoothing is 3" in library.triangle_utils_last_error()
-        status = library.triangle_utils_mesh_improve(mesh, 0, 0.0, 0.0, 100, 1e-4, None)
+        status = library.triangle_utils_mesh_improve(
+            mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, None
+        )
         assert status == INVALID_ARGUMENT
     finally:
         library.triangle_utils_mesh_free(mesh)
@@ -341,7 +343,7 @@ def test_centroid_offsets(library):
         before = mean.value
         improved = not_null()
         status = library.triangle_utils_mesh_improve(
-            mesh, 2, 0.0, 0.0, 100, 0.0, ctypes.byref(improved)
+            mesh, 2, 0.0, 0.0, 100, 0.0, 0.2, ctypes.byref(improved)
         )
         assert status == OK
         try:

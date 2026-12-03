@@ -617,6 +617,21 @@ def lloyd_figure(windows):
         for n in sweeps
     ]
     mean, largest = np.array(offsets).T
+    # the full step of Lloyd's algorithm, for comparison
+    full = np.array(
+        [
+            tu.centroid_offsets(
+                tu.improve(
+                    delaunay_refined,
+                    smoothing="voronoi",
+                    iterations=n,
+                    tolerance=0.0,
+                    damping=1.0,
+                )
+            )[0]
+            for n in sweeps
+        ]
+    )
     window = windows[LLOYD_WINDOW]
     with styles.USGSMap():
         fig = plt.figure(figsize=(7.0, 5.4), layout="constrained")
@@ -660,6 +675,7 @@ def lloyd_figure(windows):
         ax = axd["D"]
         ax.plot(sweeps, mean, color="#1f78b4", label="Mean")
         ax.plot(sweeps, largest, color="#e31a1c", ls="--", label="Largest")
+        ax.plot(sweeps, full, color="#1f78b4", ls=":", label="Mean, full step")
         ax.set_xlim(0, LLOYD_SWEEPS)
         ax.set_ylim(0.0, None)
         styles.heading(
@@ -670,7 +686,7 @@ def lloyd_figure(windows):
         styles.graph_legend(ax=ax, loc="center right")
     save(fig, "lloyd.pdf")
     plt.close(fig)
-    return mean, largest
+    return mean, largest, full
 
 
 # the close-ups of the grid with the fault and the lake's shore on its faces
@@ -1719,7 +1735,7 @@ def main():
     ):
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
-    lloyd_mean, lloyd_largest = lloyd_figure(windows)
+    lloyd_mean, lloyd_largest, lloyd_full = lloyd_figure(windows)
     # smoothing after improving, kept to the same maximum angle
     improved_smoothed = tu.improve(
         delaunay_improved,
@@ -1781,6 +1797,7 @@ def main():
         "lloydlargestbefore": f"{lloyd_largest[0]:.2f}",
         "lloydlargestafter": f"{lloyd_largest[-1]:.2f}",
         "lloydmeanfive": f"{lloyd_mean[5]:.3f}",
+        "lloydfullmeanafter": f"{lloyd_full[-1]:.3f}",
         "lloydimprovedover": tu.count_angles_over(delaunay_improved, IMPROVE_ANGLE),
         "lloydsmoothedover": tu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
         "lloydimprovedmean": f"{tu.centroid_offsets(delaunay_improved)[0]:.3f}",

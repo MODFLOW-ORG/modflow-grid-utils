@@ -17,7 +17,7 @@ enum class Smoothing
     LAPLACIAN,
     // the average of the centroids of its triangles, weighted by area
     CENTROIDAL,
-    // the centroid of its Voronoi cell (Lloyd's algorithm), a damped step
+    // the centroid of its Voronoi cell (Lloyd's algorithm)
     VORONOI,
 };
 
@@ -34,6 +34,9 @@ struct ImproveOptions
     // the sweeps stop when no vertex moves farther than this fraction of
     // the mean edge length
     double tolerance = 1e-4;
+    // the fraction of the way to its Voronoi cell's centroid a vertex moves
+    // in a sweep: 0.2 as in VOROGRIDGEN, or 1 as in Lloyd's algorithm
+    double damping = 0.2;
     // whether the neighbors of fixed vertices, such as wells, are fixed too
     bool fix_beside_fixed = false;
 };

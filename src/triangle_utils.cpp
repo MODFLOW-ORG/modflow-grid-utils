@@ -914,7 +914,7 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
 
 int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, double maximum_angle,
                                 double minimum_angle, int iterations, double tolerance,
-                                TriangleUtilsMesh ** improved)
+                                double damping, TriangleUtilsMesh ** improved)
 {
     return call(
         [&]
@@ -941,6 +941,7 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
             options.minimum_angle = minimum_angle;
             options.iterations = iterations;
             options.tolerance = tolerance;
+            options.damping = damping;
             auto result = std::make_unique<TriangleUtilsMesh>();
             result->mesh = triangle_utils::improve_mesh(mesh->mesh, options);
             *improved = result.release();

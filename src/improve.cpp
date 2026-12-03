@@ -30,10 +30,6 @@ constexpr std::array<double, 3> STEP_FRACTIONS = {1.0, 0.5, 0.25};
 // search around a vertex whose triangles exceed the target angle
 constexpr std::array<double, 4> SEARCH_STEPS = {0.2, 0.1, 0.05, 0.02};
 
-// the fraction of the way to its Voronoi cell's centroid a vertex moves in a
-// sweep, as in VOROGRIDGEN
-constexpr double VORONOI_DAMPING = 0.2;
-
 // Twice the signed area of the triangle a, b, c.
 double cross(const Point & a, const Point & b, const Point & c)
 {
@@ -247,6 +243,9 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     if (options.iterations < 0)
         throw Error(
             message("the iterations are ", options.iterations, ", but they must be at least 0"));
+    if (!(options.damping > 0.0 && options.damping <= 1.0))
+        throw Error(
+            message("the damping is ", options.damping, ", but it must be over 0 and at most 1"));
     if (!(options.tolerance >= 0.0 && std::isfinite(options.tolerance)))
         throw Error(message("the tolerance is ", options.tolerance,
                             ", but it must be finite and at least 0"));
@@ -427,8 +426,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                 double area = 0.0;
                 if (!voronoi_cell(result, static_cast<int>(vertex), around[vertex], goal, area))
                     continue;
-                goal.x = here.x + VORONOI_DAMPING * (goal.x - here.x);
-                goal.y = here.y + VORONOI_DAMPING * (goal.y - here.y);
+                goal.x = here.x + options.damping * (goal.x - here.x);
+                goal.y = here.y + options.damping * (goal.y - here.y);
             }
             else
             {
