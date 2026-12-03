@@ -3,6 +3,7 @@
 #include "mesh.hpp"
 
 #include <algorithm>
+#include <tuple>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -288,21 +289,48 @@ void check_triangles(const Mesh & mesh)
 
 std::vector<std::array<int, 3>> find_neighbors(const Mesh & mesh)
 {
-    std::map<std::pair<int, int>, std::vector<std::pair<int, int>>> edges;
+    // each triangle's sides as (low corner, high corner, triangle, corner),
+    // sorted so the sides of an edge are together
+    struct Side
+    {
+        int low, high, triangle, corner;
+    };
+    std::vector<Side> sides;
+    sides.reserve(3 * mesh.triangles.size());
     for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
     {
         const auto & corners = mesh.triangles[triangle];
         for (int corner = 0; corner < 3; corner++)
-            edges[std::minmax(corners[(corner + 1) % 3], corners[(corner + 2) % 3])].push_back(
-                {static_cast<int>(triangle), corner});
+        {
+            const auto [low, high] =
+                std::minmax(corners[(corner + 1) % 3], corners[(corner + 2) % 3]);
+            sides.push_back({low, high, static_cast<int>(triangle), corner});
+        }
     }
+    std::sort(sides.begin(), sides.end(),
+              [](const Side & a, const Side & b)
+              {
+                  return std::tie(a.low, a.high, a.triangle, a.corner) <
+                         std::tie(b.low, b.high, b.triangle, b.corner);
+              });
     std::vector<std::array<int, 3>> neighbors(mesh.triangles.size(),
                                               {NO_NEIGHBOR, NO_NEIGHBOR, NO_NEIGHBOR});
-    for (const auto & [edge, sharing] : edges)
+    for (std::size_t first = 0; first < sides.size();)
     {
-        if (sharing.size() != 2) continue;
-        neighbors[sharing[0].first][sharing[0].second] = sharing[1].first;
-        neighbors[sharing[1].first][sharing[1].second] = sharing[0].first;
+        std::size_t last = first + 1;
+        while (last < sides.size() && sides[last].low == sides[first].low &&
+               sides[last].high == sides[first].high)
+            last++;
+        // an edge of one triangle is on the boundary, and one of more than
+        // two is not a neighbor of any
+        if (last - first == 2)
+        {
+            const Side & a = sides[first];
+            const Side & b = sides[first + 1];
+            neighbors[a.triangle][a.corner] = b.triangle;
+            neighbors[b.triangle][b.corner] = a.triangle;
+        }
+        first = last;
     }
     return neighbors;
 }
