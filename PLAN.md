@@ -42,13 +42,17 @@ are placed).
 5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
 6. #20 different refinement by layer
 7. #15 structured grids, merging cells, and refinement by a field
-8. #21 user guide, its structure re-evaluated after #93, #94, and #85
-9. #90 the project renamed triangle-mfutils
-10. #82 the repository moved to MODFLOW-ORG
-11. #22 Read the Docs
-12. #24 release notes
-13. #80 a package build portable to a conda-forge feedstock
-14. #10 release and conda-forge package
+8. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+9. #106 all C++ and Python code refactored for clarity and duplicate
+    functionality removed, with results bit-for-bit identical to those after
+    #105
+10. #21 user guide, its structure re-evaluated after #93, #94, and #85
+11. #90 the project renamed triangle-mfutils
+12. #82 the repository moved to MODFLOW-ORG
+13. #22 Read the Docs
+14. #24 release notes
+15. #80 a package build portable to a conda-forge feedstock
+16. #10 release and conda-forge package
 
 ## Triangle
 
