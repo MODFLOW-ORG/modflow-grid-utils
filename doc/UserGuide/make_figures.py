@@ -888,6 +888,68 @@ def boundary_end_figure():
     }
 
 
+# the face lines of the junction figure: three zone boundaries meeting at
+# the middle of a square, and four lines, two of them 60 degrees apart, each
+# angle in degrees from the x axis, with their spacing in meters
+JUNCTION_ANGLES = {"A": (90.0, 210.0, 330.0), "B": (0.0, 60.0, 180.0, 270.0)}
+JUNCTION_SPACING = 5.0
+JUNCTION_COLORS = ["#e8e3d3", "#a6cee3", "#fdbf6f", "#b2df8a"]
+
+
+def junction_figure():
+    """Face lines that meet at a junction, with the cells shaded by the zone
+    between the lines that their centers are in."""
+    middle = np.array([50.0, 50.0])
+    with styles.USGSMap():
+        fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.4), layout="constrained")
+        for ax, (letter, angles) in zip(axes, JUNCTION_ANGLES.items(), strict=True):
+            geometry = tu.Geometry()
+            geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)], spacing=10.0)
+            lines = []
+            for angle in np.radians(angles):
+                direction = np.array([np.cos(angle), np.sin(angle)])
+                line = np.array([middle, middle + 40.0 * direction])
+                geometry.add_face_line(line, JUNCTION_SPACING)
+                lines.append(line)
+            mesh = tu.generate(geometry, maximum_area=6.0, conforming_delaunay=True)
+            grid = tu.voronoi(mesh)
+            # the zone of each cell, by the lines its center lies between
+            bearing = np.degrees(np.arctan2(*(grid.centers - middle).T[::-1])) % 360.0
+            zone = np.searchsorted(np.sort(np.array(angles) % 360.0), bearing) % len(
+                angles
+            )
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors=[JUNCTION_COLORS[z] for z in zone],
+                    edgecolors="0.35",
+                    linewidths=0.3,
+                )
+            )
+            for line in lines:
+                ax.plot(*line.T, color=FAULT_COLOR, lw=1.4)
+            ax.plot(*grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
+            ax.set_aspect("equal")
+            ax.set_xlim(25.0, 75.0)
+            ax.set_ylim(25.0, 75.0)
+            heading = (
+                "Three zones" if letter == "A" else "Four lines, two 60 degrees apart"
+            )
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+            styles.ylabel(ax=ax, label="y, in meters")
+        handles = [
+            plt.Line2D([], [], color=FAULT_COLOR, lw=1.4, label="Face line"),
+            plt.Line2D(
+                [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+        ]
+        explanation(fig, handles)
+        save(fig, "junction.pdf")
+        plt.close(fig)
+    return {"junctionspacing": f"{JUNCTION_SPACING:g}"}
+
+
 # a fault digitized with a short jog, in a square, and the spacing of its
 # pieces, in meters
 JOGGED_FAULT = np.array(
@@ -1787,6 +1849,7 @@ def main():
     faces_figure()
     jogged = simplify_figure()
     slanted = boundary_end_figure()
+    junction = junction_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -1974,6 +2037,7 @@ def main():
         ),
         **jogged,
         **slanted,
+        **junction,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",

@@ -874,3 +874,100 @@ TEST(Grid, FaceLinesAndPolygonsAreOnVoronoiFaces)
             }
     }
 }
+
+TEST(Grid, FaceLinesMeetingAtAJunctionAreOnVoronoiFaces)
+{
+    const std::vector<Point> box{{0, 0}, {1000, 0}, {1000, 600}, {0, 600}};
+    const Point junction{500, 300};
+    const auto ray = [&](double degrees, bool stepped)
+    {
+        const double a = degrees * std::numbers::pi / 180.0;
+        std::vector<Point> line{junction};
+        // a raster outline's short steps near the junction, a jog off the
+        // line and back
+        if (stepped)
+            for (int k = 1; k <= 3; k++)
+                line.push_back({junction.x + 2.0 * k * std::cos(a) + (k == 1) * std::sin(a),
+                                junction.y + 2.0 * k * std::sin(a) - (k == 1) * std::cos(a)});
+        line.push_back({junction.x + 120.0 * std::cos(a), junction.y + 120.0 * std::sin(a)});
+        line.push_back(
+            {junction.x + 220.0 * std::cos(a + 0.2), junction.y + 220.0 * std::sin(a + 0.2)});
+        return line;
+    };
+    for (const auto & [angles, stepped] : {std::pair{std::vector<double>{0, 120, 240}, false},
+                                           std::pair{std::vector<double>{0, 90, 180}, false},
+                                           std::pair{std::vector<double>{0, 60, 200}, false},
+                                           std::pair{std::vector<double>{10, 100, 190, 280}, false},
+                                           std::pair{std::vector<double>{0, 120, 240}, true}})
+    {
+        Geometry geometry;
+        geometry.polygons.push_back({box, 50.0, 1});
+        std::vector<std::vector<Point>> lines;
+        // the junction is one end of some lines and the other end of others
+        for (std::size_t k = 0; k < angles.size(); k++)
+        {
+            std::vector<Point> line = ray(angles[k], stepped);
+            if (k % 2 == 1) std::reverse(line.begin(), line.end());
+            geometry.face_lines.push_back({line, 20.0, 0});
+            lines.push_back(line);
+        }
+        MeshOptions options;
+        options.maximum_area = 2000.0;
+        options.minimum_angle = 28.0;
+        options.conforming_delaunay = true;
+        const Mesh mesh = generate_mesh(geometry, options);
+        const Grid grid = voronoi_grid(mesh);
+        const Connections connections = connect_cells(grid);
+        for (const auto & line : lines)
+        {
+            int overshoot = 0;
+            const auto [length, on] = faces_on(grid, line, false, overshoot);
+            // stepped lines are straightened within a spacing of the junction
+            const double tolerance = stepped ? 0.1 * length : 1e-6 * length;
+            EXPECT_NEAR(on, length, tolerance) << angles.size() << " lines, stepped " << stepped;
+            double width = 0.0;
+            for (const CellPair & pair : barrier_pairs(grid, connections, line))
+                for (int k = connections.offsets[pair.left]; k < connections.offsets[pair.left + 1];
+                     k++)
+                    if (connections.cells[k] == pair.right) width += connections.widths[k];
+            EXPECT_NEAR(width, length, tolerance) << angles.size() << " lines";
+        }
+        // the junction is a corner of the cells around it
+        double nearest = HUGE_VAL;
+        for (const Point & corner : grid.vertices)
+            nearest = std::min(nearest, std::hypot(corner.x - junction.x, corner.y - junction.y));
+        EXPECT_LT(nearest, 1e-6) << angles.size() << " lines";
+    }
+
+    const auto reason = [&](const std::vector<double> & angles, std::vector<double> spacings)
+    {
+        Geometry geometry;
+        geometry.polygons.push_back({box, 50.0, 1});
+        for (std::size_t k = 0; k < angles.size(); k++)
+            geometry.face_lines.push_back({ray(angles[k], false), spacings[k], 0});
+        MeshOptions options;
+        options.maximum_area = 2000.0;
+        options.conforming_delaunay = true;
+        try
+        {
+            generate_mesh(geometry, options);
+        }
+        catch (const Error & error)
+        {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    EXPECT_NE(reason({0, 40, 200}, {20, 20, 20}).find("at least 50 degrees apart"),
+              std::string::npos);
+    EXPECT_NE(reason({0, 120, 240}, {20, 20, 25}).find("with different spacings"),
+              std::string::npos);
+    // a line too short to reach two spacings from the junction
+    Geometry stub;
+    stub.polygons.push_back({box, 50.0, 1});
+    stub.face_lines.push_back({ray(0, false), 20.0, 0});
+    stub.face_lines.push_back({{junction, {530, 300}}, 20.0, 0});
+    MeshOptions options;
+    options.conforming_delaunay = true;
+    EXPECT_THROW(generate_mesh(stub, options), Error);
+}

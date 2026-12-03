@@ -38,6 +38,10 @@ Cases:
                          on Voronoi faces, so every part of each is shared by
                          two cells, the HFB's barrier pairs; no spacing is
                          an error.
+  - test_face_line_junction : three face lines that share an end, as three
+                         zones meet, each lie on faces for their whole
+                         length, shared by the cells on either side; lines
+                         that meet under 50 degrees apart raise Error.
   - test_barrier_pairs : the pairs of triangles, and of a hybrid grid's
                          cells, a fault separates are on its left and right,
                          in order along it; in layers only
@@ -352,6 +356,34 @@ def test_face_line_and_polygon():
         bad.add_polygon([(0, 0), (10, 0), (10, 10)])
         bad.add_face_line([(1, 1), (5, 5)], 0)
         tu.generate(bad)
+
+
+def test_face_line_junction():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
+    lines = [
+        [(500, 300), (500, 550)],
+        [(500, 300), (250, 150)],
+        [(750, 150), (500, 300)],
+    ]
+    for line in lines:
+        geometry.add_face_line(line, 20)
+    mesh = tu.generate(
+        geometry, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
+    )
+    grid = tu.voronoi(mesh)
+    for line in lines:
+        parts = tu.cells_along_line(grid, line, both_sides=True)
+        assert parts.shared.all()
+        assert parts.lengths.sum() == pytest.approx(
+            2 * np.hypot(*np.subtract(line[1], line[0]))
+        )
+    narrow = tu.Geometry()
+    narrow.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
+    narrow.add_face_line([(500, 300), (800, 300)], 20)
+    narrow.add_face_line([(500, 300), (800, 400)], 20)
+    with pytest.raises(tu.Error, match="at least 50 degrees apart"):
+        tu.generate(narrow, maximum_area=2000, conforming_delaunay=True)
 
 
 def test_barrier_pairs():
