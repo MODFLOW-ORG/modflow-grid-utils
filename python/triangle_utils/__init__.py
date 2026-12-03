@@ -21,6 +21,7 @@ from ._library import (
     CELL_PAIRS_POINTER,
     CONNECTIONS_POINTER,
     FEATURES_POINTER,
+    FIX_NEIGHBORS,
     GEOMETRY_POINTER,
     GRID_POINTER,
     LAYERS_POINTER,
@@ -594,10 +595,10 @@ def improve(
 ):
     """Improve a mesh by moving the vertices that are not fixed and flipping
     edges; smoothing is "laplacian", "centroidal", or "voronoi" (Lloyd's
-    algorithm, which stops when the mean centroid offset is at most the
-    tolerance), a minimum angle of 0 keeps the mesh's smallest angle from
-    decreasing, and fix_neighbors also fixes the neighbors of fixed
-    vertices, such as wells."""
+    algorithm, which stops when the mean centroid offset of the vertices
+    that move is at most the tolerance), a minimum angle of 0 keeps the
+    mesh's smallest angle from decreasing, and fix_neighbors also fixes the
+    neighbors of fixed vertices, such as wells."""
     choices = {"laplacian": 0, "centroidal": 1, "voronoi": 2}
     if smoothing not in choices:
         raise ValueError(
@@ -612,7 +613,7 @@ def improve(
         _check(
             api.triangle_utils_mesh_improve(
                 mesh_handle,
-                choices[smoothing] + (256 if fix_neighbors else 0),
+                choices[smoothing] + (FIX_NEIGHBORS if fix_neighbors else 0),
                 maximum_angle,
                 minimum_angle,
                 iterations,

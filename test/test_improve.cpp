@@ -392,6 +392,22 @@ TEST(Improve, VoronoiSmoothingMovesVerticesTowardTheirCellsCentroids)
     EXPECT_GE(smallest_angle(smoothed), smallest_angle(mesh) - TOLERANCE);
     // every circumcenter stays in the mesh, so the Voronoi grid builds
     EXPECT_NO_THROW(voronoi_grid(smoothed));
+    // so does every angle opposite the boundary stay at most 90 degrees
+    for (const auto & corners : smoothed.triangles)
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const int a = corners[(corner + 1) % 3], b = corners[(corner + 2) % 3];
+            bool boundary_edge = true;
+            for (const auto & other : smoothed.triangles)
+                if (&other != &corners && std::find(other.begin(), other.end(), a) != other.end() &&
+                    std::find(other.begin(), other.end(), b) != other.end())
+                    boundary_edge = false;
+            if (!boundary_edge) continue;
+            const Point & p = smoothed.vertices[corners[corner]];
+            const Point & u = smoothed.vertices[a];
+            const Point & v = smoothed.vertices[b];
+            EXPECT_GE((u.x - p.x) * (v.x - p.x) + (u.y - p.y) * (v.y - p.y), -TOLERANCE);
+        }
 
     // the well's neighbors stay when they are fixed too
     options.fix_beside_fixed = true;

@@ -71,7 +71,7 @@ Cases:
                          pointer are invalid arguments, and the result is null.
   - test_centroid_offsets : a square's off-center vertex has an offset from
                          its Voronoi cell's centroid that Voronoi smoothing
-                         all but removes; a null pointer is invalid.
+                         all but removes; null pointers are invalid.
 """
 
 import ctypes
@@ -355,6 +355,10 @@ def test_centroid_offsets(library):
         finally:
             library.triangle_utils_mesh_free(improved)
         status = library.triangle_utils_mesh_centroid_offsets(mesh, None, largest)
+        assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_mesh_centroid_offsets(mesh, mean, None)
+        assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_mesh_centroid_offsets(None, mean, largest)
         assert status == INVALID_ARGUMENT
     finally:
         library.triangle_utils_mesh_free(mesh)

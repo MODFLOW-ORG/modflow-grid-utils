@@ -362,7 +362,9 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
    minimum_angle below the mesh's trades smaller angles for fewer over
    maximum_angle. Sweeps stop after iterations, or when no vertex moves
    farther than tolerance times the mean edge length, or, for Voronoi
-   smoothing, when the mean centroid offset is at most tolerance. A boundary point where
+   smoothing, when the mean centroid offset of the vertices that move is at
+   most tolerance; a Voronoi move does not widen an angle opposite a
+   boundary edge or segment past 90 degrees. A boundary point where
    two triangles meet keeps an obtuse angle if it has one, since its two
    angles sum to 180 degrees; triangle_utils_mesh_count_angles_over() tells
    what is left. *improved is NULL after a failure. */
@@ -371,7 +373,8 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
                                 TriangleUtilsMesh ** improved);
 
 /* The mean and largest distance from a vertex inside a mesh to the centroid
-   of its Voronoi cell, divided by the square root of the cell's area. */
+   of its Voronoi cell, divided by the square root of the cell's area; 0
+   with no vertex inside. The mesh should be conforming Delaunay. */
 int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double * mean,
                                          double * largest);
 

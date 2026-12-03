@@ -11,8 +11,10 @@ Cases:
                          keeps the area, and does not move the ring's center.
   - test_voronoi_smoothing : Voronoi smoothing reduces the mean centroid
                          offset, keeps the area and a valid Voronoi grid,
-                         stops at the tolerance, and with fix_neighbors does
-                         not move the ring center's neighbors.
+                         stops at the first sweep within the tolerance, adds
+                         no angle over a maximum angle, and with
+                         fix_neighbors does not move the ring center's
+                         neighbors.
   - test_voronoi       : the Voronoi grid of a conforming Delaunay mesh has a
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
@@ -161,8 +163,25 @@ def test_voronoi_smoothing():
     assert smoothed.triangle_areas().sum() == pytest.approx(96.0)
     # the mesh still makes a Voronoi grid, and a looser tolerance stops sooner
     assert len(tu.voronoi(smoothed).cells) == len(smoothed.vertices)
-    loose = tu.improve(mesh, smoothing="voronoi", tolerance=0.9 * before[0])
-    assert tu.centroid_offsets(loose)[0] > after[0]
+    # a loose tolerance stops at the first sweep that reaches it
+    tolerance = 0.9 * before[0]
+    loose = tu.improve(mesh, smoothing="voronoi", tolerance=tolerance)
+    sweeps = next(
+        n
+        for n in range(1, 31)
+        if np.array_equal(
+            tu.improve(mesh, smoothing="voronoi", iterations=n, tolerance=0.0).vertices,
+            loose.vertices,
+        )
+    )
+    assert 1 < sweeps < 30
+    # with a maximum angle, no more triangles exceed it
+    improved = tu.improve(mesh, maximum_angle=90)
+    kept = tu.improve(
+        improved, smoothing="voronoi", maximum_angle=90, iterations=30, tolerance=0.0
+    )
+    assert tu.count_angles_over(kept, 90) <= tu.count_angles_over(improved, 90)
+    assert tu.centroid_offsets(kept)[0] < tu.centroid_offsets(improved)[0]
     # the ring's center and, with fix_neighbors, its neighbors stay
     fixed = tu.improve(mesh, smoothing="voronoi", iterations=30, fix_neighbors=True)
     center = mesh.fixed_vertices[0]

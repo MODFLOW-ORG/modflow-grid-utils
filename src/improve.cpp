@@ -211,7 +211,7 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
 
 } // namespace
 
-CentroidOffsets centroid_offsets(const Mesh & mesh)
+CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped)
 {
     CentroidOffsets offsets;
     const auto around = triangles_around(mesh);
@@ -219,7 +219,8 @@ CentroidOffsets centroid_offsets(const Mesh & mesh)
     int count = 0;
     for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
     {
-        if (boundary[vertex] || around[vertex].empty()) continue;
+        if (boundary[vertex] || around[vertex].empty() || (!skipped.empty() && skipped[vertex]))
+            continue;
         Point centroid;
         double area = 0.0;
         if (!voronoi_cell(mesh, static_cast<int>(vertex), around[vertex], centroid, area)) continue;
@@ -310,7 +311,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     for (int iteration = 0; iteration < options.iterations; iteration++)
     {
         flip_to_delaunay(result, segments);
-        if (voronoi && centroid_offsets(result).mean <= options.tolerance) break;
+        // the vertices that move, so fixed ones cannot keep it from stopping
+        if (voronoi && centroid_offsets(result, fixed).mean <= options.tolerance) break;
         // the triangles around each vertex, and the mean edge length
         std::vector<std::vector<int>> around(result.vertices.size());
         double total_length = 0.0;

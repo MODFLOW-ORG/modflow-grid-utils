@@ -166,7 +166,8 @@ Options:
   -n, --iterations <n>      the most sweeps over the vertices (default 100)
   -t, --tolerance <t>       stop when no vertex moves farther than t times
                             the mean edge length, or, for voronoi, when the
-                            mean centroid offset is at most t (default 1e-4)
+                            mean centroid offset of the vertices that move
+                            is at most t (default 1e-4)
 
 The voronoi smoothing reports the mean and largest centroid offset, the
 distance from a vertex to its Voronoi cell's centroid divided by the square
@@ -828,7 +829,9 @@ int improve_command(const std::vector<std::string> & arguments)
     const MeshHandle mesh = read_mesh(base, vertices);
     TriangleUtilsMesh * improved = nullptr;
     double mean_before = 0.0, largest_before = 0.0;
-    check_status(triangle_utils_mesh_centroid_offsets(mesh.get(), &mean_before, &largest_before));
+    if (smoothing == TRIANGLE_UTILS_VORONOI)
+        check_status(
+            triangle_utils_mesh_centroid_offsets(mesh.get(), &mean_before, &largest_before));
     check_status(triangle_utils_mesh_improve(
         mesh.get(), smoothing + (fix_neighbors ? TRIANGLE_UTILS_FIX_NEIGHBORS : 0), maximum_angle,
         minimum_angle, iterations, tolerance, &improved));

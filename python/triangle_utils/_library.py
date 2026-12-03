@@ -61,6 +61,9 @@ INT = ctypes.c_int
 DOUBLE = ctypes.c_double
 INT_ARRAY = ctypes.POINTER(ctypes.c_int)
 DOUBLE_ARRAY = ctypes.POINTER(ctypes.c_double)
+# added to a smoothing to fix the neighbors of fixed vertices, as in
+# triangle_utils.h
+FIX_NEIGHBORS = 256
 
 
 class TriangleUtilsWarning(UserWarning):
