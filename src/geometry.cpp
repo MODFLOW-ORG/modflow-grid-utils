@@ -7,11 +7,13 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <iomanip>
 #include <limits>
 #include <locale>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -536,10 +538,191 @@ double distance_to(const Point & point, const std::vector<Point> & chain, bool c
     return nearest;
 }
 
+// The first point where segments of two closed chains cross, other than where
+// they only touch, that accept() takes; empty if there is none.
+std::optional<Point>
+crossing(const std::vector<Point> & first, const std::vector<Point> & second,
+         const std::function<bool(const Point &, const Point &, const Point &)> & accept)
+{
+    // the segments of both chains, by their lowest x, swept left to right
+    struct Segment
+    {
+        Point a, b;
+        bool second;
+    };
+    std::vector<Segment> segments;
+    for (const auto * chain : {&first, &second})
+        for (std::size_t index = 0; index < chain->size(); index++)
+            segments.push_back(
+                {(*chain)[index], (*chain)[(index + 1) % chain->size()], chain == &second});
+    for (Segment & segment : segments)
+        if (segment.b.x < segment.a.x) std::swap(segment.a, segment.b);
+    std::sort(segments.begin(), segments.end(),
+              [](const Segment & a, const Segment & b) { return a.a.x < b.a.x; });
+    const auto side = [](const Point & a, const Point & b, const Point & c)
+    {
+        const double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        return (cross > 0.0) - (cross < 0.0);
+    };
+    for (std::size_t one = 0; one < segments.size(); one++)
+        for (std::size_t two = one + 1;
+             two < segments.size() && segments[two].a.x <= segments[one].b.x; two++)
+        {
+            const Segment & s = segments[one];
+            const Segment & t = segments[two];
+            if (s.second == t.second) continue;
+            const int sa = side(t.a, t.b, s.a), sb = side(t.a, t.b, s.b);
+            const int ta = side(s.a, s.b, t.a), tb = side(s.a, s.b, t.b);
+            if (sa * sb >= 0 || ta * tb >= 0) continue;
+            const double dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+            const double ex = t.b.x - t.a.x, ey = t.b.y - t.a.y;
+            const double f = ((t.a.x - s.a.x) * ey - (t.a.y - s.a.y) * ex) / (dx * ey - dy * ex);
+            const Point point{s.a.x + f * dx, s.a.y + f * dy};
+            const Segment & other = s.second ? s : t;
+            if (accept(point, other.a, other.b)) return point;
+        }
+    return std::nullopt;
+}
+
+// Warn of each hole polygon that crosses the model boundary or another hole
+// polygon, or lies inside another; returns those inside another.
+std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
+{
+    const auto near = [](const Point & point)
+    {
+        std::ostringstream text;
+        text << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
+        return text.str();
+    };
+    const auto in_polygons = [&](const Point & point)
+    {
+        return std::any_of(geometry.polygons.begin(), geometry.polygons.end(),
+                           [&](const Chain & polygon) { return inside(point, polygon.points); });
+    };
+    // a crossing on the boundary, not on an edge between two polygons, has
+    // the polygons on one side only
+    const auto on_boundary = [&](const Point & point, const Point & a, const Point & b)
+    {
+        // a millionth of the edge to each side
+        const double nx = 1e-6 * (a.y - b.y), ny = 1e-6 * (b.x - a.x);
+        return in_polygons({point.x + nx, point.y + ny}) !=
+               in_polygons({point.x - nx, point.y - ny});
+    };
+    const auto in_domain = [&](const Point & point, const Point &, const Point &)
+    { return in_polygons(point); };
+    // the chains' extents overlap
+    const auto overlap = [](const std::vector<Point> & first, const std::vector<Point> & second)
+    {
+        const auto box = [](const std::vector<Point> & chain)
+        {
+            std::array<double, 4> result{HUGE_VAL, HUGE_VAL, -HUGE_VAL, -HUGE_VAL};
+            for (const Point & point : chain)
+                result = {std::min(result[0], point.x), std::min(result[1], point.y),
+                          std::max(result[2], point.x), std::max(result[3], point.y)};
+            return result;
+        };
+        const auto one = box(first), two = box(second);
+        return one[0] <= two[2] && two[0] <= one[2] && one[1] <= two[3] && two[1] <= one[3];
+    };
+    // the middles of a chain's edges, which tell where it goes when it only
+    // touches another chain at vertices
+    const auto middles = [](const std::vector<Point> & chain)
+    {
+        std::vector<Point> result;
+        for (std::size_t index = 0; index < chain.size(); index++)
+        {
+            const Point & a = chain[index];
+            const Point & b = chain[(index + 1) % chain.size()];
+            result.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+        }
+        return result;
+    };
+    // the vertex between an edge whose middle is in and one whose middle is
+    // out, of a chain that meets another only at vertices
+    const auto straddle = [](const std::vector<Point> & chain, const std::vector<Point> & middle,
+                             const std::function<int(const Point &)> & where)
+    {
+        std::optional<Point> result;
+        for (std::size_t index = 0; index < chain.size() && !result; index++)
+        {
+            const int before = where(middle[(index + chain.size() - 1) % chain.size()]);
+            const int after = where(middle[index]);
+            if (before >= 0 && after >= 0 && before != after) result = chain[index];
+        }
+        return result;
+    };
+    const auto & holes = geometry.hole_polygons;
+    std::vector<bool> nested(holes.size(), false);
+    for (std::size_t hole = 0; hole < holes.size(); hole++)
+    {
+        const auto & points = holes[hole].points;
+        const auto middle = middles(points);
+        for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
+        {
+            const auto & edge = geometry.polygons[polygon].points;
+            if (!overlap(points, edge)) continue;
+            auto point = crossing(points, edge, on_boundary);
+            if (!point)
+                // in this polygon, outside every polygon, or neither, as on
+                // its edge or in another polygon
+                point = straddle(points, middle,
+                                 [&](const Point & at)
+                                 {
+                                     if (distance_to(at, edge, true) <= tolerance) return -1;
+                                     return inside(at, edge) ? 1 : in_polygons(at) ? -1 : 0;
+                                 });
+            if (point)
+            {
+                warn("hole polygon ", hole, " crosses the edge of polygon ", polygon, " near ",
+                     near(*point), ", so its marker marks part of the model boundary");
+                break;
+            }
+        }
+        for (std::size_t other = 0; other < holes.size(); other++)
+        {
+            if (other == hole || !overlap(points, holes[other].points)) continue;
+            const auto & around = holes[other].points;
+            if (other > hole)
+            {
+                auto point = crossing(points, around, in_domain);
+                if (!point)
+                {
+                    point = straddle(points, middle,
+                                     [&](const Point & at)
+                                     {
+                                         if (distance_to(at, around, true) <= tolerance) return -1;
+                                         return inside(at, around) ? 1 : 0;
+                                     });
+                    if (point && !in_polygons(*point)) point.reset();
+                }
+                if (point)
+                {
+                    warn("hole polygons ", hole, " and ", other, " cross near ", near(*point));
+                    continue;
+                }
+            }
+            // every middle inside or on the other hole, and one inside it
+            const auto on = [&](const Point & at)
+            { return distance_to(at, around, true) <= tolerance; };
+            if (!nested[hole] &&
+                std::all_of(middle.begin(), middle.end(),
+                            [&](const Point & at) { return on(at) || inside(at, around); }) &&
+                !std::all_of(middle.begin(), middle.end(), on) &&
+                std::any_of(middle.begin(), middle.end(), in_polygons) &&
+                !crossing(points, around, in_domain))
+            {
+                warn("hole polygon ", hole, " is inside hole polygon ", other);
+                nested[hole] = true;
+            }
+        }
+    }
+    return nested;
+}
+
 // Warn of each line, hole polygon, ring, and point the mesh has no part of,
 // as one outside the polygons or inside a hole.
 void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point>> & circles,
-                  const Mesh & mesh, double tolerance)
+                  const Mesh & mesh, double tolerance, const std::vector<bool> & nested)
 {
     // the mesh's vertices and segment middles, by x
     std::vector<Point> vertices = mesh.vertices;
@@ -591,7 +774,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
         if (!chain_meets(geometry.lines[line].points, false))
             warn_chain("line", line, geometry.lines[line].points[0]);
     for (std::size_t hole = 0; hole < geometry.hole_polygons.size(); hole++)
-        if (!chain_meets(geometry.hole_polygons[hole].points, true))
+        if (!nested[hole] && !chain_meets(geometry.hole_polygons[hole].points, true))
             warn_chain("hole polygon", hole, geometry.hole_polygons[hole].points[0]);
     for (std::size_t ring = 0; ring < circles.size(); ring++)
         // its center is a vertex, and its region seeds the area around it
@@ -997,7 +1180,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                         });
             }
     }
-    warn_outside(geometry, circles, mesh, tolerance);
+    warn_outside(geometry, circles, mesh, tolerance, warn_holes(geometry, tolerance));
     return mesh;
 }
 

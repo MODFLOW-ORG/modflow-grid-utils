@@ -244,6 +244,74 @@ TEST(Geometry, FeaturesThatReachTheDomainDoNotWarn)
     EXPECT_EQ(warnings()[0].rfind("line 1 near (12, 1)", 0), 0u);
 }
 
+TEST(Geometry, HolesThatCrossOrNestWarn)
+{
+    Geometry geometry;
+    // two squares sharing the edge x = 10
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.polygons.push_back({{{10.0, 0.0}, {20.0, 0.0}, {20.0, 10.0}, {10.0, 10.0}}});
+    // holes across the shared edge, across the outer edge, overlapping, and
+    // one inside another
+    geometry.hole_polygons.push_back({{{8.0, 4.0}, {12.0, 4.0}, {12.0, 6.0}, {8.0, 6.0}}});
+    geometry.hole_polygons.push_back({{{18.0, 1.0}, {22.0, 1.0}, {22.0, 3.0}, {18.0, 3.0}}});
+    geometry.hole_polygons.push_back(square(1.0, 4.0));
+    geometry.hole_polygons.push_back(square(3.0, 6.0));
+    geometry.hole_polygons.push_back(square(1.5, 2.5));
+    warnings().clear();
+    const Mesh mesh = generate_mesh(geometry, {});
+    EXPECT_EQ(
+        warnings(),
+        (std::vector<std::string>{
+            "hole polygon 1 crosses the edge of polygon 1 near (20, 1), so its marker "
+            "marks part of the model boundary",
+            "hole polygons 2 and 3 cross near (3, 4)", "hole polygon 4 is inside hole polygon 2"}));
+    // the union of the holes within the domain is removed: 8 + 4 + 9 + 9 - 1
+    EXPECT_NEAR(total_area(mesh), 200.0 - 29.0, 1e-9);
+}
+
+TEST(Geometry, HolesThatMeetAtVerticesOrLieOutside)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    // a diamond across the edge x = 10 that meets it only at vertices, a
+    // square touching the edge from inside at a vertex, two squares
+    // overlapping outside the polygon, and one inside another outside it
+    geometry.hole_polygons.push_back({{{8.0, 5.0}, {10.0, 3.0}, {12.0, 5.0}, {10.0, 7.0}}});
+    geometry.hole_polygons.push_back({{{1.0, 1.0}, {2.0, 0.0}, {3.0, 1.0}, {2.0, 2.0}}});
+    geometry.hole_polygons.push_back(square(20.0, 24.0));
+    geometry.hole_polygons.push_back(square(22.0, 26.0));
+    geometry.hole_polygons.push_back(square(21.0, 21.5));
+    warnings().clear();
+    generate_mesh(geometry, {});
+    const std::string outside =
+        " is outside the polygons or inside a hole, and is left out of the mesh";
+    EXPECT_EQ(
+        warnings(),
+        (std::vector<std::string>{
+            "hole polygon 0 crosses the edge of polygon 0 near (10, 3), so its marker "
+            "marks part of the model boundary",
+            "hole polygon 2 near (20, 20)" + outside, "hole polygon 3 near (22, 22)" + outside,
+            "hole polygon 4 near (21, 21)" + outside}));
+}
+
+TEST(Geometry, HolesFlushWithEdgesDoNotWarn)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    // holes along the right and top edges, the bottom and left edges, and
+    // two holes that share an edge
+    geometry.hole_polygons.push_back(square(7.0, 10.0));
+    geometry.hole_polygons.push_back(square(0.0, 2.0));
+    geometry.hole_polygons.push_back({{{3.0, 4.0}, {5.0, 4.0}, {5.0, 6.0}, {3.0, 6.0}}});
+    geometry.hole_polygons.push_back({{{5.0, 4.0}, {6.0, 4.0}, {6.0, 6.0}, {5.0, 6.0}}});
+    // and two identical holes
+    geometry.hole_polygons.push_back(square(3.0, 3.5));
+    geometry.hole_polygons.push_back(square(3.0, 3.5));
+    warnings().clear();
+    generate_mesh(geometry, {});
+    EXPECT_TRUE(warnings().empty());
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner
