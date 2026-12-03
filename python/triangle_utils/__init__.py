@@ -7,10 +7,10 @@ given in the form FloPy's DISV package takes.
 """
 
 import ctypes
-import itertools
 import os
 import sys
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -632,14 +632,46 @@ def improve(
         api.triangle_utils_mesh_free(improved)
 
 
+class Cells(Sequence):
+    """The vertices of each cell, read as a list of arrays but kept as two
+    arrays, which a grid of many cells needs."""
+
+    def __init__(self, offsets, corners):
+        # cell i's vertices are corners[offsets[i]:offsets[i + 1]]
+        self.offsets = offsets
+        self.corners = corners
+
+    def __len__(self):
+        return len(self.offsets) - 1
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[i] for i in range(*index.indices(len(self)))]
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError("cell index out of range")
+        return self.corners[self.offsets[index] : self.offsets[index + 1]]
+
+    def __iter__(self):
+        # one cell at a time, so a large grid is not copied into arrays
+        corners = self.corners
+        bounds = self.offsets.tolist()
+        return (
+            corners[start:end]
+            for start, end in zip(bounds[:-1], bounds[1:], strict=True)
+        )
+
+
 @dataclass(eq=False)
 class Grid:
     """A grid of polygonal cells for MODFLOW 6 DISV; indices are zero based."""
 
     # x and y of each vertex, each once, shape (vertex count, 2)
     vertices: np.ndarray
-    # the vertices of each cell, clockwise, one array per cell
-    cells: list
+    # the vertices of each cell, clockwise, one array per cell: a Cells, or
+    # a list
+    cells: Sequence
     # x and y of each cell's center, shape (cell count, 2)
     centers: np.ndarray
     # the mesh vertex (Voronoi grid) or triangle (triangle grid) of each cell
@@ -703,8 +735,14 @@ def _grid_from_handle(handle):
     )
     around, around_pointer = _ints(np.zeros(cell_count.value))
     _check(api.triangle_utils_grid_around_vertex(handle, cell_count, around_pointer))
-    cells = [corners[start:end] for start, end in itertools.pairwise(offsets)]
-    return Grid(vertices, cells, centers, sources, attributes, around.astype(bool))
+    return Grid(
+        vertices,
+        Cells(offsets, corners),
+        centers,
+        sources,
+        attributes,
+        around.astype(bool),
+    )
 
 
 def _grid(mesh, build):
@@ -799,10 +837,14 @@ def _grid_handle(grid):
     with triangle_utils_grid_free."""
     vertices = _rows(grid.vertices, 2, "vertices", np.float64)
     centers = _rows(grid.centers, 2, "centers", np.float64)
-    cells = [_integers(cell, "cells") for cell in grid.cells]
-    _check_length(centers, len(cells), "centers", "cells")
-    offsets = np.concatenate([[0], np.cumsum([len(cell) for cell in cells])])
-    corners = np.concatenate(cells) if cells else np.zeros(0)
+    if isinstance(grid.cells, Cells):
+        offsets = _integers(grid.cells.offsets, "cells")
+        corners = _integers(grid.cells.corners, "cells")
+    else:
+        cells = [_integers(cell, "cells") for cell in grid.cells]
+        offsets = np.concatenate([[0], np.cumsum([len(cell) for cell in cells])])
+        corners = np.concatenate(cells) if cells else np.zeros(0)
+    _check_length(centers, len(offsets) - 1, "centers", "cells")
     # the arrays are kept until the call that reads their pointers returns
     vertex_array, vertex_pointer = _doubles(vertices)
     _offset_array, offset_pointer = _ints(offsets)
@@ -813,7 +855,7 @@ def _grid_handle(grid):
         _api().triangle_utils_grid_create(
             len(vertex_array),
             vertex_pointer,
-            len(cells),
+            len(offsets) - 1,
             offset_pointer,
             len(corner_array),
             corner_pointer,
