@@ -66,11 +66,13 @@ constexpr double STRAIGHT_ANGLE = 0.01;
 // from the line's piece ends
 constexpr double FACE_CLEARANCE = 1.5;
 
-// at a junction of face lines, the largest and smallest angle, in degrees,
-// of a line's first pair from the line, and the least angle between the
-// pairs of neighboring lines, so lines meet at no less than 2 * (20 + 5) = 50
+// at a junction, the largest angle, in degrees, of a line's first pair from
+// the line
 constexpr double JUNCTION_PAIR_ANGLE = 45.0;
+// the smallest such angle
 constexpr double JUNCTION_MINIMUM_PAIR_ANGLE = 20.0;
+// the angle kept between the pairs of neighboring lines, so lines meet at
+// least 2 * (20 + 5) = 50 degrees apart
 constexpr double JUNCTION_MARGIN = 5.0;
 // the distance, in spacings, from a junction to the point a line's first
 // piece aims at; the points nearer are dropped
@@ -507,8 +509,8 @@ std::vector<std::array<FaceEnd, 2>> junction_ends(const std::vector<Chain> & lin
 // of 90 degrees or less, the two edges share one; an open line's ends get a
 // vertex beyond them, so its faces stop there, unless it ends on a boundary
 // edge, where its last piece meets the edge at a right angle and boundary
-// gets two vertices on the edge mirrored across it, or meets other face lines,
-// where its first piece is one piece of the junction's length. Points are dropped until
+// gets two vertices on the edge mirrored across it, or at a junction, where its
+// first piece is the junction's. Points are dropped until
 // each segment is long enough for its corners, and line is set to what is
 // left.
 std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * what,
@@ -565,7 +567,10 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         bends.push_back(corner);
         p.insert(side == 0 ? p.begin() + 1 : p.end() - 1, corner);
     }
-    // an end at a junction gets a point the junction's piece from it
+    // an end at a junction gets a point the junction's piece from it, aimed
+    // at the line's first point two spacings away; both are found before
+    // either end changes the points
+    std::array<std::size_t, 2> target{0, p.size() - 1};
     for (std::size_t side = 0; side < 2 && !closed; side++)
     {
         if (!ends[side].junction) continue;
@@ -574,18 +579,38 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
             throw Error(message(what, " ", item, " meets other face lines at its ",
                                 side == 0 ? "start" : "end", " but reaches no point ",
                                 JUNCTION_REACH * chain.spacing, " from it"));
-        // the points nearer the junction are dropped, so its first piece
-        // runs straight
-        if (k > 1)
-        {
-            junction_dropped += k - 1;
-            if (side == 0)
-                p.erase(p.begin() + 1, p.begin() + static_cast<std::ptrdiff_t>(k));
-            else
-                p.erase(p.end() - static_cast<std::ptrdiff_t>(k), p.end() - 1);
-        }
-        const Point & e = side == 0 ? p.front() : p.back();
-        const Point & next = side == 0 ? p[1] : p[p.size() - 2];
+        target[side] = side == 0 ? k : p.size() - 1 - k;
+    }
+    // a line short enough that its targets cross runs straight between its
+    // junctions, if it is longer than their pieces
+    if (!closed && ends[0].junction && ends[1].junction && target[0] > target[1])
+    {
+        const double length = std::hypot(p.back().x - p.front().x, p.back().y - p.front().y);
+        if (length < ends[0].piece + ends[1].piece + 0.5 * chain.spacing)
+            throw Error(message(what, " ", item, " meets other face lines at both ends but is ",
+                                length, " long; it needs ",
+                                ends[0].piece + ends[1].piece + 0.5 * chain.spacing));
+        junction_dropped += p.size() - 2;
+        p = {p.front(), p.back()};
+        target = {1, 0};
+    }
+    // the points nearer a junction are dropped, the end's first, so its
+    // first piece runs straight
+    if (!closed && ends[1].junction && target[1] + 2 < p.size())
+    {
+        junction_dropped += p.size() - 2 - target[1];
+        p.erase(p.begin() + static_cast<std::ptrdiff_t>(target[1]) + 1, p.end() - 1);
+    }
+    if (!closed && ends[0].junction && target[0] > 1)
+    {
+        junction_dropped += target[0] - 1;
+        p.erase(p.begin() + 1, p.begin() + static_cast<std::ptrdiff_t>(target[0]));
+    }
+    for (std::size_t side = 0; side < 2 && !closed; side++)
+    {
+        if (!ends[side].junction) continue;
+        const Point e = side == 0 ? p.front() : p.back();
+        const Point next = side == 0 ? p[1] : p[p.size() - 2];
         const double length = std::hypot(next.x - e.x, next.y - e.y);
         const double piece = ends[side].piece;
         const Point corner{e.x + piece * (next.x - e.x) / length,
@@ -733,10 +758,10 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         double farthest = 0.0;
         for (const Point & point : chain.points)
             farthest = std::max(farthest, distance_to(point, p, closed));
-        warn(
-            what, " ", item, " is simplified from ", given, " to ", p.size(),
-            " points so each segment has room for its corners and junctions, and its faces are up to ",
-            farthest, " from the given line");
+        warn(what, " ", item, " is simplified from ", given, " to ", p.size(),
+             " points so each segment has room for its corners and junctions, "
+             "and its faces are up to ",
+             farthest, " from the given line");
     }
     std::vector<Point> vertices;
     const std::size_t segments = closed ? n : n - 1;
@@ -1231,6 +1256,9 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     std::vector<Face> faces;
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
         check_chain(geometry.polygons[polygon], 3, "polygon", polygon);
+    // the face lines are checked before their ends are compared
+    for (std::size_t line = 0; line < geometry.face_lines.size(); line++)
+        check_chain(geometry.face_lines[line], 2, "face line", line);
     const auto junctions = junction_ends(geometry.face_lines, tolerance);
     for (const auto & [chains, closed, what] :
          {std::tuple{&geometry.face_lines, false, "face line"},
