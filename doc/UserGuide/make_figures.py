@@ -604,6 +604,24 @@ def cell_offsets(grid, mesh):
     return offsets
 
 
+def misalignment(mesh):
+    """The mean angle, in degrees, between the line joining neighboring
+    triangles' centroids and the normal of their shared edge."""
+    centers = centroids(mesh)
+    angles = []
+    for triangle, neighbors in enumerate(mesh.neighbors):
+        for corner, neighbor in enumerate(neighbors):
+            if neighbor <= triangle:
+                continue
+            first = mesh.vertices[mesh.triangles[triangle, (corner + 1) % 3]]
+            second = mesh.vertices[mesh.triangles[triangle, (corner + 2) % 3]]
+            edge = second - first
+            between = centers[neighbor] - centers[triangle]
+            along = abs(edge @ between) / np.hypot(*edge) / np.hypot(*between)
+            angles.append(np.degrees(np.arcsin(min(along, 1.0))))
+    return np.mean(angles)
+
+
 def lloyd_figure(windows):
     """Voronoi cells shaded by their centroid offsets after successive sweeps
     of Lloyd's algorithm, and the mean and largest offset by sweep."""
@@ -1744,6 +1762,8 @@ def main():
         iterations=LLOYD_SWEEPS,
         tolerance=0.0,
     )
+    if misalignment(improved_smoothed) <= misalignment(delaunay_improved):
+        raise ValueError("smoothing no longer misaligns the triangles' centroids")
     # the fault and the lake's shore lie on faces for their whole length, and
     # the faces of the HFB's cell pairs are the fault
     fault_on, fault_length = faces_on(face_grid, FAULT, False)
@@ -1802,6 +1822,8 @@ def main():
         "lloydsmoothedover": tu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
         "lloydimprovedmean": f"{tu.centroid_offsets(delaunay_improved)[0]:.3f}",
         "lloydsmoothedmean": f"{tu.centroid_offsets(improved_smoothed)[0]:.3f}",
+        "lloydimprovedtilt": f"{misalignment(delaunay_improved):.1f}",
+        "lloydsmoothedtilt": f"{misalignment(improved_smoothed):.1f}",
         "facecells": f"{len(face_grid.cells):,}",
         "faultspacing": f"{FAULT_SPACING:,.0f}",
         "faultlength": f"{fault_length:,.0f}",

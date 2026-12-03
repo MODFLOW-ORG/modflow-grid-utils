@@ -97,6 +97,9 @@ full step; no move widens the angle the vertex subtends over a nearby boundary
 edge or segment past 90 degrees. It stops when the mean centroid offset of the
 vertices that move, the distance from a vertex to its cell's centroid over the
 square root of the cell's area, is at most the tolerance.
+Smoothing is for Voronoi grids; it moves a triangle's centroid off the normal
+of the edges it shares, so a triangle or hybrid grid is built from a mesh
+improved toward 90 degrees and not smoothed.
 `triangle_utils_mesh_centroid_offsets()` reports the offsets of all vertices
 inside the mesh.
 `triangle_utils_mesh_voronoi()` builds the Voronoi grid of a conforming
