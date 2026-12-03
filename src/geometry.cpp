@@ -468,7 +468,7 @@ std::vector<std::array<FaceEnd, 2>> junction_ends(const std::vector<Chain> & lin
                 group.push_back(all[k]);
             }
         if (group.size() < 2) continue;
-        const Point & j = group[0].point;
+        const Point j = group[0].point;
         const double spacing = lines[group[0].line].spacing;
         for (const End & end : group)
             if (lines[end.line].spacing != spacing)
@@ -488,7 +488,8 @@ std::vector<std::array<FaceEnd, 2>> junction_ends(const std::vector<Chain> & lin
             const double narrowest = std::min(sector[i], sector[(i + n - 1) % n]);
             const double angle =
                 std::min(JUNCTION_PAIR_ANGLE * degree, narrowest / 2.0 - JUNCTION_MARGIN * degree);
-            if (angle < JUNCTION_MINIMUM_PAIR_ANGLE * degree)
+            // a margin for rounding, so lines exactly 50 degrees apart meet
+            if (angle < JUNCTION_MINIMUM_PAIR_ANGLE * degree - SAME_ANGLE)
                 throw Error(message("face lines meet at (", j.x, ", ", j.y, ") at ",
                                     narrowest / degree, " degrees, but must meet at least ",
                                     2.0 * (JUNCTION_MINIMUM_PAIR_ANGLE + JUNCTION_MARGIN),
@@ -510,9 +511,8 @@ std::vector<std::array<FaceEnd, 2>> junction_ends(const std::vector<Chain> & lin
 // vertex beyond them, so its faces stop there, unless it ends on a boundary
 // edge, where its last piece meets the edge at a right angle and boundary
 // gets two vertices on the edge mirrored across it, or at a junction, where its
-// first piece is the junction's. Points are dropped until
-// each segment is long enough for its corners, and line is set to what is
-// left.
+// first piece is the junction's. Points are dropped until each segment is long
+// enough for its corners, and line is set to what is left.
 std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * what,
                                  std::size_t item, std::vector<FaceCheck> & checks,
                                  std::vector<Point> & line, const std::array<FaceEnd, 2> & ends,
@@ -580,6 +580,23 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
                                 side == 0 ? "start" : "end", " but reaches no point ",
                                 JUNCTION_REACH * chain.spacing, " from it"));
         target[side] = side == 0 ? k : p.size() - 1 - k;
+        // a boundary end's turn is kept, so a target past it stops there
+        const std::size_t from = side == 0 ? 1 : target[side] + 1;
+        const std::size_t to = side == 0 ? target[side] : p.size() - 1;
+        for (std::size_t i = from; i < to; i++)
+            if (bend(p[i]))
+            {
+                const Point & e = side == 0 ? p.front() : p.back();
+                const double reach = std::hypot(p[i].x - e.x, p[i].y - e.y);
+                // room for the junction's piece and one more before the turn
+                if (reach < ends[side].piece + chain.spacing)
+                    throw Error(message(what, " ", item, "'s junction at its ",
+                                        side == 0 ? "start" : "end", " is ", reach,
+                                        " from its turn to the boundary; it needs ",
+                                        ends[side].piece + chain.spacing));
+                target[side] = i;
+                if (side == 0) break;
+            }
     }
     // a line short enough that its targets cross runs straight between its
     // junctions, if it is longer than their pieces
@@ -758,7 +775,7 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         double farthest = 0.0;
         for (const Point & point : chain.points)
             farthest = std::max(farthest, distance_to(point, p, closed));
-        warn(what, " ", item, " is simplified from ", given, " to ", p.size(),
+        warn(what, " ", item, " is simplified from ", given, " to ", p.size() - junction_bends,
              " points so each segment has room for its corners and junctions, "
              "and its faces are up to ",
              farthest, " from the given line");

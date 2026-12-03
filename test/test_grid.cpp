@@ -962,6 +962,42 @@ TEST(Grid, FaceLinesMeetingAtAJunctionAreOnVoronoiFaces)
               std::string::npos);
     EXPECT_NE(reason({0, 120, 240}, {20, 20, 25}).find("with different spacings"),
               std::string::npos);
+    // a line from the boundary to a junction near it, whose turn to the
+    // boundary is nearer the junction than two spacings
+    for (const double x : {45.0, 70.0})
+    {
+        Geometry turned;
+        turned.polygons.push_back({box, 50.0, 1});
+        const Point near{x, 300};
+        turned.face_lines.push_back({{{0, 280}, near}, 20.0, 0});
+        for (const double degrees : {60.0, -60.0})
+        {
+            const double a = degrees * std::numbers::pi / 180.0;
+            turned.face_lines.push_back(
+                {{near, {near.x + 150.0 * std::cos(a), near.y + 150.0 * std::sin(a)}}, 20.0, 0});
+        }
+        MeshOptions turned_options;
+        turned_options.maximum_area = 2000.0;
+        turned_options.conforming_delaunay = true;
+        if (x < 60.0)
+        {
+            try
+            {
+                generate_mesh(turned, turned_options);
+                ADD_FAILURE() << "a junction too near the turn meshed";
+            }
+            catch (const Error & error)
+            {
+                EXPECT_NE(std::string(error.what()).find("from its turn to the boundary"),
+                          std::string::npos)
+                    << error.what();
+            }
+        }
+        else
+            EXPECT_NO_THROW(generate_mesh(turned, turned_options));
+    }
+    // lines exactly 50 degrees apart across the wrap of the angle meet
+    EXPECT_EQ(reason({0, 155, -155}, {20, 20, 20}), "");
     // a line too short to reach two spacings from the junction
     Geometry stub;
     stub.polygons.push_back({box, 50.0, 1});
