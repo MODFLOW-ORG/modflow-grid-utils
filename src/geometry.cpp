@@ -504,9 +504,8 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
     // the distance of point i from the segment between its neighbors
     const auto offset = [&](std::size_t i)
     { return distance_to(p[i], {p[(i + n - 1) % n], p[(i + 1) % n]}, false); };
-    const std::size_t given = p.size();
-    const std::vector<Point> original = p;
     find_corners(true);
+    bool dropped = false;
     for (std::size_t k = 0; k < (closed ? n : n - 1);)
     {
         if (room(k) >= 0.0)
@@ -522,6 +521,7 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         if (!can0 && !can1) break;
         const std::size_t drop = !can1 || (can0 && offset(i0) < offset(i1)) ? i0 : i1;
         p.erase(p.begin() + static_cast<std::ptrdiff_t>(drop));
+        dropped = true;
         find_corners(false);
         // a corner the drop made too sharp is dropped too
         while (too_sharp && (closed ? n > 3 : true))
@@ -529,13 +529,21 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
             p.erase(p.begin() + static_cast<std::ptrdiff_t>(*too_sharp));
             find_corners(false);
         }
-        if (too_sharp) find_corners(true);
+        if (too_sharp)
+            throw Error(message(what, " ", item,
+                                " cannot be simplified to three points with corners of at least ",
+                                FACE_MINIMUM_ANGLE, " degrees"));
         k = 0;
     }
-    if (p.size() < given)
+    // the given points, less a polygon's closing repeat
+    std::size_t given = chain.points.size();
+    if (closed && given > 3 && chain.points.front().x == chain.points.back().x &&
+        chain.points.front().y == chain.points.back().y)
+        given--;
+    if (dropped)
     {
         double farthest = 0.0;
-        for (const Point & point : original)
+        for (const Point & point : chain.points)
             farthest = std::max(farthest, distance_to(point, p, closed));
         warn(what, " ", item, " is simplified from ", given, " to ", p.size(),
              " points so each segment has room for its corners, and its faces are up to ", farthest,

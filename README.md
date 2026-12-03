@@ -67,7 +67,8 @@ fault for HFB or a lake's shore, from fixed vertex pairs mirrored across it
 about a spacing apart; it is not a segment, and the free vertices near it are
 removed and the rest meshed again without refinement. Meshing fails, saying
 where, if it leaves the faces, as where it comes within about two spacings of
-another, a segment, or a point, or has a corner under 35 degrees. Points are
+another, a segment, or a point, or the given line has a corner under 35
+degrees. Points are
 dropped where a segment is too short for the corners at its ends, and where
 that leaves a corner under 35 degrees, with a warning of how far the faces then
 are from the given line.
