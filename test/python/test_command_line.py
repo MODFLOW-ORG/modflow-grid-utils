@@ -33,6 +33,8 @@ Cases:
   - test_refine        : a generated mesh refines by an .area file and a
                          maximum area to x.2 within the limits, keeping its
                          area, and reports angles over a maximum angle.
+  - test_improve_voronoi : voronoi smoothing reports the mean centroid offset
+                         falling.
   - test_improve_keeps_points : generate, refine, and improve keep a point
                          feature of the .poly file in place, through the
                          marker each writes.
@@ -109,6 +111,7 @@ Cases:
 import itertools
 import math
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -181,7 +184,8 @@ def test_license():
         (("refine",), "refine: give one <base>"),
         (
             ("improve", "-s", "other", "box"),
-            "improve: the smoothing must be laplacian or centroidal, not other",
+            "improve: the smoothing must be laplacian, centroidal, or voronoi, "
+            "not other",
         ),
         (
             ("refine", "--conforming-delaunay=yes", "box"),
@@ -472,6 +476,16 @@ def test_improve_command(tmp_path):
     improved = open(f"{base}.3.node").read().splitlines()[interior + 1].split()
     assert improved[1:3] == rows[interior][1:3]
     assert run("check", f"{base}.3")[0] == 0
+
+
+def test_improve_voronoi(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-D", "-q", "30", "-a", "0.01", base)[0] == 0
+    status, output, _ = run("improve", "-s", "voronoi", "-F", "-n", "30", f"{base}.1")
+    assert status == 0
+    match = re.search(r"centroid offsets, mean (\S+) to (\S+), largest", output)
+    assert match and float(match[2]) < float(match[1])
 
 
 def test_improve_keeps_points(tmp_path):

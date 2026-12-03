@@ -30,6 +30,10 @@ constexpr std::array<double, 3> STEP_FRACTIONS = {1.0, 0.5, 0.25};
 // search around a vertex whose triangles exceed the target angle
 constexpr std::array<double, 4> SEARCH_STEPS = {0.2, 0.1, 0.05, 0.02};
 
+// the fraction of the way to its Voronoi cell's centroid a vertex moves in a
+// sweep, as in VOROGRIDGEN
+constexpr double VORONOI_DAMPING = 0.2;
+
 // Twice the signed area of the triangle a, b, c.
 double cross(const Point & a, const Point & b, const Point & c)
 {
@@ -41,6 +45,76 @@ double angle_at(const Point & a, const Point & b, const Point & c)
 {
     const double ux = b.x - a.x, uy = b.y - a.y, vx = c.x - a.x, vy = c.y - a.y;
     return std::atan2(std::abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180.0 / std::numbers::pi;
+}
+
+Point circumcenter_of(const Point & a, const Point & b, const Point & c)
+{
+    const double bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
+    const double d = 2.0 * (bx * cy - by * cx);
+    const double b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    return {a.x + (cy * b2 - by * c2) / d, a.y + (bx * c2 - cx * b2) / d};
+}
+
+// The centroid and area of the Voronoi cell of a vertex inside the mesh, the
+// polygon of its triangles' circumcenters in order around it; false if the
+// polygon has no positive area.
+bool voronoi_cell(const Mesh & mesh, int vertex, const std::vector<int> & triangles,
+                  Point & centroid, double & area)
+{
+    const Point & here = mesh.vertices[vertex];
+    std::vector<std::pair<double, Point>> corners;
+    for (const int triangle : triangles)
+    {
+        const auto & t = mesh.triangles[triangle];
+        const Point & a = mesh.vertices[t[0]];
+        const Point & b = mesh.vertices[t[1]];
+        const Point & c = mesh.vertices[t[2]];
+        const double mx = (a.x + b.x + c.x) / 3.0 - here.x, my = (a.y + b.y + c.y) / 3.0 - here.y;
+        corners.emplace_back(std::atan2(my, mx), circumcenter_of(a, b, c));
+    }
+    std::sort(corners.begin(), corners.end(),
+              [](const auto & one, const auto & other) { return one.first < other.first; });
+    double twice = 0.0, x = 0.0, y = 0.0;
+    for (std::size_t i = 0; i < corners.size(); i++)
+    {
+        const Point & p = corners[i].second;
+        const Point & q = corners[(i + 1) % corners.size()].second;
+        // relative to the vertex, to keep the products small
+        const double px = p.x - here.x, py = p.y - here.y, qx = q.x - here.x, qy = q.y - here.y;
+        const double term = px * qy - qx * py;
+        twice += term;
+        x += (px + qx) * term;
+        y += (py + qy) * term;
+    }
+    if (!(twice > 0.0)) return false;
+    area = 0.5 * twice;
+    centroid = {here.x + x / (3.0 * twice), here.y + y / (3.0 * twice)};
+    return true;
+}
+
+// The triangles around each vertex.
+std::vector<std::vector<int>> triangles_around(const Mesh & mesh)
+{
+    std::vector<std::vector<int>> around(mesh.vertices.size());
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        for (const int vertex : mesh.triangles[triangle])
+            around[vertex].push_back(static_cast<int>(triangle));
+    return around;
+}
+
+// Whether each vertex is on the boundary, where an edge has one triangle.
+std::vector<bool> on_boundary(const Mesh & mesh)
+{
+    std::vector<bool> boundary(mesh.vertices.size(), false);
+    const auto neighbors = find_neighbors(mesh);
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        for (int corner = 0; corner < 3; corner++)
+            if (neighbors[triangle][corner] == NO_NEIGHBOR)
+            {
+                boundary[mesh.triangles[triangle][(corner + 1) % 3]] = true;
+                boundary[mesh.triangles[triangle][(corner + 2) % 3]] = true;
+            }
+    return boundary;
 }
 
 // The smallest and largest angles of a set of triangles.
@@ -137,6 +211,29 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
 
 } // namespace
 
+CentroidOffsets centroid_offsets(const Mesh & mesh)
+{
+    CentroidOffsets offsets;
+    const auto around = triangles_around(mesh);
+    const auto boundary = on_boundary(mesh);
+    int count = 0;
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+    {
+        if (boundary[vertex] || around[vertex].empty()) continue;
+        Point centroid;
+        double area = 0.0;
+        if (!voronoi_cell(mesh, static_cast<int>(vertex), around[vertex], centroid, area)) continue;
+        const Point & here = mesh.vertices[vertex];
+        const double offset =
+            std::hypot(centroid.x - here.x, centroid.y - here.y) / std::sqrt(area);
+        offsets.mean += offset;
+        offsets.largest = std::max(offsets.largest, offset);
+        count++;
+    }
+    if (count > 0) offsets.mean /= count;
+    return offsets;
+}
+
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
 {
     if (!(options.maximum_angle == 0.0 ||
@@ -178,16 +275,27 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                     fixed[vertex] = true;
             }
     }
-    // vertices on the boundary, where an edge has one triangle
+    const auto boundary = on_boundary(result);
+    // the edges a Voronoi grid needs the angle opposite of at most 90 degrees,
+    // so the circumcenter stays in the mesh: segments and the boundary
+    std::set<std::pair<int, int>> constrained = segments;
     {
         const auto neighbors = find_neighbors(result);
         for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
             for (int corner = 0; corner < 3; corner++)
                 if (neighbors[triangle][corner] == NO_NEIGHBOR)
-                {
-                    fixed[result.triangles[triangle][(corner + 1) % 3]] = true;
-                    fixed[result.triangles[triangle][(corner + 2) % 3]] = true;
-                }
+                    constrained.insert(std::minmax(result.triangles[triangle][(corner + 1) % 3],
+                                                   result.triangles[triangle][(corner + 2) % 3]));
+    }
+    for (std::size_t vertex = 0; vertex < result.vertices.size(); vertex++)
+        if (boundary[vertex]) fixed[vertex] = true;
+    if (options.fix_beside_fixed)
+    {
+        std::vector<bool> chosen(result.vertices.size(), false);
+        for (const int vertex : result.fixed_vertices) chosen[vertex] = true;
+        for (const auto & corners : result.triangles)
+            if (chosen[corners[0]] || chosen[corners[1]] || chosen[corners[2]])
+                for (const int vertex : corners) fixed[vertex] = true;
     }
 
     // the smallest angle a move may leave: the option, or the mesh's own
@@ -197,10 +305,12 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                      result.vertices[corners[2]]);
     const double floor = options.minimum_angle > 0.0 ? options.minimum_angle : whole.smallest;
     const double target = options.maximum_angle;
+    const bool voronoi = options.smoothing == Smoothing::VORONOI;
 
     for (int iteration = 0; iteration < options.iterations; iteration++)
     {
         flip_to_delaunay(result, segments);
+        if (voronoi && centroid_offsets(result).mean <= options.tolerance) break;
         // the triangles around each vertex, and the mean edge length
         std::vector<std::vector<int>> around(result.vertices.size());
         double total_length = 0.0;
@@ -265,6 +375,34 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             auto excess = [&](const Shape & shape)
             { return target > 0.0 ? std::max(shape.largest, target) : 0.0; };
 
+            // the largest angle over 90 degrees the vertex at a point subtends
+            // over a constrained edge near it, which a flip could make the
+            // edge's opposite angle
+            std::set<std::pair<int, int>> near_edges;
+            if (voronoi)
+                for (const int triangle : around[vertex])
+                    for (const int neighbor : result.triangles[triangle])
+                        for (const int other : around[neighbor])
+                        {
+                            const auto & corners = result.triangles[other];
+                            for (int corner = 0; corner < 3; corner++)
+                            {
+                                const auto edge =
+                                    std::minmax(corners[corner], corners[(corner + 1) % 3]);
+                                if (edge.first != static_cast<int>(vertex) &&
+                                    edge.second != static_cast<int>(vertex) &&
+                                    constrained.contains(edge))
+                                    near_edges.insert(edge);
+                            }
+                        }
+            auto opposite_excess = [&](const Point & at)
+            {
+                double largest = 90.0;
+                for (const auto & [a, b] : near_edges)
+                    largest =
+                        std::max(largest, angle_at(at, result.vertices[a], result.vertices[b]));
+                return largest;
+            };
             Shape now;
             // a vertex whose triangles are already degenerate stays put
             if (!shape_with(here, now)) continue;
@@ -281,6 +419,14 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                     goal.x += result.vertices[neighbor].x / neighbors.size();
                     goal.y += result.vertices[neighbor].y / neighbors.size();
                 }
+            }
+            else if (voronoi)
+            {
+                double area = 0.0;
+                if (!voronoi_cell(result, static_cast<int>(vertex), around[vertex], goal, area))
+                    continue;
+                goal.x = here.x + VORONOI_DAMPING * (goal.x - here.x);
+                goal.y = here.y + VORONOI_DAMPING * (goal.y - here.y);
             }
             else
             {
@@ -309,6 +455,11 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                 const double local_floor = std::min(floor, now.smallest);
                 if (!shape_with(at, then) || then.smallest < local_floor - ANGLE_MARGIN)
                     return false;
+                // a move toward the cell's centroid need only not worsen the
+                // excess over the target
+                if (voronoi)
+                    return excess(then) <= excess(now) + ANGLE_MARGIN &&
+                           opposite_excess(at) <= opposite_excess(here) + ANGLE_MARGIN;
                 return excess(then) < excess(now) - ANGLE_MARGIN ||
                        (excess(then) <= excess(now) + ANGLE_MARGIN &&
                         then.smallest > now.smallest + ANGLE_MARGIN);
@@ -327,7 +478,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             }
             // over the target, the smoothing may not reduce the largest angle,
             // so search steps in eight directions, shrinking, for the best move
-            if (!moved && target > 0.0 && now.largest > target + ANGLE_MARGIN)
+            // (not for Voronoi smoothing, where the angles only limit the moves)
+            if (!moved && !voronoi && target > 0.0 && now.largest > target + ANGLE_MARGIN)
             {
                 Shape best_shape = now;
                 for (const double size : SEARCH_STEPS)
@@ -358,7 +510,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                 result.vertices[vertex] = best;
             }
         }
-        if (largest_move <= options.tolerance * mean_length) break;
+        // Voronoi smoothing stops on the centroid offsets instead
+        if (voronoi ? largest_move == 0.0 : largest_move <= options.tolerance * mean_length) break;
     }
     flip_to_delaunay(result, segments);
     result.neighbors = find_neighbors(result);

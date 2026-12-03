@@ -15,6 +15,8 @@ enum class Smoothing
     LAPLACIAN,
     // the average of the centroids of its triangles, weighted by area
     CENTROIDAL,
+    // the centroid of its Voronoi cell (Lloyd's algorithm), a damped step
+    VORONOI,
 };
 
 // Options for improving.
@@ -30,10 +32,23 @@ struct ImproveOptions
     // the sweeps stop when no vertex moves farther than this fraction of
     // the mean edge length
     double tolerance = 1e-4;
+    // whether the neighbors of fixed vertices, such as wells, are fixed too
+    bool fix_beside_fixed = false;
 };
 
+// The distances from the vertices inside a mesh to the centroids of their
+// Voronoi cells, each divided by the square root of its cell's area.
+struct CentroidOffsets
+{
+    double mean = 0.0;
+    double largest = 0.0;
+};
+
+CentroidOffsets centroid_offsets(const Mesh & mesh);
+
 // Improve a mesh by moving its vertices that are not fixed and flipping
-// edges. Throws Error if the mesh or options are not valid.
+// edges; Voronoi smoothing also stops when the mean centroid offset is at
+// most the tolerance. Throws Error if the mesh or options are not valid.
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options);
 
 } // namespace triangle_utils

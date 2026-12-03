@@ -158,10 +158,19 @@ Options:
                             up to 60 (default 0: the mesh's own, so it
                             does not decrease); lower trades smaller angles
                             for fewer over the maximum angle
-  -s, --smoothing <s>       laplacian (default) or centroidal
+  -s, --smoothing <s>       laplacian (default), centroidal, or voronoi:
+                            a fifth of the way to each Voronoi cell's
+                            centroid per sweep (Lloyd's algorithm)
+  -F, --fix-neighbors       also keep in place the neighbors of vertices
+                            with a nonzero marker, such as wells
   -n, --iterations <n>      the most sweeps over the vertices (default 100)
   -t, --tolerance <t>       stop when no vertex moves farther than t times
-                            the mean edge length (default 1e-4)
+                            the mean edge length, or, for voronoi, when the
+                            mean centroid offset is at most t (default 1e-4)
+
+The voronoi smoothing reports the mean and largest centroid offset, the
+distance from a vertex to its Voronoi cell's centroid divided by the square
+root of the cell's area, before and after.
 )";
 
 constexpr const char * DISV_USAGE = R"(usage: triangle-utils disv [options] <base>
@@ -769,6 +778,7 @@ int improve_command(const std::vector<std::string> & arguments)
     int smoothing = TRIANGLE_UTILS_LAPLACIAN;
     int iterations = 100;
     double tolerance = 1e-4;
+    bool fix_neighbors = false;
     std::vector<std::string> bases;
     Options options("improve", arguments);
     while (options.next())
@@ -791,10 +801,15 @@ int improve_command(const std::vector<std::string> & arguments)
                 smoothing = TRIANGLE_UTILS_LAPLACIAN;
             else if (name == "centroidal")
                 smoothing = TRIANGLE_UTILS_CENTROIDAL;
+            else if (name == "voronoi")
+                smoothing = TRIANGLE_UTILS_VORONOI;
             else
                 throw UsageError(triangle_utils::message(
-                    "improve: the smoothing must be laplacian or centroidal, not ", name));
+                    "improve: the smoothing must be laplacian, centroidal, or voronoi, not ",
+                    name));
         }
+        else if (options.is_flag("-F", "--fix-neighbors"))
+            fix_neighbors = true;
         else if (options.is("-n", "--iterations"))
             iterations = options.integer();
         else if (options.is("-t", "--tolerance"))
@@ -812,11 +827,21 @@ int improve_command(const std::vector<std::string> & arguments)
     triangle_utils::VertexFile vertices;
     const MeshHandle mesh = read_mesh(base, vertices);
     TriangleUtilsMesh * improved = nullptr;
-    check_status(triangle_utils_mesh_improve(mesh.get(), smoothing, maximum_angle, minimum_angle,
-                                             iterations, tolerance, &improved));
+    double mean_before = 0.0, largest_before = 0.0;
+    check_status(triangle_utils_mesh_centroid_offsets(mesh.get(), &mean_before, &largest_before));
+    check_status(triangle_utils_mesh_improve(
+        mesh.get(), smoothing + (fix_neighbors ? TRIANGLE_UTILS_FIX_NEIGHBORS : 0), maximum_angle,
+        minimum_angle, iterations, tolerance, &improved));
     const MeshHandle result(improved);
     write_mesh(result.get(), output_base, vertices.first_number, {});
     std::cout << output_base << ": " << mesh_summary(result.get());
+    if (smoothing == TRIANGLE_UTILS_VORONOI)
+    {
+        double mean = 0.0, largest = 0.0;
+        check_status(triangle_utils_mesh_centroid_offsets(result.get(), &mean, &largest));
+        std::cout << "; centroid offsets, mean " << mean_before << " to " << mean << ", largest "
+                  << largest_before << " to " << largest;
+    }
     if (maximum_angle > 0.0)
     {
         int over = 0;

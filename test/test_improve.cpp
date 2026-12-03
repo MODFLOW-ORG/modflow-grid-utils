@@ -1,6 +1,7 @@
 // Tests improving a mesh by moving vertices: the smallest angle does not
-// decrease, fixed and boundary vertices do not move, the area is kept, and
-// obtuse triangles are removed toward a maximum angle.
+// decrease, fixed and boundary vertices do not move, the area is kept,
+// obtuse triangles are removed toward a maximum angle, and Voronoi smoothing
+// moves vertices toward their cells' centroids.
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,7 @@
 
 #include "error.hpp"
 #include "geometry.hpp"
+#include "grid.hpp"
 #include "improve.hpp"
 #include "refine.hpp"
 
@@ -365,4 +367,44 @@ TEST(Improve, ErrorsGiveTheReason)
     bad.fixed_vertices = {static_cast<int>(mesh.vertices.size())};
     EXPECT_NE(error_message([&] { improve_mesh(bad, {}); }).find("fixed vertex"),
               std::string::npos);
+}
+
+TEST(Improve, VoronoiSmoothingMovesVerticesTowardTheirCellsCentroids)
+{
+    // a conforming Delaunay mesh with a well's ring
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, 1.0, 1});
+    geometry.rings.push_back({{4.0, 6.0}, 0.5, 8, 2.0, 0.0, 3});
+    MeshOptions mesh_options;
+    mesh_options.maximum_area = 0.5;
+    mesh_options.minimum_angle = 25.0;
+    mesh_options.conforming_delaunay = true;
+    const Mesh mesh = generate_mesh(geometry, mesh_options);
+    ASSERT_EQ(mesh.fixed_vertices.size(), 1u);
+
+    ImproveOptions options;
+    options.smoothing = Smoothing::VORONOI;
+    options.iterations = 30;
+    options.tolerance = 0.0;
+    const Mesh smoothed = improve_mesh(mesh, options);
+    check_mesh(smoothed, 100.0);
+    EXPECT_LT(centroid_offsets(smoothed).mean, 0.7 * centroid_offsets(mesh).mean);
+    EXPECT_GE(smallest_angle(smoothed), smallest_angle(mesh) - TOLERANCE);
+    // every circumcenter stays in the mesh, so the Voronoi grid builds
+    EXPECT_NO_THROW(voronoi_grid(smoothed));
+
+    // the well's neighbors stay when they are fixed too
+    options.fix_beside_fixed = true;
+    const Mesh kept = improve_mesh(mesh, options);
+    const int well = mesh.fixed_vertices[0];
+    int beside = 0;
+    for (const auto & corners : mesh.triangles)
+        if (std::find(corners.begin(), corners.end(), well) != corners.end())
+            for (const int vertex : corners)
+            {
+                EXPECT_EQ(kept.vertices[vertex].x, mesh.vertices[vertex].x);
+                EXPECT_EQ(kept.vertices[vertex].y, mesh.vertices[vertex].y);
+                beside++;
+            }
+    EXPECT_GT(beside, 0);
 }
