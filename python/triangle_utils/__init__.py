@@ -7,6 +7,7 @@ given in the form FloPy's DISV package takes.
 """
 
 import ctypes
+import itertools
 import os
 import sys
 import warnings
@@ -657,10 +658,7 @@ class Cells(Sequence):
         # one cell at a time, so a large grid is not copied into arrays
         corners = self.corners
         bounds = self.offsets.tolist()
-        return (
-            corners[start:end]
-            for start, end in zip(bounds[:-1], bounds[1:], strict=True)
-        )
+        return (corners[start:end] for start, end in itertools.pairwise(bounds))
 
 
 @dataclass(eq=False)
