@@ -962,14 +962,17 @@ TEST(Grid, FaceLinesMeetingAtAJunctionAreOnVoronoiFaces)
               std::string::npos);
     EXPECT_NE(reason({0, 120, 240}, {20, 20, 25}).find("with different spacings"),
               std::string::npos);
-    // a line from the boundary to a junction near it, whose turn to the
-    // boundary is nearer the junction than two spacings
-    for (const double x : {45.0, 70.0})
+    // a line from the boundary to a junction: one square to the boundary
+    // meshes, and one at a slant, whose turn to the boundary is within two
+    // spacings of the junction or changes its direction there, is an error
+    for (const auto & [start, x, meshes] :
+         {std::tuple{Point{0, 300}, 70.0, true}, std::tuple{Point{0, 280}, 45.0, false},
+          std::tuple{Point{0, 280}, 70.0, false}})
     {
         Geometry turned;
         turned.polygons.push_back({box, 50.0, 1});
         const Point near{x, 300};
-        turned.face_lines.push_back({{{0, 280}, near}, 20.0, 0});
+        turned.face_lines.push_back({{start, near}, 20.0, 0});
         for (const double degrees : {60.0, -60.0})
         {
             const double a = degrees * std::numbers::pi / 180.0;
@@ -979,22 +982,21 @@ TEST(Grid, FaceLinesMeetingAtAJunctionAreOnVoronoiFaces)
         MeshOptions turned_options;
         turned_options.maximum_area = 2000.0;
         turned_options.conforming_delaunay = true;
-        if (x < 60.0)
+        if (meshes)
         {
-            try
-            {
-                generate_mesh(turned, turned_options);
-                ADD_FAILURE() << "a junction too near the turn meshed";
-            }
-            catch (const Error & error)
-            {
-                EXPECT_NE(std::string(error.what()).find("from its turn to the boundary"),
-                          std::string::npos)
-                    << error.what();
-            }
-        }
-        else
             EXPECT_NO_THROW(generate_mesh(turned, turned_options));
+            continue;
+        }
+        try
+        {
+            generate_mesh(turned, turned_options);
+            ADD_FAILURE() << "a slanted line to a junction at " << x << " meshed";
+        }
+        catch (const Error & error)
+        {
+            EXPECT_NE(std::string(error.what()).find("turn to the boundary"), std::string::npos)
+                << error.what();
+        }
     }
     // lines exactly 50 degrees apart across the wrap of the angle meet
     EXPECT_EQ(reason({0, 155, -155}, {20, 20, 20}), "");

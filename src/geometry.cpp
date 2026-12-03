@@ -396,9 +396,11 @@ struct FaceEnd
 {
     bool on_boundary = false;
     Point a, b;
-    // where it meets other face lines, the length of its first piece
+    // where it meets other face lines, the length of its first piece and
+    // its direction from the junction, in radians
     bool junction = false;
     double piece = 0.0;
+    double direction = 0.0;
 };
 
 // A piece end or middle, and the distance within which no other vertex may
@@ -497,6 +499,7 @@ std::vector<std::array<FaceEnd, 2>> junction_ends(const std::vector<Chain> & lin
             FaceEnd & end = ends[group[i].line][group[i].side];
             end.junction = true;
             end.piece = 2.0 * radius * std::cos(angle);
+            end.direction = group[i].angle;
         }
     }
     return ends;
@@ -580,23 +583,26 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
                                 side == 0 ? "start" : "end", " but reaches no point ",
                                 JUNCTION_REACH * chain.spacing, " from it"));
         target[side] = side == 0 ? k : p.size() - 1 - k;
-        // a boundary end's turn is kept, so a target past it stops there
+        // a boundary end's turn is kept, so it cannot be dropped
         const std::size_t from = side == 0 ? 1 : target[side] + 1;
         const std::size_t to = side == 0 ? target[side] : p.size() - 1;
         for (std::size_t i = from; i < to; i++)
             if (bend(p[i]))
-            {
-                const Point & e = side == 0 ? p.front() : p.back();
-                const double reach = std::hypot(p[i].x - e.x, p[i].y - e.y);
-                // room for the junction's piece and one more before the turn
-                if (reach < ends[side].piece + chain.spacing)
-                    throw Error(message(what, " ", item, "'s junction at its ",
-                                        side == 0 ? "start" : "end", " is ", reach,
-                                        " from its turn to the boundary; it needs ",
-                                        ends[side].piece + chain.spacing));
-                target[side] = i;
-                if (side == 0) break;
-            }
+                throw Error(message(what, " ", item, "'s turn to the boundary is within ",
+                                    JUNCTION_REACH * chain.spacing, " of its junction at its ",
+                                    side == 0 ? "start" : "end"));
+        // the junction's angles are from the given line, so a turn to the
+        // boundary must not change its direction there
+        const Point & e = side == 0 ? p.front() : p.back();
+        const Point & t = p[target[side]];
+        const double turn = std::remainder(std::atan2(t.y - e.y, t.x - e.x) - ends[side].direction,
+                                           2.0 * std::numbers::pi);
+        if (std::abs(turn) > SAME_ANGLE)
+            throw Error(message(what, " ", item,
+                                "'s turn to the boundary changes its direction "
+                                "at its junction at its ",
+                                side == 0 ? "start" : "end",
+                                "; end it farther from the junction or square to the boundary"));
     }
     // a line short enough that its targets cross runs straight between its
     // junctions, if it is longer than their pieces
