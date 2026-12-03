@@ -362,7 +362,8 @@ class Geometry:
         """Add an open line that the faces of a Voronoi grid of the mesh follow,
         such as a fault for HFB, from vertex pairs mirrored across it about
         spacing apart; it is not a segment, and meshing fails, saying where, if
-        it leaves the faces."""
+        it leaves the faces. Points are dropped, with a warning, where a
+        segment is too short for its corners."""
         points = np.array(_rows(points, 2, "points", np.float64))
         self._features.append(
             ("geometry_add_face_line", "points", points, float(spacing))
@@ -476,7 +477,9 @@ def generate(
 ):
     """Mesh the geometry; a limit of 0 is no limit. Warns of each line, hole
     polygon, ring, and point outside the polygons or inside a hole,
-    which the mesh leaves out."""
+    which the mesh leaves out, of hole polygons that cross the boundary or
+    each other or lie inside one another, and of face lines and polygons
+    simplified."""
     api = _api()
     geometry_handle = geometry._handle()
     mesh_handle = MESH_POINTER()
