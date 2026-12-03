@@ -37,21 +37,24 @@ are placed), #94 (a face line that ends on the model boundary).
 
 1. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
 2. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
-3. #14 grid quality report
-4. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-5. #20 different refinement by layer
-6. #15 structured grids, merging cells, and refinement by a field
-7. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-8. #106 all C++ and Python code refactored for clarity and duplicate
+3. #109 a Voronoi grid scaled to the CONUS model's 125 million cells
+4. #110 meshes of separate basins joined into one
+5. #112 a large domain meshed basin by basin in parallel, with joined meshes
+6. #14 grid quality report
+7. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+8. #20 different refinement by layer
+9. #15 structured grids, merging cells, and refinement by a field
+10. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+11. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-9. #21 user guide, its structure re-evaluated after #93, #94, and #85
-10. #90 the project renamed triangle-mfutils
-11. #82 the repository moved to MODFLOW-ORG
-12. #22 Read the Docs
-13. #24 release notes
-14. #80 a package build portable to a conda-forge feedstock
-15. #10 release and conda-forge package
+12. #21 user guide, its structure re-evaluated after #93, #94, and #85
+13. #90 the project renamed triangle-mfutils
+14. #82 the repository moved to MODFLOW-ORG
+15. #22 Read the Docs
+16. #24 release notes
+17. #80 a package build portable to a conda-forge feedstock
+18. #10 release and conda-forge package
 
 ## Triangle
 
