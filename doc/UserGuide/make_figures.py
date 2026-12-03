@@ -1762,6 +1762,8 @@ def main():
         iterations=LLOYD_SWEEPS,
         tolerance=0.0,
     )
+    if misalignment(improved_smoothed) <= misalignment(delaunay_improved):
+        raise ValueError("smoothing no longer misaligns the triangles' centroids")
     # the fault and the lake's shore lie on faces for their whole length, and
     # the faces of the HFB's cell pairs are the fault
     fault_on, fault_length = faces_on(face_grid, FAULT, False)

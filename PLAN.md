@@ -49,13 +49,13 @@ the count of obtuse triangles).
 9. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-11. #21 user guide, its structure re-evaluated after #93, #94, and #85
-12. #90 the project renamed triangle-mfutils
-13. #82 the repository moved to MODFLOW-ORG
-14. #22 Read the Docs
-15. #24 release notes
-16. #80 a package build portable to a conda-forge feedstock
-17. #10 release and conda-forge package
+10. #21 user guide, its structure re-evaluated after #93, #94, and #85
+11. #90 the project renamed triangle-mfutils
+12. #82 the repository moved to MODFLOW-ORG
+13. #22 Read the Docs
+14. #24 release notes
+15. #80 a package build portable to a conda-forge feedstock
+16. #10 release and conda-forge package
 
 ## Triangle
 
