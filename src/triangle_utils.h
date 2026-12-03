@@ -473,6 +473,14 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
                                const int * corner_offsets, int corner_count, const int * corners,
                                const double * center_xy, TriangleUtilsGrid ** grid);
 
+/* Write the grid and its layers to a MODFLOW 6 DISV file: top has a value
+   for each cell, and bottoms and idomain one for each cell of each layer,
+   layer by layer; a NULL idomain is all active. The file is written under
+   another name and renamed, so an error leaves an existing file as it was. */
+int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * path,
+                                   int layer_count, const double * top, const double * bottoms,
+                                   const int * idomain);
+
 /* The cells along a line of point_count points, such as a river for SFR
    reaches or RIV, in order, with the length of line in each; a cell the line
    enters twice appears twice, a part along a face is in the cell on the line's

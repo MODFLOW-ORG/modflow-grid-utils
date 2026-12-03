@@ -140,6 +140,10 @@ SIGNATURES = {
     "grid_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_attribute_count": (INT, [GRID_POINTER, INT_ARRAY]),
     "grid_attributes": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY]),
+    "grid_write_disv": (
+        INT,
+        [GRID_POINTER, ctypes.c_char_p, INT, DOUBLE_ARRAY, DOUBLE_ARRAY, INT_ARRAY],
+    ),
     "grid_create": (
         INT,
         [

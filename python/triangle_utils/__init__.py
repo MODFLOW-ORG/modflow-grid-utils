@@ -1085,6 +1085,39 @@ def connect_cells(grid):
         api.triangle_utils_connections_free(handle)
 
 
+def write_disv(path, grid, top, botm, idomain=None):
+    """Write the grid and its layers to a MODFLOW 6 DISV file. top is a number
+    or a value for each cell; botm, and idomain if given, are a number, a
+    value for each layer, or one for each cell of each layer; without
+    idomain, every cell is active."""
+    cell_count = len(grid.cells)
+    layer_count = _layer_count(botm)
+    tops = np.ascontiguousarray(
+        np.broadcast_to(np.asarray(top, dtype=np.float64), cell_count)
+    )
+    bottoms = _layer_values(botm, layer_count, cell_count, "botm", np.float64)
+    _top_array, top_pointer = _doubles(tops)
+    _bottom_array, bottom_pointer = _doubles(bottoms)
+    domain_pointer = None
+    if idomain is not None:
+        domains = _layer_values(idomain, layer_count, cell_count, "idomain", np.int64)
+        _domain_array, domain_pointer = _ints(domains)
+    grid_handle = _grid_handle(grid)
+    try:
+        _check(
+            _api().triangle_utils_grid_write_disv(
+                grid_handle,
+                os.fsencode(path),
+                layer_count,
+                top_pointer,
+                bottom_pointer,
+                domain_pointer,
+            )
+        )
+    finally:
+        _api().triangle_utils_grid_free(grid_handle)
+
+
 def values_at_centers(grid, mesh, vertex_values):
     """The value at each cell's center, such as an elevation, interpolated
     linearly from a value at each of the mesh's vertices; a center on a

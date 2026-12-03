@@ -43,6 +43,7 @@ core_lib = static_library(
   'improve.cpp',
   'layers.cpp',
   'mesh.cpp',
+  'modflow_files.cpp',
   'refine.cpp',
   'run_triangle.cpp',
   'shapefile.cpp',
@@ -110,6 +111,7 @@ api_dep = declare_dependency(
 triangle_headers_dep = triangle_dep.partial_dependency(includes: true)
 files_lib = static_library(
   'triangle_utils_files',
+  # also in the core, for the C API, which exports none of it
   'modflow_files.cpp',
   'triangle_files.cpp',
   dependencies: triangle_headers_dep,
