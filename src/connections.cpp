@@ -32,6 +32,15 @@ struct Edge
     int from = 0;
 };
 
+// A side of a cell that another cell shares, as its cell, the other cell, and
+// the corner it starts from.
+struct Side
+{
+    int cell = 0;
+    int other = 0;
+    int from = 0;
+};
+
 // A part of a face, seen from one of its cells.
 struct Part
 {
@@ -83,7 +92,10 @@ Part part_of(const Grid & grid, const Edge & edge, int other, double sign)
 Connections connect_cells(const Grid & grid)
 {
     check_grid(grid);
+    std::size_t corner_count = 0;
+    for (const auto & corners : grid.cells) corner_count += corners.size();
     std::vector<Edge> edges;
+    edges.reserve(corner_count);
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
     {
         const auto & corners = grid.cells[cell];
@@ -101,7 +113,10 @@ Connections connect_cells(const Grid & grid)
     std::vector<double> signs(grid.cells.size());
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         signs[cell] = orientation(grid, cell);
-    std::vector<Part> parts;
+    // the shared sides, kept small rather than as parts, which are found
+    // again from them
+    std::vector<Side> sides;
+    sides.reserve(corner_count);
     for (std::size_t first = 0; first < edges.size();)
     {
         std::size_t last = first + 1;
@@ -126,8 +141,8 @@ Connections connect_cells(const Grid & grid)
                                     e.high));
             if (p.width > 0.0)
             {
-                parts.push_back(p);
-                parts.push_back(q);
+                sides.push_back({e.cell, f.cell, e.from});
+                sides.push_back({f.cell, e.cell, f.from});
             }
         }
         first = last;
@@ -135,24 +150,33 @@ Connections connect_cells(const Grid & grid)
     // the parts of a face, as where two cells share more than one edge, are
     // summed, in the order of their edges so the sums do not depend on the
     // sort
-    std::stable_sort(parts.begin(), parts.end(), [](const Part & p, const Part & q)
+    edges.clear();
+    edges.shrink_to_fit();
+    std::stable_sort(sides.begin(), sides.end(), [](const Side & p, const Side & q)
                      { return std::tie(p.cell, p.other) < std::tie(q.cell, q.other); });
+    const auto part = [&](const Side & side)
+    { return part_of(grid, {0, 0, side.cell, side.from}, side.other, signs[side.cell]); };
 
     Connections connections;
     connections.offsets.assign(grid.cells.size() + 1, 0);
-    for (std::size_t first = 0; first < parts.size();)
+    connections.cells.reserve(sides.size());
+    connections.distances.reserve(sides.size());
+    connections.widths.reserve(sides.size());
+    connections.angles.reserve(sides.size());
+    for (std::size_t first = 0; first < sides.size();)
     {
-        Part face = parts[first];
+        Part face = part(sides[first]);
         std::size_t last = first + 1;
-        for (; last < parts.size() && parts[last].cell == face.cell &&
-               parts[last].other == face.other;
+        for (; last < sides.size() && sides[last].cell == face.cell &&
+               sides[last].other == face.other;
              last++)
         {
-            face.width += parts[last].width;
-            face.normal_x += parts[last].normal_x;
-            face.normal_y += parts[last].normal_y;
-            face.middle_x += parts[last].middle_x;
-            face.middle_y += parts[last].middle_y;
+            const Part next = part(sides[last]);
+            face.width += next.width;
+            face.normal_x += next.normal_x;
+            face.normal_y += next.normal_y;
+            face.middle_x += next.middle_x;
+            face.middle_y += next.middle_y;
         }
         first = last;
         const double length = std::hypot(face.normal_x, face.normal_y);
