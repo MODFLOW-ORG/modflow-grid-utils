@@ -38,20 +38,19 @@ struct ImproveOptions
     bool fix_beside_fixed = false;
 };
 
-// The distances from the vertices inside a mesh to the centroids of their
-// Voronoi cells, each divided by the square root of its cell's area, leaving
-// out those skipped; 0 if there are none.
+// The mean and largest centroid offset of a mesh's vertices.
 struct CentroidOffsets
 {
     double mean = 0.0;
     double largest = 0.0;
 };
 
+// The distances from the vertices inside a mesh, but those skipped, to the
+// centroids of their Voronoi cells over the square roots of the cells' areas.
 CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped = {});
 
 // Improve a mesh by moving its vertices that are not fixed and flipping
-// edges; Voronoi smoothing also stops when the mean centroid offset of the
-// vertices that move is at most the tolerance. Throws Error if the mesh or options are not valid.
+// edges. Throws Error if the mesh or options are not valid.
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options);
 
 } // namespace triangle_utils

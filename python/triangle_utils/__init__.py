@@ -566,9 +566,9 @@ def version():
 
 
 def centroid_offsets(mesh):
-    """The mean and largest distance from a vertex inside a mesh to the
-    centroid of its Voronoi cell, divided by the square root of the cell's
-    area."""
+    """The mean and largest distance from a vertex inside a mesh, fixed or
+    not, to the centroid of its Voronoi cell, divided by the square root of
+    the cell's area."""
     api = _api()
     handle = _to_handle(mesh)
     try:

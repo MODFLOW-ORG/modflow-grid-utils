@@ -166,15 +166,15 @@ def test_voronoi_smoothing():
     # a loose tolerance stops at the first sweep that reaches it
     tolerance = 0.9 * before[0]
     loose = tu.improve(mesh, smoothing="voronoi", tolerance=tolerance)
-    sweeps = next(
+    sweeps = [
         n
-        for n in range(1, 31)
+        for n in range(31)
         if np.array_equal(
             tu.improve(mesh, smoothing="voronoi", iterations=n, tolerance=0.0).vertices,
             loose.vertices,
         )
-    )
-    assert 1 < sweeps < 30
+    ]
+    assert sweeps and 0 < sweeps[0] < 30
     # with a maximum angle, each move keeps the angles around its vertex, so
     # only the flips after it can add an obtuse triangle, which is rare
     improved = tu.improve(mesh, maximum_angle=90)

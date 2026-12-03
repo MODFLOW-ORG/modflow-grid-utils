@@ -171,7 +171,8 @@ Options:
 
 The voronoi smoothing reports the mean and largest centroid offset, the
 distance from a vertex to its Voronoi cell's centroid divided by the square
-root of the cell's area, before and after.
+root of the cell's area, before and after, of all vertices inside the mesh,
+fixed or not; the tolerance applies to those that move.
 )";
 
 constexpr const char * DISV_USAGE = R"(usage: triangle-utils disv [options] <base>

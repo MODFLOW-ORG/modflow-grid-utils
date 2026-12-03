@@ -93,8 +93,8 @@ angle smaller unless a smaller minimum angle is given; a mesh's fixed vertices,
 which `generate` sets to its point features and ring centers, do not move.
 Voronoi smoothing (Lloyd's algorithm) moves each free vertex a fifth of the way
 to its Voronoi cell's centroid in each sweep, without widening an angle
-opposite a boundary edge or segment past 90 degrees, so a conforming Delaunay
-mesh still makes a Voronoi grid; it stops when the mean centroid offset of the
+opposite a boundary edge or segment past 90 degrees, so the moves keep a
+conforming Delaunay mesh's circumcenters inside it; it stops when the mean centroid offset of the
 vertices that move, the distance from a vertex to its cell's centroid over the
 square root of the cell's area, is at most the tolerance.
 `triangle_utils_mesh_centroid_offsets()` reports the offsets of all vertices
