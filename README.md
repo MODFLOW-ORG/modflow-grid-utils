@@ -76,6 +76,13 @@ edge of the polygons, as a fault often does: its last piece meets the edge at a 
 turning there with a warning if it meets it at a slant, two vertices on the
 edge mirrored across it replace the polygon's points near the end, and the
 faces run to the boundary, where `barrier_pairs` pairs the two boundary cells.
+Open face lines that share an end meet there, as where three zones meet: the
+junction is a corner of the cells around it, and each line's first piece
+points to its first point two spacings away, with nearer points dropped. The
+lines must have the same spacing and meet at least 50 degrees apart, and a
+line's turn to the boundary must be at least two spacings from a junction and
+not change the line's direction there; a line that ends on the middle of
+another is not treated as a junction.
 `triangle_utils_mesh_refine()` refines a
 mesh by its area limits, a maximum area, and a minimum and maximum angle,
 keeping the segments, triangle attributes, and area limits set by

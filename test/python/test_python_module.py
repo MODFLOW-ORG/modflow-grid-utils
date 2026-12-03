@@ -38,6 +38,12 @@ Cases:
                          on Voronoi faces, so every part of each is shared by
                          two cells, the HFB's barrier pairs; no spacing is
                          an error.
+  - test_face_line_junction : three face lines that share an end, as three
+                         zones meet, each lie on faces for their whole
+                         length, shared by the cells on either side, and so
+                         does a short line between two junctions; lines
+                         that meet under 50 degrees apart, or a line too
+                         short for its two junctions, raise Error.
   - test_barrier_pairs : the pairs of triangles, and of a hybrid grid's
                          cells, a fault separates are on its left and right,
                          in order along it; in layers only
@@ -352,6 +358,63 @@ def test_face_line_and_polygon():
         bad.add_polygon([(0, 0), (10, 0), (10, 10)])
         bad.add_face_line([(1, 1), (5, 5)], 0)
         tu.generate(bad)
+
+
+def test_face_line_junction():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
+    lines = [
+        [(500, 300), (500, 550)],
+        [(500, 300), (250, 150)],
+        [(750, 150), (500, 300)],
+    ]
+    for line in lines:
+        geometry.add_face_line(line, 20)
+    mesh = tu.generate(
+        geometry, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
+    )
+    grid = tu.voronoi(mesh)
+    for line in lines:
+        parts = tu.cells_along_line(grid, line, both_sides=True)
+        assert parts.shared.all()
+        assert parts.lengths.sum() == pytest.approx(
+            2 * np.hypot(*np.subtract(line[1], line[0]))
+        )
+    # a line three spacings long between two junctions, and one too short
+    for gap, fits in ((60, True), (40, False)):
+        bridged = tu.Geometry()
+        bridged.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
+        a, b = (470, 300), (470 + gap, 300)
+        bridge = [a, b]
+        others = [
+            [a, (320, 450)],
+            [(320, 150), a],
+            [b, (b[0] + 150, 450)],
+            [b, (b[0] + 150, 150)],
+        ]
+        for line in [bridge, *others]:
+            bridged.add_face_line(line, 20)
+        if not fits:
+            with pytest.raises(tu.Error, match="at both ends but is 40 long"):
+                tu.generate(bridged, maximum_area=2000, conforming_delaunay=True)
+            continue
+        grid = tu.voronoi(
+            tu.generate(
+                bridged, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
+            )
+        )
+        for line in [bridge, *others]:
+            parts = tu.cells_along_line(grid, line, both_sides=True)
+            assert parts.shared.all()
+            assert parts.lengths.sum() == pytest.approx(
+                2 * np.hypot(*np.subtract(line[1], line[0]))
+            )
+    narrow = tu.Geometry()
+    narrow.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
+    narrow.add_face_line([(500, 300), (800, 300)], 20)
+    narrow.add_face_line([(500, 300), (800, 400)], 20)
+    with pytest.raises(tu.Error, match="at least 50 degrees apart"):
+        tu.generate(narrow, maximum_area=2000, conforming_delaunay=True)
 
 
 def test_barrier_pairs():

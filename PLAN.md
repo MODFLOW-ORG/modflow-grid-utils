@@ -35,8 +35,8 @@ other than feet or meters), #99 (warnings for hole polygons that cross the
 boundary or each other), #93 (face lines simplified before their vertex pairs
 are placed), #94 (a face line that ends on the model boundary), #85 (Voronoi
 cell centers moved toward their centroids, Lloyd's algorithm), #114 (which
-mesh suits which grid). Closed without a change: #86 (adding vertices raised
-the count of obtuse triangles).
+mesh suits which grid), #116 (face lines that meet at a junction). Closed
+without a change: #86 (adding vertices raised the count of obtuse triangles).
 
 1. #109 a Voronoi grid scaled to the CONUS model's 125 million cells
 2. #110 meshes of separate basins joined into one
