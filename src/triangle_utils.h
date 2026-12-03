@@ -216,7 +216,9 @@ int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point
    as a fault for HFB, from vertex pairs mirrored across it about spacing
    apart, which must be positive; it is not a segment, and the free
    vertices near it are removed after meshing. Points are dropped, with a
-   warning, where a segment is too short for its corners. */
+   warning, where a segment is too short for its corners. An end on the
+   model boundary meets it at a right angle, turning with a warning if it
+   comes at a slant, and its faces run to the edge. */
 int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
                                           const double * point_xy, double spacing);
 
@@ -501,8 +503,10 @@ int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_co
    points of x and y, such as a fault for HFB: those whose connection, the
    segment between their centers, crosses it an odd number of times, each
    once, in order along the line, the cell on the line's left, where it
-   crosses nearest that cell, first. A line that ends on its first point is
-   closed. An error if the line runs along a connection or through the center
+   crosses nearest that cell, first; an open line's end on the grid's edge, at
+   a corner both cells share that their connection passes through, as in a
+   Voronoi grid, separates them. A line that ends on its first
+   point is closed. An error if the line runs along a connection or through the center
    of a cell with a connection it meets, or the grid's cells cannot be
    connected. *cell_pairs is NULL after a failure. */
 int triangle_utils_grid_barrier_pairs(const TriangleUtilsGrid * grid, int point_count,

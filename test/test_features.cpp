@@ -6,6 +6,7 @@
 // line separates are on its two sides, their faces form one wall along it,
 // and in layers only active cells are paired.
 
+#include <algorithm>
 #include <array>
 #include <map>
 #include <cmath>
@@ -835,6 +836,137 @@ TEST(Features, BarrierThroughAConnectionAtAVertexSeparatesWhereItTurns)
     ASSERT_EQ(ending.size(), 1u);
     EXPECT_EQ(ending[0].left, 2);
     EXPECT_EQ(ending[0].right, 3);
+}
+
+TEST(Features, FaceLineEndsOnTheBoundaryWithAPairThere)
+{
+    // a face line square to the bottom edge, and one at a slant to it, which
+    // turns square in its last piece
+    for (const auto & line : {std::vector<Point>{{50.0, 0.0}, {50.0, 60.0}},
+                              std::vector<Point>{{40.0, 0.0}, {60.0, 60.0}}})
+    {
+        Geometry geometry;
+        geometry.polygons.push_back(
+            {{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0});
+        geometry.face_lines.push_back({line, 5.0});
+        warnings().clear();
+        const Mesh mesh = generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        const bool slanted = line[0].x != line[1].x;
+        ASSERT_EQ(warnings().size(), slanted ? 1u : 0u);
+        if (slanted)
+            EXPECT_EQ(warnings()[0].rfind("face line 0 turns to meet the boundary", 0), 0u);
+        const Grid grid = voronoi_grid(mesh);
+        const auto pairs = barrier_pairs(grid, connect_cells(grid), line);
+        // the cells either side of the end, both centered on the bottom edge
+        const auto at_end = std::count_if(pairs.begin(), pairs.end(),
+                                          [&](const CellPair & pair)
+                                          {
+                                              const Point & left = grid.centers[pair.left];
+                                              const Point & right = grid.centers[pair.right];
+                                              return left.y == 0.0 && right.y == 0.0 &&
+                                                     std::abs(left.x - line[0].x) < 5.0 &&
+                                                     std::abs(right.x - line[0].x) < 5.0;
+                                          });
+        EXPECT_EQ(at_end, 1);
+    }
+}
+
+TEST(Features, FaceLineAcrossTheDomainHasAPairAtEachEnd)
+{
+    // both ends on the boundary, and a small area, at which Triangle splits
+    // the edge between an end's boundary vertices
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {400.0, 0.0}, {400.0, 400.0}, {0.0, 400.0}}, 25.0});
+    const std::vector<Point> line{{200.3, 0.0}, {200.3, 400.0}};
+    geometry.face_lines.push_back({line, 7.5});
+    const Grid grid = voronoi_grid(generate_mesh(geometry, {5.0, 0.0, 0.0, true}));
+    const auto pairs = barrier_pairs(grid, connect_cells(grid), line);
+    const auto on_edge = [&](const CellPair & pair, double y)
+    { return grid.centers[pair.left].y == y && grid.centers[pair.right].y == y; };
+    EXPECT_TRUE(on_edge(pairs.front(), 0.0));
+    EXPECT_TRUE(on_edge(pairs.back(), 400.0));
+}
+
+TEST(Features, FaceLineEndsBesideAStraightBoundaryPointAndOnBothSlantedEnds)
+{
+    // a point where the bottom edge goes on straight is not a corner
+    Geometry geometry;
+    geometry.polygons.push_back(
+        {{{0.0, 0.0}, {50.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0});
+    geometry.face_lines.push_back({{{52.0, 0.0}, {52.0, 60.0}}, 5.0});
+    EXPECT_NO_THROW(generate_mesh(geometry, {20.0, 0.0, 0.0, true}));
+    // a two-point line slanted to both edges of a strip turns at each end
+    geometry.polygons = {{{{0.0, 0.0}, {200.0, 0.0}, {200.0, 30.0}, {0.0, 30.0}}, 20.0}};
+    geometry.face_lines = {{{{100.0, 0.0}, {106.0, 30.0}}, 5.0}};
+    warnings().clear();
+    EXPECT_NO_THROW(generate_mesh(geometry, {10.0, 0.0, 0.0, true}));
+    EXPECT_EQ(warnings().size(), 2u);
+    // a second polygon sharing the bottom edge, in either order
+    for (const bool inner_first : {false, true})
+    {
+        const Chain outer{{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0};
+        const Chain inner{{{40.0, 0.0}, {70.0, 0.0}, {70.0, 30.0}, {40.0, 30.0}}, 3.0};
+        geometry.polygons =
+            inner_first ? std::vector<Chain>{inner, outer} : std::vector<Chain>{outer, inner};
+        geometry.face_lines = {{{{55.0, 0.0}, {55.0, 22.0}}, 5.0}};
+        EXPECT_NO_THROW(generate_mesh(geometry, {20.0, 0.0, 0.0, true})) << inner_first;
+    }
+    // a long last segment whose next point is under a spacing from the edge
+    geometry.polygons = {{{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0}};
+    geometry.face_lines = {{{{30.0, 0.0}, {42.3, 2.17}, {70.0, 60.0}}, 5.0}};
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("one spacing from it"), std::string::npos)
+            << error.what();
+    }
+}
+
+TEST(Features, FaceLineEndingNearABoundaryCornerIsAnError)
+{
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}});
+    geometry.face_lines.push_back({{{3.0, 0.0}, {3.0, 60.0}}, 5.0});
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_EQ(std::string(error.what()).rfind("face line 0 ends on polygon 0 within", 0), 0u)
+            << error.what();
+    }
+    // a slanted end shorter than the turn square to the boundary needs
+    geometry.face_lines = {{{{40.0, 0.0}, {45.0, 5.0}}, 5.0}};
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("needs two spacings"), std::string::npos)
+            << error.what();
+    }
+    // an end on an inner polygon's edge is not on the boundary, and is too
+    // near its segments
+    geometry.face_lines = {{{{50.0, 30.0}, {50.0, 10.0}}, 5.0}};
+    geometry.polygons.push_back({{{30.0, 30.0}, {70.0, 30.0}, {70.0, 70.0}, {30.0, 70.0}}, 10.0});
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("leaves the cell faces"), std::string::npos)
+            << error.what();
+    }
 }
 
 TEST(Features, BarrierPairsInLayersAreActiveCells)

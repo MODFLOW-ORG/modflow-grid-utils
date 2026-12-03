@@ -71,7 +71,11 @@ another, a segment, or a point, or the given line has a corner under 35
 degrees. Points are
 dropped where a segment is too short for the corners at its ends, and where
 that leaves a corner under 35 degrees, with a warning of how far the faces then
-are from the given line.
+are from the given line. An open line may end on the model boundary, an outer
+edge of the polygons, as a fault often does: its last piece meets the edge at a right angle,
+turning there with a warning if it meets it at a slant, two vertices on the
+edge mirrored across it replace the polygon's points near the end, and the
+faces run to the boundary, where `barrier_pairs` pairs the two boundary cells.
 `triangle_utils_mesh_refine()` refines a
 mesh by its area limits, a maximum area, and a minimum and maximum angle,
 keeping the segments, triangle attributes, and area limits set by
@@ -171,7 +175,10 @@ the rows of FloPy's GNC package.
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them
 form one barrier along it, on a face line or zigzagging across triangles. A
-line through a cell's center, as through a Voronoi grid's, is an error.
+line through a cell's center, as through a Voronoi grid's, is an error. An
+open line's end on the grid's edge, at a corner two cells share that the
+connection between their centers passes through, as in a Voronoi grid,
+separates them, so a fault on the model boundary has a pair there.
 `triangle_utils_layers_barrier_pairs()` gives those of active cells, layer by
 layer; in Python, the layers' `barrier_pairs()` gives them, and its
 `hfbdata()` gives the rows of FloPy's HFB package.

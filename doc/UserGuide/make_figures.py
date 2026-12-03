@@ -693,6 +693,73 @@ def faces_figure():
         plt.close(fig)
 
 
+# a fault that meets the bottom of a square at a slant, and the spacing of
+# its pieces, in meters
+SLANTED_FAULT = np.array([(40, 0), (60, 60)], dtype=float)
+SLANTED_SPACING = 5.0
+
+
+def boundary_end_figure():
+    """The valley fault's end on the south boundary, and a fault that meets a
+    boundary at a slant and turns square to it; returns the values the text
+    quotes."""
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)], spacing=10.0)
+    geometry.add_face_line(SLANTED_FAULT, SLANTED_SPACING)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", tu.TriangleUtilsWarning)
+        mesh = tu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
+    message = next(str(w.message) for w in caught if "turns" in str(w.message))
+    distance = float(message.rsplit("up to ", 1)[1].split()[0])
+    grid = tu.voronoi(mesh)
+    pairs = tu.barrier_pairs(grid, SLANTED_FAULT).cells
+    # the valley's end, from the face grid
+    end = np.array(FAULT[0], dtype=float)
+    with styles.USGSMap():
+        fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.0), layout="constrained")
+        for ax, letter in zip(axes, "AB", strict=True):
+            if letter == "A":
+                draw_face_grid(ax, centers=True)
+                ax.set_xlim(end[0] - 250.0, end[0] + 250.0)
+                ax.set_ylim(-20.0, 330.0)
+                heading = "Valley fault on the south boundary"
+            else:
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[cell] for cell in grid.cells],
+                        facecolors=REGION_COLORS[AQUIFER],
+                        edgecolors="0.35",
+                        linewidths=0.3,
+                    )
+                )
+                for first, second in pairs:
+                    shared = sorted(set(grid.cells[first]) & set(grid.cells[second]))
+                    ax.plot(*grid.vertices[shared].T, color=FAULT_COLOR, lw=1.6)
+                ax.plot(*grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
+                ax.plot(*SLANTED_FAULT.T, color="0.2", lw=0.8, ls="--")
+                ax.set_aspect("equal")
+                ax.set_xlim(25.0, 75.0)
+                ax.set_ylim(-3.0, 35.0)
+                heading = "Fault meeting a boundary at a slant"
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+            styles.ylabel(ax=ax, label="y, in meters")
+        handles = [
+            plt.Line2D([], [], color=FAULT_COLOR, lw=1.6, label="Fault (HFB faces)"),
+            plt.Line2D([], [], color="0.2", lw=0.8, ls="--", label="Given fault"),
+            plt.Line2D(
+                [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+        ]
+        explanation(fig, handles)
+        save(fig, "boundary_end.pdf")
+        plt.close(fig)
+    return {
+        "slantedspacing": f"{SLANTED_SPACING:g}",
+        "slanteddistance": up(distance, 1),
+    }
+
+
 # a fault digitized with a short jog, in a square, and the spacing of its
 # pieces, in meters
 JOGGED_FAULT = np.array(
@@ -1577,6 +1644,7 @@ def main():
         raise ValueError("the fault or the lake's shore is not on the grid's faces")
     faces_figure()
     jogged = simplify_figure()
+    slanted = boundary_end_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -1750,6 +1818,7 @@ def main():
             (delaunay_improved.largest_angles() > IMPROVE_ANGLE + 1e-6).sum()
         ),
         **jogged,
+        **slanted,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",

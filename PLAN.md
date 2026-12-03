@@ -33,26 +33,25 @@ sections), #97 (coordinates in one projection in feet or meters), #98
 (warnings for features outside the model domain and for projected units
 other than feet or meters), #99 (warnings for hole polygons that cross the
 boundary or each other), #93 (face lines simplified before their vertex pairs
-are placed).
+are placed), #94 (a face line that ends on the model boundary).
 
-1. #94 a face line that ends on the model boundary
-2. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
-3. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
-4. #14 grid quality report
-5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-6. #20 different refinement by layer
-7. #15 structured grids, merging cells, and refinement by a field
-8. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-9. #106 all C++ and Python code refactored for clarity and duplicate
+1. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
+2. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
+3. #14 grid quality report
+4. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+5. #20 different refinement by layer
+6. #15 structured grids, merging cells, and refinement by a field
+7. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+8. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-10. #21 user guide, its structure re-evaluated after #93, #94, and #85
-11. #90 the project renamed triangle-mfutils
-12. #82 the repository moved to MODFLOW-ORG
-13. #22 Read the Docs
-14. #24 release notes
-15. #80 a package build portable to a conda-forge feedstock
-16. #10 release and conda-forge package
+9. #21 user guide, its structure re-evaluated after #93, #94, and #85
+10. #90 the project renamed triangle-mfutils
+11. #82 the repository moved to MODFLOW-ORG
+12. #22 Read the Docs
+13. #24 release notes
+14. #80 a package build portable to a conda-forge feedstock
+15. #10 release and conda-forge package
 
 ## Triangle
 
