@@ -127,8 +127,10 @@ struct MeshOptions
 // mesh's boundary get marker 1, as Triangle gives them. The mesh has neighbors
 // and segments, and one triangle attribute, its region's, when there are
 // regions or rings. Warns of each line, hole polygon, ring, and point the mesh
-// leaves out. Throws Error if the geometry or options are not valid,
-// Triangle cannot mesh them, or no triangle is left.
+// leaves out, of hole polygons that cross the boundary or each other or lie
+// inside one another, and of face lines and polygons simplified. Throws Error
+// if the geometry or options are not valid, Triangle cannot mesh them, or no
+// triangle is left.
 Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options);
 
 // Add features to geometry: polygons, hole polygons, and lines with their

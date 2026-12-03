@@ -215,7 +215,8 @@ int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point
 /* Add an open line that the faces of a Voronoi grid of the mesh follow, such
    as a fault for HFB, from vertex pairs mirrored across it about spacing
    apart, which must be positive; it is not a segment, and the free
-   vertices near it are removed after meshing. */
+   vertices near it are removed after meshing. Points are dropped, with a
+   warning, where a segment is too short for its corners. */
 int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
                                           const double * point_xy, double spacing);
 
@@ -311,7 +312,9 @@ int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
    kept, and segments with marker 0 on the mesh's boundary get marker 1, as
    Triangle gives them. The mesh has neighbors and segments. A warning for
    each line, hole polygon, ring, and point the mesh leaves out, outside the
-   polygons or inside a hole. *mesh is NULL after a failure. */
+   polygons or inside a hole, for hole polygons that cross the boundary or
+   each other or lie inside one another, and for each face line or polygon
+   simplified. *mesh is NULL after a failure. */
 int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double maximum_area,
                                  double minimum_angle, double merge_distance,
                                  int conforming_delaunay, TriangleUtilsMesh ** mesh);

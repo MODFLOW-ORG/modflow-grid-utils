@@ -11,6 +11,7 @@ import ast
 import re
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 import flopy.plot.styles as styles
@@ -690,6 +691,86 @@ def faces_figure():
         explanation(fig, handles, columns=4)
         save(fig, "face_grid.pdf")
         plt.close(fig)
+
+
+# a fault digitized with a short jog, in a square, and the spacing of its
+# pieces, in meters
+JOGGED_FAULT = np.array(
+    [(10, 45), (30, 40), (33, 46), (37, 44), (55, 55), (57, 60), (62, 59), (90, 62)],
+    dtype=float,
+)
+JOGGED_SPACING = 5.0
+
+
+def simplify_figure():
+    """A fault with segments too short for its corners, and the Voronoi grid
+    whose faces follow it once simplified; returns the values the text
+    quotes."""
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)])
+    geometry.add_face_line(JOGGED_FAULT, JOGGED_SPACING)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", tu.TriangleUtilsWarning)
+        mesh = tu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
+    message = next(str(w.message) for w in caught if "simplified" in str(w.message))
+    distance = float(message.rsplit("up to ", 1)[1].split()[0])
+    grid = tu.voronoi(mesh)
+    # the points kept are corners of the cells, on the faces
+    kept = np.array(
+        [np.hypot(*(grid.vertices - point).T).min() < 1e-6 for point in JOGGED_FAULT]
+    )
+    simplified = JOGGED_FAULT[kept]
+    window = (5.0, 95.0, 25.0, 75.0)
+    with styles.USGSMap():
+        fig, axes = plt.subplots(
+            1, 2, figsize=(7.0, 2.6), layout="constrained", sharey=True
+        )
+        for ax, letter, heading in zip(
+            axes, "AB", ("Given and simplified fault", "Faces of the grid"), strict=True
+        ):
+            if letter == "B":
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[cell] for cell in grid.cells],
+                        facecolors=REGION_COLORS[AQUIFER],
+                        edgecolors="0.35",
+                        linewidths=0.3,
+                    )
+                )
+                ax.plot(*grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
+            ax.plot(*JOGGED_FAULT.T, color="0.2", lw=0.8, ls="--", marker="o", ms=2.5)
+            ax.plot(*simplified.T, color=FAULT_COLOR, lw=1.6)
+            ax.set_aspect("equal")
+            ax.set_xlim(window[0], window[1])
+            ax.set_ylim(window[2], window[3])
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=axes[0], label="y, in meters")
+        handles = [
+            plt.Line2D(
+                [],
+                [],
+                color="0.2",
+                lw=0.8,
+                ls="--",
+                marker="o",
+                ms=2.5,
+                label="Given fault and its points",
+            ),
+            plt.Line2D([], [], color=FAULT_COLOR, lw=1.6, label="Simplified fault"),
+            plt.Line2D(
+                [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
+            ),
+        ]
+        explanation(fig, handles)
+        save(fig, "simplified_fault.pdf")
+        plt.close(fig)
+    return {
+        "joggedspacing": f"{JOGGED_SPACING:g}",
+        "joggedgiven": len(JOGGED_FAULT),
+        "joggedkept": len(simplified),
+        "joggeddistance": up(distance, 1),
+    }
 
 
 # the colors of a hybrid grid's Voronoi cells, of the cells between them and
@@ -1495,6 +1576,7 @@ def main():
     ):
         raise ValueError("the fault or the lake's shore is not on the grid's faces")
     faces_figure()
+    jogged = simplify_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -1667,6 +1749,7 @@ def main():
         "hybridobtuse": int(
             (delaunay_improved.largest_angles() > IMPROVE_ANGLE + 1e-6).sum()
         ),
+        **jogged,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",

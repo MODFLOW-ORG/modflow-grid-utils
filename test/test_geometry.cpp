@@ -312,6 +312,38 @@ TEST(Geometry, HolesFlushWithEdgesDoNotWarn)
     EXPECT_TRUE(warnings().empty());
 }
 
+TEST(Geometry, FaceLinesWithShortSegmentsAreSimplified)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 100.0));
+    // a jog of 2 between right-angle corners that need 10 at a spacing of 5
+    geometry.face_lines.push_back({{{10.0, 50.0}, {48.0, 50.0}, {48.0, 52.0}, {90.0, 52.0}}, 5.0});
+    warnings().clear();
+    generate_mesh(geometry, {});
+    ASSERT_EQ(warnings().size(), 1u);
+    // the dropped corner is about 2 from the line through the others
+    EXPECT_EQ(warnings()[0].rfind("face line 0 is simplified from 4 to 3 points", 0), 0u)
+        << warnings()[0];
+    EXPECT_NE(warnings()[0].find("up to 1.99"), std::string::npos) << warnings()[0];
+
+    // a polygon closed by repeating its first point, with a right-angle jog
+    // of 2 across the closing
+    geometry.face_lines.clear();
+    geometry.face_polygons.push_back({{{30.0, 30.0},
+                                       {70.0, 30.0},
+                                       {70.0, 70.0},
+                                       {28.0, 70.0},
+                                       {28.0, 32.0},
+                                       {30.0, 32.0},
+                                       {30.0, 30.0}},
+                                      5.0});
+    warnings().clear();
+    generate_mesh(geometry, {});
+    ASSERT_EQ(warnings().size(), 1u);
+    EXPECT_EQ(warnings()[0].rfind("face polygon 0 is simplified from 6 to", 0), 0u)
+        << warnings()[0];
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner
