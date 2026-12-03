@@ -919,7 +919,7 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
             }
             // the connections through the line's points, which separate their
             // cells where the line turns between them; an open line's ends
-            // separate none
+            // separate cells only on the grid's outer edge, below
             for (std::size_t i = 1; i < (closed ? last + 1 : last); i++)
             {
                 const Point & vertex = points[i % last];

@@ -504,7 +504,8 @@ int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_co
    segment between their centers, crosses it an odd number of times, each
    once, in order along the line, the cell on the line's left, where it
    crosses nearest that cell, first; an open line's end on the grid's edge, at
-   a corner both cells share, separates them. A line that ends on its first
+   a corner both cells share that their connection passes through, as in a
+   Voronoi grid, separates them. A line that ends on its first
    point is closed. An error if the line runs along a connection or through the center
    of a cell with a connection it meets, or the grid's cells cannot be
    connected. *cell_pairs is NULL after a failure. */

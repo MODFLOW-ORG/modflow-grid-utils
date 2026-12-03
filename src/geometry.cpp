@@ -425,11 +425,13 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         return std::any_of(bends.begin(), bends.end(), [&](const Point & other)
                            { return other.x == point.x && other.y == point.y; });
     };
+    // each end and its neighbor, before a turn is added at the other end
+    const std::array<std::pair<Point, Point>, 2> end_points{std::pair{p.front(), p[1]},
+                                                            std::pair{p.back(), p[p.size() - 2]}};
     for (std::size_t side = 0; side < 2 && !closed; side++)
     {
         if (!ends[side].on_boundary) continue;
-        const Point & e = side == 0 ? p.front() : p.back();
-        const Point & next = side == 0 ? p[1] : p[p.size() - 2];
+        const auto & [e, next] = end_points[side];
         const double tx = ends[side].b.x - ends[side].a.x, ty = ends[side].b.y - ends[side].a.y;
         const double t = std::hypot(tx, ty);
         // the edge's normal toward the line
@@ -1144,11 +1146,25 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                 if (face.end_polygons[index] != polygon) continue;
                 const Point & end = face.ends[index];
                 const double clear = FACE_CLEARANCE * face.radius;
-                for (const Point & corner : chain.points)
+                for (std::size_t k = 0; k < chain.points.size(); k++)
+                {
+                    const std::size_t m = chain.points.size();
+                    const Point & corner = chain.points[k];
+                    const Point & before = chain.points[(k + m - 1) % m];
+                    const Point & after = chain.points[(k + 1) % m];
+                    // a point where the edge goes on straight is not a corner
+                    const double ax = corner.x - before.x, ay = corner.y - before.y;
+                    const double bx = after.x - corner.x, by = after.y - corner.y;
+                    const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+                    if (la > 0.0 && lb > 0.0 &&
+                        (ax * bx + ay * by) / (la * lb) >
+                            std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
+                        continue;
                     if (std::hypot(corner.x - end.x, corner.y - end.y) < clear)
                         throw Error(message(face.what, " ", face.item, " ends on polygon ", polygon,
                                             " within ", clear, " of its corner (", corner.x, ", ",
                                             corner.y, "); end it farther from the corner"));
+                }
                 std::erase_if(points, [&](const Point & point)
                               { return std::hypot(point.x - end.x, point.y - end.y) < clear; });
             }

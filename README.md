@@ -176,8 +176,9 @@ either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them
 form one barrier along it, on a face line or zigzagging across triangles. A
 line through a cell's center, as through a Voronoi grid's, is an error. An
-open line's end on the grid's edge, at a corner two cells share, separates
-them, so a fault on the model boundary has a pair there.
+open line's end on the grid's edge, at a corner two cells share that the
+connection between their centers passes through, as in a Voronoi grid,
+separates them, so a fault on the model boundary has a pair there.
 `triangle_utils_layers_barrier_pairs()` gives those of active cells, layer by
 layer; in Python, the layers' `barrier_pairs()` gives them, and its
 `hfbdata()` gives the rows of FloPy's HFB package.

@@ -932,7 +932,8 @@ def barrier_pairs(grid, line):
     between their centers, crosses it an odd number of times, each once, in
     order along the line, the cell on the line's left, where it crosses
     nearest that cell, first; an open line's end on the grid's edge, at a
-    corner both cells share, separates them. A line that ends on its first
+    corner both cells share that their connection passes through, as in a
+    Voronoi grid, separates them. A line that ends on its first
     point is closed.
     An error if the line runs along a connection or through the center of a
     cell with a connection it meets, as a line through the cells' centers in

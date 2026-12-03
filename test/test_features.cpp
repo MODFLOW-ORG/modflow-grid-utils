@@ -887,6 +887,22 @@ TEST(Features, FaceLineAcrossTheDomainHasAPairAtEachEnd)
     EXPECT_TRUE(on_edge(pairs.back(), 400.0));
 }
 
+TEST(Features, FaceLineEndsBesideAStraightBoundaryPointAndOnBothSlantedEnds)
+{
+    // a point where the bottom edge goes on straight is not a corner
+    Geometry geometry;
+    geometry.polygons.push_back(
+        {{{0.0, 0.0}, {50.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0});
+    geometry.face_lines.push_back({{{52.0, 0.0}, {52.0, 60.0}}, 5.0});
+    EXPECT_NO_THROW(generate_mesh(geometry, {20.0, 0.0, 0.0, true}));
+    // a two-point line slanted to both edges of a strip turns at each end
+    geometry.polygons = {{{{0.0, 0.0}, {200.0, 0.0}, {200.0, 30.0}, {0.0, 30.0}}, 20.0}};
+    geometry.face_lines = {{{{100.0, 0.0}, {106.0, 30.0}}, 5.0}};
+    warnings().clear();
+    EXPECT_NO_THROW(generate_mesh(geometry, {10.0, 0.0, 0.0, true}));
+    EXPECT_EQ(warnings().size(), 2u);
+}
+
 TEST(Features, FaceLineEndingNearABoundaryCornerIsAnError)
 {
     Geometry geometry;
