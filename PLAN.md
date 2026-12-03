@@ -32,23 +32,23 @@ line separates, for HFB), #96 (subsection headings in the guide's longer
 sections), #97 (coordinates in one projection in feet or meters), #98
 (warnings for features outside the model domain and for projected units
 other than feet or meters), #99 (warnings for hole polygons that cross the
-boundary or each other).
+boundary or each other), #93 (face lines simplified before their vertex pairs
+are placed).
 
-1. #93 a face line simplified before its vertex pairs are placed
-2. #94 a face line that ends on the model boundary
-3. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
-4. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
-5. #14 grid quality report
-6. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-7. #20 different refinement by layer
-8. #15 structured grids, merging cells, and refinement by a field
-9. #21 user guide, its structure re-evaluated after #93, #94, and #85
-10. #90 the project renamed triangle-mfutils
-11. #82 the repository moved to MODFLOW-ORG
-12. #22 Read the Docs
-13. #24 release notes
-14. #80 a package build portable to a conda-forge feedstock
-15. #10 release and conda-forge package
+1. #94 a face line that ends on the model boundary
+2. #85 Voronoi cell centers moved toward their centroids (Lloyd's algorithm)
+3. #86 boundary vertices opposite obtuse angles that moving vertices cannot remove
+4. #14 grid quality report
+5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+6. #20 different refinement by layer
+7. #15 structured grids, merging cells, and refinement by a field
+8. #21 user guide, its structure re-evaluated after #93, #94, and #85
+9. #90 the project renamed triangle-mfutils
+10. #82 the repository moved to MODFLOW-ORG
+11. #22 Read the Docs
+12. #24 release notes
+13. #80 a package build portable to a conda-forge feedstock
+14. #10 release and conda-forge package
 
 ## Triangle
 

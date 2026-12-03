@@ -312,6 +312,19 @@ TEST(Geometry, HolesFlushWithEdgesDoNotWarn)
     EXPECT_TRUE(warnings().empty());
 }
 
+TEST(Geometry, FaceLinesWithShortSegmentsAreSimplified)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 100.0));
+    // a jog of 2 between right-angle corners that need 10 at a spacing of 5
+    geometry.face_lines.push_back({{{10.0, 50.0}, {48.0, 50.0}, {48.0, 52.0}, {90.0, 52.0}}, 5.0});
+    warnings().clear();
+    generate_mesh(geometry, {});
+    ASSERT_EQ(warnings().size(), 1u);
+    EXPECT_EQ(warnings()[0].rfind("face line 0 is simplified from 4 to 3 points", 0), 0u)
+        << warnings()[0];
+}
+
 TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
 {
     // a point outside the polygon, and a hole polygon at a corner
