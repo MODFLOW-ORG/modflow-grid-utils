@@ -901,6 +901,29 @@ TEST(Features, FaceLineEndsBesideAStraightBoundaryPointAndOnBothSlantedEnds)
     warnings().clear();
     EXPECT_NO_THROW(generate_mesh(geometry, {10.0, 0.0, 0.0, true}));
     EXPECT_EQ(warnings().size(), 2u);
+    // a second polygon sharing the bottom edge, in either order
+    for (const bool inner_first : {false, true})
+    {
+        const Chain outer{{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0};
+        const Chain inner{{{40.0, 0.0}, {70.0, 0.0}, {70.0, 30.0}, {40.0, 30.0}}, 3.0};
+        geometry.polygons =
+            inner_first ? std::vector<Chain>{inner, outer} : std::vector<Chain>{outer, inner};
+        geometry.face_lines = {{{{55.0, 0.0}, {55.0, 22.0}}, 5.0}};
+        EXPECT_NO_THROW(generate_mesh(geometry, {20.0, 0.0, 0.0, true})) << inner_first;
+    }
+    // a long last segment whose next point is under a spacing from the edge
+    geometry.polygons = {{{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0}};
+    geometry.face_lines = {{{{30.0, 0.0}, {42.3, 2.17}, {70.0, 60.0}}, 5.0}};
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("one spacing from it"), std::string::npos)
+            << error.what();
+    }
 }
 
 TEST(Features, FaceLineEndingNearABoundaryCornerIsAnError)

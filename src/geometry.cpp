@@ -444,11 +444,14 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         if (toward < 0.0) normal = {-normal.x, -normal.y};
         if (std::abs(toward) / length > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
             continue;
-        if (length < 2.0 * chain.spacing)
+        // the turn's corner needs the next point a spacing from the edge, or
+        // it is sharper than a right angle, and room past it
+        if (length < 2.0 * chain.spacing || std::abs(toward) < chain.spacing)
             throw Error(message(what, " ", item, "'s segment at its ", side == 0 ? "start" : "end",
-                                " on the boundary is ", length,
-                                " long, but turning square to the boundary needs two spacings (",
-                                2.0 * chain.spacing, ")"));
+                                " on the boundary is ", length, " long and reaches ",
+                                std::abs(toward), " from it, but turning square to the boundary ",
+                                "needs two spacings (", 2.0 * chain.spacing,
+                                ") and one spacing from it (", chain.spacing, ")"));
         const Point corner{e.x + chain.spacing * normal.x, e.y + chain.spacing * normal.y};
         bends.push_back(corner);
         p.insert(side == 0 ? p.begin() + 1 : p.end() - 1, corner);
@@ -1097,7 +1100,8 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                 for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
                 {
                     const auto & points = geometry.polygons[polygon].points;
-                    for (std::size_t k = 0; k < points.size() && !ends[side].on_boundary; k++)
+                    bool found = false;
+                    for (std::size_t k = 0; k < points.size() && !found; k++)
                     {
                         const Point & a = points[k];
                         const Point & b = points[(k + 1) % points.size()];
@@ -1115,9 +1119,12 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                                         [&](const Chain & other)
                                         { return inside(past, other.points); }))
                             continue;
-                        ends[side] = {true, a, b};
+                        // another polygon may share the edge, and its points
+                        // near the end are cleared too
+                        if (!ends[side].on_boundary) ends[side] = {true, a, b};
                         on_boundary.push_back(e);
                         end_polygons.push_back(polygon);
+                        found = true;
                     }
                 }
             }
