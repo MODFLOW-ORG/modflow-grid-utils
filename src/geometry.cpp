@@ -379,6 +379,13 @@ double distance_to(const Point & point, const std::vector<Point> & chain, bool c
     return nearest;
 }
 
+// A boundary edge an open face line ends on, from a to b.
+struct FaceEnd
+{
+    bool on_boundary = false;
+    Point a, b;
+};
+
 // A piece end or middle, and the distance within which no other vertex may
 // be, or the face line or polygon leaves the faces there.
 struct FaceCheck
@@ -393,11 +400,15 @@ struct FaceCheck
 // radius, spacing / sqrt(2), so every piece end is a Voronoi vertex on the
 // line. Where the vertices inside a corner would meet or cross, as at a corner
 // of 90 degrees or less, the two edges share one; an open line's ends get a
-// vertex beyond them, so its faces stop there. Points are dropped until each
-// segment is long enough for its corners, and line is set to what is left.
+// vertex beyond them, so its faces stop there, unless it ends on a boundary
+// edge, where its last piece meets the edge at a right angle and boundary
+// gets two vertices on the edge mirrored across it. Points are dropped until
+// each segment is long enough for its corners, and line is set to what is
+// left.
 std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * what,
                                  std::size_t item, std::vector<FaceCheck> & checks,
-                                 std::vector<Point> & line)
+                                 std::vector<Point> & line, const std::array<FaceEnd, 2> & ends,
+                                 std::vector<Point> & boundary)
 {
     if (!(chain.spacing > 0.0 && std::isfinite(chain.spacing)))
         throw Error(message(what, " ", item, " has a spacing of ", chain.spacing,
@@ -406,6 +417,35 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
     // a polygon closed by repeating its first point, as a shapefile's is
     if (closed && p.size() > 3 && p.front().x == p.back().x && p.front().y == p.back().y)
         p.pop_back();
+    // the points added so an end on a boundary edge meets it at a right
+    // angle, which are kept
+    std::vector<Point> bends;
+    const auto bend = [&](const Point & point)
+    {
+        return std::any_of(bends.begin(), bends.end(), [&](const Point & other)
+                           { return other.x == point.x && other.y == point.y; });
+    };
+    for (std::size_t side = 0; side < 2 && !closed; side++)
+    {
+        if (!ends[side].on_boundary) continue;
+        const Point & e = side == 0 ? p.front() : p.back();
+        const Point & next = side == 0 ? p[1] : p[p.size() - 2];
+        const double tx = ends[side].b.x - ends[side].a.x, ty = ends[side].b.y - ends[side].a.y;
+        const double t = std::hypot(tx, ty);
+        // the edge's normal toward the line
+        Point normal{-ty / t, tx / t};
+        const double toward = (next.x - e.x) * normal.x + (next.y - e.y) * normal.y;
+        const double length = std::hypot(next.x - e.x, next.y - e.y);
+        if (!(toward > 0.0) && !(toward < 0.0))
+            throw Error(message(what, " ", item, " runs along the boundary at its ",
+                                side == 0 ? "start" : "end"));
+        if (toward < 0.0) normal = {-normal.x, -normal.y};
+        if (std::abs(toward) / length > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
+            continue;
+        const Point corner{e.x + chain.spacing * normal.x, e.y + chain.spacing * normal.y};
+        bends.push_back(corner);
+        p.insert(side == 0 ? p.begin() + 1 : p.end() - 1, corner);
+    }
     // points where the line goes on straight, as a straight fault digitized
     // finely has, so its pieces are cut from the whole straight run
     for (std::size_t i = closed ? 0 : 1;
@@ -417,7 +457,7 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         const Point & b = p[(i + 1) % m];
         const double ax = c.x - a.x, ay = c.y - a.y, bx = b.x - c.x, by = b.y - c.y;
         const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
-        if (la > 0.0 && lb > 0.0 &&
+        if (la > 0.0 && lb > 0.0 && !bend(c) &&
             (ax * bx + ay * by) / (la * lb) > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
             p.erase(p.begin() + static_cast<std::ptrdiff_t>(i));
         else
@@ -516,8 +556,8 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         // drop the end of the short segment nearer the line without it; an
         // open line keeps its ends, and a polygon three points
         const std::size_t i0 = k, i1 = (k + 1) % n;
-        const bool can0 = closed ? n > 3 : i0 > 0;
-        const bool can1 = closed ? n > 3 : i1 < n - 1;
+        const bool can0 = (closed ? n > 3 : i0 > 0) && !bend(p[i0]);
+        const bool can1 = (closed ? n > 3 : i1 < n - 1) && !bend(p[i1]);
         if (!can0 && !can1) break;
         const std::size_t drop = !can1 || (can0 && offset(i0) < offset(i1)) ? i0 : i1;
         p.erase(p.begin() + static_cast<std::ptrdiff_t>(drop));
@@ -604,12 +644,42 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         if (sharp[i1]) vertices.push_back(mirror(shared[i1], a, u));
     }
     if (!closed)
-        for (const auto & [e, f] : {std::pair{p[0], p[1]}, std::pair{p[n - 1], p[n - 2]}})
+        for (std::size_t side = 0; side < 2; side++)
         {
-            const Point u = unit(f, e);
-            vertices.push_back({e.x + radius * u.x, e.y + radius * u.y});
-            checks.push_back({e, radius});
+            const Point & e = side == 0 ? p[0] : p[n - 1];
+            const Point & f = side == 0 ? p[1] : p[n - 2];
+            if (!ends[side].on_boundary)
+            {
+                const Point u = unit(f, e);
+                vertices.push_back({e.x + radius * u.x, e.y + radius * u.y});
+                checks.push_back({e, radius});
+                continue;
+            }
+            // the last piece's length, from its pair, the two vertices nearest
+            // the end
+            std::vector<Point> nearest = vertices;
+            std::partial_sort(
+                nearest.begin(), nearest.begin() + 2, nearest.end(),
+                [&](const Point & a, const Point & b)
+                { return std::hypot(a.x - e.x, a.y - e.y) < std::hypot(b.x - e.x, b.y - e.y); });
+            const double piece = 2.0 * std::hypot(0.5 * (nearest[0].x + nearest[1].x) - e.x,
+                                                  0.5 * (nearest[0].y + nearest[1].y) - e.y);
+            // the boundary vertices' distance from the end: farther than the
+            // last piece's middle allows, and nearer than its pair, so the
+            // edge between them is not split
+            const double gap =
+                0.5 * (std::sqrt(std::max(radius * radius - piece * piece / 2.0, 0.0)) + radius);
+            const Point u = unit(ends[side].a, ends[side].b);
+            for (const double sign : {-1.0, 1.0})
+                boundary.push_back({e.x + sign * gap * u.x, e.y + sign * gap * u.y});
+            for (FaceCheck & check : checks)
+                if (check.point.x == e.x && check.point.y == e.y) check.radius = gap;
+            checks.push_back({e, gap});
         }
+    for (const Point & corner : bends)
+        warn(what, " ", item,
+             " turns to meet the boundary at a right angle, so its faces are up to ",
+             distance_to(corner, chain.points, false), " from the given line");
     line = p;
     return vertices;
 }
@@ -981,11 +1051,83 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     std::vector<Region> regions = geometry.regions;
     std::vector<std::vector<Point>> circles;
 
+    // the face lines' and polygons' vertex pairs, which stay in place, found
+    // before the polygons are added, since an end on a polygon's edge clears
+    // the polygon's points near it
+    struct Face
+    {
+        std::vector<Point> points;
+        bool closed;
+        double radius;
+        const char * what;
+        std::size_t item;
+        std::vector<FaceCheck> checks;
+        std::vector<Point> vertices;
+        Point low, high;
+        std::vector<Point> boundary;
+        std::vector<Point> ends;
+    };
+    std::vector<Face> faces;
+    for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
+        check_chain(geometry.polygons[polygon], 3, "polygon", polygon);
+    for (const auto & [chains, closed, what] :
+         {std::tuple{&geometry.face_lines, false, "face line"},
+          std::tuple{&geometry.face_polygons, true, "face polygon"}})
+        for (std::size_t item = 0; item < chains->size(); item++)
+        {
+            const Chain & chain = (*chains)[item];
+            check_chain(chain, closed ? 3 : 2, what, item);
+            // the polygon edge each end of an open line is on, if any
+            std::array<FaceEnd, 2> ends;
+            std::vector<Point> on_boundary;
+            for (std::size_t side = 0; side < 2 && !closed; side++)
+            {
+                const Point & e = side == 0 ? chain.points.front() : chain.points.back();
+                for (const Chain & polygon : geometry.polygons)
+                    for (std::size_t k = 0; k < polygon.points.size() && !ends[side].on_boundary;
+                         k++)
+                    {
+                        const Point & a = polygon.points[k];
+                        const Point & b = polygon.points[(k + 1) % polygon.points.size()];
+                        if (distance_to(e, {a, b}, false) <= tolerance)
+                        {
+                            ends[side] = {true, a, b};
+                            on_boundary.push_back(e);
+                        }
+                    }
+            }
+            std::vector<FaceCheck> checks;
+            std::vector<Point> line, boundary;
+            const std::vector<Point> vertices =
+                face_vertices(chain, closed, what, item, checks, line, ends, boundary);
+            Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
+            for (const Point & point : line)
+            {
+                low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+                high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+            }
+            faces.push_back({line, closed, chain.spacing / std::sqrt(2.0), what, item, checks,
+                             vertices, low, high, boundary, on_boundary});
+        }
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
     {
         const Chain & chain = geometry.polygons[polygon];
-        check_chain(chain, 3, "polygon", polygon);
-        builder.add_chain(densify(chain, true), true, chain.marker);
+        // a face line's end on its edge clears its points near the end;
+        // its corners cannot be moved
+        std::vector<Point> points = densify(chain, true);
+        for (const Face & face : faces)
+            for (const Point & end : face.ends)
+            {
+                const double clear = FACE_CLEARANCE * face.radius;
+                for (const Point & corner : chain.points)
+                    if (std::hypot(corner.x - end.x, corner.y - end.y) < clear)
+                        throw Error(message(face.what, " ", face.item, " ends on polygon ", polygon,
+                                            " within ", clear, " of its corner (", corner.x, ", ",
+                                            corner.y, "); end it farther from the corner"));
+                std::erase_if(points, [&](const Point & point)
+                              { return std::hypot(point.x - end.x, point.y - end.y) < clear; });
+            }
+        builder.add_chain(points, true, chain.marker);
     }
     for (std::size_t polygon = 0; polygon < geometry.hole_polygons.size(); polygon++)
     {
@@ -1040,40 +1182,11 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         check_finite(geometry.points[point], "point", point);
         fixed.push_back(builder.add_vertex(geometry.points[point]));
     }
-    // the face lines' and polygons' vertex pairs, which stay in place
-    struct Face
+    for (Face & face : faces)
     {
-        std::vector<Point> points;
-        bool closed;
-        double radius;
-        const char * what;
-        std::size_t item;
-        std::vector<FaceCheck> checks;
-        std::vector<Point> vertices;
-        Point low, high;
-    };
-    std::vector<Face> faces;
-    for (const auto & [chains, closed, what] :
-         {std::tuple{&geometry.face_lines, false, "face line"},
-          std::tuple{&geometry.face_polygons, true, "face polygon"}})
-        for (std::size_t item = 0; item < chains->size(); item++)
-        {
-            const Chain & chain = (*chains)[item];
-            check_chain(chain, closed ? 3 : 2, what, item);
-            std::vector<FaceCheck> checks;
-            std::vector<Point> line;
-            const std::vector<Point> vertices =
-                face_vertices(chain, closed, what, item, checks, line);
-            for (const Point & point : vertices) fixed.push_back(builder.add_vertex(point));
-            Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-            for (const Point & point : line)
-            {
-                low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-                high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-            }
-            faces.push_back({line, closed, chain.spacing / std::sqrt(2.0), what, item, checks,
-                             vertices, low, high});
-        }
+        for (const Point & point : face.vertices) fixed.push_back(builder.add_vertex(point));
+        for (const Point & point : face.boundary) fixed.push_back(builder.add_vertex(point));
+    }
     for (std::size_t hole = 0; hole < holes.size(); hole++) check_finite(holes[hole], "hole", hole);
 
     std::vector<double> region_list;

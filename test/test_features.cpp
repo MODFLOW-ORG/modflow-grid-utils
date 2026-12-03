@@ -6,6 +6,7 @@
 // line separates are on its two sides, their faces form one wall along it,
 // and in layers only active cells are paired.
 
+#include <algorithm>
 #include <array>
 #include <map>
 #include <cmath>
@@ -835,6 +836,56 @@ TEST(Features, BarrierThroughAConnectionAtAVertexSeparatesWhereItTurns)
     ASSERT_EQ(ending.size(), 1u);
     EXPECT_EQ(ending[0].left, 2);
     EXPECT_EQ(ending[0].right, 3);
+}
+
+TEST(Features, FaceLineEndsOnTheBoundaryWithAPairThere)
+{
+    // a face line square to the bottom edge, and one at a slant to it, which
+    // turns square in its last piece
+    for (const auto & line : {std::vector<Point>{{50.0, 0.0}, {50.0, 60.0}},
+                              std::vector<Point>{{40.0, 0.0}, {60.0, 60.0}}})
+    {
+        Geometry geometry;
+        geometry.polygons.push_back(
+            {{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 10.0});
+        geometry.face_lines.push_back({line, 5.0});
+        warnings().clear();
+        const Mesh mesh = generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        const bool slanted = line[0].x != line[1].x;
+        ASSERT_EQ(warnings().size(), slanted ? 1u : 0u);
+        if (slanted)
+            EXPECT_EQ(warnings()[0].rfind("face line 0 turns to meet the boundary", 0), 0u);
+        const Grid grid = voronoi_grid(mesh);
+        const auto pairs = barrier_pairs(grid, connect_cells(grid), line);
+        // the cells either side of the end, both centered on the bottom edge
+        const auto at_end = std::count_if(pairs.begin(), pairs.end(),
+                                          [&](const CellPair & pair)
+                                          {
+                                              const Point & left = grid.centers[pair.left];
+                                              const Point & right = grid.centers[pair.right];
+                                              return left.y == 0.0 && right.y == 0.0 &&
+                                                     std::abs(left.x - line[0].x) < 5.0 &&
+                                                     std::abs(right.x - line[0].x) < 5.0;
+                                          });
+        EXPECT_EQ(at_end, 1);
+    }
+}
+
+TEST(Features, FaceLineEndingNearABoundaryCornerIsAnError)
+{
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}});
+    geometry.face_lines.push_back({{{3.0, 0.0}, {3.0, 60.0}}, 5.0});
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_EQ(std::string(error.what()).rfind("face line 0 ends on polygon 0 within", 0), 0u)
+            << error.what();
+    }
 }
 
 TEST(Features, BarrierPairsInLayersAreActiveCells)

@@ -841,6 +841,30 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
         line_scale = std::max({line_scale, std::abs(points[i].x), std::abs(points[i].y)});
         if (i < last) line_scale = std::max(line_scale, starts[i + 1] - starts[i]);
     }
+    // the grid corner at each end of an open line that is on the grid's outer
+    // edge, where an edge belongs to one cell, or -1
+    std::array<int, 2> boundary_end{-1, -1};
+    if (!closed && last > 0)
+    {
+        std::map<std::pair<int, int>, int> edge_cells;
+        for (const auto & cell : grid.cells)
+            for (std::size_t k = 0; k < cell.size(); k++)
+            {
+                const int a = cell[k], b = cell[(k + 1) % cell.size()];
+                edge_cells[{std::min(a, b), std::max(a, b)}]++;
+            }
+        for (std::size_t side = 0; side < 2; side++)
+        {
+            const Point & end = points[side == 0 ? 0 : last];
+            const double near =
+                ON_LINE_FRACTION * std::max({std::abs(end.x), std::abs(end.y), line_scale});
+            for (const auto & [edge, count] : edge_cells)
+                for (const int corner : {edge.first, edge.second})
+                    if (count == 1 && std::hypot(grid.vertices[corner].x - end.x,
+                                                 grid.vertices[corner].y - end.y) <= near)
+                        boundary_end[side] = corner;
+        }
+    }
     // the crossings of each connection, keyed by its lower and higher cell
     std::map<std::pair<int, int>, Crossings> crossings;
     for (std::size_t a = 0; a < grid.cells.size(); a++)
@@ -910,6 +934,33 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                 const bool a_left = left_at_vertex(vertex, in, out, ca);
                 if (a_left != left_at_vertex(vertex, in, out, cb))
                     add_crossing(crossings, a, b, a_left, starts[i % last], along / span);
+            }
+            // an open line's end at a corner of both cells on the grid's
+            // outer edge, as on the model boundary, separates them when they
+            // are on either side of its last piece
+            for (std::size_t i = 0; last > 0 && i <= last && !closed; i += last)
+            {
+                const int corner = boundary_end[i == 0 ? 0 : 1];
+                const auto has = [&](std::size_t cell)
+                {
+                    return std::find(grid.cells[cell].begin(), grid.cells[cell].end(), corner) !=
+                           grid.cells[cell].end();
+                };
+                if (corner < 0 || !has(a) || !has(b)) continue;
+                const Point & end = points[i];
+                if (std::abs(cross(cx, cy, end.x - ca.x, end.y - ca.y)) / span > tolerance)
+                    continue;
+                const double along = ((end.x - ca.x) * cx + (end.y - ca.y) * cy) / span;
+                if (along < -tolerance || along > span + tolerance) continue;
+                const Point & next = points[i == 0 ? 1 : last - 1];
+                const double dx = next.x - end.x, dy = next.y - end.y;
+                const double length = std::hypot(dx, dy);
+                const double side_a = cross(dx, dy, ca.x - end.x, ca.y - end.y) / length;
+                const double side_b = cross(dx, dy, cb.x - end.x, cb.y - end.y) / length;
+                if ((side_a > tolerance && side_b < -tolerance) ||
+                    (side_a < -tolerance && side_b > tolerance))
+                    add_crossing(crossings, a, b, (side_a > 0.0) == (i == 0), starts[i],
+                                 along / span);
             }
         }
     // cells a connection crosses the line between an even number of times

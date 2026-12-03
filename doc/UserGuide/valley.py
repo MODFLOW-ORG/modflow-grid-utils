@@ -34,8 +34,9 @@ TRIBUTARY = [(4300, 5050), (3700, 5550), (2900, 5500), (2300, 5200)]
 STREAMS = [RIVER, TRIBUTARY]
 LAKE = [(700, 5200), (1300, 4700), (1500, 5400), (1200, 6200), (700, 6000)]
 WELLS = [(3300, 4400), (1000, 2000), (3400, 1500)]
-# a fault between the river and the tributary, a barrier to horizontal flow
-FAULT = [(2900, 400), (3500, 2300), (4000, 3600)]
+# a fault between the river and the tributary, a barrier to horizontal flow,
+# from the south boundary, which it meets at a right angle
+FAULT = [(2900, 0), (2900, 400), (3500, 2300), (4000, 3600)]
 
 # the spacing of points along each feature, in meters
 BOUNDARY_SPACING = 200.0
