@@ -69,6 +69,9 @@ Cases:
   - test_improve       : an interior vertex moves to the middle of a square
                          unless it is fixed; a bad smoothing and a null result
                          pointer are invalid arguments, and the result is null.
+  - test_centroid_offsets : a square's off-center vertex has an offset from
+                         its Voronoi cell's centroid that Voronoi smoothing
+                         all but removes; null pointers are invalid.
 """
 
 import ctypes
@@ -288,7 +291,7 @@ def test_fixed_vertices(library):
 def improved_center(library, mesh):
     improved = not_null()
     status = library.triangle_utils_mesh_improve(
-        mesh, 0, 0.0, 0.0, 100, 1e-4, ctypes.byref(improved)
+        mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, ctypes.byref(improved)
     )
     assert status == OK
     try:
@@ -311,12 +314,53 @@ def test_improve(library):
         assert improved_center(library, mesh) == (0.3, 0.4)
         improved = not_null()
         status = library.triangle_utils_mesh_improve(
-            mesh, 2, 0.0, 0.0, 100, 1e-4, ctypes.byref(improved)
+            mesh, 3, 0.0, 0.0, 100, 1e-4, 0.2, ctypes.byref(improved)
         )
         assert status == INVALID_ARGUMENT
         assert not improved
-        assert b"the smoothing is 2" in library.triangle_utils_last_error()
-        status = library.triangle_utils_mesh_improve(mesh, 0, 0.0, 0.0, 100, 1e-4, None)
+        assert b"the smoothing is 3" in library.triangle_utils_last_error()
+        status = library.triangle_utils_mesh_improve(
+            mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, None
+        )
+        assert status == INVALID_ARGUMENT
+    finally:
+        library.triangle_utils_mesh_free(mesh)
+
+
+def test_centroid_offsets(library):
+    status, mesh = square_with_center(library, 0.3, 0.4)
+    try:
+        assert status == OK
+        mean, largest = ctypes.c_double(), ctypes.c_double()
+        assert (
+            library.triangle_utils_mesh_centroid_offsets(
+                mesh, ctypes.byref(mean), ctypes.byref(largest)
+            )
+            == OK
+        )
+        # the center is the one vertex inside
+        assert mean.value == largest.value > 0.0
+        before = mean.value
+        improved = not_null()
+        status = library.triangle_utils_mesh_improve(
+            mesh, 2, 0.0, 0.0, 100, 0.0, 0.2, ctypes.byref(improved)
+        )
+        assert status == OK
+        try:
+            assert (
+                library.triangle_utils_mesh_centroid_offsets(
+                    improved, ctypes.byref(mean), ctypes.byref(largest)
+                )
+                == OK
+            )
+            assert mean.value < 0.01 * before
+        finally:
+            library.triangle_utils_mesh_free(improved)
+        status = library.triangle_utils_mesh_centroid_offsets(mesh, None, largest)
+        assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_mesh_centroid_offsets(mesh, mean, None)
+        assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_mesh_centroid_offsets(None, mean, largest)
         assert status == INVALID_ARGUMENT
     finally:
         library.triangle_utils_mesh_free(mesh)

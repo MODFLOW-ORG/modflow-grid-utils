@@ -56,6 +56,8 @@ WELL_AREA = 300.0
 MINIMUM_ANGLE = 30.0
 MAXIMUM_ANGLE = 100.0
 IMPROVE_ANGLE = 90.0
+# the sweeps that move each vertex toward its Voronoi cell's centroid
+LLOYD_SWEEPS = 30
 # the layers, in meters, after the synthetic valley of Hughes and others
 # (2024). The land surface rises from the river's mouth along the streams
 # and up the valley's sides, over a ridge across the valley that the river
@@ -148,6 +150,13 @@ grid = tu.voronoi(delaunay_refined)
 # the grid in the form FloPy's DISV package takes
 disv_vertices = grid.disv_vertices()
 disv_cell2d = grid.disv_cell2d()
+
+# the conforming Delaunay mesh smoothed toward a centroidal Voronoi grid
+# (Lloyd's algorithm), so each cell's center is nearer its centroid
+smoothed = tu.improve(
+    delaunay_refined, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0
+)
+smoothed_grid = tu.voronoi(smoothed)
 
 # the connections between the grid's cells, for DISU: for each face two cells
 # share, the distance from each center to the face, the face's width, and

@@ -21,6 +21,7 @@ from ._library import (
     CELL_PAIRS_POINTER,
     CONNECTIONS_POINTER,
     FEATURES_POINTER,
+    FIX_NEIGHBORS,
     GEOMETRY_POINTER,
     GRID_POINTER,
     LAYERS_POINTER,
@@ -50,6 +51,7 @@ __all__ = [
     "cells_along_line",
     "cells_at_points",
     "cells_on_segments",
+    "centroid_offsets",
     "connect_cells",
     "count_angles_over",
     "feature_vertices",
@@ -563,6 +565,25 @@ def version():
     )
 
 
+def centroid_offsets(mesh):
+    """The mean and largest distance from a vertex inside a mesh, fixed or
+    not, to the centroid of its Voronoi cell, divided by the square root of
+    the cell's area."""
+    api = _api()
+    handle = _to_handle(mesh)
+    try:
+        mean = ctypes.c_double()
+        largest = ctypes.c_double()
+        _check(
+            api.triangle_utils_mesh_centroid_offsets(
+                handle, ctypes.byref(mean), ctypes.byref(largest)
+            )
+        )
+        return mean.value, largest.value
+    finally:
+        api.triangle_utils_mesh_free(handle)
+
+
 def improve(
     mesh,
     smoothing="laplacian",
@@ -570,14 +591,21 @@ def improve(
     minimum_angle=0.0,
     iterations=100,
     tolerance=1e-4,
+    fix_neighbors=False,
+    damping=0.2,
 ):
     """Improve a mesh by moving the vertices that are not fixed and flipping
-    edges; smoothing is "laplacian" or "centroidal", and a minimum angle of 0
-    keeps the mesh's smallest angle from decreasing."""
-    choices = {"laplacian": 0, "centroidal": 1}
+    edges; smoothing is "laplacian", "centroidal", or "voronoi" (Lloyd's
+    algorithm, which stops when the mean centroid offset of the vertices
+    that move is at most the tolerance, each vertex moving damping of the way
+    to its centroid in a sweep, 1 for the full step), a minimum angle of 0 keeps the
+    mesh's smallest angle from decreasing, and fix_neighbors also fixes the
+    neighbors of fixed vertices, such as wells."""
+    choices = {"laplacian": 0, "centroidal": 1, "voronoi": 2}
     if smoothing not in choices:
         raise ValueError(
-            f'smoothing must be "laplacian" or "centroidal", not {smoothing!r}'
+            'smoothing must be "laplacian", "centroidal", or "voronoi", '
+            f"not {smoothing!r}"
         )
     iterations = _int(iterations, "iterations")
     api = _api()
@@ -587,11 +615,12 @@ def improve(
         _check(
             api.triangle_utils_mesh_improve(
                 mesh_handle,
-                choices[smoothing],
+                choices[smoothing] + (FIX_NEIGHBORS if fix_neighbors else 0),
                 maximum_angle,
                 minimum_angle,
                 iterations,
                 tolerance,
+                damping,
                 ctypes.byref(improved),
             )
         )

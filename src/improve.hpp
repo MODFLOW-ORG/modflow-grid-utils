@@ -3,6 +3,8 @@
 #ifndef TRIANGLE_UTILS_IMPROVE_HPP
 #define TRIANGLE_UTILS_IMPROVE_HPP
 
+#include <vector>
+
 #include "mesh.hpp"
 
 namespace triangle_utils
@@ -15,6 +17,8 @@ enum class Smoothing
     LAPLACIAN,
     // the average of the centroids of its triangles, weighted by area
     CENTROIDAL,
+    // the centroid of its Voronoi cell (Lloyd's algorithm)
+    VORONOI,
 };
 
 // Options for improving.
@@ -30,7 +34,25 @@ struct ImproveOptions
     // the sweeps stop when no vertex moves farther than this fraction of
     // the mean edge length
     double tolerance = 1e-4;
+    // the fraction of the way to its Voronoi cell's centroid a vertex moves
+    // in a sweep: 0.2 as in VOROGRIDGEN, or 1 as in Lloyd's algorithm
+    double damping = 0.2;
+    // whether the neighbors of fixed vertices, such as wells, are fixed too
+    bool fix_beside_fixed = false;
 };
+
+// The mean and largest centroid offset of a mesh's vertices.
+struct CentroidOffsets
+{
+    double mean = 0.0;
+    double largest = 0.0;
+    // the number of vertices measured
+    int count = 0;
+};
+
+// The distances from the vertices inside a mesh, but those skipped, to the
+// centroids of their Voronoi cells over the square roots of the cells' areas.
+CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped = {});
 
 // Improve a mesh by moving its vertices that are not fixed and flipping
 // edges. Throws Error if the mesh or options are not valid.

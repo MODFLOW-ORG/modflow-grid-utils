@@ -9,6 +9,13 @@ Cases:
                          keeps its area and segments, and counts what is left.
   - test_improve       : improving toward 90 degrees removes obtuse triangles,
                          keeps the area, and does not move the ring's center.
+  - test_voronoi_smoothing : Voronoi smoothing reduces the mean centroid
+                         offset, keeps the area and a valid Voronoi grid,
+                         stops at the first sweep within the tolerance,
+                         converges faster with the full step, adds
+                         few angles over a maximum angle, and with
+                         fix_neighbors does not move the ring center's
+                         neighbors.
   - test_voronoi       : the Voronoi grid of a conforming Delaunay mesh has a
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
@@ -146,6 +153,51 @@ def test_improve():
     np.testing.assert_array_equal(improved.vertices[improved.fixed_vertices[0]], center)
     with pytest.raises(ValueError, match="smoothing must be"):
         tu.improve(refined, smoothing="other")
+
+
+def test_voronoi_smoothing():
+    mesh = tu.generate(square_geometry(), minimum_angle=25, conforming_delaunay=True)
+    before = tu.centroid_offsets(mesh)
+    smoothed = tu.improve(mesh, smoothing="voronoi", iterations=30, tolerance=0.0)
+    after = tu.centroid_offsets(smoothed)
+    assert after[0] < 0.8 * before[0]
+    assert smoothed.triangle_areas().sum() == pytest.approx(96.0)
+    # the mesh still makes a Voronoi grid, and a looser tolerance stops sooner
+    assert len(tu.voronoi(smoothed).cells) == len(smoothed.vertices)
+    # a loose tolerance stops at the first sweep that reaches it
+    tolerance = 0.9 * before[0]
+    loose = tu.improve(mesh, smoothing="voronoi", tolerance=tolerance)
+    sweeps = [
+        n
+        for n in range(31)
+        if np.array_equal(
+            tu.improve(mesh, smoothing="voronoi", iterations=n, tolerance=0.0).vertices,
+            loose.vertices,
+        )
+    ]
+    assert sweeps and 0 < sweeps[0] < 30
+    # the full step converges faster, and a damping out of range is an error
+    full = tu.improve(mesh, smoothing="voronoi", iterations=5, damping=1.0)
+    damped = tu.improve(mesh, smoothing="voronoi", iterations=5, tolerance=0.0)
+    assert tu.centroid_offsets(full)[0] < tu.centroid_offsets(damped)[0]
+    assert len(tu.voronoi(full).cells) == len(full.vertices)
+    for damping in (0.0, 1.5, float("nan")):
+        with pytest.raises(tu.Error, match="the damping is"):
+            tu.improve(mesh, smoothing="voronoi", damping=damping)
+    # with a maximum angle, each move keeps the angles around its vertex, so
+    # only the flips after it can add an obtuse triangle, which is rare
+    improved = tu.improve(mesh, maximum_angle=90)
+    kept = tu.improve(
+        improved, smoothing="voronoi", maximum_angle=90, iterations=30, tolerance=0.0
+    )
+    assert tu.count_angles_over(kept, 90) <= 1.1 * tu.count_angles_over(improved, 90)
+    assert tu.centroid_offsets(kept)[0] < tu.centroid_offsets(improved)[0]
+    # the ring's center and, with fix_neighbors, its neighbors stay
+    fixed = tu.improve(mesh, smoothing="voronoi", iterations=30, fix_neighbors=True)
+    center = mesh.fixed_vertices[0]
+    beside = np.unique(mesh.triangles[(mesh.triangles == center).any(axis=1)])
+    np.testing.assert_array_equal(fixed.vertices[beside], mesh.vertices[beside])
+    assert not np.array_equal(smoothed.vertices[beside], mesh.vertices[beside])
 
 
 def cell_areas(grid):

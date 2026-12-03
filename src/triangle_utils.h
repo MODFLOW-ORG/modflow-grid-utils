@@ -343,9 +343,15 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
                                        int * fixed_vertices);
 
 /* Smoothing for triangle_utils_mesh_improve(): toward the average of a
-   vertex's neighbors, or of its triangles' centroids weighted by area. */
+   vertex's neighbors, of its triangles' centroids weighted by area, or the
+   damping fraction of the way to its Voronoi cell's centroid (Lloyd's
+   algorithm). Add
+   TRIANGLE_UTILS_FIX_NEIGHBORS to also fix the neighbors of fixed vertices,
+   such as wells. */
 #define TRIANGLE_UTILS_LAPLACIAN 0
 #define TRIANGLE_UTILS_CENTROIDAL 1
+#define TRIANGLE_UTILS_VORONOI 2
+#define TRIANGLE_UTILS_FIX_NEIGHBORS 256
 
 /* Improve a mesh by moving the vertices that are not fixed and flipping edges
    that are not segments: a move is kept only where no triangle inverts, no
@@ -355,14 +361,24 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
    maximum_angle degrees (over 60 and under 180; 90 puts every circumcenter
    inside its triangle), or the smallest angle only if it is 0. A
    minimum_angle below the mesh's trades smaller angles for fewer over
-   maximum_angle. Sweeps stop after iterations, or when no vertex moves
-   farther than tolerance times the mean edge length. A boundary point where
-   two triangles meet keeps an obtuse angle if it has one, since its two
+   maximum_angle. Voronoi smoothing moves a vertex damping (over 0, up to 1)
+   of the way to its centroid in a sweep; other smoothings ignore damping. Sweeps stop after iterations, or when no vertex moves
+   farther than tolerance times the mean edge length, or, for Voronoi
+   smoothing, when the mean centroid offset of the vertices that move is at
+   most tolerance; a Voronoi move does not widen the angle it subtends
+   over a nearby boundary edge or segment past 90 degrees. A boundary point
+   where two triangles meet keeps an obtuse angle if it has one, since its two
    angles sum to 180 degrees; triangle_utils_mesh_count_angles_over() tells
    what is left. *improved is NULL after a failure. */
 int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, double maximum_angle,
                                 double minimum_angle, int iterations, double tolerance,
-                                TriangleUtilsMesh ** improved);
+                                double damping, TriangleUtilsMesh ** improved);
+
+/* The mean and largest distance from a vertex inside a mesh to the centroid
+   of its Voronoi cell, divided by the square root of the cell's area; 0
+   with no vertex inside. The mesh should be conforming Delaunay. */
+int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double * mean,
+                                         double * largest);
 
 /* The Voronoi grid of a mesh: a cell around each vertex, centered on it, with
    corners at the circumcenters of the vertex's triangles, closed on the

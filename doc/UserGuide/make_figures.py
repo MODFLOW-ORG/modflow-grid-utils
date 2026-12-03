@@ -48,6 +48,7 @@ from valley import (  # noqa: E402
     LAKE_MARKER,
     LAKE_REGION,
     LAKE_SPACING,
+    LLOYD_SWEEPS,
     MAXIMUM_ANGLE,
     MAXIMUM_AREA,
     MINIMUM_ANGLE,
@@ -175,6 +176,7 @@ EXCERPTS = {
     "improve": ("valley.py", "improved = tu.improve(", "improved = tu.improve("),
     "delaunay": ("valley.py", "delaunay_mesh = tu.generate(", "delaunay_refined ="),
     "voronoi": ("valley.py", "grid = tu.voronoi(", "disv_cell2d ="),
+    "lloyd": ("valley.py", "smoothed = tu.improve(", "smoothed_grid ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "hybridghostnodes": (
@@ -577,6 +579,114 @@ def voronoi_figure(grid, mesh, windows):
         explanation(fig, handles, columns=4)
         save(fig, "voronoi_grid.pdf")
         plt.close(fig)
+
+
+# the sweeps of Lloyd's algorithm drawn in the close-ups, and the window
+LLOYD_SHOWN = (0, 5, LLOYD_SWEEPS)
+LLOYD_WINDOW = "C"
+
+
+def cell_offsets(grid, mesh):
+    """The distance from each cell's center to its centroid, divided by the
+    square root of its area, or nan for a cell on the boundary."""
+    offsets = np.full(len(grid.cells), np.nan)
+    boundary = set(np.unique(mesh.segments[mesh.segment_markers == BOUNDARY_MARKER]))
+    for index, cell in enumerate(grid.cells):
+        if index in boundary:
+            continue
+        x, y = grid.vertices[cell].T
+        cross = x * np.roll(y, -1) - np.roll(x, -1) * y
+        area = 0.5 * cross.sum()
+        cx = ((x + np.roll(x, -1)) * cross).sum() / (6.0 * area)
+        cy = ((y + np.roll(y, -1)) * cross).sum() / (6.0 * area)
+        center = grid.centers[index]
+        offsets[index] = np.hypot(cx - center[0], cy - center[1]) / np.sqrt(abs(area))
+    return offsets
+
+
+def lloyd_figure(windows):
+    """Voronoi cells shaded by their centroid offsets after successive sweeps
+    of Lloyd's algorithm, and the mean and largest offset by sweep."""
+    sweeps = np.arange(LLOYD_SWEEPS + 1)
+    offsets = [
+        tu.centroid_offsets(
+            tu.improve(
+                delaunay_refined, smoothing="voronoi", iterations=n, tolerance=0.0
+            )
+        )
+        for n in sweeps
+    ]
+    mean, largest = np.array(offsets).T
+    # the full step of Lloyd's algorithm, for comparison
+    full = np.array(
+        [
+            tu.centroid_offsets(
+                tu.improve(
+                    delaunay_refined,
+                    smoothing="voronoi",
+                    iterations=n,
+                    tolerance=0.0,
+                    damping=1.0,
+                )
+            )[0]
+            for n in sweeps
+        ]
+    )
+    window = windows[LLOYD_WINDOW]
+    with styles.USGSMap():
+        fig = plt.figure(figsize=(7.0, 5.4), layout="constrained")
+        axd = fig.subplot_mosaic(
+            [["A", "B", "C"], ["D", "D", "D"]], height_ratios=[1, 0.7]
+        )
+        limits = (0.0, 0.25)
+        for letter, n in zip("ABC", LLOYD_SHOWN, strict=True):
+            mesh_n = tu.improve(
+                delaunay_refined, smoothing="voronoi", iterations=n, tolerance=0.0
+            )
+            grid_n = tu.voronoi(mesh_n)
+            ax = axd[letter]
+            shading = PolyCollection(
+                [grid_n.vertices[cell] for cell in grid_n.cells],
+                array=cell_offsets(grid_n, mesh_n),
+                cmap="YlOrBr",
+                edgecolors="0.4",
+                linewidths=0.2,
+            )
+            shading.set_clim(*limits)
+            ax.add_collection(shading)
+            ax.plot(*grid_n.centers.T, marker=".", color="0.2", ms=1.0, ls="none")
+            draw_streams_and_lake(ax, mesh_n)
+            ax.set_aspect("equal")
+            zoom(ax, window)
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            ax.yaxis.set_major_formatter(THOUSANDS)
+            heading = "Not smoothed" if n == 0 else f"{n} sweeps"
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+            ax.tick_params(axis="x", labelrotation=30)
+            if letter != "A":
+                ax.set_yticklabels([])
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        bar = fig.colorbar(
+            shading, ax=[axd["A"], axd["B"], axd["C"]], location="right", shrink=0.8
+        )
+        bar.set_label("Centroid offset, dimensionless")
+    with styles.USGSPlot():
+        ax = axd["D"]
+        ax.plot(sweeps, mean, color="#1f78b4", label="Mean")
+        ax.plot(sweeps, largest, color="#e31a1c", ls="--", label="Largest")
+        ax.plot(sweeps, full, color="#1f78b4", ls=":", label="Mean, full step")
+        ax.set_xlim(0, LLOYD_SWEEPS)
+        ax.set_ylim(0.0, None)
+        styles.heading(
+            ax=ax, letter="D", heading="Offsets of the cells inside the valley"
+        )
+        styles.xlabel(ax=ax, label="Sweeps")
+        styles.ylabel(ax=ax, label="Centroid offset, dimensionless")
+        styles.graph_legend(ax=ax, loc="center right")
+    save(fig, "lloyd.pdf")
+    plt.close(fig)
+    return mean, largest, full
 
 
 # the close-ups of the grid with the fault and the lake's shore on its faces
@@ -1532,6 +1642,9 @@ def well_flow_figure(errors):
             ax.set_ylim(-WELL_FLOW_WINDOW, WELL_FLOW_WINDOW)
             styles.heading(ax=ax, letter=letter, heading=heading)
             styles.xlabel(ax=ax, label="x, in meters")
+            ax.tick_params(axis="x", labelrotation=30)
+            if letter != "A":
+                ax.set_yticklabels([])
         styles.ylabel(ax=axd["A"], label="y, in meters")
         bar = fig.colorbar(
             shading, ax=list(axd.values()), location="bottom", shrink=0.6, pad=0.02
@@ -1622,6 +1735,15 @@ def main():
     ):
         raise ValueError("the confluence's cell is not where the streams meet")
     features_figure(grid, delaunay, windows)
+    lloyd_mean, lloyd_largest, lloyd_full = lloyd_figure(windows)
+    # smoothing after improving, kept to the same maximum angle
+    improved_smoothed = tu.improve(
+        delaunay_improved,
+        smoothing="voronoi",
+        maximum_angle=IMPROVE_ANGLE,
+        iterations=LLOYD_SWEEPS,
+        tolerance=0.0,
+    )
     # the fault and the lake's shore lie on faces for their whole length, and
     # the faces of the HFB's cell pairs are the fault
     fault_on, fault_length = faces_on(face_grid, FAULT, False)
@@ -1669,6 +1791,17 @@ def main():
     # the values the text quotes, so they always match the figures
     values = {
         "voronoicells": f"{len(grid.cells):,}",
+        "lloydsweeps": LLOYD_SWEEPS,
+        "lloydmeanbefore": f"{lloyd_mean[0]:.3f}",
+        "lloydmeanafter": f"{lloyd_mean[-1]:.3f}",
+        "lloydlargestbefore": f"{lloyd_largest[0]:.2f}",
+        "lloydlargestafter": f"{lloyd_largest[-1]:.2f}",
+        "lloydmeanfive": f"{lloyd_mean[5]:.3f}",
+        "lloydfullmeanafter": f"{lloyd_full[-1]:.3f}",
+        "lloydimprovedover": tu.count_angles_over(delaunay_improved, IMPROVE_ANGLE),
+        "lloydsmoothedover": tu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
+        "lloydimprovedmean": f"{tu.centroid_offsets(delaunay_improved)[0]:.3f}",
+        "lloydsmoothedmean": f"{tu.centroid_offsets(improved_smoothed)[0]:.3f}",
         "facecells": f"{len(face_grid.cells):,}",
         "faultspacing": f"{FAULT_SPACING:,.0f}",
         "faultlength": f"{fault_length:,.0f}",

@@ -914,7 +914,7 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
 
 int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, double maximum_angle,
                                 double minimum_angle, int iterations, double tolerance,
-                                TriangleUtilsMesh ** improved)
+                                double damping, TriangleUtilsMesh ** improved)
 {
     return call(
         [&]
@@ -923,21 +923,43 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
             *improved = nullptr;
             check_pointer(mesh, "mesh");
             triangle_utils::ImproveOptions options;
-            if (smoothing == TRIANGLE_UTILS_LAPLACIAN)
+            options.fix_beside_fixed = (smoothing & TRIANGLE_UTILS_FIX_NEIGHBORS) != 0;
+            const int kind = smoothing & ~TRIANGLE_UTILS_FIX_NEIGHBORS;
+            if (kind == TRIANGLE_UTILS_LAPLACIAN)
                 options.smoothing = triangle_utils::Smoothing::LAPLACIAN;
-            else if (smoothing == TRIANGLE_UTILS_CENTROIDAL)
+            else if (kind == TRIANGLE_UTILS_CENTROIDAL)
                 options.smoothing = triangle_utils::Smoothing::CENTROIDAL;
+            else if (kind == TRIANGLE_UTILS_VORONOI)
+                options.smoothing = triangle_utils::Smoothing::VORONOI;
             else
                 throw ArgumentError(triangle_utils::message(
                     "the smoothing is ", smoothing, ", but it must be ", TRIANGLE_UTILS_LAPLACIAN,
-                    " (Laplacian) or ", TRIANGLE_UTILS_CENTROIDAL, " (centroidal)"));
+                    " (Laplacian), ", TRIANGLE_UTILS_CENTROIDAL, " (centroidal), or ",
+                    TRIANGLE_UTILS_VORONOI, " (Voronoi), plus ", TRIANGLE_UTILS_FIX_NEIGHBORS,
+                    " to fix the neighbors of fixed vertices"));
             options.maximum_angle = maximum_angle;
             options.minimum_angle = minimum_angle;
             options.iterations = iterations;
             options.tolerance = tolerance;
+            options.damping = damping;
             auto result = std::make_unique<TriangleUtilsMesh>();
             result->mesh = triangle_utils::improve_mesh(mesh->mesh, options);
             *improved = result.release();
+        });
+}
+
+int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double * mean,
+                                         double * largest)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            check_pointer(mean, "mean");
+            check_pointer(largest, "largest");
+            const auto offsets = triangle_utils::centroid_offsets(mesh->mesh);
+            *mean = offsets.mean;
+            *largest = offsets.largest;
         });
 }
 

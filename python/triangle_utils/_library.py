@@ -61,6 +61,9 @@ INT = ctypes.c_int
 DOUBLE = ctypes.c_double
 INT_ARRAY = ctypes.POINTER(ctypes.c_int)
 DOUBLE_ARRAY = ctypes.POINTER(ctypes.c_double)
+# added to a smoothing to fix the neighbors of fixed vertices, as in
+# triangle_utils.h
+FIX_NEIGHBORS = 256
 
 
 class TriangleUtilsWarning(UserWarning):
@@ -106,8 +109,18 @@ SIGNATURES = {
     "mesh_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_improve": (
         INT,
-        [MESH_POINTER, INT, DOUBLE, DOUBLE, INT, DOUBLE, ctypes.POINTER(MESH_POINTER)],
+        [
+            MESH_POINTER,
+            INT,
+            DOUBLE,
+            DOUBLE,
+            INT,
+            DOUBLE,
+            DOUBLE,
+            ctypes.POINTER(MESH_POINTER),
+        ],
     ),
+    "mesh_centroid_offsets": (INT, [MESH_POINTER, DOUBLE_ARRAY, DOUBLE_ARRAY]),
     "mesh_voronoi": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
     "mesh_triangle_grid": (INT, [MESH_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
     "mesh_hybrid_grid": (
