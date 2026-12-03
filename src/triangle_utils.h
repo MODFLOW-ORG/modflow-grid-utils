@@ -216,8 +216,8 @@ int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point
    as a fault for HFB, from vertex pairs mirrored across it about spacing
    apart, which must be positive; it is not a segment, and the free
    vertices near it are removed after meshing. Points are dropped, with a
-   warning, where a segment is too short for its corners. An end on a
-   polygon's edge meets it at a right angle, turning with a warning if it
+   warning, where a segment is too short for its corners. An end on the
+   model boundary meets it at a right angle, turning with a warning if it
    comes at a slant, and its faces run to the edge. */
 int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
                                           const double * point_xy, double spacing);

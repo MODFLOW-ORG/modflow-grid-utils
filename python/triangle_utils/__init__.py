@@ -363,8 +363,8 @@ class Geometry:
         such as a fault for HFB, from vertex pairs mirrored across it about
         spacing apart; it is not a segment, and meshing fails, saying where, if
         it leaves the faces. Points are dropped, with a warning, where a
-        segment is too short for its corners. An end on a polygon's edge meets
-        it at a right angle, turning with a warning if it comes at a slant,
+        segment is too short for its corners. An end on the model boundary
+        meets it at a right angle, turning with a warning if it comes at a slant,
         and its faces run to the edge."""
         points = np.array(_rows(points, 2, "points", np.float64))
         self._features.append(

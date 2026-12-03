@@ -871,6 +871,22 @@ TEST(Features, FaceLineEndsOnTheBoundaryWithAPairThere)
     }
 }
 
+TEST(Features, FaceLineAcrossTheDomainHasAPairAtEachEnd)
+{
+    // both ends on the boundary, and a small area, at which Triangle splits
+    // the edge between an end's boundary vertices
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {400.0, 0.0}, {400.0, 400.0}, {0.0, 400.0}}, 25.0});
+    const std::vector<Point> line{{200.3, 0.0}, {200.3, 400.0}};
+    geometry.face_lines.push_back({line, 7.5});
+    const Grid grid = voronoi_grid(generate_mesh(geometry, {5.0, 0.0, 0.0, true}));
+    const auto pairs = barrier_pairs(grid, connect_cells(grid), line);
+    const auto on_edge = [&](const CellPair & pair, double y)
+    { return grid.centers[pair.left].y == y && grid.centers[pair.right].y == y; };
+    EXPECT_TRUE(on_edge(pairs.front(), 0.0));
+    EXPECT_TRUE(on_edge(pairs.back(), 400.0));
+}
+
 TEST(Features, FaceLineEndingNearABoundaryCornerIsAnError)
 {
     Geometry geometry;
@@ -884,6 +900,32 @@ TEST(Features, FaceLineEndingNearABoundaryCornerIsAnError)
     catch (const Error & error)
     {
         EXPECT_EQ(std::string(error.what()).rfind("face line 0 ends on polygon 0 within", 0), 0u)
+            << error.what();
+    }
+    // a slanted end shorter than the turn square to the boundary needs
+    geometry.face_lines = {{{{40.0, 0.0}, {45.0, 5.0}}, 5.0}};
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("needs two spacings"), std::string::npos)
+            << error.what();
+    }
+    // an end on an inner polygon's edge is not on the boundary, and is too
+    // near its segments
+    geometry.face_lines = {{{{50.0, 30.0}, {50.0, 10.0}}, 5.0}};
+    geometry.polygons.push_back({{{30.0, 30.0}, {70.0, 30.0}, {70.0, 70.0}, {30.0, 70.0}}, 10.0});
+    try
+    {
+        generate_mesh(geometry, {20.0, 0.0, 0.0, true});
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("leaves the cell faces"), std::string::npos)
             << error.what();
     }
 }

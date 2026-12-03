@@ -442,6 +442,11 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         if (toward < 0.0) normal = {-normal.x, -normal.y};
         if (std::abs(toward) / length > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
             continue;
+        if (length < 2.0 * chain.spacing)
+            throw Error(message(what, " ", item, "'s segment at its ", side == 0 ? "start" : "end",
+                                " on the boundary is ", length,
+                                " long, but turning square to the boundary needs two spacings (",
+                                2.0 * chain.spacing, ")"));
         const Point corner{e.x + chain.spacing * normal.x, e.y + chain.spacing * normal.y};
         bends.push_back(corner);
         p.insert(side == 0 ? p.begin() + 1 : p.end() - 1, corner);
@@ -1066,6 +1071,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         Point low, high;
         std::vector<Point> boundary;
         std::vector<Point> ends;
+        std::vector<std::size_t> end_polygons;
     };
     std::vector<Face> faces;
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
@@ -1080,21 +1086,38 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
             // the polygon edge each end of an open line is on, if any
             std::array<FaceEnd, 2> ends;
             std::vector<Point> on_boundary;
+            std::vector<std::size_t> end_polygons;
             for (std::size_t side = 0; side < 2 && !closed; side++)
             {
                 const Point & e = side == 0 ? chain.points.front() : chain.points.back();
-                for (const Chain & polygon : geometry.polygons)
-                    for (std::size_t k = 0; k < polygon.points.size() && !ends[side].on_boundary;
-                         k++)
+                const Point & next =
+                    side == 0 ? chain.points[1] : chain.points[chain.points.size() - 2];
+                for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
+                {
+                    const auto & points = geometry.polygons[polygon].points;
+                    for (std::size_t k = 0; k < points.size() && !ends[side].on_boundary; k++)
                     {
-                        const Point & a = polygon.points[k];
-                        const Point & b = polygon.points[(k + 1) % polygon.points.size()];
-                        if (distance_to(e, {a, b}, false) <= tolerance)
+                        const Point & a = points[k];
+                        const Point & b = points[(k + 1) % points.size()];
+                        if (distance_to(e, {a, b}, false) > tolerance) continue;
+                        // on the domain's outer edge: just past it, away from
+                        // the line, is outside every polygon
+                        double nx = a.y - b.y, ny = b.x - a.x;
+                        if (nx * (next.x - e.x) + ny * (next.y - e.y) > 0.0)
                         {
-                            ends[side] = {true, a, b};
-                            on_boundary.push_back(e);
+                            nx = -nx;
+                            ny = -ny;
                         }
+                        const Point past{e.x + 1e-6 * nx, e.y + 1e-6 * ny};
+                        if (std::any_of(geometry.polygons.begin(), geometry.polygons.end(),
+                                        [&](const Chain & other)
+                                        { return inside(past, other.points); }))
+                            continue;
+                        ends[side] = {true, a, b};
+                        on_boundary.push_back(e);
+                        end_polygons.push_back(polygon);
                     }
+                }
             }
             std::vector<FaceCheck> checks;
             std::vector<Point> line, boundary;
@@ -1107,7 +1130,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                 high = {std::max(high.x, point.x), std::max(high.y, point.y)};
             }
             faces.push_back({line, closed, chain.spacing / std::sqrt(2.0), what, item, checks,
-                             vertices, low, high, boundary, on_boundary});
+                             vertices, low, high, boundary, on_boundary, end_polygons});
         }
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
     {
@@ -1116,8 +1139,10 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         // its corners cannot be moved
         std::vector<Point> points = densify(chain, true);
         for (const Face & face : faces)
-            for (const Point & end : face.ends)
+            for (std::size_t index = 0; index < face.ends.size(); index++)
             {
+                if (face.end_polygons[index] != polygon) continue;
+                const Point & end = face.ends[index];
                 const double clear = FACE_CLEARANCE * face.radius;
                 for (const Point & corner : chain.points)
                     if (std::hypot(corner.x - end.x, corner.y - end.y) < clear)
@@ -1243,9 +1268,20 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
             for (const int end : segment) on_segment[end] = true;
         for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
         {
-            if (on_segment[vertex] || std::binary_search(fixed.begin(), fixed.end(), vertex))
-                continue;
+            if (std::binary_search(fixed.begin(), fixed.end(), vertex)) continue;
             const Point & point = mesh.vertices[vertex];
+            // one Triangle added on a segment near an end on the boundary,
+            // such as where it splits the edge between the end's vertices
+            if (on_segment[vertex])
+            {
+                if (vertex < static_cast<std::size_t>(input.numberofpoints)) continue;
+                for (const Face & face : faces)
+                    for (const Point & end : face.ends)
+                        if (std::hypot(point.x - end.x, point.y - end.y) <
+                            FACE_CLEARANCE * face.radius)
+                            kept[vertex] = false;
+                continue;
+            }
             for (const Face & face : faces)
             {
                 // the feature's extent, widened by the clearance, before the
@@ -1265,10 +1301,28 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                 renumbered[vertex] = static_cast<int>(vertices.size());
                 vertices.push_back(mesh.vertices[vertex]);
             }
+        // the segments, with those through a removed vertex joined
+        std::vector<std::array<int, 2>> joined = mesh.segments;
+        std::vector<int> joined_markers = mesh.segment_markers;
+        for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+        {
+            if (kept[vertex] || !on_segment[vertex]) continue;
+            const int v = static_cast<int>(vertex);
+            std::vector<std::size_t> through;
+            for (std::size_t k = 0; k < joined.size(); k++)
+                if (joined[k][0] == v || joined[k][1] == v) through.push_back(k);
+            if (through.size() != 2)
+                throw Error("a vertex on a segment near a face line's end could not be removed");
+            const auto other = [&](std::size_t k)
+            { return joined[k][0] == v ? joined[k][1] : joined[k][0]; };
+            joined[through[0]] = {other(through[0]), other(through[1])};
+            joined.erase(joined.begin() + static_cast<std::ptrdiff_t>(through[1]));
+            joined_markers.erase(joined_markers.begin() + static_cast<std::ptrdiff_t>(through[1]));
+        }
         std::vector<std::array<int, 2>> segments;
-        for (const auto & segment : mesh.segments)
+        for (const auto & segment : joined)
             segments.push_back({renumbered[segment[0]], renumbered[segment[1]]});
-        std::vector<int> markers = mesh.segment_markers;
+        std::vector<int> markers = joined_markers;
         triangulateio again{};
         again.pointlist = vertices.empty() ? nullptr : &vertices[0].x;
         again.numberofpoints = static_cast<int>(vertices.size());

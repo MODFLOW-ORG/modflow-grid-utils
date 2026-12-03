@@ -71,8 +71,8 @@ another, a segment, or a point, or the given line has a corner under 35
 degrees. Points are
 dropped where a segment is too short for the corners at its ends, and where
 that leaves a corner under 35 degrees, with a warning of how far the faces then
-are from the given line. An open line may end on a polygon's edge, such as a
-fault on the model boundary: its last piece meets the edge at a right angle,
+are from the given line. An open line may end on the model boundary, an outer
+edge of the polygons, as a fault often does: its last piece meets the edge at a right angle,
 turning there with a warning if it meets it at a slant, two vertices on the
 edge mirrored across it replace the polygon's points near the end, and the
 faces run to the boundary, where `barrier_pairs` pairs the two boundary cells.
