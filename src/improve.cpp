@@ -212,7 +212,6 @@ CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & sk
     CentroidOffsets offsets;
     const auto around = triangles_around(mesh);
     const auto boundary = on_boundary(mesh);
-    int count = 0;
     for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
     {
         if (boundary[vertex] || around[vertex].empty() || (!skipped.empty() && skipped[vertex]))
@@ -225,9 +224,9 @@ CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & sk
             std::hypot(centroid.x - here.x, centroid.y - here.y) / std::sqrt(area);
         offsets.mean += offset;
         offsets.largest = std::max(offsets.largest, offset);
-        count++;
+        offsets.count++;
     }
-    if (count > 0) offsets.mean /= count;
+    if (offsets.count > 0) offsets.mean /= offsets.count;
     return offsets;
 }
 
@@ -243,7 +242,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     if (options.iterations < 0)
         throw Error(
             message("the iterations are ", options.iterations, ", but they must be at least 0"));
-    if (!(options.damping > 0.0 && options.damping <= 1.0))
+    if (options.smoothing == Smoothing::VORONOI &&
+        !(options.damping > 0.0 && options.damping <= 1.0))
         throw Error(
             message("the damping is ", options.damping, ", but it must be over 0 and at most 1"));
     if (!(options.tolerance >= 0.0 && std::isfinite(options.tolerance)))
@@ -311,7 +311,11 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     {
         flip_to_delaunay(result, segments);
         // the vertices that move, so fixed ones cannot keep it from stopping
-        if (voronoi && centroid_offsets(result, fixed).mean <= options.tolerance) break;
+        if (voronoi)
+        {
+            const auto offsets = centroid_offsets(result, fixed);
+            if (offsets.count > 0 && offsets.mean <= options.tolerance) break;
+        }
         // the triangles around each vertex, and the mean edge length
         std::vector<std::vector<int>> around(result.vertices.size());
         double total_length = 0.0;

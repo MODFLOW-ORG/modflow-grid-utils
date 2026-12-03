@@ -181,8 +181,9 @@ def test_voronoi_smoothing():
     damped = tu.improve(mesh, smoothing="voronoi", iterations=5, tolerance=0.0)
     assert tu.centroid_offsets(full)[0] < tu.centroid_offsets(damped)[0]
     assert len(tu.voronoi(full).cells) == len(full.vertices)
-    with pytest.raises(tu.Error, match="the damping is 0"):
-        tu.improve(mesh, smoothing="voronoi", damping=0.0)
+    for damping in (0.0, 1.5, float("nan")):
+        with pytest.raises(tu.Error, match="the damping is"):
+            tu.improve(mesh, smoothing="voronoi", damping=damping)
     # with a maximum angle, each move keeps the angles around its vertex, so
     # only the flips after it can add an obtuse triangle, which is rare
     improved = tu.improve(mesh, maximum_angle=90)

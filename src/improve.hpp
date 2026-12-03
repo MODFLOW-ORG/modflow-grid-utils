@@ -46,6 +46,8 @@ struct CentroidOffsets
 {
     double mean = 0.0;
     double largest = 0.0;
+    // the number of vertices measured
+    int count = 0;
 };
 
 // The distances from the vertices inside a mesh, but those skipped, to the

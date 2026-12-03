@@ -362,7 +362,7 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
    inside its triangle), or the smallest angle only if it is 0. A
    minimum_angle below the mesh's trades smaller angles for fewer over
    maximum_angle. Voronoi smoothing moves a vertex damping (over 0, up to 1)
-   of the way to its centroid in a sweep. Sweeps stop after iterations, or when no vertex moves
+   of the way to its centroid in a sweep; other smoothings ignore damping. Sweeps stop after iterations, or when no vertex moves
    farther than tolerance times the mean edge length, or, for Voronoi
    smoothing, when the mean centroid offset of the vertices that move is at
    most tolerance; a Voronoi move does not widen the angle it subtends
