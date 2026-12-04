@@ -1260,8 +1260,8 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
                                           static_cast<std::streamsize>(buffer.size()));
                 output.open(partial, std::ios::binary);
                 if (!output)
-                    throw triangle_utils::Error(triangle_utils::message(
-                        "the file ", partial.string(), " could not be opened"));
+                    throw triangle_utils::Error(
+                        triangle_utils::message("the file ", path, ".partial could not be opened"));
                 triangle_utils::write_disv(output, grid->grid, layer_count, {top, cell_count},
                                            {bottoms, value_count},
                                            idomain ? std::span<const int>(idomain, value_count)
@@ -1269,7 +1269,7 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
                 output.close();
                 if (!output)
                     throw triangle_utils::Error(triangle_utils::message(
-                        "the file ", partial.string(), " could not be written"));
+                        "the file ", path, ".partial could not be written"));
                 std::filesystem::rename(partial, target);
             }
             catch (...)

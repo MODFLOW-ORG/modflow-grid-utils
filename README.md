@@ -202,9 +202,9 @@ layer; in Python, the layers' `barrier_pairs()` gives them, and its
 `hfbdata()` gives the rows of FloPy's HFB package.
 `triangle_utils_grid_create()` makes a grid from a caller's
 arrays. `triangle_utils_grid_write_disv()`, `write_disv()` in Python, writes a
-grid and its layers to a MODFLOW 6 DISV file from the library, which for a
-grid of tens of millions of cells is much faster than building FloPy's
-arrays; each number has the fewest digits that read back to its value. The API also returns the versions of triangle-utils and
+grid and its layers to a MODFLOW 6 DISV file from the library, without
+building FloPy's arrays; each number has the fewest digits that read back to
+its value. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run
 concurrently, since Triangle keeps global state.
 

@@ -2,6 +2,9 @@
 Tests the Python module over the C API.
 
 Cases:
+  - test_cells_sequence : cells kept as offsets and corners read by index,
+                         negative index, slice, and iteration across blocks;
+                         an index past the end is an IndexError.
   - test_generate      : a square with a hole, a river, regions, and a well
                          meshes to the domain's area, with each region's
                          attribute and the well's area limit.
@@ -865,3 +868,17 @@ def test_warnings():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         tu.cells_along_line(grid, [(1, 1), (9, 9)])
+
+
+def test_cells_sequence(monkeypatch):
+    monkeypatch.setattr(tu, "CELL_BLOCK", 2)
+    offsets = np.array([0, 3, 7, 10, 13, 17])
+    corners = np.arange(17)
+    cells = tu.Cells(offsets, corners)
+    expected = [corners[offsets[i] : offsets[i + 1]] for i in range(5)]
+    assert len(cells) == 5
+    assert [c.tolist() for c in cells] == [c.tolist() for c in expected]
+    assert cells[-1].tolist() == expected[4].tolist()
+    assert [c.tolist() for c in cells[1:4]] == [c.tolist() for c in expected[1:4]]
+    with pytest.raises(IndexError):
+        cells[5]

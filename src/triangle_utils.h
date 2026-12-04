@@ -475,8 +475,9 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
 
 /* Write the grid and its layers to a MODFLOW 6 DISV file: top has a value
    for each cell, and bottoms and idomain one for each cell of each layer,
-   layer by layer; a NULL idomain is all active. The file is written under
-   another name and renamed, so an error leaves an existing file as it was. */
+   layer by layer; a NULL idomain is all active. The path is UTF-8. The file
+   is written as path.partial and renamed, so an error leaves an existing file
+   as it was. */
 int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * path,
                                    int layer_count, const double * top, const double * bottoms,
                                    const int * idomain);

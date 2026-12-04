@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstddef>
-#include <limits>
 #include <span>
 
 #include "error.hpp"
@@ -166,7 +165,6 @@ void write_disv_of(std::ostream & output, const G & grid, int layer_count,
         idomain.size() != value_count)
         throw Error(message("the DISV values do not match ", layer_count, " layers of ", cell_count,
                             " cells"));
-    output.precision(std::numeric_limits<double>::max_digits10);
     output << "# MODFLOW 6 DISV written by triangle-utils\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
@@ -216,7 +214,6 @@ void write_disu(std::ostream & output, const DisuFile & disu)
     for (std::size_t node = 0; node < node_count; node++)
         iac[node] = disu.offsets[node + 1] - disu.offsets[node];
 
-    output.precision(std::numeric_limits<double>::max_digits10);
     output << "# MODFLOW 6 DISU written by triangle-utils, " << disu.layer_count << " layers of "
            << cell_count << " cells\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
@@ -283,7 +280,6 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
                 disu.directions[c] == 1 ? disu.widths[c] * mean_thickness : disu.widths[c];
         }
 
-    output.precision(std::numeric_limits<double>::max_digits10);
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a
     // connection to a later layer is vertical
     output << "# MODFLOW-USG DISU written by triangle-utils, " << disu.layer_count << " layers of "
@@ -343,7 +339,6 @@ void write_gnc_row(std::ostream & output, const GncFile & gnc, std::size_t row)
 void write_gnc(std::ostream & output, const GncFile & gnc)
 {
     const std::size_t count = ghost_node_count(gnc);
-    output.precision(std::numeric_limits<double>::max_digits10);
     output << "# MODFLOW 6 GNC written by triangle-utils, " << count << " ghost nodes\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n  NUMGNC " << count << "\n  NUMALPHAJ 2\nEND DIMENSIONS\n\n"
@@ -361,7 +356,6 @@ void write_usg_gnc(std::ostream & output, const GncFile & gnc)
 {
     const std::size_t count = ghost_node_count(gnc);
     if (gnc.cellid_size != 1) throw Error("MODFLOW-USG ghost nodes need DISU nodes");
-    output.precision(std::numeric_limits<double>::max_digits10);
     // NPGNCn MXGNn NGNCNPn MXADJn I2Kn ISYMGNCn IFLALPHAn: no parameters, two
     // contributing nodes, and the implicit form
     output << "# MODFLOW-USG GNC written by triangle-utils, " << count << " ghost nodes\n"

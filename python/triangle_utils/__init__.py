@@ -633,6 +633,10 @@ def improve(
         api.triangle_utils_mesh_free(improved)
 
 
+# cells whose offsets Cells iterates as Python ints at once
+CELL_BLOCK = 1_000_000
+
+
 class Cells(Sequence):
     """The vertices of each cell, read as a list of arrays but kept as two
     arrays, which a grid of many cells needs."""
@@ -656,9 +660,13 @@ class Cells(Sequence):
 
     def __iter__(self):
         # one cell at a time, so a large grid is not copied into arrays
+        # offsets a block at a time, so they are not all Python ints at once
         corners = self.corners
-        bounds = self.offsets.tolist()
-        return (corners[start:end] for start, end in itertools.pairwise(bounds))
+        offsets = self.offsets
+        for first in range(0, len(self), CELL_BLOCK):
+            bounds = offsets[first : first + CELL_BLOCK + 1].tolist()
+            for start, end in itertools.pairwise(bounds):
+                yield corners[start:end]
 
 
 @dataclass(eq=False)
@@ -1100,8 +1108,8 @@ def write_disv(path, grid, top, botm, idomain=None):
     _bottom_array, bottom_pointer = _doubles(bottoms)
     domain_pointer = None
     if idomain is not None:
-        domains = _layer_values(idomain, layer_count, cell_count, "idomain", np.int64)
-        _domain_array, domain_pointer = _ints(domains)
+        domains = _layer_values(idomain, layer_count, cell_count, "idomain", np.float64)
+        _domain_array, domain_pointer = _ints(_integers(domains, "idomain"))
     grid_handle = _grid_handle(grid)
     try:
         _check(
