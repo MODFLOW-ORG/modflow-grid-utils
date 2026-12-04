@@ -1532,8 +1532,18 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                            });
             }
     };
-    // the input vertices, so a conflict among them fails before meshing
-    if (!faces.empty()) check_faces(NearPoints(builder.vertices()));
+    // the face vertices, which are all in the mesh, so a conflict among them
+    // fails before meshing
+    if (!faces.empty())
+    {
+        std::vector<Point> face_vertices;
+        for (const Face & face : faces)
+        {
+            face_vertices.insert(face_vertices.end(), face.vertices.begin(), face.vertices.end());
+            face_vertices.insert(face_vertices.end(), face.boundary.begin(), face.boundary.end());
+        }
+        check_faces(NearPoints(std::move(face_vertices)));
+    }
 
     TriangleOutput output;
     run_triangle(switches, input, output);
@@ -1676,7 +1686,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                                         vertex.x, ", ", vertex.y,
                                         "), outside the polygons or inside a hole"));
             }
-        // the vertices Triangle added
+        // every mesh vertex, including those Triangle added
         check_faces(near);
     }
     warn_outside(geometry, circles, mesh, tolerance, warn_holes(geometry, tolerance));

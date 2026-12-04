@@ -694,6 +694,20 @@ TEST(Geometry, ErrorsGiveTheReason)
     EXPECT_NE(
         error_message([&] { generate_mesh(geometry, {}); }).find("leaves the cell faces near"),
         std::string::npos);
+    // a zigzag whose own vertices conflict, found before meshing, so ahead of
+    // its being outside the polygons
+    geometry.face_lines = {{{{265.1, 71.2},
+                             {257.0, 83.4},
+                             {249.6, 74.1},
+                             {239.5, 71.6},
+                             {235.8, 45.5},
+                             {221.1, 42.7},
+                             {218.3, 53.7},
+                             {202.4, 58.2}},
+                            5.0}};
+    EXPECT_NE(
+        error_message([&] { generate_mesh(geometry, {}); }).find("leaves the cell faces near"),
+        std::string::npos);
     // a face line outside the polygons, inside a hole, or with a spacing too
     // small for its length
     geometry.face_lines = {{{{150.0, 50.0}, {190.0, 50.0}}, 5.0}};
