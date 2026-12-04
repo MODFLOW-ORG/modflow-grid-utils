@@ -73,7 +73,10 @@ Cases:
   - test_basin_geometries : two squares split by a divide give two geometry
                          handles, which add to other geometry; a null or
                          negative argument, or decreasing offsets, is an
-                         invalid argument with every handle NULL.
+                         invalid argument, and a divide that does not split
+                         the basins an error, with every handle NULL.
+  - test_mesh_generate_flags : meshing flags 3 are accepted, and 4 and -1 are
+                         invalid arguments with the mesh NULL.
   - test_join          : two triangles sharing an edge join into a mesh of
                          four vertices; a negative count and null pointers
                          are invalid arguments, and the result is null.
@@ -1320,14 +1323,21 @@ def test_basin_geometries(library):
     divide_points = (ctypes.c_double * 4)(10, 0, 10, 10)
     spacings = (ctypes.c_double * 1)(2.0)
 
-    def call(basin_count=2, basin_offsets=offsets, divide_spacings=spacings):
+    def call(
+        basin_count=2,
+        basin_offsets=offsets,
+        divide_count=1,
+        divide_offsets=divide_offsets,
+        divide_points=divide_points,
+        divide_spacings=spacings,
+    ):
         handles = (GEOMETRY_POINTER * 2)()
         status = library.triangle_utils_basin_geometries(
             basin_count,
             basin_offsets,
             points,
             markers,
-            1,
+            divide_count,
             divide_offsets,
             divide_points,
             divide_spacings,
@@ -1358,12 +1368,41 @@ def test_basin_geometries(library):
         {"basin_count": -1},
         {"basin_offsets": None},
         {"basin_offsets": (ctypes.c_int * 3)(0, 5, 4)},
+        {"divide_count": -1},
+        {"divide_offsets": None},
         {"divide_spacings": None},
     ):
         status, handles = call(**arguments)
         assert status == INVALID_ARGUMENT
         assert not any(handles)
+    # a divide that stops short of the far side does not split the basins
+    status, handles = call(divide_points=(ctypes.c_double * 4)(10, 0, 10, 6))
+    assert status == ERROR
+    assert not any(handles)
     status = library.triangle_utils_basin_geometries(
         2, offsets, points, markers, 1, divide_offsets, divide_points, spacings, None
     )
     assert status == INVALID_ARGUMENT
+
+
+def test_mesh_generate_flags(library):
+    geometry = GEOMETRY_POINTER()
+    assert library.triangle_utils_geometry_create(ctypes.byref(geometry)) == OK
+    try:
+        square = (ctypes.c_double * 8)(0, 0, 1, 0, 1, 1, 0, 1)
+        assert (
+            library.triangle_utils_geometry_add_polygon(geometry, 4, square, 0.0, 1)
+            == OK
+        )
+        for flags, expected in ((3, OK), (4, INVALID_ARGUMENT), (-1, INVALID_ARGUMENT)):
+            mesh = MESH_POINTER()
+            status = library.triangle_utils_mesh_generate(
+                geometry, 0.0, 0.0, 0.0, flags, ctypes.byref(mesh)
+            )
+            try:
+                assert status == expected
+                assert bool(mesh) == (expected == OK)
+            finally:
+                library.triangle_utils_mesh_free(mesh)
+    finally:
+        library.triangle_utils_geometry_free(geometry)

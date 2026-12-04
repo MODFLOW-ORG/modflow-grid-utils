@@ -201,7 +201,7 @@ EXCERPTS = {
     "basins": ("basins.py", "def join_basins(", "grid = tu.voronoi("),
     "basinfaces": (
         "gallery.py",
-        "face_basins = tu.basin_geometries(",
+        "basin_rings = rings(",
         "face_joined_grid =",
     ),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
@@ -1053,13 +1053,13 @@ GALLERY_PANELS = {
     "A": ("triangle_cells", "Grid of triangles"),
     "B": ("voronoi_grid", "Voronoi grid"),
     "C": ("smoothed_grid", "Smoothed Voronoi grid"),
-    "D": ("hybrid", "Hybrid grid"),
-    "E": ("face_grid", "Fault and divides on faces"),
-    "F": ("joined_grid", "Basins joined"),
-    "G": ("ring_grid", "Refined around the well"),
+    "D": ("ring_grid", "Refined around the well"),
+    "E": ("hybrid", "Hybrid grid"),
+    "F": ("face_grid", "Fault and divides on faces"),
+    "G": ("joined_grid", "Basins joined"),
     "H": ("face_joined_grid", "Basins joined, divides on faces"),
 }
-GALLERY_FACES = "E"
+GALLERY_FACES = "F"
 # the basins, shaded under the cells, and their colors
 GALLERY_BASINS = {
     "Northwest basin": [
@@ -1128,7 +1128,7 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "GH":
+            if letter in "FGH":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)

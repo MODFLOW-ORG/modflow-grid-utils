@@ -267,7 +267,8 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
                                 " has no part of the domain between divides; each basin must "
                                 "be bounded by divides and the outer boundary"));
 
-    // each group goes to the lowest numbered basin beside it
+    // each group goes wholly to one basin beside it, the lowest numbered among
+    // the parts its triangles touch, or, with none, that of a group beside it
     std::vector<std::size_t> group_basins(group_centers.size(), NONE);
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
     {
@@ -276,6 +277,23 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
             if (neighbor >= 0 && part_of[neighbor] != NONE)
                 group_basins[group_of[triangle]] =
                     std::min(group_basins[group_of[triangle]], part_basins[part_of[neighbor]]);
+    }
+    for (bool changed = true; changed;)
+    {
+        changed = false;
+        for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
+        {
+            const std::size_t group = group_of[triangle];
+            if (group == NONE || group_basins[group] != NONE) continue;
+            for (const int neighbor : neighbors[triangle])
+                if (neighbor >= 0 && group_of[neighbor] != NONE &&
+                    group_basins[group_of[neighbor]] != NONE)
+                {
+                    group_basins[group] = group_basins[group_of[neighbor]];
+                    changed = true;
+                    break;
+                }
+        }
     }
     std::vector<std::size_t> basin_of(triangle_count);
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
@@ -330,7 +348,7 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
             following.find(ring.back())->second != ring.front())
             throw Error(message("basin ", basin,
                                 "'s mesh is not one polygon without holes; its divides must "
-                                "bound it"));
+                                "bound it, at least two spacings apart"));
 
         Geometry & geometry = geometries[basin];
         Chain polygon{{}, 0.0, basins[basin].marker};
