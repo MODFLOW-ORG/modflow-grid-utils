@@ -44,6 +44,7 @@ __all__ = [
     "Geometry",
     "GhostNodes",
     "Grid",
+    "GridQuality",
     "LayerCellLengths",
     "LayerCellPairs",
     "LayerCells",
@@ -60,6 +61,7 @@ __all__ = [
     "count_angles_over",
     "feature_vertices",
     "generate",
+    "grid_quality",
     "hybrid_grid",
     "improve",
     "join",
@@ -1200,6 +1202,89 @@ def connect_cells(grid):
         return Connections(offsets, cells, distances, widths, angles)
     finally:
         api.triangle_utils_connections_free(handle)
+
+
+@dataclass(eq=False)
+class GridQuality:
+    """The quality of a grid's cells and of their connections, which are in
+    the order of connections."""
+
+    # the smallest angle inside each cell, in degrees
+    smallest_angles: np.ndarray
+    # the area of each cell
+    areas: np.ndarray
+    connections: Connections
+    # the larger area of the two cells over the smaller
+    area_ratios: np.ndarray
+    # the angle between the line joining the two centers and the face's
+    # normal, in degrees; 0 where the line is perpendicular to the face
+    nonorthogonal_angles: np.ndarray
+    # the distance from the face's midpoint to where the line joining the
+    # centers crosses it, over the distance between the centers; 0 where it
+    # bisects the face
+    face_offsets: np.ndarray
+    # the faces the line joining the centers crosses beyond an end
+    missed_faces: int
+
+    def largest_by_cell(self, values):
+        """The largest of a value for each connection over each cell's
+        connections, or nan for a cell with none."""
+        values = np.asarray(values, dtype=np.float64)
+        if values.shape != self.connections.cells.shape:
+            raise ValueError(
+                f"there are {len(values)} values, but {len(self.connections.cells)} "
+                "connections"
+            )
+        offsets = self.connections.offsets
+        result = np.full(len(offsets) - 1, np.nan)
+        connected = offsets[1:] > offsets[:-1]
+        if connected.any():
+            result[connected] = np.maximum.reduceat(values, offsets[:-1][connected])
+        return result
+
+
+def grid_quality(grid):
+    """The quality of a grid: the smallest angle and area of each cell, and
+    for each connection the ratio of its cells' areas and how far the line
+    joining their centers is from perpendicular to the face and from
+    bisecting it, and the number of faces that line misses; an error as for
+    connect_cells."""
+    api = _api()
+    connections = connect_cells(grid)
+    cell_count = len(connections.offsets) - 1
+    count = len(connections.cells)
+    smallest_angles, smallest_angle_pointer = _doubles(np.zeros(cell_count))
+    areas, area_pointer = _doubles(np.zeros(cell_count))
+    area_ratios, area_ratio_pointer = _doubles(np.zeros(count))
+    nonorthogonal_angles, nonorthogonal_pointer = _doubles(np.zeros(count))
+    face_offsets, face_offset_pointer = _doubles(np.zeros(count))
+    missed_faces = ctypes.c_int()
+    grid_handle = _grid_handle(grid)
+    try:
+        _check(
+            api.triangle_utils_grid_quality(
+                grid_handle,
+                cell_count,
+                smallest_angle_pointer,
+                area_pointer,
+                count,
+                area_ratio_pointer,
+                nonorthogonal_pointer,
+                face_offset_pointer,
+                ctypes.byref(missed_faces),
+            )
+        )
+    finally:
+        api.triangle_utils_grid_free(grid_handle)
+    return GridQuality(
+        smallest_angles,
+        areas,
+        connections,
+        area_ratios,
+        nonorthogonal_angles,
+        face_offsets,
+        missed_faces.value,
+    )
 
 
 def write_disv(path, grid, top, botm, idomain=None):

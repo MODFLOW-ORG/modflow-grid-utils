@@ -43,16 +43,18 @@ grid of 121 million cells over the CONUS outlines, each step about n log n),
 #117 (the MODFLOW tests run in CI with the MODFLOW 6 nightly build), #110
 (meshes of separate basins joined into one), #130 (a gallery of grid options
 in the user guide), #131 (a face line ending on the boundary at any length),
-#128 (meshes joined with the basin divides on cell faces).
+#128 (meshes joined with the basin divides on cell faces), #14 (grid quality
+report).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
-1. #14 grid quality report
-2. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-3. #20 different refinement by layer
-4. #15 structured grids, merging cells, and refinement by a field
-5. #112 a large domain meshed basin by basin in parallel, with joined meshes,
+1. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+2. #20 different refinement by layer
+3. #15 structured grids, merging cells, and refinement by a field
+4. #112 a large domain meshed basin by basin in parallel, with joined meshes,
     later since one mesh of a CONUS subdomain is faster (#110)
+5. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid
+    quality report (#14)
 6. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
 7. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after

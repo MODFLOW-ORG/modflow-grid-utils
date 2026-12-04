@@ -41,6 +41,9 @@ Cases:
                          face; a center past the face is an error, wrong
                          counts and null pointers are invalid arguments, and
                          the result is null.
+  - test_grid_quality  : two cells whose centers are offset across their face
+                         report the angle from perpendicular and bisect it;
+                         wrong counts and null pointers are invalid arguments.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -638,6 +641,57 @@ def connect(library, centers):
         result = ctypes.cast(ctypes.c_void_p(1), CONNECTIONS_POINTER)
         status = library.triangle_utils_grid_connections(grid, ctypes.byref(result))
         return status, result
+    finally:
+        library.triangle_utils_grid_free(grid)
+
+
+def test_grid_quality(library):
+    # the unit square as two cells, split at x = 0.5, with the centers
+    # offset across the face, so the line joining them crosses its midpoint
+    xy = (ctypes.c_double * 12)(0, 0, 0.5, 0, 1, 0, 1, 1, 0.5, 1, 0, 1)
+    offsets = (ctypes.c_int * 3)(0, 4, 8)
+    corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
+    centers = (ctypes.c_double * 4)(0.25, 0.4, 0.75, 0.6)
+    grid = GRID_POINTER()
+    assert (
+        library.triangle_utils_grid_create(
+            6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
+        )
+        == OK
+    )
+    try:
+        angles, areas, ratios, perpendicular, face_offsets = (
+            (ctypes.c_double * 2)() for _ in range(5)
+        )
+        missed = ctypes.c_int(-1)
+        arrays = (angles, areas, 2, ratios, perpendicular, face_offsets, missed)
+        assert library.triangle_utils_grid_quality(grid, 2, *arrays) == OK
+        assert missed.value == 0
+        assert list(angles) == pytest.approx([90.0, 90.0])
+        assert list(areas) == pytest.approx([0.5, 0.5])
+        assert list(ratios) == pytest.approx([1.0, 1.0])
+        expected = math.degrees(math.atan2(0.2, 0.5))
+        assert list(perpendicular) == pytest.approx([expected, expected])
+        assert list(face_offsets) == pytest.approx([0.0, 0.0], abs=1e-12)
+        status = library.triangle_utils_grid_quality(grid, 3, *arrays)
+        assert status == INVALID_ARGUMENT
+        assert library.triangle_utils_last_error() == (
+            b"the cell count is 3, but the grid has 2"
+        )
+        status = library.triangle_utils_grid_quality(
+            grid, 2, angles, areas, 1, ratios, perpendicular, face_offsets, missed
+        )
+        assert status == INVALID_ARGUMENT
+        for missing in range(6):
+            pointers = [angles, areas, ratios, perpendicular, face_offsets, missed]
+            pointers[missing] = None
+            first, second, *rest = pointers
+            status = library.triangle_utils_grid_quality(
+                grid, 2, first, second, 2, *rest
+            )
+            assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_grid_quality(None, 2, *arrays)
+        assert status == INVALID_ARGUMENT
     finally:
         library.triangle_utils_grid_free(grid)
 

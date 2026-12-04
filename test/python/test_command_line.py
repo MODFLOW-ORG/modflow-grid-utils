@@ -57,6 +57,9 @@ Cases:
                          vertices, a bottom and idomain from files of the
                          cells, and a minimum thickness, write their arrays,
                          with pass-through and inactive cells, to the DISV file.
+  - test_quality       : the quality of the box's Voronoi grid is perpendicular
+                         and a triangle grid's on centroids is not; -o writes
+                         a row for each cell, and a bad grid is a usage error.
   - test_disu          : the same layers write a MODFLOW 6 DISU file with a
                          node for each active cell, each row starting with the
                          node, a .nodes file of each node's layer and cell,
@@ -700,6 +703,31 @@ def test_disv_layers(tmp_path):
     assert read_arrays(f"{output_base}.disv")["TOP"] == pytest.approx(
         [10 - x for x, _ in centroids]
     )
+
+
+def test_quality(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.05", "-q", "28", "-D", base)[0] == 0
+    base += ".1"
+    status, output, _ = run("quality", base)
+    assert status == 0
+    lines = output.splitlines()
+    assert lines[0].startswith(f"{base}: ") and lines[0].endswith(" connections")
+    assert float(lines[1].split()[-2]) >= 28.0 - 1e-6
+    assert float(lines[3].split(",")[1].split()[1]) < 1e-9
+    assert lines[5].startswith("  faces the line between centers misses: ")
+    status, output, _ = run("quality", "-g", "centroid", "-o", f"{base}.t", base)
+    assert status == 0
+    assert float(output.splitlines()[3].split(",")[1].split()[1]) > 1.0
+    rows = [line.split() for line in open(f"{base}.t.quality")]
+    count = int(rows[2][0])
+    assert len(rows) == count + 3
+    assert [int(row[0]) for row in rows[3:]] == list(range(1, count + 1))
+    assert all(len(row) == 6 for row in rows[3:])
+    status, _, errors = run("quality", "-g", "square", base)
+    assert status == 2
+    assert "the grid must be" in errors
 
 
 def test_disu(tmp_path):

@@ -33,6 +33,7 @@
 #include "layers.hpp"
 #include "mesh.hpp"
 #include "modflow_files.hpp"
+#include "quality.hpp"
 #include "refine.hpp"
 #include "shapefile.hpp"
 
@@ -1667,6 +1668,41 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
             std::copy(c.distances.begin(), c.distances.end(), distances);
             std::copy(c.widths.begin(), c.widths.end(), widths);
             std::copy(c.angles.begin(), c.angles.end(), angles);
+        });
+}
+
+int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
+                                double * smallest_angles, double * areas, int connection_count,
+                                double * area_ratios, double * nonorthogonal_angles,
+                                double * face_offsets, int * missed_faces)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            check_pointer(missed_faces, "missed face count");
+            const auto quality = triangle_utils::grid_quality(grid->grid);
+            check_matches(cell_count, quality.areas.size(), "cell", "grid");
+            check_matches(connection_count, quality.area_ratios.size(), "connection", "grid");
+            if (cell_count > 0)
+            {
+                check_pointer(smallest_angles, "smallest angle");
+                check_pointer(areas, "area");
+            }
+            if (connection_count > 0)
+            {
+                check_pointer(area_ratios, "area ratio");
+                check_pointer(nonorthogonal_angles, "nonorthogonal angle");
+                check_pointer(face_offsets, "face offset");
+            }
+            std::copy(quality.smallest_angles.begin(), quality.smallest_angles.end(),
+                      smallest_angles);
+            std::copy(quality.areas.begin(), quality.areas.end(), areas);
+            std::copy(quality.area_ratios.begin(), quality.area_ratios.end(), area_ratios);
+            std::copy(quality.nonorthogonal_angles.begin(), quality.nonorthogonal_angles.end(),
+                      nonorthogonal_angles);
+            std::copy(quality.face_offsets.begin(), quality.face_offsets.end(), face_offsets);
+            *missed_faces = quality.missed_faces;
         });
 }
 

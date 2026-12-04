@@ -220,6 +220,20 @@ SIGNATURES = {
             DOUBLE_ARRAY,
         ],
     ),
+    "grid_quality": (
+        INT,
+        [
+            GRID_POINTER,
+            INT,
+            DOUBLE_ARRAY,
+            DOUBLE_ARRAY,
+            INT,
+            DOUBLE_ARRAY,
+            DOUBLE_ARRAY,
+            DOUBLE_ARRAY,
+            INT_ARRAY,
+        ],
+    ),
     "grid_vertex_values": (
         INT,
         [GRID_POINTER, MESH_POINTER, INT, DOUBLE_ARRAY, INT, DOUBLE_ARRAY],

@@ -73,6 +73,12 @@ Cases:
                          the caller's line, and from cells_along_line and
                          barrier_pairs; a line inside warns of nothing, and
                          a warning raised as an error still frees the mesh.
+  - test_grid_quality  : the Voronoi grid's connections are perpendicular to
+                         their faces and a triangle grid's on centroids are
+                         not; the area ratios are at least 1, the cells'
+                         largest values are over their own connections, and
+                         a cell with none is nan; values of the wrong length
+                         raise ValueError.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -518,6 +524,41 @@ def test_barrier_pairs():
     # a line through the centers of a Voronoi grid's cells separates none
     with pytest.raises(tu.Error, match="passes through the center of cell"):
         tu.barrier_pairs(tu.voronoi(mesh), [(0, 0), (10, 0), (10, 10)])
+
+
+def test_grid_quality():
+    mesh = tu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    voronoi = tu.grid_quality(tu.voronoi(mesh))
+    assert voronoi.nonorthogonal_angles.max() < 1e-9
+    assert (voronoi.area_ratios >= 1.0).all()
+    assert isinstance(voronoi.missed_faces, int) and voronoi.missed_faces >= 0
+    triangles = tu.triangle_grid(mesh, "centroid")
+    quality = tu.grid_quality(triangles)
+    assert len(quality.smallest_angles) == len(triangles.cells)
+    assert quality.smallest_angles.min() >= 25.0 - 1e-6
+    np.testing.assert_allclose(quality.areas.sum(), voronoi.areas.sum())
+    assert quality.nonorthogonal_angles.max() > 1.0
+    assert len(quality.face_offsets) == len(quality.connections.cells)
+    largest = quality.largest_by_cell(quality.nonorthogonal_angles)
+    offsets = quality.connections.offsets
+    cell = int(np.argmax(np.diff(offsets)))
+    assert (
+        largest[cell]
+        == quality.nonorthogonal_angles[offsets[cell] : offsets[cell + 1]].max()
+    )
+    assert np.nanmax(largest) == quality.nonorthogonal_angles.max()
+    # a cell with no connections between two that have them is nan
+    connections = tu.Connections(
+        np.array([0, 2, 2, 3]), np.array([2, 2, 0]), *[np.zeros(3)] * 3
+    )
+    sparse = tu.GridQuality(*[np.zeros(3)] * 2, connections, *[np.zeros(3)] * 3, 0)
+    np.testing.assert_array_equal(
+        sparse.largest_by_cell([1.0, 4.0, 2.0]), [4.0, np.nan, 2.0]
+    )
+    with pytest.raises(ValueError, match="there are 4 values, but 3 connections"):
+        sparse.largest_by_cell(np.zeros(4))
 
 
 def test_connections():
