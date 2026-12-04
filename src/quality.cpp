@@ -17,6 +17,9 @@ namespace
 {
 
 constexpr double DEGREES = 180.0 / std::numbers::pi;
+// how far past a face's end, as a fraction of its width, the line joining
+// the centers must cross to miss it; a boundary cell's line meets the end
+constexpr double MISS_FRACTION = 1e-9;
 
 } // namespace
 
@@ -90,8 +93,11 @@ GridQuality grid_quality(const Grid & grid)
             }
             const double cross_x = here.x + t * dx - face.middle.x;
             const double cross_y = here.y + t * dy - face.middle.y;
-            quality.face_offsets.push_back(
-                std::abs(cross_x * face.normal.y - cross_y * face.normal.x) / face.width);
+            const double offset = std::abs(cross_x * face.normal.y - cross_y * face.normal.x);
+            quality.face_offsets.push_back(offset / std::hypot(dx, dy));
+            // counted from the lower cell only, so each face once
+            if (face.cell < face.other && offset > (0.5 + MISS_FRACTION) * face.width)
+                quality.missed_faces++;
         });
     return quality;
 }

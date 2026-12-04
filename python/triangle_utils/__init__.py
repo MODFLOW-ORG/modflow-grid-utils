@@ -1220,8 +1220,11 @@ class GridQuality:
     # normal, in degrees; 0 where the line is perpendicular to the face
     nonorthogonal_angles: np.ndarray
     # the distance from the face's midpoint to where the line joining the
-    # centers crosses it, over the face's width; 0 where it bisects the face
+    # centers crosses it, over the distance between the centers; 0 where it
+    # bisects the face
     face_offsets: np.ndarray
+    # the faces the line joining the centers crosses beyond an end
+    missed_faces: int
 
     def largest_by_cell(self, values):
         """The largest of a value for each connection over each cell's
@@ -1244,7 +1247,8 @@ def grid_quality(grid):
     """The quality of a grid: the smallest angle and area of each cell, and
     for each connection the ratio of its cells' areas and how far the line
     joining their centers is from perpendicular to the face and from
-    bisecting it; an error as for connect_cells."""
+    bisecting it, and the number of faces that line misses; an error as for
+    connect_cells."""
     api = _api()
     connections = connect_cells(grid)
     cell_count = len(connections.offsets) - 1
@@ -1254,6 +1258,7 @@ def grid_quality(grid):
     area_ratios, area_ratio_pointer = _doubles(np.zeros(count))
     nonorthogonal_angles, nonorthogonal_pointer = _doubles(np.zeros(count))
     face_offsets, face_offset_pointer = _doubles(np.zeros(count))
+    missed_faces = ctypes.c_int()
     grid_handle = _grid_handle(grid)
     try:
         _check(
@@ -1266,6 +1271,7 @@ def grid_quality(grid):
                 area_ratio_pointer,
                 nonorthogonal_pointer,
                 face_offset_pointer,
+                ctypes.byref(missed_faces),
             )
         )
     finally:
@@ -1277,6 +1283,7 @@ def grid_quality(grid):
         area_ratios,
         nonorthogonal_angles,
         face_offsets,
+        missed_faces.value,
     )
 
 

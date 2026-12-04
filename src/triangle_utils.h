@@ -639,14 +639,15 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
    triangle_utils_connections(), the larger area of its two cells over the
    smaller, the angle between the line joining their centers and the face's
    normal in degrees, and the distance from the face's midpoint to where that
-   line crosses the face over the face's width, or infinity where the face
-   is not between the centers. An error as for
+   line crosses the face over the distance between the centers, or infinity
+   where the face is not between them; and the number of faces that line
+   crosses beyond an end. An error as for
    triangle_utils_grid_connections(), except for a center on a face or
    beyond it. */
 int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
                                 double * smallest_angles, double * areas, int connection_count,
                                 double * area_ratios, double * nonorthogonal_angles,
-                                double * face_offsets);
+                                double * face_offsets, int * missed_faces);
 
 /* The value at each cell's center, interpolated linearly from values at
    the mesh's vertices over the triangle that holds it; a center on a vertex,

@@ -24,9 +24,11 @@ struct GridQuality
     // normal, in degrees; 0 where the line is perpendicular to the face
     std::vector<double> nonorthogonal_angles;
     // the distance from the face's midpoint to where the line joining the
-    // centers crosses it, over the face's width; 0 where the line bisects it,
-    // and infinity where the face is not between the centers
+    // centers crosses it, over the distance between the centers; 0 where the
+    // line bisects the face, and infinity where the face is not between them
     std::vector<double> face_offsets;
+    // the faces the line joining the centers crosses beyond an end
+    int missed_faces = 0;
 };
 
 // The quality of a grid, also of one whose centers are on a face or beyond

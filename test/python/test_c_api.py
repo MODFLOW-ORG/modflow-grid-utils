@@ -663,8 +663,10 @@ def test_grid_quality(library):
         angles, areas, ratios, perpendicular, face_offsets = (
             (ctypes.c_double * 2)() for _ in range(5)
         )
-        arrays = (angles, areas, 2, ratios, perpendicular, face_offsets)
+        missed = ctypes.c_int(-1)
+        arrays = (angles, areas, 2, ratios, perpendicular, face_offsets, missed)
         assert library.triangle_utils_grid_quality(grid, 2, *arrays) == OK
+        assert missed.value == 0
         assert list(angles) == pytest.approx([90.0, 90.0])
         assert list(areas) == pytest.approx([0.5, 0.5])
         assert list(ratios) == pytest.approx([1.0, 1.0])
@@ -677,11 +679,11 @@ def test_grid_quality(library):
             b"the cell count is 3, but the grid has 2"
         )
         status = library.triangle_utils_grid_quality(
-            grid, 2, angles, areas, 1, ratios, perpendicular, face_offsets
+            grid, 2, angles, areas, 1, ratios, perpendicular, face_offsets, missed
         )
         assert status == INVALID_ARGUMENT
-        for missing in range(5):
-            pointers = [angles, areas, ratios, perpendicular, face_offsets]
+        for missing in range(6):
+            pointers = [angles, areas, ratios, perpendicular, face_offsets, missed]
             pointers[missing] = None
             first, second, *rest = pointers
             status = library.triangle_utils_grid_quality(

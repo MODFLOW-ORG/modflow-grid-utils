@@ -278,7 +278,8 @@ Build a grid from the mesh in <base>.node and <base>.ele, as disv does, and
 report its quality: the smallest angle in a cell, the largest ratio of the
 areas of two connected cells, and how far the line joining two connected
 cells' centers is from perpendicular to their face, as an angle, and from
-bisecting it, as a fraction of the face's width. The angle is 0 for a
+bisecting it, as a fraction of the distance between the centers, and the
+number of faces that line misses, crossing beyond an end. The angle is 0 for a
 Voronoi grid's connections, and where it is not, the flow between the cells
 needs ghost nodes or XT3D to be accurate. With -o, each cell's
 smallest angle, area, and the largest of each of the others over its
@@ -1374,9 +1375,10 @@ int quality_command(const std::vector<std::string> & arguments)
                                             widths.data(), angles.data()));
     std::vector<double> smallest_angles(cells), areas(cells), ratios(count), nonorthogonal(count),
         face_offsets(count);
+    int missed = 0;
     check_status(triangle_utils_grid_quality(grid.get(), cell_count, smallest_angles.data(),
                                              areas.data(), connection_count, ratios.data(),
-                                             nonorthogonal.data(), face_offsets.data()));
+                                             nonorthogonal.data(), face_offsets.data(), &missed));
 
     const auto largest = [](const std::vector<double> & values)
     { return values.empty() ? 0.0 : *std::max_element(values.begin(), values.end()); };
@@ -1397,7 +1399,8 @@ int quality_command(const std::vector<std::string> & arguments)
               << "  angle from perpendicular: mean " << mean(nonorthogonal) << ", largest "
               << largest(nonorthogonal) << " degrees\n"
               << "  offset from the face's midpoint: mean " << mean(face_offsets) << ", largest "
-              << largest(face_offsets) << " of its width\n";
+              << largest(face_offsets) << " of the distance between centers\n"
+              << "  faces the line between centers misses: " << missed << "\n";
 
     if (!output_base.empty())
     {

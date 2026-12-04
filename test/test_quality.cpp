@@ -3,7 +3,7 @@
 // them, a triangle grid's centroids do not where its triangles are not
 // equilateral, the cells' angles and areas are those of their shapes with
 // repeated corners skipped, a face not between the centers gives an infinite
-// offset, and an invalid grid is an error.
+// offset, a line beyond a face's end misses it, and an invalid grid is an error.
 
 #include <algorithm>
 #include <cmath>
@@ -81,9 +81,11 @@ TEST(Quality, CentroidsOfUnequalTrianglesAreNotPerpendicular)
     EXPECT_NEAR(quality.nonorthogonal_angles[0], expected, 1e-9);
     EXPECT_NEAR(quality.nonorthogonal_angles[1], expected, 1e-9);
     EXPECT_NEAR(quality.area_ratios[0], 3.0, TOLERANCE);
-    // the line crosses y = 0 at x = 13/6, 1/6 from the midpoint, over width 4
-    EXPECT_NEAR(quality.face_offsets[0], 1.0 / 24.0, TOLERANCE);
-    EXPECT_NEAR(quality.face_offsets[1], 1.0 / 24.0, TOLERANCE);
+    // the line crosses y = 0 at x = 13/6, 1/6 from the midpoint, over the
+    // distance between the centers, sqrt(20) / 3
+    EXPECT_NEAR(quality.face_offsets[0], 0.5 / std::sqrt(20.0), TOLERANCE);
+    EXPECT_NEAR(quality.face_offsets[1], 0.5 / std::sqrt(20.0), TOLERANCE);
+    EXPECT_EQ(quality.missed_faces, 0);
 }
 
 TEST(Quality, CircumcentersOfAcuteTrianglesAreOnTheBisector)
@@ -139,4 +141,22 @@ TEST(Quality, CenterBeyondAFaceHasAnInfiniteOffset)
     const GridQuality short_of = grid_quality(grid);
     EXPECT_TRUE(std::isinf(short_of.face_offsets[0]));
     EXPECT_TRUE(std::isinf(short_of.face_offsets[1]));
+}
+
+TEST(Quality, LineBeyondAFaceEndMissesIt)
+{
+    // two unit squares sharing the face x = 1 from y = 0 to 1, with centers
+    // whose line crosses it at y = 1.5
+    Grid grid;
+    grid.vertices = {{0.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, 0.0}, {2.0, 1.0}, {2.0, 0.0}};
+    grid.cells = {{0, 1, 2, 3}, {3, 2, 4, 5}};
+    grid.centers = {{0.5, 1.5}, {1.5, 1.5}};
+    grid.sources = {-1, -1};
+    GridQuality quality = grid_quality(grid);
+    EXPECT_EQ(quality.missed_faces, 1);
+    EXPECT_NEAR(quality.face_offsets[0], 1.0, TOLERANCE);
+    // at the face's end, as a boundary cell's line is, it does not miss
+    grid.centers = {{0.5, 1.0}, {1.5, 1.0}};
+    quality = grid_quality(grid);
+    EXPECT_EQ(quality.missed_faces, 0);
 }

@@ -2169,6 +2169,7 @@ def main():
                 ),
                 ("ratio", f"{report.area_ratios.max():.1f}"),
                 ("offset", f"{report.face_offsets.max():.2f}"),
+                ("missed", f"{report.missed_faces:,}"),
             )
         },
         "lloydsweeps": LLOYD_SWEEPS,

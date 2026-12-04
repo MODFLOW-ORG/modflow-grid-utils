@@ -231,6 +231,7 @@ SIGNATURES = {
             DOUBLE_ARRAY,
             DOUBLE_ARRAY,
             DOUBLE_ARRAY,
+            INT_ARRAY,
         ],
     ),
     "grid_vertex_values": (

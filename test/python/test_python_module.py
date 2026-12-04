@@ -533,6 +533,7 @@ def test_grid_quality():
     voronoi = tu.grid_quality(tu.voronoi(mesh))
     assert voronoi.nonorthogonal_angles.max() < 1e-9
     assert (voronoi.area_ratios >= 1.0).all()
+    assert isinstance(voronoi.missed_faces, int) and voronoi.missed_faces >= 0
     triangles = tu.triangle_grid(mesh, "centroid")
     quality = tu.grid_quality(triangles)
     assert len(quality.smallest_angles) == len(triangles.cells)
@@ -552,7 +553,7 @@ def test_grid_quality():
     connections = tu.Connections(
         np.array([0, 2, 2, 3]), np.array([2, 2, 0]), *[np.zeros(3)] * 3
     )
-    sparse = tu.GridQuality(*[np.zeros(3)] * 2, connections, *[np.zeros(3)] * 3)
+    sparse = tu.GridQuality(*[np.zeros(3)] * 2, connections, *[np.zeros(3)] * 3, 0)
     np.testing.assert_array_equal(
         sparse.largest_by_cell([1.0, 4.0, 2.0]), [4.0, np.nan, 2.0]
     )

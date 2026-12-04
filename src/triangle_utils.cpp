@@ -1674,12 +1674,13 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
 int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
                                 double * smallest_angles, double * areas, int connection_count,
                                 double * area_ratios, double * nonorthogonal_angles,
-                                double * face_offsets)
+                                double * face_offsets, int * missed_faces)
 {
     return call(
         [&]
         {
             check_pointer(grid, "grid");
+            check_pointer(missed_faces, "missed face count");
             const auto quality = triangle_utils::grid_quality(grid->grid);
             check_matches(cell_count, quality.areas.size(), "cell", "grid");
             check_matches(connection_count, quality.area_ratios.size(), "connection", "grid");
@@ -1701,6 +1702,7 @@ int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
             std::copy(quality.nonorthogonal_angles.begin(), quality.nonorthogonal_angles.end(),
                       nonorthogonal_angles);
             std::copy(quality.face_offsets.begin(), quality.face_offsets.end(), face_offsets);
+            *missed_faces = quality.missed_faces;
         });
 }
 

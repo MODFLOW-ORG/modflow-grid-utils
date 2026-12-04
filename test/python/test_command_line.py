@@ -716,6 +716,7 @@ def test_quality(tmp_path):
     assert lines[0].startswith(f"{base}: ") and lines[0].endswith(" connections")
     assert float(lines[1].split()[-2]) >= 28.0 - 1e-6
     assert float(lines[3].split(",")[1].split()[1]) < 1e-9
+    assert lines[5].startswith("  faces the line between centers misses: ")
     status, output, _ = run("quality", "-g", "centroid", "-o", f"{base}.t", base)
     assert status == 0
     assert float(output.splitlines()[3].split(",")[1].split()[1]) > 1.0
