@@ -49,7 +49,7 @@ BOUNDARY_MARKER, DIVIDE_MARKER, STREAM_MARKER, FAULT_MARKER, WELL_MARKER = (
 )
 
 
-def geometry(ring=False):
+def square_geometry(ring=False):
     """The square with the divides, stream, and fault as lines and the well as
     a point, or at the center of a ring."""
     geometry = tu.Geometry()
@@ -88,7 +88,7 @@ def delaunay(geometry):
 
 
 # Voronoi grid, the stream and well on cell centers
-mesh = delaunay(geometry())
+mesh = delaunay(square_geometry())
 voronoi_grid = tu.voronoi(mesh)
 
 # smoothed toward a centroidal Voronoi grid (Lloyd's algorithm)
@@ -160,6 +160,7 @@ def rings(divides):
 
 
 def mesh_basin(ring, add):
+    """Mesh a basin from its ring, with the features add puts in it."""
     geometry = tu.Geometry()
     geometry.add_polygon(ring, marker=BOUNDARY_MARKER)
     add(geometry)
@@ -226,5 +227,5 @@ basin_meshes, joined, settled, rounds = join_basins(divides)
 joined_grid = tu.voronoi(joined)
 
 # finer cells around the well, in a ring of smaller triangles
-ring_mesh = delaunay(geometry(ring=True))
+ring_mesh = delaunay(square_geometry(ring=True))
 ring_grid = tu.voronoi(ring_mesh)

@@ -23,10 +23,12 @@ Cases:
                    their divide given to both, join into a mesh with each
                    divide vertex once and a Voronoi grid of a cell for each
                    vertex, with the north basin's fault on cell faces.
-  - test_gallery : each of the gallery's grids has cells, the three basins
-                   join into a grid of a cell for each joined vertex, and
-                   the face grid's faces run the length of the fault and
-                   each divide, from end to end.
+  - test_gallery : each of the gallery's grids has cells, the hybrid grid
+                   has both Voronoi cells and triangles, the ring's cell at
+                   the well is smaller than the plain grid's, the three
+                   basins join into a grid of a cell for each joined vertex,
+                   and the face grid's faces run the length of the fault
+                   and each divide, from end to end.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -229,6 +231,19 @@ def test_gallery():
         "ring_grid",
     ):
         assert len(gallery[name].cells) > 100, name
+    # the hybrid grid has Voronoi cells near the stream and well, and
+    # triangles elsewhere
+    sizes = {len(cell) for cell in gallery["hybrid"].cells}
+    assert 3 in sizes and max(sizes) > 3
+    # the ring's cells are smaller near the well than the plain grid's
+    well = np.array(gallery["WELL"])
+
+    def nearest_area(grid):
+        cell = grid.cells[np.argmin(np.hypot(*(grid.centers - well).T))]
+        x, y = grid.vertices[cell].T
+        return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+    assert nearest_area(gallery["ring_grid"]) < nearest_area(gallery["voronoi_grid"])
     joined = gallery["joined"]
     assert len(gallery["joined_grid"].cells) == len(joined.vertices)
     # each divide's points, the junction among them, are in two meshes, and
