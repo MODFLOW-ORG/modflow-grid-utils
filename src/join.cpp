@@ -121,7 +121,13 @@ void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
     for (const auto & [a, b] : edges)
         length += std::hypot(mesh.vertices[b].x - mesh.vertices[a].x,
                              mesh.vertices[b].y - mesh.vertices[a].y);
-    const double size = std::max(merge_distance, edges.empty() ? 1.0 : length / edges.size());
+    double largest = 0.0;
+    for (const std::size_t vertex : boundary)
+        largest = std::max(
+            {largest, std::abs(mesh.vertices[vertex].x), std::abs(mesh.vertices[vertex].y)});
+    // no more than 1e18 cells across, under the 9.2e18 an int64 holds
+    const double size =
+        std::max({merge_distance, edges.empty() ? 1.0 : length / edges.size(), largest / 1e18});
     if (!(size > 0.0)) return;
     const CellIndex index(mesh.vertices, std::move(boundary), size);
     for (const auto & [a, b] : edges)
