@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import basins  # noqa: E402
+import gallery  # noqa: E402
 import triangle_utils as tu  # noqa: E402
 import uniform_flow  # noqa: E402
 import well_flow  # noqa: E402
@@ -1041,6 +1042,129 @@ def join_figure():
     }
 
 
+# the gallery's panels: the grid, its heading, and whether the fault is on
+# its faces; the last panel is left empty
+GALLERY_PANELS = {
+    "A": ("triangle_cells", "Grid of triangles"),
+    "B": ("voronoi_grid", "Voronoi grid"),
+    "C": ("smoothed_grid", "Smoothed Voronoi grid"),
+    "D": ("hybrid", "Hybrid grid"),
+    "E": ("face_grid", "Fault and divides on faces"),
+    "F": ("joined_grid", "Basins joined"),
+    "G": ("ring_grid", "Refined around the well"),
+}
+GALLERY_FACES = "E"
+# the basins, shaded under the cells, and their colors
+GALLERY_BASINS = {
+    "Northwest basin": [
+        gallery.WEST,
+        gallery.JUNCTION,
+        gallery.NORTH,
+        (0.0, gallery.SIDE),
+    ],
+    "Southwest basin": [(0.0, 0.0), gallery.SOUTH, gallery.JUNCTION, gallery.WEST],
+    "East basin": [
+        gallery.SOUTH,
+        (gallery.SIDE, 0.0),
+        (gallery.SIDE, gallery.SIDE),
+        gallery.NORTH,
+        gallery.JUNCTION,
+    ],
+}
+GALLERY_BASIN_COLORS = ("#1b9e77", "#d95f02", "#7570b3")
+GALLERY_BASIN_ALPHA = 0.15
+
+
+def gallery_figure():
+    """One example's grid for each option, in square panels of the same
+    extent."""
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "key"]],
+            figsize=(7.0, 7.2),
+            layout="constrained",
+        )
+        for letter, (name, heading) in GALLERY_PANELS.items():
+            ax = axd[letter]
+            grid = getattr(gallery, name)
+            ax.add_collection(
+                PolyCollection(
+                    list(GALLERY_BASINS.values()),
+                    facecolors=GALLERY_BASIN_COLORS,
+                    edgecolors="none",
+                    alpha=GALLERY_BASIN_ALPHA,
+                )
+            )
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors="none",
+                    edgecolors="0.35",
+                    linewidths=0.2,
+                )
+            )
+            for divide in gallery.DIVIDES:
+                ax.plot(*np.array(divide).T, color=SEAM_COLOR, lw=1.2, ls="--")
+            fault = np.array(gallery.FAULT).T
+            if letter == GALLERY_FACES:
+                ax.plot(*fault, color=FAULT_COLOR, lw=1.6, ls="--")
+            else:
+                ax.plot(*fault, color=FAULT_COLOR, lw=1.2)
+            ax.plot(*np.array(gallery.STREAM).T, color="#1f78b4", lw=1.0)
+            ax.plot(*gallery.WELL, marker="o", color="black", ms=2.5, ls="none")
+            ax.set_aspect("equal")
+            ax.set_xlim(0.0, gallery.SIDE)
+            ax.set_ylim(0.0, gallery.SIDE)
+            ax.set_xticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
+            ax.set_yticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
+            # labels on the outer panels only
+            if letter in "ADG":
+                styles.ylabel(ax=ax, label="y, in meters")
+            else:
+                ax.tick_params(labelleft=False)
+            if letter in "EFG":
+                styles.xlabel(ax=ax, label="x, in meters")
+            else:
+                ax.tick_params(labelbottom=False)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+        axd["H"].set_axis_off()
+        axd["key"].set_axis_off()
+        handles = [
+            Patch(
+                facecolor=color,
+                alpha=GALLERY_BASIN_ALPHA,
+                edgecolor="none",
+                label=basin,
+            )
+            for basin, color in zip(GALLERY_BASINS, GALLERY_BASIN_COLORS, strict=True)
+        ]
+        handles += [
+            plt.Line2D([], [], color=SEAM_COLOR, lw=1.2, ls="--", label="Basin divide"),
+            plt.Line2D([], [], color="#1f78b4", label="Stream"),
+            plt.Line2D([], [], color=FAULT_COLOR, lw=1.2, label="Fault"),
+            plt.Line2D(
+                [], [], color=FAULT_COLOR, lw=1.6, ls="--", label="Fault (HFB faces)"
+            ),
+            well_handle(),
+        ]
+        # the explanation in the last cell, beside the empty panel
+        legend = axd["key"].legend(
+            handles=handles,
+            labels=[h.get_label() for h in handles],
+            loc="center left",
+            title="EXPLANATION",
+            frameon=False,
+        )
+        legend.get_title().set_fontweight("bold")
+        save(fig, "gallery.pdf")
+        plt.close(fig)
+    return {
+        "galleryside": f"{gallery.SIDE:,.0f}",
+        "galleryspacing": f"{gallery.SPACING:g}",
+        "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
+    }
+
+
 # a fault digitized with a short jog, in a square, and the spacing of its
 # pieces, in meters
 JOGGED_FAULT = np.array(
@@ -1944,6 +2068,7 @@ def main():
     slanted = boundary_end_figure()
     junction = junction_figure()
     joined = join_figure()
+    galleried = gallery_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -2133,6 +2258,7 @@ def main():
         **slanted,
         **junction,
         **joined,
+        **galleried,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",

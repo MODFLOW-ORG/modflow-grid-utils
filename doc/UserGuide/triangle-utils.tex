@@ -205,6 +205,8 @@ Figure~\ref{fig:improvedcloseups} shows the windows of Figure~\ref{fig:generated
 
 \section{Building a Grid for MODFLOW 6}
 
+Appendix~\ref{appendix:gallery} shows each kind of grid this guide builds on one small example, with the section that explains it (fig.~\ref{fig:gallery}).
+
 \subsection*{Voronoi Grid}
 
 MODFLOW 6 calculates the flow between two cells from the difference in head between their centers, which represents the flow across their shared face exactly when the line between the centers is perpendicular to that face. In a Voronoi grid, each cell surrounds one vertex of the mesh and contains the points closer to that vertex than to any other, so the face two cells share is perpendicular to the line between their vertices, and the vertices are the cell centers. The corners of a cell are the circumcenters of the triangles around its vertex, the centers of the circles through each triangle's three corners. A cell on the boundary is closed along the boundary by the midpoints of the boundary's edges and, where the boundary turns, by the vertex at the cell's center. The cell's center is on its edge, and the cell is not convex where the boundary turns inward, as at a corner of a hole. Each circumcenter must lie inside the model area, and the circumcenters around a vertex must follow one another around that vertex. Both hold when no circle through a triangle's corners contains another vertex and no angle opposite the boundary is over 90 degrees. Triangle's conforming Delaunay switch (D) adds vertices until both hold, so the mesh is generated and refined with it.
@@ -506,10 +508,22 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \bibliography{triangle-utils}
 
 \begin{appendix}
+\APPENDIX{Gallery of Grids}{}
+\label{appendix:gallery}
+
+Figure~\ref{fig:gallery} shows the grids of this guide on one example, built by gallery.py (appendix~\ref{appendix:listings}): a square \galleryside~m on a side divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin. The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides are lines through cell centers except in panel~\textit{E}, where they lie on cell faces; in panel~\textit{F}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{gallery.pdf}
+  \caption{Grids of one example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, grid of the triangles of the mesh refined and improved toward 90 degrees, as when a model must match the grid of another (Grid of Triangles, and Improving a Mesh). \textit{B}, Voronoi grid, with the stream, well, divides, and fault on cell centers, where heads are wanted on a feature (Voronoi Grid, in Building a Grid for MODFLOW~6). \textit{C}, the same grid smoothed (Lloyd's algorithm), so each cell's center is nearer its centroid (Centroidal Voronoi Grid). \textit{D}, hybrid grid, with Voronoi cells along the stream and around the well and triangles elsewhere (Hybrid Grid). \textit{E}, the fault and the divides on cell faces, for a horizontal flow barrier or zones whose cells do not straddle a boundary (Lines and Polygons on Cell Faces). \textit{F}, the basins meshed separately and joined, with the divides through cell centers, as when basins are meshed by different people (Joining Meshes). \textit{G}, smaller cells in a ring around the well, where drawdown is steepest (The Example Valley, in Generating a Mesh)}
+  \label{fig:gallery}
+\end{figure}
+
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, basins.py, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, basins.py, gallery.py, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
 
 \subsection*{valley.py}
 
@@ -526,6 +540,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{basins.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{basins.py}
+
+\subsection*{gallery.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{gallery.py}
 
 \subsection*{uniform\_flow.py}
 

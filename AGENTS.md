@@ -104,18 +104,19 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   example of uniform flow through triangles, which runs MODFLOW 6 (from
   conda-forge in the `doc` environment) without and with ghost nodes;
   `well_flow.py`, the example of a pumping well in a triangle grid and a
-  hybrid grid, which runs MODFLOW 6 too; and `make_figures.py`, which
-  writes the figures from `valley.py`, `uniform_flow.py`, and
-  `well_flow.py`, and `values.tex`, the numbers the text quotes and the
-  lines of each excerpt.
+  hybrid grid, which runs MODFLOW 6 too; `basins.py`, two basins meshed
+  separately and joined; `gallery.py`, the grids of the gallery appendix;
+  and `make_figures.py`, which writes the figures from these scripts, and
+  `values.tex`, the numbers the text quotes and the lines of each excerpt.
 - `test/` — the GoogleTest tests; `test_c_header.c`, which builds the API
   header as C; and `python/`, the pytest tests of the C API through
   `ctypes` (declared in `python/triangle_utils/_library.py`), of the Python
   module, of reading features (`test_features.py`, skipped without
   geopandas), of the installed package (`test_package.py`), of the user
   guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
-  `valley_gis.py`, `uniform_flow.py`, and `well_flow.py`), and of the
-  program (`test_command_line.py`, which also runs the guide's commands),
+  `valley_gis.py`, `basins.py`, `gallery.py`, `uniform_flow.py`, and
+  `well_flow.py`), and of the program (`test_command_line.py`, which also
+  runs the guide's commands),
   which `meson test` runs except under the sanitizers; the wheels run all
   but the program's and MODFLOW 6's.
 - `src/shapelib/` — shapelib, vendored unmodified from a release archive
@@ -307,8 +308,11 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   rather than typed, and builds the guide to look at the figures. Code in
   the guide is printed from a script a test runs: a section shows a short
   excerpt of it (`EXCERPTS` in `make_figures.py`), and the appendix lists
-  the scripts in full. Write the guide for groundwater modelers, in LaTeX
-  that pandoc can read (#22).
+  the scripts in full. A new way of building a grid, or a new kind of
+  feature on one, also gets a panel in the guide's gallery of grids
+  (`doc/UserGuide/gallery.py`), with a caption naming the section that
+  explains it. Write the guide for groundwater modelers, in LaTeX that
+  pandoc can read (#22).
 - **Branching:** `origin` is `jdhughes-dev/triangle-utils`, the repository
   of record until it moves to MODFLOW-ORG; then `origin` is the fork and
   `upstream` is `MODFLOW-ORG/triangle-utils`. Cut each branch from an
