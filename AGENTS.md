@@ -34,7 +34,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   pixi environment): `pixi run wheel`
 - **Get MODFLOW 6** (6.7.0, into the pixi environment's `bin`, with flopy's
   `get-modflow`; `test_modflow.py` runs it on the grids, and skips without
-  it, as in CI until #18): `pixi run get-mf6`; MODFLOW-USG (`mfusg`) and
+  it): `pixi run get-mf6`, or the latest nightly build, which CI installs:
+  `pixi run get-mf6-nightly`; MODFLOW-USG (`mfusg`) and
   MODFLOW-USG-Transport (`mfusgt`), which it also runs where installed:
   `pixi run get-mfusg`
 
@@ -369,7 +370,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
     cibuildwheel, its manylinux images, and the Python packages it and the
     wheel tests install with pip, for the wheels), and MODFLOW 6,
     MODFLOW-USG, and MODFLOW-USG-Transport from MODFLOW-ORG/executables
-    through `pixi run get-mf6` and `pixi run get-mfusg`;
+    and MODFLOW-ORG/modflow6-nightly-build through `pixi run get-mf6`,
+    `pixi run get-mf6-nightly`, and `pixi run get-mfusg`;
   - programs run other than git, Meson, Ninja, the compilers, clang-format,
     ruff, codespell, the utilities themselves, pytest, pixi tasks, Python
     for `scripts/clang_format.py`, `doc/UserGuide/make_figures.py`, and

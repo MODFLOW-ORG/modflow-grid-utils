@@ -472,7 +472,8 @@ def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
         inner_dvclose=1e-11,
         rcloserecord=[1e-9, "strict"],
         inner_maximum=500,
-        linear_acceleration="bicgstab",
+        # ghost nodes make the matrix nonsymmetric
+        linear_acceleration="cg" if gncdata is None else "bicgstab",
     )
     model = flopy.mf6.ModflowGwf(simulation, modelname="triangles", save_flows=True)
     if disu:

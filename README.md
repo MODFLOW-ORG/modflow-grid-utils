@@ -302,8 +302,10 @@ package is implicit, which in MODFLOW 6 needs BICGSTAB.
 triangle-utils disu -t land.txt -b -5 -b clay.txt -b base.txt -m 1 valley.2
 ```
 
-`pixi run get-mf6` downloads MODFLOW 6 into the pixi environment, and
-`pixi run get-mfusg` MODFLOW-USG and MODFLOW-USG-Transport.
+`pixi run get-mf6` downloads MODFLOW 6 into the pixi environment,
+`pixi run get-mf6-nightly` its latest nightly build, which CI runs the
+MODFLOW tests with, and `pixi run get-mfusg` MODFLOW-USG and
+MODFLOW-USG-Transport.
 
 `cells` prints the cells of the same grid that points contain (`-p`, a file
 of x and y or a shapefile), or that a line (`-l`, a file of x and y, or each

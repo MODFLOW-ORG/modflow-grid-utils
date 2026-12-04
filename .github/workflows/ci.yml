@@ -131,6 +131,22 @@ jobs:
           name: ${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.version }}-meson-log.txt
           path: builddir/meson-logs/meson-log.txt
 
+      # the MODFLOW tests are skipped without these programs, so the version
+      # step fails if MODFLOW 6 is not installed; one command a step, since
+      # pwsh reports only the last command's exit code
+      - name: Install the MODFLOW 6 nightly build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pixi run -e ${{ matrix.pixi-environment }} get-mf6-nightly
+
+      - name: Install MODFLOW-USG
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pixi run -e ${{ matrix.pixi-environment }} get-mfusg
+
+      - name: Show the MODFLOW 6 version
+        run: pixi run -e ${{ matrix.pixi-environment }} mf6 --version
+
       - name: Test triangle-utils
         run: pixi run -e ${{ matrix.pixi-environment }} test
 
