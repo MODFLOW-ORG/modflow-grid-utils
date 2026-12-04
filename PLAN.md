@@ -39,7 +39,8 @@ mesh suits which grid), #116 (face lines that meet at a junction), #119
 (face lines checked against their own vertices before meshing), #121 (Lloyd's
 algorithm searches for constrained edges only beside them and keeps the
 neighbors as edges flip), #109 (a Voronoi
-grid of 121 million cells over the CONUS outlines, each step about n log n).
+grid of 121 million cells over the CONUS outlines, each step about n log n),
+#117 (the MODFLOW tests run in CI with the MODFLOW 6 nightly build).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 

@@ -36,6 +36,8 @@ test = { cmd = "meson test --verbose --no-rebuild -C builddir" }
 # download MODFLOW 6 (6.7.0) from release 30.0 of MODFLOW-ORG/executables into
 # the environment's bin
 get-mf6 = { cmd = "get-modflow :python --subset mf6 --release-id 30.0" }
+# or the latest MODFLOW 6 nightly build, which CI runs the MODFLOW tests with
+get-mf6-nightly = { cmd = "get-modflow :python --repo modflow6-nightly-build" }
 # and MODFLOW-USG (1.5.2) and MODFLOW-USG-Transport (2.8.1), which run the
 # MODFLOW-USG DISU files
 get-mfusg = { cmd = "get-modflow :python --subset mfusg,mfusgt --release-id 30.0" }
