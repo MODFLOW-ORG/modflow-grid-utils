@@ -132,8 +132,8 @@ mesh = tu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_AN
 refined = tu.refine(mesh, minimum_angle=MINIMUM_ANGLE, maximum_angle=MAXIMUM_ANGLE)
 improved = tu.improve(refined, maximum_angle=IMPROVE_ANGLE)
 
-# the Voronoi grid needs conforming Delaunay triangles, so every triangle's
-# circumcenter is inside the mesh
+# the Voronoi grid needs conforming Delaunay triangles, so every corner of a
+# cell is inside the model area
 delaunay_mesh = tu.generate(
     geometry,
     maximum_area=MAXIMUM_AREA,
@@ -152,7 +152,7 @@ disv_vertices = grid.disv_vertices()
 disv_cell2d = grid.disv_cell2d()
 
 # the conforming Delaunay mesh smoothed toward a centroidal Voronoi grid
-# (Lloyd's algorithm), so each cell's center is nearer its centroid
+# (Lloyd's algorithm), so each cell's head is calculated nearer its middle
 smoothed = tu.improve(
     delaunay_refined, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0
 )
