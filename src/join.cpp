@@ -182,6 +182,28 @@ Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance
                 mesh.vertex_markers[vertex - offsets[owner[vertex]]];
     }
 
+    // two vertices of one mesh would become one, through vertices of others
+    {
+        std::vector<std::size_t> seen(joined.vertices.size(), meshes.size());
+        std::vector<std::size_t> first_of(joined.vertices.size(), 0);
+        for (std::size_t vertex = 0; vertex < total; vertex++)
+        {
+            const int joined_vertex = number[vertex];
+            if (seen[joined_vertex] == owner[vertex])
+            {
+                const Point & point = points[vertex];
+                throw Error(message("vertices ", first_of[joined_vertex] - offsets[owner[vertex]],
+                                    " and ", vertex - offsets[owner[vertex]], " of mesh ",
+                                    owner[vertex], " would become one, at (", point.x, ", ",
+                                    point.y,
+                                    "), since they are within the merge distance of "
+                                    "each other or of the same vertices of other meshes"));
+            }
+            seen[joined_vertex] = owner[vertex];
+            first_of[joined_vertex] = vertex;
+        }
+    }
+
     // the triangles, segments, and fixed vertices, renumbered
     std::vector<std::tuple<int, int, int>> segments;
     for (std::size_t m = 0; m < meshes.size(); m++)

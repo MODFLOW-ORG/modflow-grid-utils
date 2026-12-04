@@ -1,7 +1,8 @@
 // Tests joining meshes: two squares that share a seam join into one mesh
 // with one copy of each seam vertex and segment and neighbors across the
-// seam; a seam vertex on one side only, overlapping meshes, different
-// attribute counts, and an edge that is not Delaunay are errors.
+// seam; a seam vertex on one side only, two vertices of one mesh that
+// would become one, overlapping meshes, different attribute counts, and an
+// edge that is not Delaunay are errors.
 
 #include <algorithm>
 #include <string>
@@ -121,4 +122,12 @@ TEST(Join, BadDistance)
 {
     const Mesh mesh = square(0.0, false, false, 1);
     EXPECT_THROW(join_meshes({&mesh}, -1.0), Error);
+}
+
+TEST(Join, MergeWithinOneMesh)
+{
+    // a merge distance as wide as the squares' corners are apart
+    const Mesh left = square(0.0, false, true, 1);
+    const Mesh right = square(1.0, true, false, 1);
+    EXPECT_NE(error_of({&left, &right}, 0.6).find("would become one"), std::string::npos);
 }
