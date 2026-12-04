@@ -261,12 +261,14 @@ int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
    divide_offsets[j] up to divide_offsets[j + 1] of divide_xy, with the
    spacing of its vertex pairs. The basins cover one polygon without holes
    and share their common edges point for point, and the divides run along
-   the edges two basins share. The outer boundary has points only at the
+   the edges two basins share. The cells along a divide are built in the
+   lowest-numbered basin beside it. The outer boundary has points only at the
    smallest divide spacing, so the basins are meshed with a maximum area and
    minimum angle triangles of that spacing can meet; finer triangles leave
    those along the boundary larger than the maximum area and those beside
    them with smaller angles. geometries has basin_count handles, each freed
-   with triangle_utils_geometry_free(), and all NULL after a failure. */
+   with triangle_utils_geometry_free(); geometries[0..basin_count) are NULL
+   after a failure. */
 int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
                                     const double * basin_xy, const int * basin_markers,
                                     int divide_count, const int * divide_offsets,

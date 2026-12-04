@@ -26,6 +26,10 @@ namespace
 // two circumcenters are one cell corner
 constexpr double CORNER_TOLERANCE = 1e-6;
 
+// the most triangles a part between divides may have and still be split
+// evenly between basins
+constexpr std::size_t SMALL_PART = 4;
+
 using Key = std::pair<double, double>;
 
 Key key(const Point & point)
@@ -216,6 +220,7 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
     // the other triangles, in parts the groups separate, each in one basin
     std::vector<std::size_t> part_of(triangle_count, NONE);
     std::vector<std::size_t> part_basins;
+    std::vector<std::vector<std::size_t>> part_ties;
     for (std::size_t first = 0; first < triangle_count; first++)
     {
         if (group_of[first] != NONE || part_of[first] != NONE) continue;
@@ -251,15 +256,46 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
                 stack.push_back(next);
             }
         }
-        const auto most = std::max_element(in_basin.begin(), in_basin.end());
-        if (2 * *most <= size)
+        // a small part split evenly between basins, as at a junction, is
+        // resolved below from the parts beside it
+        const std::size_t most = *std::max_element(in_basin.begin(), in_basin.end());
+        std::vector<std::size_t> tied;
+        for (std::size_t basin = 0; basin < basins.size(); basin++)
+            if (in_basin[basin] == most) tied.push_back(basin);
+        if (2 * most <= size && (tied.size() == 1 || most == 0 || size > SMALL_PART))
         {
             const Point & at = mesh.vertices[mesh.triangles[first][0]];
             throw Error(message("the part of the domain between divides near (", at.x, ", ", at.y,
                                 ") is not mostly in one basin; each basin must be bounded by "
                                 "divides and the outer boundary"));
         }
-        part_basins.push_back(static_cast<std::size_t>(most - in_basin.begin()));
+        part_basins.push_back(tied.size() == 1 ? tied[0] : NONE);
+        part_ties.push_back(std::move(tied));
+    }
+    // a tied part takes the lowest-numbered tied basin of a part across a
+    // group from it, or else the lowest-numbered tied basin
+    std::vector<std::set<std::size_t>> group_parts(group_centers.size());
+    for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
+    {
+        if (group_of[triangle] == NONE) continue;
+        for (const int neighbor : neighbors[triangle])
+            if (neighbor >= 0 && part_of[neighbor] != NONE)
+                group_parts[group_of[triangle]].insert(part_of[neighbor]);
+    }
+    for (std::size_t part = 0; part < part_basins.size(); part++)
+    {
+        if (part_basins[part] != NONE) continue;
+        const auto & tied = part_ties[part];
+        std::size_t chosen = NONE;
+        for (const auto & parts : group_parts)
+        {
+            if (!parts.count(part)) continue;
+            for (const std::size_t other : parts)
+                if (other != part && part_basins[other] != NONE &&
+                    std::find(tied.begin(), tied.end(), part_basins[other]) != tied.end())
+                    chosen = std::min(chosen, part_basins[other]);
+        }
+        part_basins[part] = chosen != NONE ? chosen : tied.front();
     }
     for (std::size_t basin = 0; basin < basins.size(); basin++)
         if (std::find(part_basins.begin(), part_basins.end(), basin) == part_basins.end())
@@ -267,8 +303,8 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
                                 " has no part of the domain between divides; each basin must "
                                 "be bounded by divides and the outer boundary"));
 
-    // each group goes wholly to one basin beside it, the lowest numbered among
-    // the parts its triangles touch, or, with none, that of a group beside it
+    // each group goes wholly to the lowest-numbered basin of the parts its
+    // triangles touch, or, with none, of the groups beside it
     std::vector<std::size_t> group_basins(group_centers.size(), NONE);
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
     {
@@ -281,19 +317,21 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
     for (bool changed = true; changed;)
     {
         changed = false;
+        std::vector<std::size_t> found(group_centers.size(), NONE);
         for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
         {
             const std::size_t group = group_of[triangle];
             if (group == NONE || group_basins[group] != NONE) continue;
             for (const int neighbor : neighbors[triangle])
-                if (neighbor >= 0 && group_of[neighbor] != NONE &&
-                    group_basins[group_of[neighbor]] != NONE)
-                {
-                    group_basins[group] = group_basins[group_of[neighbor]];
-                    changed = true;
-                    break;
-                }
+                if (neighbor >= 0 && group_of[neighbor] != NONE)
+                    found[group] = std::min(found[group], group_basins[group_of[neighbor]]);
         }
+        for (std::size_t group = 0; group < group_centers.size(); group++)
+            if (found[group] != NONE)
+            {
+                group_basins[group] = found[group];
+                changed = true;
+            }
     }
     std::vector<std::size_t> basin_of(triangle_count);
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)

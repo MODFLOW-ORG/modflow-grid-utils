@@ -1,11 +1,11 @@
 // Tests the geometry of basins joined with their divides on cell faces: three
-// basins of a square whose divides meet at a junction, the same at UTM-scale
-// coordinates, two basins split by a curved divide, and a basin two spacings
-// wide between two others are meshed on their own, joined, and every cell
-// corner on a divide (the piece ends, the divides' ends, and the junction) is
-// a corner of the joined Voronoi grid; a divide that does not split the
-// basins, a basin without a part of its own, a basin one spacing wide, basins
-// that overlap, and too few basins are errors.
+// basins of a square whose divides meet at a junction, at 90 or 50.2 degrees,
+// the same at UTM-scale coordinates, two basins split by a curved divide, and
+// a basin two spacings wide between two others are meshed on their own,
+// joined, and every cell corner on a divide (the piece ends, the divides'
+// ends, and the junction) is a corner of the joined Voronoi grid; a divide
+// that does not split the basins, a basin without a part of its own, a basin
+// one spacing wide, basins that overlap, and too few basins are errors.
 
 #include <algorithm>
 #include <cmath>
@@ -151,6 +151,27 @@ TEST(Basins, TwoBasinsSplitByACurvedDivide)
     std::size_t count = 0;
     EXPECT_LT(farthest_corner(geometries, spacing, count), 1e-9);
     EXPECT_GT(count, 2u * 600u / spacing);
+}
+
+TEST(Basins, DividesMeetAtASmallAngle)
+{
+    // a 300-m square split right of a junction and by two divides 50.2
+    // degrees apart to its left, so few triangles lie between them there
+    const double spacing = 10.0;
+    const std::vector<Chain> basins = {
+        {{{150, 150}, {150, 300}, {0, 300}, {0, 225}, {60, 225}}, 0.0, 1},
+        {{{0, 0}, {150, 0}, {150, 150}, {60, 225}, {0, 225}}, 0.0, 2},
+        {{{150, 0}, {300, 0}, {300, 300}, {150, 300}, {150, 150}}, 0.0, 3},
+    };
+    const std::vector<Chain> divides = {
+        {{{150, 150}, {150, 300}}, spacing, 0},
+        {{{150, 150}, {60, 225}, {0, 225}}, spacing, 0},
+        {{{150, 150}, {150, 0}}, spacing, 0},
+    };
+    const auto geometries = basin_geometries(basins, divides);
+    ASSERT_EQ(geometries.size(), 3u);
+    std::size_t count = 0;
+    EXPECT_LT(farthest_corner(geometries, spacing, count), 1e-9);
 }
 
 TEST(Basins, NarrowBasinBetweenTwoOthers)

@@ -16,7 +16,8 @@ namespace triangle_utils
 // are polygons that cover one domain without holes and share their common
 // edges point for point, and each divide is an open line, with the spacing
 // of its vertex pairs, along the edges two basins share, between the outer
-// boundary and junctions; the basins' spacing is not used. The outer
+// boundary and junctions; the basins' spacing is not used. The cells along a
+// divide are built in the lowest-numbered basin beside it. The outer
 // boundary is split at the smallest divide spacing and nowhere else, so the
 // basins are meshed with a maximum area and minimum angle triangles of that
 // spacing can meet. Throws Error if the divides do not split the domain into

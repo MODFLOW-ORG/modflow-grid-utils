@@ -71,9 +71,10 @@ Cases:
                          below 1 are invalid arguments, and a missing
                          directory is an error that leaves no file.
   - test_basin_geometries : two squares split by a divide give two geometry
-                         handles, which add to other geometry; a null or
-                         negative argument, or decreasing offsets, is an
-                         invalid argument, and a divide that does not split
+                         handles, which add to other geometry and to
+                         themselves; a null or negative argument, or offsets
+                         that decrease or start above 0, is an invalid
+                         argument, and no divide or one that does not split
                          the basins an error, with every handle NULL.
   - test_mesh_generate_flags : meshing flags 3 are accepted, and 4 and -1 are
                          invalid arguments with the mesh NULL.
@@ -1326,6 +1327,8 @@ def test_basin_geometries(library):
     def call(
         basin_count=2,
         basin_offsets=offsets,
+        basin_points=points,
+        basin_markers=markers,
         divide_count=1,
         divide_offsets=divide_offsets,
         divide_points=divide_points,
@@ -1335,8 +1338,8 @@ def test_basin_geometries(library):
         status = library.triangle_utils_basin_geometries(
             basin_count,
             basin_offsets,
-            points,
-            markers,
+            basin_points,
+            basin_markers,
             divide_count,
             divide_offsets,
             divide_points,
@@ -1359,6 +1362,11 @@ def test_basin_geometries(library):
                 library.triangle_utils_geometry_add_geometry(combined, None)
                 == INVALID_ARGUMENT
             )
+            # geometry added to itself has its features once more
+            assert (
+                library.triangle_utils_geometry_add_geometry(handles[1], handles[1])
+                == OK
+            )
         finally:
             library.triangle_utils_geometry_free(combined)
     finally:
@@ -1368,17 +1376,26 @@ def test_basin_geometries(library):
         {"basin_count": -1},
         {"basin_offsets": None},
         {"basin_offsets": (ctypes.c_int * 3)(0, 5, 4)},
+        {"basin_offsets": (ctypes.c_int * 3)(1, 4, 8)},
+        {"basin_points": None},
+        {"basin_markers": None},
         {"divide_count": -1},
         {"divide_offsets": None},
+        {"divide_points": None},
         {"divide_spacings": None},
     ):
         status, handles = call(**arguments)
         assert status == INVALID_ARGUMENT
         assert not any(handles)
-    # a divide that stops short of the far side does not split the basins
-    status, handles = call(divide_points=(ctypes.c_double * 4)(10, 0, 10, 6))
-    assert status == ERROR
-    assert not any(handles)
+    # a divide that stops short of the far side does not split the basins, and
+    # no divide is an error
+    for arguments in (
+        {"divide_points": (ctypes.c_double * 4)(10, 0, 10, 6)},
+        {"divide_count": 0},
+    ):
+        status, handles = call(**arguments)
+        assert status == ERROR
+        assert not any(handles)
     status = library.triangle_utils_basin_geometries(
         2, offsets, points, markers, 1, divide_offsets, divide_points, spacings, None
     )

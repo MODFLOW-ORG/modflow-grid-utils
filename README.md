@@ -126,8 +126,8 @@ stay in the joined mesh.
 basins that share their common edges point for point, the divides along those
 edges, and the spacing of the divides' pieces, and gives each basin's
 geometry. Each divide is placed as vertex pairs, as for a face line, and the
-cells along it, whose faces are the divide, are built in one of the two basins
-beside it, the lowest numbered: that basin's boundary runs along the pairs on
+cells along it, whose faces are the divide, are built in the lowest-numbered
+basin beside it: that basin's boundary runs along the pairs on
 the other basin's side, and the pairs on its own side are points inside it.
 `triangle_utils_geometry_add_geometry()` adds a basin's geometry to another
 geometry, and in Python each basin's features are added to its geometry
@@ -143,7 +143,10 @@ the minimum. Without boundary points (`TRIANGLE_UTILS_NO_BOUNDARY_POINTS` in
 the flags of `triangle_utils_mesh_generate()`, beside
 `TRIANGLE_UTILS_CONFORMING_DELAUNAY`; `boundary_points=False` in Python's
 `generate`), Triangle adds no point on the boundary, which must then be split
-as finely as the triangles need. Divides must be at least two spacings
+as finely as the triangles need. `triangle_utils_mesh_generate()`'s
+`conforming_delaunay` argument now takes only 0 to 3, the two flags, so
+another nonzero value, which used to mean conforming Delaunay, is an error.
+Divides must be at least two spacings
 apart, so a basin between two divides is at least two spacings wide.
 `triangle_utils_mesh_voronoi()` builds the Voronoi grid of a conforming
 Delaunay mesh: a cell around each vertex, centered on it, so the line between
