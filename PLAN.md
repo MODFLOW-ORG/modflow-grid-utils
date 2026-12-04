@@ -37,7 +37,8 @@ are placed), #94 (a face line that ends on the model boundary), #85 (Voronoi
 cell centers moved toward their centroids, Lloyd's algorithm), #114 (which
 mesh suits which grid), #116 (face lines that meet at a junction), #119
 (face lines checked against their own vertices before meshing), #121 (Lloyd's
-algorithm searches for constrained edges only beside them), #109 (a Voronoi
+algorithm searches for constrained edges only beside them and keeps the
+neighbors as edges flip), #109 (a Voronoi
 grid of 121 million cells over the CONUS outlines, each step about n log n).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
