@@ -342,6 +342,14 @@ int triangle_utils_mesh_fixed_vertex_count(const TriangleUtilsMesh * mesh, int *
 int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed_count,
                                        int * fixed_vertices);
 
+/* Join mesh_count meshes into one, a vertex of one within merge_distance of
+   a vertex of another becoming one vertex; a seam's segment is kept once.
+   The meshes must have the same number of triangle attributes, a seam the
+   same vertices on both sides, and the joined mesh must be Delaunay.
+   *joined is NULL after a failure. */
+int triangle_utils_mesh_join(int mesh_count, const TriangleUtilsMesh * const * meshes,
+                             double merge_distance, TriangleUtilsMesh ** joined);
+
 /* Smoothing for triangle_utils_mesh_improve(): toward the average of a
    vertex's neighbors, of its triangles' centroids weighted by area, or the
    damping fraction of the way to its Voronoi cell's centroid (Lloyd's

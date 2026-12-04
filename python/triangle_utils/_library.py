@@ -107,6 +107,10 @@ SIGNATURES = {
     "mesh_set_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_fixed_vertex_count": (INT, [MESH_POINTER, INT_ARRAY]),
     "mesh_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
+    "mesh_join": (
+        INT,
+        [INT, ctypes.POINTER(MESH_POINTER), DOUBLE, ctypes.POINTER(MESH_POINTER)],
+    ),
     "mesh_improve": (
         INT,
         [

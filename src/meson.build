@@ -41,6 +41,7 @@ core_lib = static_library(
   'ghost_nodes.cpp',
   'grid.cpp',
   'improve.cpp',
+  'join.cpp',
   'layers.cpp',
   'mesh.cpp',
   'modflow_files.cpp',

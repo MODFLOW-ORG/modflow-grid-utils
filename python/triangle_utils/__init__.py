@@ -60,6 +60,7 @@ __all__ = [
     "generate",
     "hybrid_grid",
     "improve",
+    "join",
     "layer_grid",
     "read_features",
     "read_shapefile",
@@ -633,6 +634,31 @@ def improve(
         return _from_handle(improved)
     finally:
         api.triangle_utils_mesh_free(improved)
+
+
+def join(meshes, merge_distance=0.0):
+    """Join meshes into one, a vertex of one within merge_distance of a vertex
+    of another becoming one vertex; the meshes must have the same vertices on
+    each seam, and the joined mesh must be Delaunay."""
+    api = _api()
+    handles = []
+    try:
+        for mesh in meshes:
+            handles.append(_to_handle(mesh))
+        array = (MESH_POINTER * len(handles))(*handles)
+        joined = MESH_POINTER()
+        _check(
+            api.triangle_utils_mesh_join(
+                len(handles), array, merge_distance, ctypes.byref(joined)
+            )
+        )
+    finally:
+        for handle in handles:
+            api.triangle_utils_mesh_free(handle)
+    try:
+        return _from_handle(joined)
+    finally:
+        api.triangle_utils_mesh_free(joined)
 
 
 # cells whose offsets Cells iterates as Python ints at once

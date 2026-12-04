@@ -28,6 +28,7 @@
 #include "ghost_nodes.hpp"
 #include "grid.hpp"
 #include "improve.hpp"
+#include "join.hpp"
 #include "layers.hpp"
 #include "mesh.hpp"
 #include "modflow_files.hpp"
@@ -915,6 +916,30 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
             if (fixed_count > 0) check_pointer(fixed_vertices, "fixed vertex");
             std::copy(mesh->mesh.fixed_vertices.begin(), mesh->mesh.fixed_vertices.end(),
                       fixed_vertices);
+        });
+}
+
+int triangle_utils_mesh_join(int mesh_count, const TriangleUtilsMesh * const * meshes,
+                             double merge_distance, TriangleUtilsMesh ** joined)
+{
+    return call(
+        [&]
+        {
+            check_pointer(joined, "joined mesh");
+            *joined = nullptr;
+            if (mesh_count < 0)
+                throw ArgumentError(triangle_utils::message("the mesh count is ", mesh_count,
+                                                            ", but it must be 0 or more"));
+            if (mesh_count > 0) check_pointer(meshes, "meshes");
+            std::vector<const triangle_utils::Mesh *> parts;
+            for (int m = 0; m < mesh_count; m++)
+            {
+                check_pointer(meshes[m], "mesh");
+                parts.push_back(&meshes[m]->mesh);
+            }
+            auto result = std::make_unique<TriangleUtilsMesh>();
+            result->mesh = triangle_utils::join_meshes(parts, merge_distance);
+            *joined = result.release();
         });
 }
 
