@@ -145,21 +145,6 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
 
-\subsection*{Joining Meshes}
-
-A regional model can be meshed basin by basin and the meshes joined, as when basins are meshed by different people or one basin of an existing model is meshed again with new features. \texttt{tu.join} joins the meshes along the basin divides. The two meshes on either side of a divide must have the same points along it, and the joined mesh must be Delaunay, so that the line between the centers of neighboring Voronoi cells crosses their shared face at a right angle, as the flow between cells in MODFLOW~6 assumes; each basin is therefore meshed conforming Delaunay (\texttt{conforming\_delaunay=True}) from the same points along its divides. To meet the area limit and minimum angle, Triangle adds points on a divide in one basin that the basin across it does not have; each is given to both basins, and both are meshed again until neither adds any. \texttt{tu.join} reports a point on a divide in one basin only, basins that overlap, and a joined mesh that is not Delaunay. The script basins.py (appendix~\ref{appendix:listings}) divides a rectangle into a south and a north basin along a winding divide with a point every \joinspacing~m, \joingiven\ points in all, and joins their meshes:
-
-\excerpt{basins}{basins.py}
-
-\noindent Triangle adds \joinadded\ points on the divide, which take \joinrounds\ rounds of meshing to settle, and the meshes of \joinsouth\ and \joinnorth\ vertices join into one of \joinvertices\ vertices, whose Voronoi grid has \joincells\ cells (fig.~\ref{fig:join}). Cells along the divide straddle it, as they straddle any line inside one mesh, so flow across a surface-water divide, which a groundwater divide need not follow, is simulated as it is anywhere else in the model. Meshing the whole model area at once is usually faster than meshing its basins and exchanging points on the divides: for one subdomain of the conterminous United States meshed by its four HUC4 basins with a spacing of 250~m, the basins took 24 times as long as one mesh of the subdomain.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{join.pdf}
-  \caption{Two basins meshed separately and joined along their divide. \textit{A}, the meshes of the south and north basins, with the points Triangle added on the divide and given to both basins. \textit{B}, the Voronoi grid of the joined mesh, whose cells straddle the divide}
-  \label{fig:join}
-\end{figure}
-
 \section{Refining a Mesh}
 
 Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from a model quantity, such as a hydraulic gradient from an earlier simulation.
@@ -305,6 +290,21 @@ The flow between two Voronoi cells is calculated exactly, as in the Voronoi grid
   \includegraphics{hybrid_grid.pdf}
   \caption{Hybrid grid of the example valley, with Voronoi cells along the streams and around the wells, triangle cells elsewhere, and the cells between them, with the windows of panels \textit{B}--\textit{D} (boxes). \textit{A}, the valley. \textit{B}, around a well. \textit{C}, at the confluence. \textit{D}, on the lake's shore}
   \label{fig:hybrid}
+\end{figure}
+
+\subsection*{Joining Meshes}
+
+A regional model can be meshed basin by basin and the meshes joined, as when basins are meshed by different people or one basin of an existing model is meshed again with new features. \texttt{tu.join} joins the meshes along the basin divides. The two meshes on either side of a divide must have the same points along it, and the joined mesh must be Delaunay, so that the line between the centers of neighboring Voronoi cells crosses their shared face at a right angle, as the flow between cells in MODFLOW~6 assumes; each basin is therefore meshed conforming Delaunay (\texttt{conforming\_delaunay=True}) from the same points along its divides. To meet the area limit and minimum angle, Triangle adds points on a divide in one basin that the basin across it does not have; each is given to both basins, and both are meshed again until neither adds any. \texttt{tu.join} reports a point on a divide in one basin only, basins that overlap, and a joined mesh that is not Delaunay. The script basins.py (appendix~\ref{appendix:listings}) divides a rectangle into a south and a north basin along a winding divide with a point every \joinspacing~m, \joingiven\ points in all, and joins their meshes:
+
+\excerpt{basins}{basins.py}
+
+\noindent Triangle adds \joinadded\ points on the divide, which take \joinrounds\ rounds of meshing to settle, and the meshes of \joinsouth\ and \joinnorth\ vertices join into one of \joinvertices\ vertices, whose Voronoi grid has \joincells\ cells (fig.~\ref{fig:join}). Cells along the divide straddle it, as they straddle any line inside one mesh, so flow across a surface-water divide, which a groundwater divide need not follow, is simulated as it is anywhere else in the model. Meshing the whole model area at once is usually faster than meshing its basins and exchanging points on the divides: for one subdomain of the conterminous United States meshed by its four HUC4 basins with a spacing of 250~m, the basins took 24 times as long as one mesh of the subdomain.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{join.pdf}
+  \caption{Two basins meshed separately and joined along their divide. \textit{A}, the meshes of the south and north basins, with the points Triangle added on the divide and given to both basins. \textit{B}, the Voronoi grid of the joined mesh, whose cells straddle the divide}
+  \label{fig:join}
 \end{figure}
 
 \section{Mapping Rivers, Boundaries, and Wells to Cells}
