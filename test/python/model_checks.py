@@ -138,6 +138,7 @@ class Result:
     discharge_error: float
     # the time the program took, in seconds
     seconds: float
+    cell_count: int = 0
 
 
 def run_mf6(workspace, layers, fixed, discretization, correction):
@@ -362,36 +363,40 @@ def run_case(case, workspace):
     layers = tu.layer_grid(grid, 1.0, [0.0])
     fixed = boundary_cells(grid, mesh)
     if case.program == "mf6":
-        return run_mf6(workspace, layers, fixed, case.discretization, case.correction)
-    return run_usg(
-        workspace, mesh, layers, fixed, case.kind, case.correction, case.program
-    )
+        result = run_mf6(workspace, layers, fixed, case.discretization, case.correction)
+    else:
+        result = run_usg(
+            workspace, mesh, layers, fixed, case.kind, case.correction, case.program
+        )
+    result.cell_count = len(grid.cells)
+    return result
 
 
 def main():
     print(
         f"{'case':<40} {'cells':>6} {'head error':>11} {'discharge':>10} {'seconds':>8}"
     )
-    failed = 0
+    failed = ran = 0
     with tempfile.TemporaryDirectory() as directory:
         for case in cases():
             if shutil.which(case.program) is None:
                 print(f"{case.name:<40} skipped, {case.program} is not installed")
                 continue
-            geometry = "" if case.geometry == "plain" else case.geometry
-            cell_count = len(build_grid(case.kind, geometry)[1].cells)
             result = run_case(case, Path(directory) / case.name)
+            ran += 1
             within = result.head_error < TOLERANCE[case.program]
             passed = case.expected == "approximate" or within == (
                 case.expected == "exact"
             )
             failed += not passed
             print(
-                f"{case.name:<40} {cell_count:>6} {result.head_error:>11.2e} "
+                f"{case.name:<40} {result.cell_count:>6} {result.head_error:>11.2e} "
                 f"{result.discharge_error:>10.2e} {result.seconds:>8.3f}"
                 + ("" if passed else "  FAILED")
             )
-    return 1 if failed else 0
+    if ran == 0:
+        print("no case ran: install MODFLOW with pixi run get-mf6 and get-mfusg")
+    return 1 if failed or ran == 0 else 0
 
 
 if __name__ == "__main__":
