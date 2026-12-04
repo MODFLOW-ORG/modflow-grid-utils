@@ -486,14 +486,14 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             Point goal;
             if (options.smoothing == Smoothing::LAPLACIAN)
             {
-                std::set<int> neighbors;
+                std::set<int> ring;
                 for (const int triangle : around[vertex])
                     for (const int corner : result.triangles[triangle])
-                        if (corner != static_cast<int>(vertex)) neighbors.insert(corner);
-                for (const int neighbor : neighbors)
+                        if (corner != static_cast<int>(vertex)) ring.insert(corner);
+                for (const int neighbor : ring)
                 {
-                    goal.x += result.vertices[neighbor].x / neighbors.size();
-                    goal.y += result.vertices[neighbor].y / neighbors.size();
+                    goal.x += result.vertices[neighbor].x / ring.size();
+                    goal.y += result.vertices[neighbor].y / ring.size();
                 }
             }
             else if (voronoi)
