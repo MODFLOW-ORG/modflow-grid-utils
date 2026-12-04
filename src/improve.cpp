@@ -287,6 +287,9 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                     constrained.insert(std::minmax(result.triangles[triangle][(corner + 1) % 3],
                                                    result.triangles[triangle][(corner + 2) % 3]));
     }
+    // the ends of the constrained edges, which a flip never changes
+    std::vector<bool> constrained_end(result.vertices.size(), false);
+    for (const auto & [a, b] : constrained) constrained_end[a] = constrained_end[b] = true;
     for (std::size_t vertex = 0; vertex < result.vertices.size(); vertex++)
         if (boundary[vertex]) fixed[vertex] = true;
     if (options.fix_beside_fixed)
@@ -332,6 +335,18 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
         }
         const double mean_length = total_length / (3.0 * result.triangles.size());
 
+        // the corners of the triangles with a constrained edge, so only a
+        // vertex beside one looks for those edges
+        std::vector<bool> beside_constrained(voronoi ? result.vertices.size() : 0, false);
+        if (voronoi)
+            for (const auto & corners : result.triangles)
+                for (int corner = 0; corner < 3; corner++)
+                {
+                    const int a = corners[corner], b = corners[(corner + 1) % 3];
+                    if (constrained_end[a] && constrained_end[b] &&
+                        constrained.contains(std::minmax(a, b)))
+                        for (const int c : corners) beside_constrained[c] = true;
+                }
         double largest_move = 0.0;
         for (std::size_t vertex = 0; vertex < result.vertices.size(); vertex++)
         {
@@ -384,7 +399,12 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             // over a constrained edge near it, which a flip could make the
             // edge's opposite angle
             std::set<std::pair<int, int>> near_edges;
+            bool near_constrained = false;
             if (voronoi)
+                for (const int triangle : around[vertex])
+                    for (const int neighbor : result.triangles[triangle])
+                        near_constrained = near_constrained || beside_constrained[neighbor];
+            if (near_constrained)
                 for (const int triangle : around[vertex])
                     for (const int neighbor : result.triangles[triangle])
                         for (const int other : around[neighbor])
