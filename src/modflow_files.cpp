@@ -162,7 +162,7 @@ void write_disv_of(std::ostream & output, const G & grid, int layer_count,
     const std::size_t cell_count = grid.cells.size();
     const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
     if (layer_count < 1 || top.size() != cell_count || bottoms.size() != value_count ||
-        idomain.size() != value_count)
+        (!idomain.empty() && idomain.size() != value_count))
         throw Error(message("the DISV values do not match ", layer_count, " layers of ", cell_count,
                             " cells"));
     output << "# MODFLOW 6 DISV written by triangle-utils\n"
@@ -180,7 +180,10 @@ void write_disv_of(std::ostream & output, const G & grid, int layer_count,
         write_values<double>(output, bottoms.subspan(layer * cell_count, cell_count));
     output << "  IDOMAIN LAYERED\n";
     for (std::size_t layer = 0; layer < static_cast<std::size_t>(layer_count); layer++)
-        write_values<int>(output, idomain.subspan(layer * cell_count, cell_count));
+        if (idomain.empty())
+            output << "    CONSTANT 1\n";
+        else
+            write_values<int>(output, idomain.subspan(layer * cell_count, cell_count));
     output << "END GRIDDATA\n\n";
     write_vertices(output, grid);
     output << "BEGIN CELL2D\n";

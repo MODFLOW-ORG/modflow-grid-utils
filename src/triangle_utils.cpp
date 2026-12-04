@@ -1244,8 +1244,6 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
                                                             ", but it must be at least 1"));
             const std::size_t cell_count = grid->grid.cells.size();
             const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
-            std::vector<int> active;
-            if (!idomain) active.assign(value_count, 1);
             // the path is UTF-8, as Python's fsencode gives it on Windows
             const std::string_view bytes(path);
             const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
@@ -1262,10 +1260,9 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
                 if (!output)
                     throw triangle_utils::Error(
                         triangle_utils::message("the file ", path, ".partial could not be opened"));
-                triangle_utils::write_disv(output, grid->grid, layer_count, {top, cell_count},
-                                           {bottoms, value_count},
-                                           idomain ? std::span<const int>(idomain, value_count)
-                                                   : std::span<const int>(active));
+                triangle_utils::write_disv(
+                    output, grid->grid, layer_count, {top, cell_count}, {bottoms, value_count},
+                    idomain ? std::span<const int>(idomain, value_count) : std::span<const int>());
                 output.close();
                 if (!output)
                     throw triangle_utils::Error(triangle_utils::message(

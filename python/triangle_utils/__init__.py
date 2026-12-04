@@ -35,6 +35,7 @@ from ._library import (
 __all__ = [
     "CellLengths",
     "CellPairs",
+    "Cells",
     "Connections",
     "Disu",
     "Error",
@@ -67,6 +68,7 @@ __all__ = [
     "values_at_centers",
     "version",
     "voronoi",
+    "write_disv",
 ]
 
 _library = None

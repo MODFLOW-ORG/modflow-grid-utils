@@ -75,7 +75,7 @@ struct GncFile
 void write_disv(std::ostream & output, const DisvFile & disv);
 
 // Write a DISV file of a grid's cells and their layers, with values of each
-// cell in each layer layer by layer.
+// cell in each layer layer by layer; an empty idomain is all active.
 void write_disv(std::ostream & output, const Grid & grid, int layer_count,
                 std::span<const double> top, std::span<const double> bottoms,
                 std::span<const int> idomain);
