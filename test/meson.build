@@ -1,4 +1,4 @@
-foreach name : ['connections', 'features', 'geometry', 'ghost_nodes', 'grid', 'improve', 'layers', 'mesh', 'refine', 'shapefile', 'triangulate', 'version']
+foreach name : ['connections', 'features', 'geometry', 'ghost_nodes', 'grid', 'improve', 'join', 'layers', 'mesh', 'refine', 'shapefile', 'triangulate', 'version']
   test(
     name,
     executable(

@@ -1,6 +1,6 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
-uniform_flow.py, and well_flow.py.
+basins.py, uniform_flow.py, and well_flow.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -19,6 +19,10 @@ Cases:
                    same mesh as its coordinates, and the library's reader
                    gives the streams geopandas does (skipped without
                    geopandas).
+  - test_basins  : two basins meshed separately, with the points added on
+                   their divide given to both, join into a mesh with each
+                   divide vertex once and a Voronoi grid of a cell for each
+                   vertex, with the north basin's fault on cell faces.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -192,3 +196,18 @@ def test_well_flow(tmp_path):
     assert near > 0.5 and hybrid_near < 0.5
     assert hybrid_near < near / 4
     assert hybrid_far < far / 2
+
+
+def test_basins():
+    basins = runpy.run_path(str(GUIDE / "basins.py"))
+    meshes, joined = basins["meshes"], basins["joined"]
+    divide = len(basins["settled"])
+    assert len(joined.vertices) == sum(len(m.vertices) for m in meshes) - divide
+    assert len(basins["grid"].cells) == len(joined.vertices)
+    # the fault's piece ends are corners of the joined grid's cells
+    fault = np.array(basins["FAULT"])
+    pieces = int(np.ceil(np.hypot(*(fault[1] - fault[0])) / basins["FAULT_SPACING"]))
+    ends = fault[0] + np.outer(np.linspace(0.0, 1.0, pieces + 1), fault[1] - fault[0])
+    corners = basins["grid"].vertices
+    for end in ends:
+        assert np.hypot(*(corners - end).T).min() < 1e-9

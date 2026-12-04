@@ -41,6 +41,7 @@ EXPORTS
   triangle_utils_mesh_fixed_vertices
   triangle_utils_mesh_centroid_offsets
   triangle_utils_mesh_improve
+  triangle_utils_mesh_join
   triangle_utils_mesh_voronoi
   triangle_utils_mesh_triangle_grid
   triangle_utils_mesh_hybrid_grid

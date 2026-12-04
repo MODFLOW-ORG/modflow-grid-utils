@@ -351,6 +351,21 @@ The geometry is that of the valley, with the lake's shore and the fault added as
   \label{fig:junction}
 \end{figure}
 
+\section{Joining Meshes}
+
+A regional model can be meshed basin by basin and the meshes joined, as when basins are meshed by different people or one basin of an existing model is meshed again with new features. \texttt{tu.join} joins the meshes along the basin divides. The two meshes on either side of a divide must have the same points along it, and the joined mesh must be Delaunay, so that the line between the centers of neighboring Voronoi cells crosses their shared face at a right angle, as the flow between cells in MODFLOW~6 assumes; each basin is therefore meshed conforming Delaunay (\texttt{conforming\_delaunay=True}) from the same points along its divides. To meet the area limit and minimum angle, Triangle adds points on a divide in one basin that the basin across it does not have; each is given to both basins, and both are meshed again until neither adds any. \texttt{tu.join} reports a point on a divide in one basin only, basins that overlap, and a joined mesh that is not Delaunay. The script basins.py (appendix~\ref{appendix:listings}) divides a rectangle into a south and a north basin along a winding divide with a point every \joinspacing~m, \joingiven\ points in all, puts a fault on cell faces in the north basin with a spacing of \joinfaultspacing~m, and joins the basins' meshes:
+
+\excerpt{basins}{basins.py}
+
+\noindent Triangle adds \joinadded\ points on the divide, which take \joinrounds\ rounds of meshing to settle, and the meshes of \joinsouth\ and \joinnorth\ vertices join into one of \joinvertices\ vertices, whose Voronoi grid has \joincells\ cells (fig.~\ref{fig:join}). Cells along the divide straddle it, as they straddle any line inside one mesh, so flow across a surface-water divide, which a groundwater divide need not follow, is simulated as it is anywhere else in the model. The fault lies on cell faces in the joined grid, so its cells are HFB pairs as in a grid meshed whole; any fault or other face line inside one basin does, provided the basin is meshed with it each time points are exchanged. A face line that crosses a divide is not supported, and a divide that should itself lie on faces, with an HFB pair of cells across it, is meshed instead as a face line inside one mesh of the whole area. Meshing the whole model area at once is usually faster than meshing its basins and exchanging points on the divides: for one subdomain of the conterminous United States meshed by its four HUC4 basins with a spacing of 250~m, the basins took 24 times as long as one mesh of the subdomain.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{join.pdf}
+  \caption{Two basins meshed separately and joined along their divide, with a fault on cell faces in the north basin. \textit{A}, the meshes of the south and north basins, with the points Triangle added on the divide and given to both basins. \textit{B}, the Voronoi grid of the joined mesh, whose cells straddle the divide and have the fault on their faces}
+  \label{fig:join}
+\end{figure}
+
 \section{Adding Layers}
 
 \subsection*{Layers and DISU}
@@ -494,7 +509,7 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, basins.py, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
 
 \subsection*{valley.py}
 
@@ -507,6 +522,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{valley\_files.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_files.py}
+
+\subsection*{basins.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{basins.py}
 
 \subsection*{uniform\_flow.py}
 

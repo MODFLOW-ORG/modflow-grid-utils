@@ -70,6 +70,9 @@ Cases:
                          layer elevations; null pointers and a layer count
                          below 1 are invalid arguments, and a missing
                          directory is an error that leaves no file.
+  - test_join          : two triangles sharing an edge join into a mesh of
+                         four vertices; a negative count and null pointers
+                         are invalid arguments, and the result is null.
   - test_improve       : an interior vertex moves to the middle of a square
                          unless it is fixed; a bad smoothing and a null result
                          pointer are invalid arguments, and the result is null.
@@ -1270,3 +1273,33 @@ def test_write_disv(library, tmp_path):
             library.triangle_utils_grid_free(grid)
     finally:
         library.triangle_utils_mesh_free(mesh)
+
+
+def test_join(library):
+    _, left = create_mesh(library, [0, 0, 1, 0, 0, 1], [0, 1, 2])
+    _, right = create_mesh(library, [1, 0, 1, 1, 0, 1], [0, 1, 2])
+    try:
+        meshes = (MESH_POINTER * 2)(left, right)
+        joined = not_null()
+        status = library.triangle_utils_mesh_join(2, meshes, 0.0, ctypes.byref(joined))
+        assert status == OK
+        try:
+            counts = [ctypes.c_int(-1) for _ in range(2)]
+            library.triangle_utils_mesh_counts(
+                joined, *[ctypes.byref(count) for count in counts]
+            )
+            assert counts[0].value == 4
+        finally:
+            library.triangle_utils_mesh_free(joined)
+        for count, array in ((-1, meshes), (2, None)):
+            joined = not_null()
+            status = library.triangle_utils_mesh_join(
+                count, array, 0.0, ctypes.byref(joined)
+            )
+            assert status == INVALID_ARGUMENT
+            assert not joined
+        status = library.triangle_utils_mesh_join(2, meshes, 0.0, None)
+        assert status == INVALID_ARGUMENT
+    finally:
+        library.triangle_utils_mesh_free(left)
+        library.triangle_utils_mesh_free(right)
