@@ -1138,6 +1138,32 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
         if (!kept(geometry.points[point])) warn_chain("point", point, geometry.points[point]);
 }
 
+// Points sorted by x, to visit those within a distance of a point.
+class NearPoints
+{
+public:
+    explicit NearPoints(std::vector<Point> points) : by_x(std::move(points))
+    {
+        std::sort(by_x.begin(), by_x.end(),
+                  [](const Point & a, const Point & b) { return a.x < b.x; });
+    }
+
+    // call action with the distance to each point within distance of point
+    template <class Action> void visit(const Point & point, double distance, Action && action) const
+    {
+        const auto low = std::lower_bound(by_x.begin(), by_x.end(), point.x - distance,
+                                          [](const Point & a, double x) { return a.x < x; });
+        for (auto it = low; it != by_x.end() && it->x <= point.x + distance; ++it)
+        {
+            const double gap = std::hypot(it->x - point.x, it->y - point.y);
+            if (gap <= distance) action(gap);
+        }
+    }
+
+private:
+    std::vector<Point> by_x;
+};
+
 } // namespace
 
 std::vector<Point> densify(const Chain & chain, bool closed)
@@ -1482,6 +1508,43 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     if (options.minimum_angle > 0.0) switches += "q" + switch_number(options.minimum_angle);
     if (options.conforming_delaunay) switches += "D";
 
+    // no vertex nearer a piece end or middle than its face's vertices, or
+    // the face leaves the line there
+    const auto check_faces = [&](const NearPoints & near)
+    {
+        for (const Face & face : faces)
+            for (const FaceCheck & check : face.checks)
+            {
+                const double limit = check.radius * (1.0 - SAME_FRACTION);
+                near.visit(check.point, limit,
+                           [&](double gap)
+                           {
+                               if (gap < limit)
+                                   throw Error(message(
+                                       face.what, " ", face.item, " leaves the cell faces near (",
+                                       check.point.x, ", ", check.point.y, "), where a vertex is ",
+                                       gap, " from it, nearer than its own vertices (",
+                                       check.radius,
+                                       "); keep it at least two spacings from other face "
+                                       "features, segments, and points, with corners of at "
+                                       "least ",
+                                       FACE_MINIMUM_ANGLE, " degrees"));
+                           });
+            }
+    };
+    // the face vertices, which are all in the mesh, so a conflict among them
+    // fails before meshing
+    if (!faces.empty())
+    {
+        std::vector<Point> face_vertices;
+        for (const Face & face : faces)
+        {
+            face_vertices.insert(face_vertices.end(), face.vertices.begin(), face.vertices.end());
+            face_vertices.insert(face_vertices.end(), face.boundary.begin(), face.boundary.end());
+        }
+        check_faces(NearPoints(std::move(face_vertices)));
+    }
+
     TriangleOutput output;
     run_triangle(switches, input, output);
     Mesh mesh = from_triangulateio(output.get());
@@ -1611,50 +1674,20 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
                     "segments");
     if (!faces.empty())
     {
-        std::vector<Point> by_x = mesh.vertices;
-        std::sort(by_x.begin(), by_x.end(),
-                  [](const Point & a, const Point & b) { return a.x < b.x; });
-        // the vertices within a distance of a point, in by_x order
-        const auto near_to = [&](const Point & point, double distance, auto && visit)
-        {
-            const auto low = std::lower_bound(by_x.begin(), by_x.end(), point.x - distance,
-                                              [](const Point & a, double x) { return a.x < x; });
-            for (auto it = low; it != by_x.end() && it->x <= point.x + distance; ++it)
-            {
-                const double gap = std::hypot(it->x - point.x, it->y - point.y);
-                if (gap <= distance) visit(gap);
-            }
-        };
+        const NearPoints near(mesh.vertices);
         // each face vertex is in the mesh, so the feature is inside the domain
         for (const Face & face : faces)
             for (const Point & vertex : face.vertices)
             {
                 bool found = false;
-                near_to(vertex, tolerance, [&](double) { found = true; });
+                near.visit(vertex, tolerance, [&](double) { found = true; });
                 if (!found)
                     throw Error(message(face.what, " ", face.item, " is outside the mesh near (",
                                         vertex.x, ", ", vertex.y,
                                         "), outside the polygons or inside a hole"));
             }
-        // no vertex nearer a piece end or middle than its face's vertices, or
-        // the face leaves the line there
-        for (const Face & face : faces)
-            for (const FaceCheck & check : face.checks)
-            {
-                const double limit = check.radius * (1.0 - SAME_FRACTION);
-                near_to(check.point, limit,
-                        [&](double gap)
-                        {
-                            if (gap < limit)
-                                throw Error(message(
-                                    face.what, " ", face.item, " leaves the cell faces near (",
-                                    check.point.x, ", ", check.point.y, "), where a vertex is ",
-                                    gap, " from it, nearer than its own vertices (", check.radius,
-                                    "); keep it at least two spacings from other face features, "
-                                    "segments, and points, with corners of at least ",
-                                    FACE_MINIMUM_ANGLE, " degrees"));
-                        });
-            }
+        // every mesh vertex, including those Triangle added
+        check_faces(near);
     }
     warn_outside(geometry, circles, mesh, tolerance, warn_holes(geometry, tolerance));
     return mesh;
