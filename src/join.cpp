@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <numeric>
 #include <tuple>
@@ -53,6 +54,49 @@ double distance_to_segment(const Point & point, const Point & a, const Point & b
     return std::hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
 }
 
+// Points sorted into square cells, to find those near a place.
+class CellIndex
+{
+public:
+    CellIndex(const std::vector<Point> & points, std::vector<std::size_t> indices, double size)
+        : m_points(points), m_size(size), m_indices(std::move(indices))
+    {
+        std::sort(m_indices.begin(), m_indices.end(), [&](std::size_t a, std::size_t b)
+                  { return std::make_pair(key(a), a) < std::make_pair(key(b), b); });
+        for (const std::size_t index : m_indices) m_keys.push_back(key(index));
+    }
+
+    // Call action with each point in the cells from (x0, y0) to (x1, y1).
+    template <class Action>
+    void visit(double x0, double y0, double x1, double y1, Action && action) const
+    {
+        for (std::int64_t cx = cell(x0); cx <= cell(x1); cx++)
+        {
+            const auto first = std::lower_bound(
+                m_keys.begin(), m_keys.end(), std::pair<std::int64_t, std::int64_t>{cx, cell(y0)});
+            const auto last = std::upper_bound(m_keys.begin(), m_keys.end(),
+                                               std::pair<std::int64_t, std::int64_t>{cx, cell(y1)});
+            for (auto it = first; it != last; ++it)
+                action(m_indices[static_cast<std::size_t>(it - m_keys.begin())]);
+        }
+    }
+
+private:
+    std::int64_t cell(double value) const
+    {
+        return static_cast<std::int64_t>(std::floor(value / m_size));
+    }
+    std::pair<std::int64_t, std::int64_t> key(std::size_t index) const
+    {
+        return {cell(m_points[index].x), cell(m_points[index].y)};
+    }
+
+    const std::vector<Point> & m_points;
+    double m_size;
+    std::vector<std::size_t> m_indices;
+    std::vector<std::pair<std::int64_t, std::int64_t>> m_keys;
+};
+
 // Throw Error if a vertex on the boundary lies on a boundary edge it is not
 // an end of: a seam with the vertex on one side only.
 void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neighbors,
@@ -69,33 +113,33 @@ void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
                 on_boundary[a] = on_boundary[b] = true;
                 edges.emplace_back(a, b);
             }
-    // the boundary vertices by x, to find those near an edge
-    std::vector<int> by_x;
+    // the boundary vertices in cells about as wide as the boundary edges
+    std::vector<std::size_t> boundary;
     for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
-        if (on_boundary[vertex]) by_x.push_back(static_cast<int>(vertex));
-    std::sort(by_x.begin(), by_x.end(),
-              [&](int a, int b) { return mesh.vertices[a].x < mesh.vertices[b].x; });
+        if (on_boundary[vertex]) boundary.push_back(vertex);
+    double length = 0.0;
+    for (const auto & [a, b] : edges)
+        length += std::hypot(mesh.vertices[b].x - mesh.vertices[a].x,
+                             mesh.vertices[b].y - mesh.vertices[a].y);
+    const double size = std::max(merge_distance, edges.empty() ? 1.0 : length / edges.size());
+    if (!(size > 0.0)) return;
+    const CellIndex index(mesh.vertices, std::move(boundary), size);
     for (const auto & [a, b] : edges)
     {
         const Point & p = mesh.vertices[a];
         const Point & q = mesh.vertices[b];
-        const double low = std::min(p.x, q.x) - merge_distance;
-        const double high = std::max(p.x, q.x) + merge_distance;
-        auto first = std::lower_bound(by_x.begin(), by_x.end(), low, [&](int vertex, double x)
-                                      { return mesh.vertices[vertex].x < x; });
-        for (auto it = first; it != by_x.end() && mesh.vertices[*it].x <= high; ++it)
-        {
-            const int vertex = *it;
-            if (vertex == a || vertex == b) continue;
-            const Point & point = mesh.vertices[vertex];
-            if (point.y < std::min(p.y, q.y) - merge_distance ||
-                point.y > std::max(p.y, q.y) + merge_distance)
-                continue;
-            if (distance_to_segment(point, p, q) <= merge_distance)
-                throw Error(message("the seam has vertex ", vertex, " at (", point.x, ", ", point.y,
-                                    ") on one side only, on the edge from (", p.x, ", ", p.y,
-                                    ") to (", q.x, ", ", q.y, ")"));
-        }
+        index.visit(std::min(p.x, q.x) - merge_distance, std::min(p.y, q.y) - merge_distance,
+                    std::max(p.x, q.x) + merge_distance, std::max(p.y, q.y) + merge_distance,
+                    [&](std::size_t vertex)
+                    {
+                        if (static_cast<int>(vertex) == a || static_cast<int>(vertex) == b) return;
+                        const Point & point = mesh.vertices[vertex];
+                        if (distance_to_segment(point, p, q) <= merge_distance)
+                            throw Error(message("the seam has vertex ", vertex, " at (", point.x,
+                                                ", ", point.y,
+                                                ") on one side only, on the edge from (", p.x, ", ",
+                                                p.y, ") to (", q.x, ", ", q.y, ")"));
+                    });
     }
 }
 
@@ -145,23 +189,42 @@ Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance
     // the first of them
     std::vector<std::size_t> parent(total);
     std::iota(parent.begin(), parent.end(), std::size_t{0});
-    std::vector<std::size_t> by_x(total);
-    std::iota(by_x.begin(), by_x.end(), std::size_t{0});
-    std::sort(by_x.begin(), by_x.end(), [&](std::size_t a, std::size_t b)
-              { return std::tie(points[a].x, a) < std::tie(points[b].x, b); });
-    for (std::size_t i = 0; i < total; i++)
+    const auto join = [&](std::size_t a, std::size_t b)
     {
-        const std::size_t a = by_x[i];
-        for (std::size_t j = i + 1; j < total && points[by_x[j]].x - points[a].x <= merge_distance;
-             j++)
-        {
-            const std::size_t b = by_x[j];
-            if (owner[a] == owner[b] ||
-                std::hypot(points[b].x - points[a].x, points[b].y - points[a].y) > merge_distance)
-                continue;
-            const std::size_t root_a = root_of(parent, a), root_b = root_of(parent, b);
-            if (root_a != root_b) parent[std::max(root_a, root_b)] = std::min(root_a, root_b);
-        }
+        if (owner[a] == owner[b]) return;
+        const std::size_t root_a = root_of(parent, a), root_b = root_of(parent, b);
+        if (root_a != root_b) parent[std::max(root_a, root_b)] = std::min(root_a, root_b);
+    };
+    if (merge_distance == 0.0)
+    {
+        // only vertices at the same place merge
+        std::vector<std::size_t> order(total);
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::sort(order.begin(), order.end(),
+                  [&](std::size_t a, std::size_t b)
+                  {
+                      return std::tie(points[a].x, points[a].y, a) <
+                             std::tie(points[b].x, points[b].y, b);
+                  });
+        for (std::size_t i = 1; i < total; i++)
+            if (points[order[i]].x == points[order[i - 1]].x &&
+                points[order[i]].y == points[order[i - 1]].y)
+                join(order[i - 1], order[i]);
+    }
+    else
+    {
+        std::vector<std::size_t> all(total);
+        std::iota(all.begin(), all.end(), std::size_t{0});
+        const CellIndex index(points, std::move(all), merge_distance);
+        for (std::size_t a = 0; a < total; a++)
+            index.visit(points[a].x - merge_distance, points[a].y - merge_distance,
+                        points[a].x + merge_distance, points[a].y + merge_distance,
+                        [&](std::size_t b)
+                        {
+                            if (b > a && std::hypot(points[b].x - points[a].x,
+                                                    points[b].y - points[a].y) <= merge_distance)
+                                join(a, b);
+                        });
     }
     std::vector<int> number(total, -1);
     for (std::size_t vertex = 0; vertex < total; vertex++)
@@ -280,7 +343,34 @@ Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance
             first = last;
         }
     }
+    // a merged vertex may move a thin triangle of a later mesh, and the
+    // counts must still fit Triangle's int
+    check_sizes(joined);
+    check_triangles(joined);
     joined.neighbors = find_neighbors(joined);
+    // two triangles on one edge run along it in opposite directions, unless
+    // they overlap
+    for (std::size_t triangle = 0; triangle < joined.triangles.size(); triangle++)
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const int other = joined.neighbors[triangle][corner];
+            if (other == NO_NEIGHBOR) continue;
+            const auto & corners = joined.triangles[triangle];
+            const int a = corners[(corner + 1) % 3];
+            const int b = corners[(corner + 2) % 3];
+            const auto & others = joined.triangles[other];
+            bool opposite = false;
+            for (int k = 0; k < 3; k++)
+                opposite = opposite || (others[k] == b && others[(k + 1) % 3] == a);
+            if (!opposite)
+            {
+                const Point & p = joined.vertices[a];
+                const Point & q = joined.vertices[b];
+                throw Error(message("the meshes overlap: two triangles lie on the same side of "
+                                    "the edge from (",
+                                    p.x, ", ", p.y, ") to (", q.x, ", ", q.y, ")"));
+            }
+        }
     check_seams(joined, joined.neighbors, merge_distance);
 
     // the angles opposite each edge sum to at most 180 degrees

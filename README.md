@@ -114,8 +114,11 @@ basins into one, a vertex of one within the merge distance of a vertex of
 another becoming one vertex. Each seam needs the same vertices on both sides,
 as when the basins are meshed from the same densified boundary without
 adding points on it, and the joined mesh must be Delaunay, so the meshes are
-conforming Delaunay; the join reports a seam vertex on one side only,
-overlapping meshes, and an edge that is not Delaunay.
+conforming Delaunay; the join reports a seam vertex on one side only, two
+vertices of one mesh that would merge, meshes that overlap along an edge, and
+an edge that is not Delaunay. A merged vertex keeps the first nonzero marker,
+so a seam's vertices keep their boundary markers, and the seam's segments
+stay in the joined mesh.
 `triangle_utils_mesh_voronoi()` builds the Voronoi grid of a conforming
 Delaunay mesh: a cell around each vertex, centered on it, so the line between
 two cells' centers is perpendicular to their shared face; a cell on the

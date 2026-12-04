@@ -2,7 +2,9 @@
 // with one copy of each seam vertex and segment and neighbors across the
 // seam; a seam vertex on one side only, two vertices of one mesh that
 // would become one, overlapping meshes, different attribute counts, and an
-// edge that is not Delaunay are errors.
+// edge that is not Delaunay are errors; no meshes join into none, three
+// meshes meet at a point, and markers, attributes, area limits, and fixed
+// vertices carry over.
 
 #include <algorithm>
 #include <string>
@@ -130,4 +132,73 @@ TEST(Join, MergeWithinOneMesh)
     const Mesh left = square(0.0, false, true, 1);
     const Mesh right = square(1.0, true, false, 1);
     EXPECT_NE(error_of({&left, &right}, 0.6).find("would become one"), std::string::npos);
+}
+
+TEST(Join, NoMeshes)
+{
+    const Mesh joined = join_meshes({}, 0.0);
+    EXPECT_TRUE(joined.vertices.empty());
+    EXPECT_TRUE(joined.triangles.empty());
+}
+
+TEST(Join, SameSideOverlap)
+{
+    // two triangles above the edge from (0, 0) to (1, 0)
+    Mesh low;
+    low.vertices = {{0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}};
+    low.triangles = {{0, 1, 2}};
+    Mesh high;
+    high.vertices = {{0.0, 0.0}, {1.0, 0.0}, {0.5, 0.2}};
+    high.triangles = {{0, 1, 2}};
+    EXPECT_NE(error_of({&low, &high}, 0.0).find("overlap"), std::string::npos);
+}
+
+TEST(Join, ThreeMeshesMeetAtAPoint)
+{
+    // three triangles around (0, 0), each from its own mesh
+    Mesh a, b, c;
+    a.vertices = {{0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}};
+    a.triangles = {{0, 1, 2}};
+    b.vertices = {{0.0, 0.0}, {0.0, 1.0}, {-1.0, 0.0}};
+    b.triangles = {{0, 1, 2}};
+    c.vertices = {{0.0, 0.0}, {-1.0, 0.0}, {0.0, -1.0}};
+    c.triangles = {{0, 1, 2}};
+    const Mesh joined = join_meshes({&a, &b, &c}, 0.0);
+    // 9 vertices: the middle shared by all three, and (0, 1) and (-1, 0)
+    // by two each
+    EXPECT_EQ(joined.vertices.size(), 5u);
+}
+
+TEST(Join, KeepsValues)
+{
+    Mesh left = square(0.0, false, false, 0);
+    Mesh right = square(1.0, false, false, 3);
+    left.vertex_markers.assign(left.vertices.size(), 0);
+    right.vertex_markers.assign(right.vertices.size(), 2);
+    left.triangle_attribute_count = right.triangle_attribute_count = 1;
+    left.triangle_attributes.assign(left.triangles.size(), 1.0);
+    right.triangle_attributes.assign(right.triangles.size(), 2.0);
+    right.triangle_area_limits.assign(right.triangles.size(), 0.5);
+    left.fixed_vertices = {4};
+    right.fixed_vertices = {0, 4};
+    const Mesh joined = join_meshes({&left, &right}, 0.0);
+    ASSERT_EQ(joined.vertices.size(), 8u);
+    // the shared corners take the right square's nonzero marker, and the
+    // left's own vertices keep 0
+    EXPECT_EQ(joined.vertex_markers[1], 2);
+    EXPECT_EQ(joined.vertex_markers[0], 0);
+    EXPECT_EQ(joined.triangle_attributes.front(), 1.0);
+    EXPECT_EQ(joined.triangle_attributes.back(), 2.0);
+    // the left square's triangles have no limit
+    EXPECT_EQ(joined.triangle_area_limits.front(), 0.0);
+    EXPECT_EQ(joined.triangle_area_limits.back(), 0.5);
+    // the left middle, the right's corner (the left's), and the right middle
+    EXPECT_EQ(joined.fixed_vertices.size(), 3u);
+    // the seam's segment, marked 0 on the left, takes the right's marker
+    for (std::size_t segment = 0; segment < joined.segments.size(); segment++)
+    {
+        const auto & ends = joined.segments[segment];
+        if (joined.vertices[ends[0]].x == 1.0 && joined.vertices[ends[1]].x == 1.0)
+            EXPECT_EQ(joined.segment_markers[segment], 3);
+    }
 }
