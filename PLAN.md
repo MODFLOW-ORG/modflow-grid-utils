@@ -37,27 +37,28 @@ are placed), #94 (a face line that ends on the model boundary), #85 (Voronoi
 cell centers moved toward their centroids, Lloyd's algorithm), #114 (which
 mesh suits which grid), #116 (face lines that meet at a junction), #119
 (face lines checked against their own vertices before meshing), #121 (Lloyd's
-algorithm searches for constrained edges only beside them). Closed
+algorithm searches for constrained edges only beside them), #109 (a Voronoi
+grid of 121 million cells over the CONUS outlines, each step about n log n).
+Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
-1. #109 a Voronoi grid scaled to the CONUS model's 125 million cells
-2. #110 meshes of separate basins joined into one
-3. #112 a large domain meshed basin by basin in parallel, with joined meshes
-4. #14 grid quality report
-5. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-6. #20 different refinement by layer
-7. #15 structured grids, merging cells, and refinement by a field
-8. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-9. #106 all C++ and Python code refactored for clarity and duplicate
+1. #110 meshes of separate basins joined into one
+2. #112 a large domain meshed basin by basin in parallel, with joined meshes
+3. #14 grid quality report
+4. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+5. #20 different refinement by layer
+6. #15 structured grids, merging cells, and refinement by a field
+7. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+8. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-10. #21 user guide, its structure re-evaluated after #93, #94, and #85
-11. #90 the project renamed triangle-mfutils
-12. #82 the repository moved to MODFLOW-ORG
-13. #22 Read the Docs
-14. #24 release notes
-15. #80 a package build portable to a conda-forge feedstock
-16. #10 release and conda-forge package
+9. #21 user guide, its structure re-evaluated after #93, #94, and #85
+10. #90 the project renamed triangle-mfutils
+11. #82 the repository moved to MODFLOW-ORG
+12. #22 Read the Docs
+13. #24 release notes
+14. #80 a package build portable to a conda-forge feedstock
+15. #10 release and conda-forge package
 
 ## Triangle
 
