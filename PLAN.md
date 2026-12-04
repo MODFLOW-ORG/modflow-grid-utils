@@ -42,28 +42,28 @@ neighbors as edges flip), #109 (a Voronoi
 grid of 121 million cells over the CONUS outlines, each step about n log n),
 #117 (the MODFLOW tests run in CI with the MODFLOW 6 nightly build), #110
 (meshes of separate basins joined into one), #130 (a gallery of grid options
-in the user guide), #131 (a face line ending on the boundary at any length).
+in the user guide), #131 (a face line ending on the boundary at any length),
+#128 (meshes joined with the basin divides on cell faces).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
-1. #128 meshes joined with the basin divide on cell faces
-2. #14 grid quality report
-3. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-4. #20 different refinement by layer
-5. #15 structured grids, merging cells, and refinement by a field
-6. #112 a large domain meshed basin by basin in parallel, with joined meshes,
+1. #14 grid quality report
+2. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
+3. #20 different refinement by layer
+4. #15 structured grids, merging cells, and refinement by a field
+5. #112 a large domain meshed basin by basin in parallel, with joined meshes,
     later since one mesh of a CONUS subdomain is faster (#110)
-7. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-8. #106 all C++ and Python code refactored for clarity and duplicate
+6. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+7. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-9. #21 user guide, its structure re-evaluated after #93, #94, and #85
-10. #90 the project renamed triangle-mfutils
-11. #82 the repository moved to MODFLOW-ORG
-12. #22 Read the Docs
-13. #24 release notes
-14. #80 a package build portable to a conda-forge feedstock
-15. #10 release and conda-forge package
+8. #21 user guide, its structure re-evaluated after #93, #94, and #85
+9. #90 the project renamed triangle-mfutils
+10. #82 the repository moved to MODFLOW-ORG
+11. #22 Read the Docs
+12. #24 release notes
+13. #80 a package build portable to a conda-forge feedstock
+14. #10 release and conda-forge package
 
 ## Triangle
 

@@ -199,6 +199,11 @@ EXCERPTS = {
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
     "basins": ("basins.py", "def join_basins(", "grid = tu.voronoi("),
+    "basinfaces": (
+        "gallery.py",
+        "face_basins = tu.basin_geometries(",
+        "face_joined_grid =",
+    ),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -1043,7 +1048,7 @@ def join_figure():
 
 
 # the gallery's panels: the grid, its heading, and whether the fault is on
-# its faces; the last panel is left empty
+# its faces
 GALLERY_PANELS = {
     "A": ("triangle_cells", "Grid of triangles"),
     "B": ("voronoi_grid", "Voronoi grid"),
@@ -1052,6 +1057,7 @@ GALLERY_PANELS = {
     "E": ("face_grid", "Fault and divides on faces"),
     "F": ("joined_grid", "Basins joined"),
     "G": ("ring_grid", "Refined around the well"),
+    "H": ("face_joined_grid", "Basins joined, divides on faces"),
 }
 GALLERY_FACES = "E"
 # the basins, shaded under the cells, and their colors
@@ -1122,12 +1128,11 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "EFG":
+            if letter in "GH":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
             styles.heading(ax=ax, letter=letter, heading=heading)
-        axd["H"].set_axis_off()
         axd["key"].set_axis_off()
         handles = [
             Patch(
@@ -1147,7 +1152,7 @@ def gallery_figure():
             ),
             well_handle(),
         ]
-        # the explanation in the last cell, beside the empty panel
+        # the explanation in the last cell
         legend = axd["key"].legend(
             handles=handles,
             labels=[h.get_label() for h in handles],
@@ -1162,6 +1167,7 @@ def gallery_figure():
         "galleryside": f"{gallery.SIDE:,.0f}",
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
+        "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
     }
 
 

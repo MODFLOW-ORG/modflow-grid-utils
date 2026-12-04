@@ -226,6 +226,30 @@ divides = [densify(*divide) for divide in DIVIDES]
 basin_meshes, joined, settled, rounds = join_basins(divides)
 joined_grid = tu.voronoi(joined)
 
+# the basins joined with the divides on cell faces: each basin's geometry
+# from the basins, which share the divides' points, meshed without adding
+# points on its boundary
+face_basins = tu.basin_geometries(
+    rings([densify(*divide) for divide in DIVIDES]),
+    DIVIDES,
+    SPACING,
+    markers=[BOUNDARY_MARKER] * len(DIVIDES),
+)
+face_basin_meshes = []
+for geometry, add in zip(face_basins, BASIN_FEATURES, strict=True):
+    add(geometry)
+    face_basin_meshes.append(
+        tu.generate(
+            geometry,
+            maximum_area=MAXIMUM_AREA,
+            minimum_angle=MINIMUM_ANGLE,
+            conforming_delaunay=True,
+            boundary_points=False,
+        )
+    )
+face_joined = tu.join(face_basin_meshes)
+face_joined_grid = tu.voronoi(face_joined)
+
 # finer cells around the well, in a ring of smaller triangles
 ring_mesh = delaunay(square_geometry(ring=True))
 ring_grid = tu.voronoi(ring_mesh)

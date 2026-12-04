@@ -122,6 +122,19 @@ another boundary edge, as across a channel narrower than the distance, is
 reported as a seam. A merged vertex keeps the first nonzero marker,
 so a seam's vertices keep their boundary markers, and the seam's segments
 stay in the joined mesh.
+`triangle_utils_basin_geometries()`, `basin_geometries()` in Python, takes
+basins that share their common edges point for point, the divides along those
+edges, and the spacing of the divides' pieces, and gives each basin's
+geometry, its boundary through the vertex pairs that put the divides on cell
+faces; `triangle_utils_geometry_add_geometry()` adds a basin's geometry to
+another geometry, and in Python each basin's features are added to its
+geometry directly. Each basin meshed without boundary points and conforming
+Delaunay, then joined, has every divide point as a cell corner of the joined
+Voronoi grid, with no points exchanged between basins. Without boundary
+points (`TRIANGLE_UTILS_NO_BOUNDARY_POINTS` in the flags of
+`triangle_utils_mesh_generate()`, beside `TRIANGLE_UTILS_CONFORMING_DELAUNAY`;
+`boundary_points=False` in Python's `generate`), Triangle adds no point on
+the boundary, which must then be split as finely as the triangles need.
 `triangle_utils_mesh_voronoi()` builds the Voronoi grid of a conforming
 Delaunay mesh: a cell around each vertex, centered on it, so the line between
 two cells' centers is perpendicular to their shared face; a cell on the
