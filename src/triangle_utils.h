@@ -640,7 +640,8 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
    smaller, the angle between the line joining their centers and the face's
    normal in degrees, and the distance from the face's midpoint to where that
    line crosses the face over the face's width. An error as for
-   triangle_utils_grid_connections(). */
+   triangle_utils_grid_connections(), except for a center on a face or
+   beyond it. */
 int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
                                 double * smallest_angles, double * areas, int connection_count,
                                 double * area_ratios, double * nonorthogonal_angles,

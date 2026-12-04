@@ -278,9 +278,9 @@ Build a grid from the mesh in <base>.node and <base>.ele, as disv does, and
 report its quality: the smallest angle in a cell, the largest ratio of the
 areas of two connected cells, and how far the line joining two connected
 cells' centers is from perpendicular to their face, as an angle, and from
-bisecting it, as a fraction of the face's width. Both are 0 for a Voronoi
-grid's perpendicular connections, and where they are not, the flow between
-the cells needs ghost nodes or XT3D to be accurate. With -o, each cell's
+bisecting it, as a fraction of the face's width. The angle is 0 for a
+Voronoi grid's connections, and where it is not, the flow between the cells
+needs ghost nodes or XT3D to be accurate. With -o, each cell's
 smallest angle, area, and the largest of each of the others over its
 connections are written to <output>.quality.
 

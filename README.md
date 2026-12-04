@@ -187,8 +187,8 @@ circumcenter, is an error. `triangle_utils_grid_quality()`, `grid_quality()` in
 Python, and the `quality` command report the smallest angle and area of each
 cell and, for each connection, the ratio of its cells' areas, the angle between
 the line joining their centers and the face's normal, and where that line
-crosses the face, from its midpoint over its width; the last two are 0 for a
-Voronoi grid's faces and show where flow needs ghost nodes or XT3D.
+crosses the face, from its midpoint over its width; the angle is 0 for a
+Voronoi grid's faces, and where it is not, flow needs ghost nodes or XT3D.
 `triangle_utils_grid_layers()` gives a grid layers,
 from the top of each cell, the bottom of each cell in each layer, and IDOMAIN,
 and returns the DISV IDOMAIN, with an active cell thinner than a minimum

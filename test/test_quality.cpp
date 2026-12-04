@@ -1,7 +1,8 @@
 // Tests the quality of grids: a mesh of equilateral triangles and its
 // Voronoi grid have connections perpendicular to their faces that bisect
 // them, a triangle grid's centroids do not where its triangles are not
-// equilateral, and the cells' angles and areas are those of their shapes.
+// equilateral, the cells' angles and areas are those of their shapes with
+// repeated corners skipped, and an invalid grid is an error.
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include "connections.hpp"
+#include "error.hpp"
 #include "grid.hpp"
 #include "quality.hpp"
 
@@ -96,13 +98,25 @@ TEST(Quality, CircumcentersOfAcuteTrianglesAreOnTheBisector)
 TEST(Quality, AnglesOfASquareCellWithARepeatedCorner)
 {
     Grid grid;
-    grid.vertices = {{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 1.0}, {2.0, 0.0}};
-    // clockwise, with a corner on a side
-    grid.cells = {{0, 1, 2, 3, 4}};
+    grid.vertices = {{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 1.0},
+                     {2.0, 0.0}, {2.0, 2.0}, {0.0, 0.0}};
+    // clockwise, with a corner on a side, a corner repeated at the same
+    // point, and the first corner repeated last
+    grid.cells = {{0, 1, 2, 5, 3, 4, 6}};
     grid.centers = {{1.0, 1.0}};
     grid.sources = {-1};
     const GridQuality quality = grid_quality(grid);
     EXPECT_NEAR(quality.smallest_angles[0], 90.0, TOLERANCE);
     EXPECT_NEAR(quality.areas[0], 4.0, TOLERANCE);
     EXPECT_TRUE(quality.area_ratios.empty());
+}
+
+TEST(Quality, InvalidGridIsAnError)
+{
+    Grid grid;
+    grid.vertices = {{0.0, 0.0}, {0.0, 1.0}, {1.0, 0.0}};
+    grid.cells = {{0, 1, 99}};
+    grid.centers = {{0.3, 0.3}};
+    grid.sources = {-1};
+    EXPECT_THROW(grid_quality(grid), Error);
 }

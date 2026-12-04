@@ -28,7 +28,8 @@ struct GridQuality
     std::vector<double> face_offsets;
 };
 
-// The quality of a grid. Throws Error as connect_cells does.
+// The quality of a grid, also of one whose centers are on a face or beyond
+// it. Throws Error as visit_faces does.
 GridQuality grid_quality(const Grid & grid);
 
 } // namespace triangle_utils

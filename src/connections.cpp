@@ -192,7 +192,7 @@ Connections connect_cells(const Grid & grid)
 {
     Connections connections;
     connections.offsets.assign(grid.cells.size() + 1, 0);
-    // the cells' sides, which bound the connections; the boundary's are few
+    // the cells' sides bound the connections
     std::size_t side_count = 0;
     for (const auto & corners : grid.cells) side_count += corners.size();
     connections.cells.reserve(side_count);

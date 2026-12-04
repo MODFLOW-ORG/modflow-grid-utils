@@ -75,8 +75,9 @@ Cases:
                          a warning raised as an error still frees the mesh.
   - test_grid_quality  : the Voronoi grid's connections are perpendicular to
                          their faces and a triangle grid's on centroids are
-                         not; the area ratios are at least 1 and the cells'
-                         largest values are over their own connections.
+                         not; the area ratios are at least 1, the cells'
+                         largest values are over their own connections, and
+                         a cell with none is nan.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -546,6 +547,14 @@ def test_grid_quality():
         == quality.nonorthogonal_angles[offsets[cell] : offsets[cell + 1]].max()
     )
     assert np.nanmax(largest) == quality.nonorthogonal_angles.max()
+    # a cell with no connections between two that have them is nan
+    connections = tu.Connections(
+        np.array([0, 2, 2, 3]), np.array([2, 2, 0]), *[np.zeros(3)] * 3
+    )
+    sparse = tu.GridQuality(*[np.zeros(3)] * 2, connections, *[np.zeros(3)] * 3)
+    np.testing.assert_array_equal(
+        sparse.largest_by_cell([1.0, 4.0, 2.0]), [4.0, np.nan, 2.0]
+    )
 
 
 def test_connections():

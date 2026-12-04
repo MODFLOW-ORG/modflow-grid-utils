@@ -22,6 +22,7 @@ constexpr double DEGREES = 180.0 / std::numbers::pi;
 
 GridQuality grid_quality(const Grid & grid)
 {
+    check_grid(grid);
     GridQuality quality;
     const std::size_t cell_count = grid.cells.size();
     quality.smallest_angles.assign(cell_count, 0.0);
