@@ -20,8 +20,9 @@ Cases:
                    gives the streams geopandas does (skipped without
                    geopandas).
   - test_basins  : two basins meshed separately, with the points added on
-                   their seam given to both, join into a mesh with each seam
-                   vertex once and a Voronoi grid of a cell for each vertex.
+                   their divide given to both, join into a mesh with each
+                   divide vertex once and a Voronoi grid of a cell for each
+                   vertex.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -200,6 +201,6 @@ def test_well_flow(tmp_path):
 def test_basins():
     basins = runpy.run_path(str(GUIDE / "basins.py"))
     meshes, joined = basins["meshes"], basins["joined"]
-    seam = len(basins["seam"])
-    assert len(joined.vertices) == sum(len(m.vertices) for m in meshes) - seam
+    divide = len(basins["divide"])
+    assert len(joined.vertices) == sum(len(m.vertices) for m in meshes) - divide
     assert len(basins["grid"].cells) == len(joined.vertices)

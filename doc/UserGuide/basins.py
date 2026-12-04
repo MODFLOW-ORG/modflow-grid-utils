@@ -1,8 +1,8 @@
 """Two basins meshed separately and joined into one mesh and Voronoi grid.
 
-A rectangle is divided into a south and a north basin by a winding seam,
+A rectangle is divided into a south and a north basin by a winding divide,
 densified once; each basin is meshed on its own, the points Triangle adds on
-the seam are given to both basins until neither adds any, and the meshes are
+the divide are given to both basins until neither adds any, and the meshes are
 joined, as the user guide shows.
 """
 
@@ -11,21 +11,21 @@ import triangle_utils as tu
 
 # the rectangle: length west to east and width, in meters
 LENGTH, WIDTH = 1000.0, 600.0
-# the seam's spacing, in meters, and the mesh's largest triangle, in square
+# the divide's spacing, in meters, and the mesh's largest triangle, in square
 # meters, and smallest angle, in degrees
 SPACING = 25.0
 MAXIMUM_AREA = 400.0
 MINIMUM_ANGLE = 28.0
 
-# the seam, west to east, a point every spacing along x
+# the divide, west to east, a point every spacing along x
 x = np.linspace(0.0, LENGTH, int(LENGTH / SPACING) + 1)
-seam = np.column_stack([x, 0.5 * WIDTH + 60.0 * np.sin(2.0 * np.pi * x / 500.0)])
+divide = np.column_stack([x, 0.5 * WIDTH + 60.0 * np.sin(2.0 * np.pi * x / 500.0)])
 
 
-def rings(seam):
-    """The south and north basins, counterclockwise, sharing the seam."""
-    south = [(0.0, 0.0), (LENGTH, 0.0), *seam[::-1]]
-    north = [*seam, (LENGTH, WIDTH), (0.0, WIDTH)]
+def rings(divide):
+    """The south and north basins, counterclockwise, sharing the divide."""
+    south = [(0.0, 0.0), (LENGTH, 0.0), *divide[::-1]]
+    north = [*divide, (LENGTH, WIDTH), (0.0, WIDTH)]
     return south, north
 
 
@@ -40,39 +40,39 @@ def mesh_basin(ring):
     )
 
 
-def on_seam(points, seam):
-    """Whether each point is on the seam, between its ends."""
-    a, b = seam[:-1], seam[1:]
+def on_divide(points, divide):
+    """Whether each point is on the divide, between its ends."""
+    a, b = divide[:-1], divide[1:]
     d = b - a
     t = np.clip(
         ((points[:, None, :] - a) * d).sum(axis=2) / (d * d).sum(axis=1), 0.0, 1.0
     )
     foot = a + t[:, :, None] * d
     distance = np.hypot(*(points[:, None, :] - foot).transpose(2, 0, 1)).min(axis=1)
-    inside = (points[:, 0] > seam[0, 0]) & (points[:, 0] < seam[-1, 0])
+    inside = (points[:, 0] > divide[0, 0]) & (points[:, 0] < divide[-1, 0])
     return (distance <= 1e-9 * SPACING) & inside
 
 
-# mesh each basin, and give the points Triangle adds on the seam to both
+# mesh each basin, and give the points Triangle adds on the divide to both
 # basins, until neither adds any
 rounds = 0
 while True:
     rounds += 1
-    meshes = [mesh_basin(ring) for ring in rings(seam)]
-    given = {tuple(point) for point in seam}
+    meshes = [mesh_basin(ring) for ring in rings(divide)]
+    given = {tuple(point) for point in divide}
     added = []
     for mesh in meshes:
         boundary = mesh.vertices[np.unique(mesh.segments)]
         added += [
             point
-            for point in boundary[on_seam(boundary, seam)]
+            for point in boundary[on_divide(boundary, divide)]
             if tuple(point) not in given
         ]
     if not added:
         break
-    # the seam runs west to east, so it stays in order by x
-    seam = np.unique(np.vstack([seam, added]), axis=0)
-    seam = seam[np.argsort(seam[:, 0], kind="stable")]
+    # the divide runs west to east, so it stays in order by x
+    divide = np.unique(np.vstack([divide, added]), axis=0)
+    divide = divide[np.argsort(divide[:, 0], kind="stable")]
 
 joined = tu.join(meshes)
 grid = tu.voronoi(joined)

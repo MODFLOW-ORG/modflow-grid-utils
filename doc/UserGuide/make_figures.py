@@ -958,10 +958,10 @@ SEAM_COLOR = "#e31a1c"
 
 
 def join_figure():
-    """Two basins meshed separately, with the points exchanged on their seam,
+    """Two basins meshed separately, with the points exchanged on their divide,
     and the Voronoi grid of the joined mesh."""
     given = len(basins.x)
-    added = basins.seam[~np.isin(basins.seam[:, 0], basins.x)]
+    added = basins.divide[~np.isin(basins.divide[:, 0], basins.x)]
     with styles.USGSMap():
         fig, axes = plt.subplots(2, 1, figsize=(7.0, 8.2), layout="constrained")
         ax = axes[0]
@@ -974,7 +974,7 @@ def join_figure():
                     linewidths=0.3,
                 )
             )
-        ax.plot(*basins.seam.T, color=SEAM_COLOR, lw=1.2)
+        ax.plot(*basins.divide.T, color=SEAM_COLOR, lw=1.2)
         ax.plot(*added.T, marker="o", color="black", ms=2.5, ls="none")
         styles.heading(ax=ax, letter="A", heading="Basins meshed separately")
         ax = axes[1]
@@ -986,7 +986,7 @@ def join_figure():
                 linewidths=0.3,
             )
         )
-        ax.plot(*basins.seam.T, color=SEAM_COLOR, lw=1.2)
+        ax.plot(*basins.divide.T, color=SEAM_COLOR, lw=1.2)
         styles.heading(ax=ax, letter="B", heading="Voronoi grid of the joined mesh")
         for ax in axes:
             ax.set_aspect("equal")
@@ -998,7 +998,7 @@ def join_figure():
         handles = [
             Patch(facecolor=BASIN_COLORS[0], edgecolor="0.35", label="South basin"),
             Patch(facecolor=BASIN_COLORS[1], edgecolor="0.35", label="North basin"),
-            plt.Line2D([], [], color=SEAM_COLOR, lw=1.2, label="Seam"),
+            plt.Line2D([], [], color=SEAM_COLOR, lw=1.2, label="Basin divide"),
             plt.Line2D(
                 [],
                 [],
@@ -1006,7 +1006,7 @@ def join_figure():
                 marker="o",
                 ms=3,
                 ls="none",
-                label="Point added on the seam",
+                label="Point added on the divide",
             ),
         ]
         explanation(fig, handles, columns=2)
