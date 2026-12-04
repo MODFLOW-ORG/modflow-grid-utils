@@ -39,7 +39,7 @@ def test_case(case, tmp_path):
         if case.program == "mf6":
             assert result.discharge_error < 10 * tolerance
     else:
-        assert result.head_error > 100 * tolerance
+        assert result.head_error > mc.MISS * tolerance
 
 
 @pytest.mark.parametrize("discretization", ["disv", "disu"])

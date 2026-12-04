@@ -25,6 +25,8 @@ H0, GX, GY = 10.0, -0.1, -0.05
 # the largest head error of a case that represents the flow correctly; the
 # MODFLOW-USG programs save heads in single precision, 6e-8 relative
 TOLERANCE = {"mf6": 1e-6, "mfusg": 1e-5, "mfusgt": 1e-5}
+# how many times the tolerance a case that misses the head must miss it by
+MISS = 100
 # the segment markers of the outer boundary, a hole's boundary, and the
 # interior boundaries
 OUTER, HOLE, INTERIOR = 1, 2, 3
@@ -54,10 +56,8 @@ def square_geometry(name):
 
 
 def lattice_geometry(name):
-    """An equilateral triangle meshed by a lattice of equilateral triangles
-    whose interior vertices are moved slightly, so every angle is acute and no
-    circumcenter is a centroid, with a triangular hole ("hole") or a line
-    along the lattice inside it ("interior")."""
+    """An equilateral triangle on a lattice with its interior vertices moved
+    slightly, so every angle is acute, with a hole or a line on the lattice."""
     n = LATTICE_DIVISIONS
     spacing = SIDE / n
     height = np.sqrt(3.0) / 2.0
@@ -98,9 +98,7 @@ def lattice_geometry(name):
 
 
 def build_grid(kind, geometry_name):
-    """The mesh and grid of a kind: "voronoi" of a conforming Delaunay mesh,
-    "centroid" of one refined and improved toward right triangles, or
-    "circumcenter" of the acute lattice."""
+    """The mesh and grid of a kind, "voronoi", "centroid", or "circumcenter"."""
     if kind == "circumcenter":
         mesh = tu.generate(lattice_geometry(geometry_name))
         if mesh.largest_angles().max() >= 90.0:
@@ -334,9 +332,8 @@ class Case:
 
     @property
     def expected(self):
-        """ "misses" for a triangle grid on centroids without correction,
-        "approximate" with XT3D, whose head is in error next to the fixed
-        heads, and "exact" otherwise."""
+        """Whether the case gives the "exact" head, "misses" it, or is
+        "approximate", as XT3D is next to the fixed heads."""
         if self.kind == "centroid" and self.correction == "none":
             return "misses"
         if self.correction == "xt3d":
@@ -384,9 +381,11 @@ def main():
                 continue
             result = run_case(case, Path(directory) / case.name)
             ran += 1
-            within = result.head_error < TOLERANCE[case.program]
-            passed = case.expected == "approximate" or within == (
-                case.expected == "exact"
+            tolerance = TOLERANCE[case.program]
+            passed = (
+                case.expected == "approximate"
+                or (case.expected == "exact" and result.head_error < tolerance)
+                or (case.expected == "misses" and result.head_error > MISS * tolerance)
             )
             failed += not passed
             print(
