@@ -1,7 +1,8 @@
 // Tests meshing geometry: the mesh covers the domain, follows every boundary
 // and line, carries region attributes and limits, and merges repeated points;
 // a face line or polygon with no spacing, a repeated point, or corners too
-// close together is an error.
+// close together is an error, and a face line ends on the boundary at any
+// length.
 
 #include <algorithm>
 #include <cmath>
@@ -310,6 +311,26 @@ TEST(Geometry, HolesFlushWithEdgesDoNotWarn)
     warnings().clear();
     generate_mesh(geometry, {});
     EXPECT_TRUE(warnings().empty());
+}
+
+TEST(Geometry, FaceLineEndsOnTheBoundaryAtAnyLength)
+{
+    // lines from inside to the west edge whose last piece ends a rounding
+    // off the edge; 165 and 170 failed before
+    for (const double x : {150.0, 160.0, 165.0, 170.0, 175.0})
+    {
+        Geometry geometry;
+        geometry.polygons.push_back(square(0.0, 400.0));
+        geometry.face_lines.push_back({{{x, 200.0}, {0.0, 200.0}}, 20.0});
+        MeshOptions options;
+        options.maximum_area = 200.0;
+        options.minimum_angle = 30.0;
+        options.conforming_delaunay = true;
+        EXPECT_NO_THROW(generate_mesh(geometry, options)) << x;
+        // and the same line given from the edge, ending there first
+        geometry.face_lines = {{{{0.0, 200.0}, {x, 200.0}}, 20.0}};
+        EXPECT_NO_THROW(generate_mesh(geometry, options)) << x << " reversed";
+    }
 }
 
 TEST(Geometry, FaceLinesWithShortSegmentsAreSimplified)

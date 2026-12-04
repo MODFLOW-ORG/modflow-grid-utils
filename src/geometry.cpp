@@ -877,8 +877,11 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
             const Point u = unit(ends[side].a, ends[side].b);
             for (const double sign : {-1.0, 1.0})
                 boundary.push_back({e.x + sign * gap * u.x, e.y + sign * gap * u.y});
+            // the pieces end at the end within rounding, which can leave
+            // their last end a little off it
             for (FaceCheck & check : checks)
-                if (check.point.x == e.x && check.point.y == e.y) check.radius = gap;
+                if (std::hypot(check.point.x - e.x, check.point.y - e.y) <= SAME_FRACTION * radius)
+                    check.radius = gap;
             checks.push_back({e, gap});
         }
     for (std::size_t k = 0; k + junction_bends < bends.size(); k++)
