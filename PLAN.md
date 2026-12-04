@@ -42,7 +42,8 @@ neighbors as edges flip), #109 (a Voronoi
 grid of 121 million cells over the CONUS outlines, each step about n log n),
 #117 (the MODFLOW tests run in CI with the MODFLOW 6 nightly build), #110
 (meshes of separate basins joined into one), #130 (a gallery of grid options
-in the user guide). Closed
+in the user guide), #131 (a face line ending on the boundary at any length).
+Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
 1. #128 meshes joined with the basin divide on cell faces
