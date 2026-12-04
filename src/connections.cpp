@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numbers>
 #include <tuple>
 #include <vector>
@@ -89,7 +90,7 @@ Part part_of(const Grid & grid, const Edge & edge, int other, double sign)
 
 } // namespace
 
-Connections connect_cells(const Grid & grid)
+void visit_faces(const Grid & grid, const std::function<void(const Face &)> & visit)
 {
     check_grid(grid);
     std::size_t corner_count = 0;
@@ -157,12 +158,6 @@ Connections connect_cells(const Grid & grid)
     const auto part = [&](const Side & side)
     { return part_of(grid, {0, 0, side.cell, side.from}, side.other, signs[side.cell]); };
 
-    Connections connections;
-    connections.offsets.assign(grid.cells.size() + 1, 0);
-    connections.cells.reserve(sides.size());
-    connections.distances.reserve(sides.size());
-    connections.widths.reserve(sides.size());
-    connections.angles.reserve(sides.size());
     for (std::size_t first = 0; first < sides.size();)
     {
         Part face = part(sides[first]);
@@ -183,29 +178,54 @@ Connections connect_cells(const Grid & grid)
         if (!(length > 0.0))
             throw Error(message("the faces cell ", face.cell, " shares with cell ", face.other,
                                 " point opposite ways, so they have no one direction"));
-        const double nx = face.normal_x / length, ny = face.normal_y / length;
-        const Point & center = grid.centers[face.cell];
-        const double distance = (face.middle_x / face.width - center.x) * nx +
-                                (face.middle_y / face.width - center.y) * ny;
-        if (!(distance > DISTANCE_FRACTION * face.width))
-            throw Error(
-                message("the center of cell ", face.cell,
-                        " is not on its side of the face it shares "
-                        "with cell ",
-                        face.other, ", so the distance from the center to the face is ", distance,
-                        "; for a triangle grid, center the cells on their centroids, or use a "
-                        "mesh with no angle of 90 degrees or more"));
-        double angle = std::atan2(ny, nx) * 180.0 / std::numbers::pi;
-        if (angle < 0.0) angle += 360.0;
-        // a direction just below the x axis rounds to 360
-        if (angle >= 360.0) angle -= 360.0;
-        connections.offsets[face.cell + 1]++;
-        connections.cells.push_back(face.other);
-        connections.distances.push_back(distance);
-        connections.widths.push_back(face.width);
-        // + 0.0 turns -0.0 into 0.0
-        connections.angles.push_back(angle + 0.0);
+        Face shared;
+        shared.cell = face.cell;
+        shared.other = face.other;
+        shared.width = face.width;
+        shared.normal = {face.normal_x / length, face.normal_y / length};
+        shared.middle = {face.middle_x / face.width, face.middle_y / face.width};
+        visit(shared);
     }
+}
+
+Connections connect_cells(const Grid & grid)
+{
+    Connections connections;
+    connections.offsets.assign(grid.cells.size() + 1, 0);
+    // the cells' sides, which bound the connections; the boundary's are few
+    std::size_t side_count = 0;
+    for (const auto & corners : grid.cells) side_count += corners.size();
+    connections.cells.reserve(side_count);
+    connections.distances.reserve(side_count);
+    connections.widths.reserve(side_count);
+    connections.angles.reserve(side_count);
+    visit_faces(grid,
+                [&](const Face & face)
+                {
+                    const double nx = face.normal.x, ny = face.normal.y;
+                    const Point & center = grid.centers[face.cell];
+                    const double distance =
+                        (face.middle.x - center.x) * nx + (face.middle.y - center.y) * ny;
+                    if (!(distance > DISTANCE_FRACTION * face.width))
+                        throw Error(message(
+                            "the center of cell ", face.cell,
+                            " is not on its side of the face it shares "
+                            "with cell ",
+                            face.other, ", so the distance from the center to the face is ",
+                            distance,
+                            "; for a triangle grid, center the cells on their centroids, or use a "
+                            "mesh with no angle of 90 degrees or more"));
+                    double angle = std::atan2(ny, nx) * 180.0 / std::numbers::pi;
+                    if (angle < 0.0) angle += 360.0;
+                    // a direction just below the x axis rounds to 360
+                    if (angle >= 360.0) angle -= 360.0;
+                    connections.offsets[face.cell + 1]++;
+                    connections.cells.push_back(face.other);
+                    connections.distances.push_back(distance);
+                    connections.widths.push_back(face.width);
+                    // + 0.0 turns -0.0 into 0.0
+                    connections.angles.push_back(angle + 0.0);
+                });
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         connections.offsets[cell + 1] += connections.offsets[cell];
     return connections;

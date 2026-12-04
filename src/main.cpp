@@ -43,6 +43,7 @@ Commands:
   improve   improve a mesh in Triangle's files by moving vertices
   disv      write a layered MODFLOW 6 DISV grid of a mesh in Triangle's files
   disu      write a layered MODFLOW 6 or MODFLOW-USG DISU grid of a mesh
+  quality   report the quality of a grid of a mesh in Triangle's files
   cells     find the cells a line or marked segments pass through
   layer-cells  find the layer, cell, and DISU node of points and lines
                with elevations
@@ -269,6 +270,31 @@ Options:
   -i, --idomain <i>       the idomain of a layer (default 1)
   -m, --minimum-thickness <t>
                           the thinnest active cell (default 0, none)
+)";
+
+constexpr const char * QUALITY_USAGE = R"(usage: triangle-utils quality [options] <base>
+
+Build a grid from the mesh in <base>.node and <base>.ele, as disv does, and
+report its quality: the smallest angle in a cell, the largest ratio of the
+areas of two connected cells, and how far the line joining two connected
+cells' centers is from perpendicular to their face, as an angle, and from
+bisecting it, as a fraction of the face's width. Both are 0 for a Voronoi
+grid's perpendicular connections, and where they are not, the flow between
+the cells needs ghost nodes or XT3D to be accurate. With -o, each cell's
+smallest angle, area, and the largest of each of the others over its
+connections are written to <output>.quality.
+
+Options:
+  -h, --help              show this help
+  -o, --output <output>   write each cell's quality to <output>.quality
+  -g, --grid <g>          voronoi (default), centroid or circumcenter for
+                          the triangles centered on either, or hybrid
+  -V, --voronoi-marker <m>
+                          for a hybrid grid, the marker of segments in
+                          <base>.poly whose vertices get Voronoi cells
+  -d, --voronoi-distance <d>
+                          for a hybrid grid, the distance from those
+                          segments within which vertices get them too
 )";
 
 constexpr const char * CELLS_USAGE = R"(usage: triangle-utils cells [options] <base>
@@ -1302,6 +1328,100 @@ int disv_command(const std::vector<std::string> & arguments)
     return EXIT_OK;
 }
 
+int quality_command(const std::vector<std::string> & arguments)
+{
+    std::string output_base;
+    GridOptions grid_options;
+    std::vector<std::string> bases;
+    Options options("quality", arguments);
+    while (options.next())
+    {
+        if (options.is_flag("-h", "--help"))
+        {
+            std::cout << QUALITY_USAGE;
+            return EXIT_OK;
+        }
+        if (options.is("-o", "--output"))
+            output_base = options.value();
+        else if (grid_options.take(options))
+            continue;
+        else if (options.is_option())
+            options.unknown();
+        else
+            bases.push_back(options.argument());
+    }
+    if (bases.size() != 1) throw UsageError("quality: give one <base>");
+    grid_options.check("quality");
+    const std::string & base = bases[0];
+    if (!output_base.empty()) check_output("quality", output_base, base);
+
+    triangle_utils::VertexFile vertices;
+    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    TriangleUtilsConnections * built = nullptr;
+    check_status(triangle_utils_grid_connections(grid.get(), &built));
+    std::unique_ptr<TriangleUtilsConnections, void (*)(TriangleUtilsConnections *)> connections(
+        built, triangle_utils_connections_free);
+    int cell_count = 0, connection_count = 0;
+    check_status(
+        triangle_utils_connections_count(connections.get(), &cell_count, &connection_count));
+    const std::size_t cells = static_cast<std::size_t>(cell_count);
+    const std::size_t count = static_cast<std::size_t>(connection_count);
+    std::vector<int> offsets(cells + 1), others(count);
+    std::vector<double> distances(count), widths(count), angles(count);
+    check_status(triangle_utils_connections(connections.get(), cell_count, offsets.data(),
+                                            connection_count, others.data(), distances.data(),
+                                            widths.data(), angles.data()));
+    std::vector<double> smallest_angles(cells), areas(cells), ratios(count), nonorthogonal(count),
+        face_offsets(count);
+    check_status(triangle_utils_grid_quality(grid.get(), cell_count, smallest_angles.data(),
+                                             areas.data(), connection_count, ratios.data(),
+                                             nonorthogonal.data(), face_offsets.data()));
+
+    const auto largest = [](const std::vector<double> & values)
+    { return values.empty() ? 0.0 : *std::max_element(values.begin(), values.end()); };
+    const auto mean = [](const std::vector<double> & values)
+    {
+        double sum = 0.0;
+        for (const double value : values) sum += value;
+        return values.empty() ? 0.0 : sum / static_cast<double>(values.size());
+    };
+    std::cout << base << ": " << cell_count << " cells, " << connection_count / 2
+              << " connections\n"
+              << "  smallest angle in a cell: "
+              << (smallest_angles.empty()
+                      ? 0.0
+                      : *std::min_element(smallest_angles.begin(), smallest_angles.end()))
+              << " degrees\n"
+              << "  largest area ratio: " << largest(ratios) << "\n"
+              << "  angle from perpendicular: mean " << mean(nonorthogonal) << ", largest "
+              << largest(nonorthogonal) << " degrees\n"
+              << "  offset from the face's midpoint: mean " << mean(face_offsets) << ", largest "
+              << largest(face_offsets) << " of its width\n";
+
+    if (!output_base.empty())
+    {
+        std::ofstream file = open_output(output_base + ".quality");
+        file.precision(std::numeric_limits<double>::max_digits10);
+        file << "# cell, smallest angle (degrees), area, and over its connections the largest\n"
+             << "# area ratio, angle from perpendicular (degrees), and face offset\n"
+             << cell_count << "\n";
+        for (std::size_t cell = 0; cell < cells; cell++)
+        {
+            double ratio = 0.0, angle = 0.0, offset = 0.0;
+            for (int k = offsets[cell]; k < offsets[cell + 1]; k++)
+            {
+                ratio = std::max(ratio, ratios[k]);
+                angle = std::max(angle, nonorthogonal[k]);
+                offset = std::max(offset, face_offsets[k]);
+            }
+            file << cell + 1 << " " << smallest_angles[cell] << " " << areas[cell] << " " << ratio
+                 << " " << angle << " " << offset << "\n";
+        }
+    }
+    return EXIT_OK;
+}
+
 int disu_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
@@ -1987,6 +2107,7 @@ int run(const std::vector<std::string> & arguments)
     if (first == "improve") return improve_command(rest);
     if (first == "disv") return disv_command(rest);
     if (first == "disu") return disu_command(rest);
+    if (first == "quality") return quality_command(rest);
     if (first == "cells") return cells_command(rest);
     if (first == "layer-cells") return layer_cells_command(rest);
     if (!first.empty() && first[0] == '-')

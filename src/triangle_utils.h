@@ -634,6 +634,18 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
                                int * offsets, int connection_count, int * cells, double * distances,
                                double * widths, double * angles);
 
+/* The quality of a grid: for each cell, the smallest angle inside it in
+   degrees and its area; for each connection, in the order of
+   triangle_utils_connections(), the larger area of its two cells over the
+   smaller, the angle between the line joining their centers and the face's
+   normal in degrees, and the distance from the face's midpoint to where that
+   line crosses the face over the face's width. An error as for
+   triangle_utils_grid_connections(). */
+int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
+                                double * smallest_angles, double * areas, int connection_count,
+                                double * area_ratios, double * nonorthogonal_angles,
+                                double * face_offsets);
+
 /* The value at each cell's center, interpolated linearly from values at
    the mesh's vertices over the triangle that holds it; a center on a vertex,
    as in a Voronoi grid, gets the vertex's value. An error if a center is

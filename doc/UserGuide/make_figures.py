@@ -85,6 +85,7 @@ from valley import (  # noqa: E402
     lake_cells,
     layers,
     mesh,
+    quality,
     refined,
     revised,
     screens,
@@ -181,6 +182,7 @@ EXCERPTS = {
     "lloyd": ("valley.py", "smoothed = tu.improve(", "smoothed_grid ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
+    "quality": ("valley.py", "quality = {", "quality = {"),
     "hybridghostnodes": (
         "valley.py",
         "land, clay, base = surfaces(",
@@ -615,19 +617,8 @@ def cell_offsets(grid, mesh):
 def misalignment(mesh):
     """The mean angle, in degrees, between the line joining neighboring
     triangles' centroids and the normal of their shared edge."""
-    centers = centroids(mesh)
-    angles = []
-    for triangle, neighbors in enumerate(mesh.neighbors):
-        for corner, neighbor in enumerate(neighbors):
-            if neighbor <= triangle:
-                continue
-            first = mesh.vertices[mesh.triangles[triangle, (corner + 1) % 3]]
-            second = mesh.vertices[mesh.triangles[triangle, (corner + 2) % 3]]
-            edge = second - first
-            between = centers[neighbor] - centers[triangle]
-            along = abs(edge @ between) / np.hypot(*edge) / np.hypot(*between)
-            angles.append(np.degrees(np.arcsin(min(along, 1.0))))
-    return np.mean(angles)
+    report = tu.grid_quality(tu.triangle_grid(mesh, "centroid"))
+    return report.nonorthogonal_angles.mean()
 
 
 def lloyd_figure(windows):
@@ -1322,6 +1313,71 @@ def hybrid_figure(grid, mesh, windows):
         save(fig, "hybrid_grid.pdf")
         plt.close(fig)
     return kinds
+
+
+# the largest angle from perpendicular the quality figure shades, in degrees
+QUALITY_LIMIT = 40.0
+
+
+def quality_figure(windows):
+    """The cells of each grid at the confluence shaded by the largest angle
+    from perpendicular over their faces, and the share of faces within each
+    angle."""
+    grids = {
+        "Voronoi": grid,
+        "Hybrid": hybrid,
+        "Triangles": tu.triangle_grid(delaunay_improved, "centroid"),
+    }
+    colors = {"Voronoi": "#1f78b4", "Hybrid": "#33a02c", "Triangles": "#e31a1c"}
+    styles_of = {"Voronoi": "-", "Hybrid": "--", "Triangles": ":"}
+    with styles.USGSMap():
+        fig = plt.figure(figsize=(7.0, 5.4), layout="constrained")
+        axd = fig.subplot_mosaic(
+            [["A", "B", "C"], ["D", "D", "D"]], height_ratios=[1, 0.7]
+        )
+        for letter, (name, each) in zip("ABC", grids.items(), strict=True):
+            ax = axd[letter]
+            report = quality[name]
+            shading = PolyCollection(
+                [each.vertices[cell] for cell in each.cells],
+                array=report.largest_by_cell(report.nonorthogonal_angles),
+                cmap="YlOrBr",
+                edgecolors="0.4",
+                linewidths=0.2,
+            )
+            shading.set_clim(0.0, QUALITY_LIMIT)
+            ax.add_collection(shading)
+            ax.plot(*each.centers.T, marker=".", color="0.2", ms=1.0, ls="none")
+            draw_streams_and_lake(ax, delaunay_improved)
+            ax.set_aspect("equal")
+            zoom(ax, windows["C"])
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            ax.yaxis.set_major_formatter(THOUSANDS)
+            styles.heading(ax=ax, letter=letter, heading=name)
+            styles.xlabel(ax=ax, label="x, in meters")
+            ax.tick_params(axis="x", labelrotation=30)
+            if letter != "A":
+                ax.set_yticklabels([])
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        bar = fig.colorbar(
+            shading, ax=[axd["A"], axd["B"], axd["C"]], location="right", shrink=0.8
+        )
+        bar.set_label("Largest angle from\nperpendicular, in degrees")
+    with styles.USGSPlot():
+        ax = axd["D"]
+        for name, report in quality.items():
+            angles = np.sort(report.nonorthogonal_angles)
+            share = np.arange(1, len(angles) + 1) / len(angles)
+            ax.plot(angles, share, color=colors[name], ls=styles_of[name], label=name)
+        # below 0, so the Voronoi grid's faces, all at 0, show
+        ax.set_xlim(-0.5, QUALITY_LIMIT)
+        ax.set_ylim(0.0, 1.0)
+        styles.heading(ax=ax, letter="D", heading="Faces of the whole valley")
+        styles.xlabel(ax=ax, label="Angle from perpendicular, in degrees")
+        styles.ylabel(ax=ax, label="Share of faces\nwithin the angle")
+        styles.graph_legend(ax=ax, loc="lower right")
+    save(fig, "quality.pdf")
+    plt.close(fig)
 
 
 # a window on the boundary at the valley's west corner, (x, y, side) in meters
@@ -2078,6 +2134,7 @@ def main():
     galleried = gallery_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
+    quality_figure(windows)
     with tempfile.TemporaryDirectory() as workspace:
         flow = {
             gnc: uniform_flow.run(Path(workspace) / str(gnc), gnc)
@@ -2100,6 +2157,20 @@ def main():
     # the values the text quotes, so they always match the figures
     values = {
         "voronoicells": f"{len(grid.cells):,}",
+        **{
+            f"quality{name.lower()}{key}": value
+            for name, report in quality.items()
+            for key, value in (
+                ("mean", f"{report.nonorthogonal_angles.mean():.1f}"),
+                ("largest", f"{report.nonorthogonal_angles.max():.1f}"),
+                (
+                    "within",
+                    f"{100 * (report.nonorthogonal_angles <= 10.0).mean():.0f}",
+                ),
+                ("ratio", f"{report.area_ratios.max():.1f}"),
+                ("offset", f"{report.face_offsets.max():.2f}"),
+            )
+        },
         "lloydsweeps": LLOYD_SWEEPS,
         "lloydmeanbefore": f"{lloyd_mean[0]:.3f}",
         "lloydmeanafter": f"{lloyd_mean[-1]:.3f}",

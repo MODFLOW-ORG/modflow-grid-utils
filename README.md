@@ -183,7 +183,13 @@ center. `triangle_utils_grid_connections()` gives, for each face
 two cells share at two common corners, the distance from each center to the face along its normal,
 the face's width, and the direction of its normal, for MODFLOW DISU (CL12,
 HWVA, and ANGLDEGX); a center on a face or beyond it, as an obtuse triangle's
-circumcenter, is an error. `triangle_utils_grid_layers()` gives a grid layers,
+circumcenter, is an error. `triangle_utils_grid_quality()`, `grid_quality()` in
+Python, and the `quality` command report the smallest angle and area of each
+cell and, for each connection, the ratio of its cells' areas, the angle between
+the line joining their centers and the face's normal, and where that line
+crosses the face, from its midpoint over its width; the last two are 0 for a
+Voronoi grid's faces and show where flow needs ghost nodes or XT3D.
+`triangle_utils_grid_layers()` gives a grid layers,
 from the top of each cell, the bottom of each cell in each layer, and IDOMAIN,
 and returns the DISV IDOMAIN, with an active cell thinner than a minimum
 thickness made a pass-through cell, and the DISU nodes and connections, which
@@ -282,6 +288,7 @@ triangle-utils refine [options] <base>    # refine <base>.node and .ele
 triangle-utils improve [options] <base>   # move its vertices
 triangle-utils disv [options] <base>      # write <base>.disv for MODFLOW 6
 triangle-utils disu [options] <base>      # write <base>.disu, MODFLOW 6 or USG
+triangle-utils quality [options] <base>   # report the quality of its grid
 triangle-utils cells [options] <base>     # cells of points, a line, a boundary
 triangle-utils layer-cells [options] <base>  # layers and cells of points and
                                              # lines with elevations

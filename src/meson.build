@@ -46,6 +46,7 @@ core_lib = static_library(
   'layers.cpp',
   'mesh.cpp',
   'modflow_files.cpp',
+  'quality.cpp',
   'refine.cpp',
   'run_triangle.cpp',
   'shapefile.cpp',

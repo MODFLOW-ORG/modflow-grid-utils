@@ -172,6 +172,15 @@ features = tu.feature_vertices(
 )
 hybrid = tu.hybrid_grid(delaunay_improved, features)
 
+# the quality of the Voronoi grid, the hybrid grid, and the improved mesh's
+# triangles centered on their centroids: for each face, how far the line
+# joining the two cells' centers is from perpendicular to it
+quality = {
+    "Voronoi": tu.grid_quality(grid),
+    "Hybrid": tu.grid_quality(hybrid),
+    "Triangles": tu.grid_quality(tu.triangle_grid(delaunay_improved, "centroid")),
+}
+
 # each stream's cells, in order, with the length of stream in each, for
 # streamflow routing reaches, the cells on the boundary, with the length of
 # boundary in each, for boundary conductances, and the wells' cells

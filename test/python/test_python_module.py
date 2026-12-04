@@ -73,6 +73,10 @@ Cases:
                          the caller's line, and from cells_along_line and
                          barrier_pairs; a line inside warns of nothing, and
                          a warning raised as an error still frees the mesh.
+  - test_grid_quality  : the Voronoi grid's connections are perpendicular to
+                         their faces and a triangle grid's on centroids are
+                         not; the area ratios are at least 1 and the cells'
+                         largest values are over their own connections.
   - test_connections   : the Voronoi grid's connections are symmetric, each
                          face bisecting the line between its centers, and an
                          interior cell's area follows from them; circumcenters
@@ -518,6 +522,30 @@ def test_barrier_pairs():
     # a line through the centers of a Voronoi grid's cells separates none
     with pytest.raises(tu.Error, match="passes through the center of cell"):
         tu.barrier_pairs(tu.voronoi(mesh), [(0, 0), (10, 0), (10, 10)])
+
+
+def test_grid_quality():
+    mesh = tu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    voronoi = tu.grid_quality(tu.voronoi(mesh))
+    assert voronoi.nonorthogonal_angles.max() < 1e-9
+    assert (voronoi.area_ratios >= 1.0).all()
+    triangles = tu.triangle_grid(mesh, "centroid")
+    quality = tu.grid_quality(triangles)
+    assert len(quality.smallest_angles) == len(triangles.cells)
+    assert quality.smallest_angles.min() >= 25.0 - 1e-6
+    np.testing.assert_allclose(quality.areas.sum(), voronoi.areas.sum())
+    assert quality.nonorthogonal_angles.max() > 1.0
+    assert len(quality.face_offsets) == len(quality.connections.cells)
+    largest = quality.largest_by_cell(quality.nonorthogonal_angles)
+    offsets = quality.connections.offsets
+    cell = int(np.argmax(np.diff(offsets)))
+    assert (
+        largest[cell]
+        == quality.nonorthogonal_angles[offsets[cell] : offsets[cell + 1]].max()
+    )
+    assert np.nanmax(largest) == quality.nonorthogonal_angles.max()
 
 
 def test_connections():

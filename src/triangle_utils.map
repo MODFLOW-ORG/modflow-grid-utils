@@ -73,6 +73,7 @@
     triangle_utils_connections_free;
     triangle_utils_connections_count;
     triangle_utils_connections;
+    triangle_utils_grid_quality;
     triangle_utils_grid_vertex_values;
     triangle_utils_grid_layers;
     triangle_utils_layers_free;

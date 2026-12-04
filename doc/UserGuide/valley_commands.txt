@@ -4,6 +4,7 @@ triangle-utils refine -A 100 -D valley.1
 triangle-utils improve -A 90 valley.2
 triangle-utils check valley.3
 triangle-utils disv valley.2
+triangle-utils quality valley.2
 python valley_files.py --surfaces valley.2
 triangle-utils disu -t land.txt -b -5 -b clay.txt -b base.txt -m 1 valley.2
 triangle-utils cells -l river.txt valley.2
