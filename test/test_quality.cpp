@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -27,7 +28,7 @@ Mesh hexagon_mesh()
     mesh.vertices.push_back({0.0, 0.0});
     for (int i = 0; i < 6; i++)
     {
-        const double theta = i * M_PI / 3.0;
+        const double theta = i * std::numbers::pi / 3.0;
         mesh.vertices.push_back({std::cos(theta), std::sin(theta)});
     }
     for (int i = 0; i < 6; i++) mesh.triangles.push_back({0, 1 + i, 1 + (i + 1) % 6});
@@ -73,7 +74,7 @@ TEST(Quality, CentroidsOfUnequalTrianglesAreNotPerpendicular)
     const GridQuality quality = grid_quality(triangle_grid(mesh, TriangleCenter::CENTROID));
     ASSERT_EQ(quality.nonorthogonal_angles.size(), 2u);
     // the centroids (5/3, 1) and (7/3, -1/3) against the normal along y
-    const double expected = std::atan2(2.0 / 3.0, 4.0 / 3.0) * 180.0 / M_PI;
+    const double expected = std::atan2(2.0 / 3.0, 4.0 / 3.0) * 180.0 / std::numbers::pi;
     EXPECT_NEAR(quality.nonorthogonal_angles[0], expected, 1e-9);
     EXPECT_NEAR(quality.nonorthogonal_angles[1], expected, 1e-9);
     EXPECT_NEAR(quality.area_ratios[0], 3.0, TOLERANCE);
