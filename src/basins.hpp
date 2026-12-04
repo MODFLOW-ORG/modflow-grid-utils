@@ -1,0 +1,26 @@
+// The geometry of basins meshed on their own and joined with their divides on
+// cell faces.
+
+#ifndef TRIANGLE_UTILS_BASINS_HPP
+#define TRIANGLE_UTILS_BASINS_HPP
+
+#include <vector>
+
+#include "geometry.hpp"
+
+namespace triangle_utils
+{
+
+// The geometry of each basin, meshed with boundary_points false, so the
+// joined meshes put the divides on the faces of a Voronoi grid. The basins
+// are polygons that cover one domain without holes and share their common
+// edges point for point, and each divide is an open line, with the spacing
+// of its vertex pairs, along the edges two basins share, between the outer
+// boundary and junctions; the basins' spacing is not used. Throws Error if
+// the divides do not split the domain into the basins.
+std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
+                                       const std::vector<Chain> & divides);
+
+} // namespace triangle_utils
+
+#endif

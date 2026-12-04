@@ -1251,6 +1251,13 @@ Point point_inside(const std::vector<Point> & polygon)
 
 Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
 {
+    std::vector<PlacedFaceLine> placed;
+    return generate_mesh(geometry, options, placed);
+}
+
+Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
+                   std::vector<PlacedFaceLine> & placed)
+{
     if (!(options.maximum_area >= 0.0 && std::isfinite(options.maximum_area)))
         throw Error(message("the maximum area is ", options.maximum_area,
                             ", but it must be finite and at least 0"));
@@ -1378,6 +1385,49 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
             faces.push_back({line, closed, chain.spacing / std::sqrt(2.0), what, item, checks,
                              vertices, low, high, boundary, on_boundary, end_polygons});
         }
+    placed.clear();
+    for (std::size_t line = 0; line < geometry.face_lines.size(); line++)
+        placed.push_back({faces[line].points, faces[line].radius});
+    // a divide's faces have their vertices in the polygons and points, so
+    // only the clearance and the checks at its corners are added
+    for (std::size_t item = 0; item < geometry.divide_faces.size(); item++)
+    {
+        const DivideFaces & divide = geometry.divide_faces[item];
+        check_chain({divide.line}, 2, "divide face", item);
+        if (!(divide.radius > 0.0 && std::isfinite(divide.radius)))
+            throw Error(message("divide face ", item, " has a radius of ", divide.radius,
+                                ", but it must be positive"));
+        if (divide.corner_radii.size() != divide.corners.size())
+            throw Error(message("divide face ", item, " has ", divide.corners.size(),
+                                " corners but ", divide.corner_radii.size(), " corner radii"));
+        std::vector<FaceCheck> checks;
+        for (std::size_t corner = 0; corner < divide.corners.size(); corner++)
+        {
+            check_finite(divide.corners[corner], "divide face", item);
+            if (!(divide.corner_radii[corner] > 0.0 && std::isfinite(divide.corner_radii[corner])))
+                throw Error(message("divide face ", item, " has a corner radius of ",
+                                    divide.corner_radii[corner], ", but it must be positive"));
+            checks.push_back({divide.corners[corner], divide.corner_radii[corner]});
+        }
+        Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
+        for (const Point & point : divide.line)
+        {
+            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+        }
+        faces.push_back({divide.line,
+                         false,
+                         divide.radius,
+                         "divide face",
+                         item,
+                         checks,
+                         {},
+                         low,
+                         high,
+                         {},
+                         {},
+                         {}});
+    }
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
     {
         const Chain & chain = geometry.polygons[polygon];

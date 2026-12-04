@@ -291,6 +291,21 @@ SIGNATURES = {
     "geometry_add_hole": (INT, [GEOMETRY_POINTER, DOUBLE, DOUBLE]),
     "geometry_add_region": (INT, [GEOMETRY_POINTER, DOUBLE, DOUBLE, DOUBLE, DOUBLE]),
     "geometry_add_points": (INT, [GEOMETRY_POINTER, INT, DOUBLE_ARRAY]),
+    "geometry_add_geometry": (INT, [GEOMETRY_POINTER, GEOMETRY_POINTER]),
+    "basin_geometries": (
+        INT,
+        [
+            INT,
+            INT_ARRAY,
+            DOUBLE_ARRAY,
+            INT_ARRAY,
+            INT,
+            INT_ARRAY,
+            DOUBLE_ARRAY,
+            DOUBLE_ARRAY,
+            ctypes.POINTER(GEOMETRY_POINTER),
+        ],
+    ),
     "shapefile_read": (
         INT,
         [

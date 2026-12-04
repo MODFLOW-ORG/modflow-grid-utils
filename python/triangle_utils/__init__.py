@@ -51,6 +51,7 @@ __all__ = [
     "Mesh",
     "TriangleUtilsWarning",
     "barrier_pairs",
+    "basin_geometries",
     "cells_along_line",
     "cells_at_points",
     "cells_on_segments",
@@ -338,6 +339,25 @@ def _to_handle(mesh):
     return handle
 
 
+class _GeometryHandle:
+    """A geometry handle the library made, freed with this object."""
+
+    def __init__(self, handle):
+        self._as_parameter_ = handle
+
+    def __del__(self):
+        try:
+            _api().triangle_utils_geometry_free(self._as_parameter_)
+        except Exception:
+            pass
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
+
 @dataclass
 class Geometry:
     """What to mesh; each method adds a feature, with points as (x, y) rows."""
@@ -475,6 +495,62 @@ class Geometry:
             api.triangle_utils_geometry_free(handle)
             raise
         return handle
+
+
+def basin_geometries(basins, divides, spacing, markers=None):
+    """The geometry of each basin, to mesh with generate(...,
+    boundary_points=False) and join so the divides lie on the faces of a
+    Voronoi grid.
+
+    The basins are polygons that cover one domain without holes and share their
+    common edges point for point; the divides are open lines along the edges
+    two basins share, with vertex pairs spacing apart. Each geometry can take
+    more features, such as points or face lines away from the divides."""
+    api = _api()
+    basin_rows = [np.array(_rows(b, 2, "basin", np.float64)) for b in basins]
+    divide_rows = [np.array(_rows(d, 2, "divide", np.float64)) for d in divides]
+    if markers is None:
+        markers = [0] * len(basin_rows)
+    markers = [_int(m, "marker") for m in markers]
+    _check_length(markers, len(basin_rows), "markers", "basin")
+    spacings = np.full(len(divide_rows), float(spacing))
+
+    def joined(rows):
+        offsets = np.zeros(len(rows) + 1, dtype=np.intc)
+        offsets[1:] = np.cumsum([len(r) for r in rows])
+        points = np.concatenate(rows) if rows else np.zeros((0, 2))
+        return offsets, points
+
+    basin_offsets, basin_points = joined(basin_rows)
+    divide_offsets, divide_points = joined(divide_rows)
+    basin_offsets, basin_offset_pointer = _ints(basin_offsets)
+    basin_points, basin_point_pointer = _doubles(basin_points)
+    markers, marker_pointer = _ints(markers)
+    divide_offsets, divide_offset_pointer = _ints(divide_offsets)
+    divide_points, divide_point_pointer = _doubles(divide_points)
+    spacings, spacing_pointer = _doubles(spacings)
+    handles = (GEOMETRY_POINTER * max(len(basin_rows), 1))()
+    status = api.triangle_utils_basin_geometries(
+        len(basin_rows),
+        basin_offset_pointer,
+        basin_point_pointer,
+        marker_pointer,
+        len(divide_rows),
+        divide_offset_pointer,
+        divide_point_pointer,
+        spacing_pointer,
+        handles,
+    )
+    # owned before the status is checked, so a warning raised as an error
+    # frees them
+    owned = [_GeometryHandle(handles[i]) for i in range(len(basin_rows))]
+    _check(status)
+    geometries = []
+    for handle in owned:
+        geometry = Geometry()
+        geometry._features.append(("geometry_add_geometry", None, handle))
+        geometries.append(geometry)
+    return geometries
 
 
 def generate(

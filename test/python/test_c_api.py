@@ -70,6 +70,10 @@ Cases:
                          layer elevations; null pointers and a layer count
                          below 1 are invalid arguments, and a missing
                          directory is an error that leaves no file.
+  - test_basin_geometries : two squares split by a divide give two geometry
+                         handles, which add to other geometry; a null or
+                         negative argument, or decreasing offsets, is an
+                         invalid argument with every handle NULL.
   - test_join          : two triangles sharing an edge join into a mesh of
                          four vertices; a negative count and null pointers
                          are invalid arguments, and the result is null.
@@ -90,6 +94,7 @@ from triangle_utils._library import (
     CELL_PAIRS_POINTER,
     CONNECTIONS_POINTER,
     ERROR,
+    GEOMETRY_POINTER,
     GRID_POINTER,
     INVALID_ARGUMENT,
     LAYERS_POINTER,
@@ -1303,3 +1308,62 @@ def test_join(library):
     finally:
         library.triangle_utils_mesh_free(left)
         library.triangle_utils_mesh_free(right)
+
+
+def test_basin_geometries(library):
+    offsets = (ctypes.c_int * 3)(0, 4, 8)
+    points = (ctypes.c_double * 16)(
+        *[0, 0, 10, 0, 10, 10, 0, 10, 10, 0, 20, 0, 20, 10, 10, 10]
+    )
+    markers = (ctypes.c_int * 2)(1, 2)
+    divide_offsets = (ctypes.c_int * 2)(0, 2)
+    divide_points = (ctypes.c_double * 4)(10, 0, 10, 10)
+    spacings = (ctypes.c_double * 1)(2.0)
+
+    def call(basin_count=2, basin_offsets=offsets, divide_spacings=spacings):
+        handles = (GEOMETRY_POINTER * 2)()
+        status = library.triangle_utils_basin_geometries(
+            basin_count,
+            basin_offsets,
+            points,
+            markers,
+            1,
+            divide_offsets,
+            divide_points,
+            divide_spacings,
+            handles,
+        )
+        return status, handles
+
+    status, handles = call()
+    assert status == OK
+    try:
+        assert all(handles)
+        combined = GEOMETRY_POINTER()
+        assert library.triangle_utils_geometry_create(ctypes.byref(combined)) == OK
+        try:
+            assert (
+                library.triangle_utils_geometry_add_geometry(combined, handles[0]) == OK
+            )
+            assert (
+                library.triangle_utils_geometry_add_geometry(combined, None)
+                == INVALID_ARGUMENT
+            )
+        finally:
+            library.triangle_utils_geometry_free(combined)
+    finally:
+        for handle in handles:
+            library.triangle_utils_geometry_free(handle)
+    for arguments in (
+        {"basin_count": -1},
+        {"basin_offsets": None},
+        {"basin_offsets": (ctypes.c_int * 3)(0, 5, 4)},
+        {"divide_spacings": None},
+    ):
+        status, handles = call(**arguments)
+        assert status == INVALID_ARGUMENT
+        assert not any(handles)
+    status = library.triangle_utils_basin_geometries(
+        2, offsets, points, markers, 1, divide_offsets, divide_points, spacings, None
+    )
+    assert status == INVALID_ARGUMENT

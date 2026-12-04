@@ -249,6 +249,27 @@ int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x,
                                      double radius, int point_count, double attribute,
                                      double area_limit, int marker);
 
+/* Add the features of other geometry, such as a basin's from
+   triangle_utils_basin_geometries(). */
+int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
+                                         const TriangleUtilsGeometry * other);
+
+/* The geometry of each basin, to mesh with TRIANGLE_UTILS_NO_BOUNDARY_POINTS
+   and join so the divides lie on the faces of a Voronoi grid. Basin i is the
+   polygon of points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy,
+   with basin_markers[i]; divide j is the open line of points
+   divide_offsets[j] up to divide_offsets[j + 1] of divide_xy, with the
+   spacing of its vertex pairs. The basins cover one polygon without holes
+   and share their common edges point for point, and the divides run along
+   the edges two basins share. geometries has basin_count handles, each
+   freed with triangle_utils_geometry_free(), and all NULL after a
+   failure. */
+int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
+                                    const double * basin_xy, const int * basin_markers,
+                                    int divide_count, const int * divide_offsets,
+                                    const double * divide_xy, const double * divide_spacings,
+                                    TriangleUtilsGeometry ** geometries);
+
 /* Read the features of a shapefile (.shp, .shx, and .dbf), named with or
    without .shp: a feature for each part of its points, lines, and polygons,
    in their multi-part and Z and M forms, and multipatch rings, in the order

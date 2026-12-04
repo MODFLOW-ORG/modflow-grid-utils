@@ -35,6 +35,7 @@ shapelib_lib = static_library(
 # and the command line are built on it
 core_lib = static_library(
   'triangle_utils_core',
+  'basins.cpp',
   'connections.cpp',
   'features.cpp',
   'geometry.cpp',

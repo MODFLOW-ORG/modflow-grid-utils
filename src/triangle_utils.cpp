@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "basins.hpp"
 #include "connections.hpp"
 #include "error.hpp"
 #include "features.hpp"
@@ -585,6 +586,94 @@ int triangle_utils_geometry_add_points(TriangleUtilsGeometry * geometry, int poi
             const auto points = copy_points(point_count, point_xy);
             geometry->geometry.points.insert(geometry->geometry.points.end(), points.begin(),
                                              points.end());
+        });
+}
+
+int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
+                                         const TriangleUtilsGeometry * other)
+{
+    return call(
+        [&]
+        {
+            check_pointer(geometry, "geometry");
+            check_pointer(other, "other geometry");
+            triangle_utils::Geometry & to = geometry->geometry;
+            // a copy, so geometry added to itself is added once
+            const triangle_utils::Geometry from = other->geometry;
+            const auto append = [](auto & list, const auto & items)
+            { list.insert(list.end(), items.begin(), items.end()); };
+            append(to.polygons, from.polygons);
+            append(to.hole_polygons, from.hole_polygons);
+            append(to.holes, from.holes);
+            append(to.regions, from.regions);
+            append(to.points, from.points);
+            append(to.lines, from.lines);
+            append(to.rings, from.rings);
+            append(to.face_lines, from.face_lines);
+            append(to.face_polygons, from.face_polygons);
+            append(to.divide_faces, from.divide_faces);
+        });
+}
+
+namespace
+{
+
+// Copy count chains whose points are offsets[i] up to offsets[i + 1] of
+// point_xy.
+std::vector<triangle_utils::Chain> copy_chains(int count, const int * offsets,
+                                               const double * point_xy, const char * name)
+{
+    check_count(count, name);
+    std::vector<triangle_utils::Chain> chains(static_cast<std::size_t>(count));
+    if (count == 0) return chains;
+    check_pointer(offsets, name);
+    if (offsets[0] != 0)
+        throw ArgumentError(
+            triangle_utils::message("the first ", name, " offset is ", offsets[0], ", not 0"));
+    for (int i = 0; i < count; i++)
+        if (offsets[i + 1] < offsets[i])
+            throw ArgumentError(
+                triangle_utils::message("the ", name, " offsets decrease at ", i + 1));
+    const auto points = copy_points(offsets[count], point_xy);
+    for (int i = 0; i < count; i++)
+        chains[static_cast<std::size_t>(i)].points.assign(points.begin() + offsets[i],
+                                                          points.begin() + offsets[i + 1]);
+    return chains;
+}
+
+} // namespace
+
+int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
+                                    const double * basin_xy, const int * basin_markers,
+                                    int divide_count, const int * divide_offsets,
+                                    const double * divide_xy, const double * divide_spacings,
+                                    TriangleUtilsGeometry ** geometries)
+{
+    return call(
+        [&]
+        {
+            check_count(basin_count, "basin");
+            if (basin_count > 0)
+            {
+                check_pointer(geometries, "geometries");
+                std::fill(geometries, geometries + basin_count, nullptr);
+            }
+            auto basins = copy_chains(basin_count, basin_offsets, basin_xy, "basin");
+            if (basin_count > 0) check_pointer(basin_markers, "basin marker");
+            for (int i = 0; i < basin_count; i++)
+                basins[static_cast<std::size_t>(i)].marker = basin_markers[i];
+            auto divides = copy_chains(divide_count, divide_offsets, divide_xy, "divide");
+            if (divide_count > 0) check_pointer(divide_spacings, "divide spacing");
+            for (int i = 0; i < divide_count; i++)
+                divides[static_cast<std::size_t>(i)].spacing = divide_spacings[i];
+            auto results = triangle_utils::basin_geometries(basins, divides);
+            std::vector<std::unique_ptr<TriangleUtilsGeometry>> handles;
+            for (auto & result : results)
+            {
+                handles.push_back(std::make_unique<TriangleUtilsGeometry>());
+                handles.back()->geometry = std::move(result);
+            }
+            for (std::size_t i = 0; i < handles.size(); i++) geometries[i] = handles[i].release();
         });
 }
 
