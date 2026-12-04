@@ -1,6 +1,6 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
-basins.py, uniform_flow.py, and well_flow.py.
+basins.py, gallery.py, uniform_flow.py, and well_flow.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -23,6 +23,12 @@ Cases:
                    their divide given to both, join into a mesh with each
                    divide vertex once and a Voronoi grid of a cell for each
                    vertex, with the north basin's fault on cell faces.
+  - test_gallery : each of the gallery's grids has cells, the hybrid grid
+                   has both Voronoi cells and triangles, the ring's cell at
+                   the well is smaller than the plain grid's, the three
+                   basins join into a grid of a cell for each joined vertex,
+                   and the face grid's faces run the length of the fault
+                   and each divide, from end to end.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -211,3 +217,58 @@ def test_basins():
     corners = basins["grid"].vertices
     for end in ends:
         assert np.hypot(*(corners - end).T).min() < 1e-9
+
+
+def test_gallery():
+    gallery = runpy.run_path(str(GUIDE / "gallery.py"))
+    for name in (
+        "voronoi_grid",
+        "smoothed_grid",
+        "triangle_cells",
+        "hybrid",
+        "face_grid",
+        "joined_grid",
+        "ring_grid",
+    ):
+        assert len(gallery[name].cells) > 100, name
+    # the hybrid grid has Voronoi cells near the stream and well, and
+    # triangles elsewhere
+    sizes = {len(cell) for cell in gallery["hybrid"].cells}
+    assert 3 in sizes and max(sizes) > 3
+    # the ring's cells are smaller near the well than the plain grid's
+    well = np.array(gallery["WELL"])
+
+    def nearest_area(grid):
+        cell = grid.cells[np.argmin(np.hypot(*(grid.centers - well).T))]
+        x, y = grid.vertices[cell].T
+        return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+    assert nearest_area(gallery["ring_grid"]) < nearest_area(gallery["voronoi_grid"])
+    joined = gallery["joined"]
+    assert len(gallery["joined_grid"].cells) == len(joined.vertices)
+    # each divide's points, the junction among them, are in two meshes, and
+    # the junction in all three
+    shared = sum(len(divide) - 1 for divide in gallery["settled"]) + 2
+    meshes = gallery["basin_meshes"]
+    assert len(joined.vertices) == sum(len(m.vertices) for m in meshes) - shared
+    # the faces on each face line cover it, so its piece ends are corners
+    grid = gallery["face_grid"]
+    edges = {
+        (min(a, b), max(a, b))
+        for cell in grid.cells
+        for a, b in zip(cell, np.roll(cell, -1), strict=True)
+    }
+    edges = np.array(sorted(edges))
+    for line in [*gallery["DIVIDES"], gallery["FAULT"]]:
+        start, end = np.array(line, dtype=float)
+        step = end - start
+
+        def off(points, start=start, step=step):
+            along = np.clip((points - start) @ step / (step @ step), 0.0, 1.0)
+            return np.hypot(*(points - start - np.outer(along, step)).T)
+
+        a, b = grid.vertices[edges[:, 0]], grid.vertices[edges[:, 1]]
+        on = (off(a) < 1e-9) & (off(b) < 1e-9)
+        assert np.hypot(*(b - a)[on].T).sum() == pytest.approx(length(line))
+        for point in (start, end):
+            assert np.hypot(*(grid.vertices - point).T).min() < 1e-9

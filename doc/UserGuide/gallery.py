@@ -1,0 +1,231 @@
+"""The grids of the user guide's gallery, one for each option, on one example.
+
+A square is divided into three basins by divides that meet at a junction,
+with a pumping well in the northwest basin, a fault in the southwest basin,
+and a stream in the east basin.
+"""
+
+import numpy as np
+import triangle_utils as tu
+
+# the square's side and the junction of the divides, in meters
+SIDE = 400.0
+JUNCTION = (170.0, 210.0)
+# the divides' ends on the boundary: north, west, and south of the junction
+NORTH, WEST, SOUTH = (JUNCTION[0], SIDE), (0.0, JUNCTION[1]), (JUNCTION[0], 0.0)
+DIVIDES = [[JUNCTION, NORTH], [JUNCTION, WEST], [JUNCTION, SOUTH]]
+WELL = (80.0, 300.0)
+FAULT = [(40.0, 50.0), (110.0, 130.0)]
+STREAM = [(390.0, 360.0), (300.0, 250.0), (280.0, 120.0), (240.0, 40.0)]
+BOUNDARY = [(0.0, 0.0), (SIDE, 0.0), (SIDE, SIDE), (0.0, SIDE)]
+
+# the spacing of points along the boundary and divides, and along the stream
+# and fault, in meters
+SPACING = 20.0
+FEATURE_SPACING = 10.0
+# the largest triangle area, in square meters, and the smallest angle, the
+# largest angle refining aims for, and the largest angle improving aims for,
+# in degrees
+MAXIMUM_AREA = 200.0
+MINIMUM_ANGLE = 30.0
+MAXIMUM_ANGLE = 100.0
+IMPROVE_ANGLE = 90.0
+# the sweeps of Lloyd's algorithm
+LLOYD_SWEEPS = 30
+# the distance from the stream and well within which a hybrid grid has
+# Voronoi cells, in meters
+HYBRID_DISTANCE = 20.0
+# the well's ring: its radius (m), its points, and its largest triangle area
+# (m2)
+WELL_RADIUS = 40.0
+WELL_POINTS = 12
+WELL_AREA = 20.0
+BOUNDARY_MARKER, DIVIDE_MARKER, STREAM_MARKER, FAULT_MARKER, WELL_MARKER = (
+    1,
+    2,
+    3,
+    4,
+    5,
+)
+
+
+def square_geometry(ring=False):
+    """The square with the divides, stream, and fault as lines and the well as
+    a point, or at the center of a ring."""
+    geometry = tu.Geometry()
+    geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=BOUNDARY_MARKER)
+    for divide in DIVIDES:
+        geometry.add_line(divide, spacing=SPACING, marker=DIVIDE_MARKER)
+    geometry.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER)
+    geometry.add_line(FAULT, spacing=FEATURE_SPACING, marker=FAULT_MARKER)
+    if ring:
+        geometry.add_ring(
+            *WELL,
+            radius=WELL_RADIUS,
+            point_count=WELL_POINTS,
+            area_limit=WELL_AREA,
+            marker=WELL_MARKER,
+        )
+    else:
+        geometry.add_points([WELL])
+    return geometry
+
+
+def delaunay(geometry):
+    """A conforming Delaunay mesh, generated and refined."""
+    mesh = tu.generate(
+        geometry,
+        maximum_area=MAXIMUM_AREA,
+        minimum_angle=MINIMUM_ANGLE,
+        conforming_delaunay=True,
+    )
+    return tu.refine(
+        mesh,
+        minimum_angle=MINIMUM_ANGLE,
+        maximum_angle=MAXIMUM_ANGLE,
+        conforming_delaunay=True,
+    )
+
+
+# Voronoi grid, the stream and well on cell centers
+mesh = delaunay(square_geometry())
+voronoi_grid = tu.voronoi(mesh)
+
+# smoothed toward a centroidal Voronoi grid (Lloyd's algorithm)
+smoothed = tu.improve(mesh, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0)
+smoothed_grid = tu.voronoi(smoothed)
+
+# triangles of the mesh improved toward right angles, centered on centroids
+improved = tu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
+triangle_cells = tu.triangle_grid(improved, "centroid")
+
+# Voronoi cells along the stream and around the well, triangles elsewhere
+near_well = np.hypot(*(improved.vertices - WELL).T) <= HYBRID_DISTANCE
+features = np.union1d(
+    tu.feature_vertices(improved, [STREAM_MARKER], distance=HYBRID_DISTANCE),
+    np.flatnonzero(near_well),
+)
+hybrid = tu.hybrid_grid(improved, features)
+
+# the divides and fault on cell faces, for HFB; the stream and well on
+# cell centers
+face_geometry = tu.Geometry()
+face_geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=BOUNDARY_MARKER)
+for divide in DIVIDES:
+    face_geometry.add_face_line(divide, SPACING)
+face_geometry.add_face_line(FAULT, FEATURE_SPACING)
+face_geometry.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER)
+face_geometry.add_points([WELL])
+face_mesh = tu.generate(
+    face_geometry,
+    maximum_area=MAXIMUM_AREA,
+    minimum_angle=MINIMUM_ANGLE,
+    conforming_delaunay=True,
+)
+face_grid = tu.voronoi(face_mesh)
+
+
+# the basins meshed separately and joined: each divide densified from the
+# junction outward, and the boundary between divides densified the same way
+def densify(start, end):
+    """Points every spacing or less from start to end."""
+    count = int(np.ceil(np.hypot(end[0] - start[0], end[1] - start[1]) / SPACING))
+    return np.linspace(start, end, count + 1)
+
+
+def rings(divides):
+    """The northwest, southwest, and east basins, counterclockwise, from the
+    divides' points (north, west, and south)."""
+    north, west, south = divides
+    northwest = [
+        *west[::-1],
+        *north[1:],
+        *densify(NORTH, (0.0, SIDE))[1:],
+        *densify((0.0, SIDE), WEST)[1:-1],
+    ]
+    southwest = [
+        *densify((0.0, 0.0), SOUTH),
+        *south[::-1][1:],
+        *west[1:],
+        *densify(WEST, (0.0, 0.0))[1:-1],
+    ]
+    east = [
+        *south,
+        *densify(SOUTH, (SIDE, 0.0))[1:],
+        *densify((SIDE, 0.0), (SIDE, SIDE))[1:],
+        *densify((SIDE, SIDE), NORTH)[1:],
+        *north[::-1][1:-1],
+    ]
+    return northwest, southwest, east
+
+
+def mesh_basin(ring, add):
+    """Mesh a basin from its ring, with the features add puts in it."""
+    geometry = tu.Geometry()
+    geometry.add_polygon(ring, marker=BOUNDARY_MARKER)
+    add(geometry)
+    return tu.generate(
+        geometry,
+        maximum_area=MAXIMUM_AREA,
+        minimum_angle=MINIMUM_ANGLE,
+        conforming_delaunay=True,
+    )
+
+
+# each basin's features, and the basins on each side of each divide
+BASIN_FEATURES = [
+    lambda g: g.add_points([WELL]),
+    lambda g: g.add_line(FAULT, spacing=FEATURE_SPACING, marker=FAULT_MARKER),
+    lambda g: g.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER),
+]
+DIVIDE_BASINS = [(0, 2), (0, 1), (1, 2)]
+
+
+def on_divide(points, divide):
+    """Whether each point is on a divide, which runs north-south or east-west,
+    between its ends."""
+    (x0, y0), (x1, y1) = divide[0], divide[-1]
+    if x0 == x1:
+        return (points[:, 0] == x0) & (
+            np.abs(points[:, 1] - 0.5 * (y0 + y1)) < 0.5 * abs(y1 - y0)
+        )
+    return (points[:, 1] == y0) & (
+        np.abs(points[:, 0] - 0.5 * (x0 + x1)) < 0.5 * abs(x1 - x0)
+    )
+
+
+def join_basins(divides):
+    """The basins' meshes, joined, and the divides and rounds of meshing it
+    took: the points Triangle adds on a divide are given to both basins
+    beside it until none are added."""
+    rounds = 0
+    while True:
+        rounds += 1
+        meshes = [
+            mesh_basin(ring, add)
+            for ring, add in zip(rings(divides), BASIN_FEATURES, strict=True)
+        ]
+        added = 0
+        for k, divide in enumerate(divides):
+            points = np.vstack(
+                [
+                    m.vertices[on_divide(m.vertices, divide)]
+                    for m in (meshes[b] for b in DIVIDE_BASINS[k])
+                ]
+            )
+            points = np.unique(np.vstack([divide, points]), axis=0)
+            added += len(points) - len(divide)
+            # in order from the junction
+            order = np.argsort(np.hypot(*(points - JUNCTION).T), kind="stable")
+            divides[k] = points[order]
+        if not added:
+            return meshes, tu.join(meshes), divides, rounds
+
+
+divides = [densify(*divide) for divide in DIVIDES]
+basin_meshes, joined, settled, rounds = join_basins(divides)
+joined_grid = tu.voronoi(joined)
+
+# finer cells around the well, in a ring of smaller triangles
+ring_mesh = delaunay(square_geometry(ring=True))
+ring_grid = tu.voronoi(ring_mesh)
