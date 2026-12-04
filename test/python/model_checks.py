@@ -154,8 +154,9 @@ def run_mf6(workspace, layers, fixed, discretization, correction):
         inner_dvclose=1e-11,
         rcloserecord=[1e-10, "strict"],
         inner_maximum=1000,
-        # ghost nodes and XT3D make the matrix nonsymmetric
-        linear_acceleration="cg" if correction == "none" else "bicgstab",
+        # ghost nodes and XT3D make the matrix nonsymmetric; every case uses
+        # the same solver, so only the correction differs between them
+        linear_acceleration="bicgstab",
     )
     model = flopy.mf6.ModflowGwf(simulation, modelname="check", save_flows=True)
     if disu:
@@ -369,11 +370,30 @@ def run_case(case, workspace):
     return result
 
 
+def failure(case, result, uncorrected=None):
+    """Why a case's result is wrong, or None; an XT3D case is compared with
+    the head error without correction, if given."""
+    tolerance = TOLERANCE[case.program]
+    if case.expected == "exact":
+        if result.head_error >= tolerance:
+            return "the head is not exact"
+        if case.program == "mf6" and not result.discharge_error < 10 * tolerance:
+            return "the specific discharge is not exact"
+    elif case.expected == "misses":
+        if not result.head_error > MISS * tolerance:
+            return "the head does not miss"
+    elif uncorrected is not None and not result.head_error < 0.5 * uncorrected:
+        return "XT3D is not closer to the head than no correction"
+    return None
+
+
 def main():
     print(
         f"{'case':<40} {'cells':>6} {'head error':>11} {'discharge':>10} {'seconds':>8}"
     )
     failed = ran = 0
+    # the head error of each triangle grid on centroids without correction
+    uncorrected = {}
     with tempfile.TemporaryDirectory() as directory:
         for case in cases():
             if shutil.which(case.program) is None:
@@ -381,17 +401,15 @@ def main():
                 continue
             result = run_case(case, Path(directory) / case.name)
             ran += 1
-            tolerance = TOLERANCE[case.program]
-            passed = (
-                case.expected == "approximate"
-                or (case.expected == "exact" and result.head_error < tolerance)
-                or (case.expected == "misses" and result.head_error > MISS * tolerance)
-            )
-            failed += not passed
+            key = (case.geometry, case.program, case.discretization)
+            if case.kind == "centroid" and case.correction == "none":
+                uncorrected[key] = result.head_error
+            reason = failure(case, result, uncorrected.get(key))
+            failed += reason is not None
             print(
                 f"{case.name:<40} {result.cell_count:>6} {result.head_error:>11.2e} "
                 f"{result.discharge_error:>10.2e} {result.seconds:>8.3f}"
-                + ("" if passed else "  FAILED")
+                + ("" if reason is None else f"  FAILED: {reason}")
             )
     if ran == 0:
         print("no case ran: install MODFLOW with pixi run get-mf6 and get-mfusg")

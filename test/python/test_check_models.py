@@ -33,13 +33,7 @@ def test_case(case, tmp_path):
     if shutil.which(case.program) is None:
         pytest.skip(f"{case.program} is not installed")
     result = mc.run_case(case, tmp_path)
-    tolerance = mc.TOLERANCE[case.program]
-    if case.expected == "exact":
-        assert result.head_error < tolerance
-        if case.program == "mf6":
-            assert result.discharge_error < 10 * tolerance
-    else:
-        assert result.head_error > mc.MISS * tolerance
+    assert mc.failure(case, result) is None
 
 
 @pytest.mark.parametrize("discretization", ["disv", "disu"])
@@ -47,11 +41,13 @@ def test_case(case, tmp_path):
 def test_xt3d(geometry, discretization, tmp_path):
     if shutil.which("mf6") is None:
         pytest.skip("mf6 is not installed")
-    errors = {
-        correction: mc.run_case(
-            mc.Case("centroid", geometry, correction, "mf6", discretization),
-            tmp_path / correction,
-        ).head_error
+    cases = {
+        correction: mc.Case("centroid", geometry, correction, "mf6", discretization)
         for correction in ("none", "xt3d")
     }
-    assert errors["xt3d"] < 0.5 * errors["none"]
+    results = {
+        correction: mc.run_case(case, tmp_path / correction)
+        for correction, case in cases.items()
+    }
+    reason = mc.failure(cases["xt3d"], results["xt3d"], results["none"].head_error)
+    assert reason is None

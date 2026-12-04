@@ -41,7 +41,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Check the grids in the MODFLOW programs** (a head linear in x and y on
   each grid, holes, and interior boundaries, in each program installed;
   `test_check_models.py` runs the same cases): print each case's head error
-  and run time with `pixi run check-models`, after `pixi run build`
+  and run time with `pixi run check-models`, after `pixi run build`; a
+  program that is not installed is skipped
 
 ## Repository orientation
 
