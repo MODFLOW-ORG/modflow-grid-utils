@@ -1,9 +1,10 @@
 """Two basins meshed separately and joined into one mesh and Voronoi grid.
 
 A rectangle is divided into a south and a north basin by a winding divide,
-densified once; each basin is meshed on its own, the points Triangle adds on
-the divide are given to both basins until neither adds any, and the meshes are
-joined, as the user guide shows.
+densified once, with a fault on cell faces in the north basin; each basin is
+meshed on its own, the points Triangle adds on the divide are given to both
+basins until neither adds any, and the meshes are joined, as the user guide
+shows.
 """
 
 import numpy as np
@@ -16,6 +17,9 @@ LENGTH, WIDTH = 1000.0, 600.0
 SPACING = 25.0
 MAXIMUM_AREA = 400.0
 MINIMUM_ANGLE = 28.0
+# a fault in the north basin, on cell faces, and its spacing, in meters
+FAULT = [(300.0, 420.0), (700.0, 500.0)]
+FAULT_SPACING = 20.0
 
 # the divide, west to east, a point every spacing along x
 x = np.linspace(0.0, LENGTH, int(LENGTH / SPACING) + 1)
@@ -29,9 +33,11 @@ def rings(divide):
     return south, north
 
 
-def mesh_basin(ring):
+def mesh_basin(ring, fault=None):
     geometry = tu.Geometry()
     geometry.add_polygon(ring, marker=1)
+    if fault is not None:
+        geometry.add_face_line(fault, FAULT_SPACING)
     return tu.generate(
         geometry,
         maximum_area=MAXIMUM_AREA,
@@ -53,26 +59,30 @@ def on_divide(points, divide):
     return (distance <= 1e-9 * SPACING) & inside
 
 
-# mesh each basin, and give the points Triangle adds on the divide to both
-# basins, until neither adds any
-rounds = 0
-while True:
-    rounds += 1
-    meshes = [mesh_basin(ring) for ring in rings(divide)]
-    given = {tuple(point) for point in divide}
-    added = []
-    for mesh in meshes:
-        boundary = mesh.vertices[np.unique(mesh.segments)]
-        added += [
-            point
-            for point in boundary[on_divide(boundary, divide)]
-            if tuple(point) not in given
-        ]
-    if not added:
-        break
-    # the divide runs west to east, so it stays in order by x
-    divide = np.unique(np.vstack([divide, added]), axis=0)
-    divide = divide[np.argsort(divide[:, 0], kind="stable")]
+def join_basins(divide):
+    """The basins' meshes, joined, and the divide and rounds of meshing it
+    took: each basin is meshed, and the points Triangle adds on the divide
+    are given to both basins, until neither adds any."""
+    rounds = 0
+    while True:
+        rounds += 1
+        south, north = rings(divide)
+        meshes = [mesh_basin(south), mesh_basin(north, FAULT)]
+        given = {tuple(point) for point in divide}
+        added = []
+        for mesh in meshes:
+            boundary = mesh.vertices[np.unique(mesh.segments)]
+            added += [
+                point
+                for point in boundary[on_divide(boundary, divide)]
+                if tuple(point) not in given
+            ]
+        if not added:
+            return meshes, tu.join(meshes), divide, rounds
+        # the divide runs west to east, so it stays in order by x
+        divide = np.unique(np.vstack([divide, added]), axis=0)
+        divide = divide[np.argsort(divide[:, 0], kind="stable")]
 
-joined = tu.join(meshes)
+
+meshes, joined, settled, rounds = join_basins(divide)
 grid = tu.voronoi(joined)
