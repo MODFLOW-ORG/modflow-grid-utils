@@ -1148,15 +1148,15 @@ public:
                   [](const Point & a, const Point & b) { return a.x < b.x; });
     }
 
-    // call visit with the distance to each point within distance of point
-    template <class Visit> void visit(const Point & point, double distance, Visit && visit) const
+    // call action with the distance to each point within distance of point
+    template <class Action> void visit(const Point & point, double distance, Action && action) const
     {
         const auto low = std::lower_bound(by_x.begin(), by_x.end(), point.x - distance,
                                           [](const Point & a, double x) { return a.x < x; });
         for (auto it = low; it != by_x.end() && it->x <= point.x + distance; ++it)
         {
             const double gap = std::hypot(it->x - point.x, it->y - point.y);
-            if (gap <= distance) visit(gap);
+            if (gap <= distance) action(gap);
         }
     }
 
