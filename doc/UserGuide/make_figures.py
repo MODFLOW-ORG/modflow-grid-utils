@@ -777,7 +777,7 @@ def draw_face_grid(ax, centers=False):
             ax.plot(*face_mesh.vertices[segment].T, color="#1f78b4", lw=1.0)
     for first, second in hfb_pairs:
         shared = sorted(set(face_grid.cells[first]) & set(face_grid.cells[second]))
-        ax.plot(*face_grid.vertices[shared].T, color=FAULT_COLOR, lw=1.6)
+        ax.plot(*face_grid.vertices[shared].T, color=FAULT_COLOR, lw=1.6, ls="--")
     if centers:
         ax.plot(*face_grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
     for x, y in WELLS:
@@ -812,7 +812,9 @@ def faces_figure():
         ]
         handles += [
             plt.Line2D([], [], color="#1f78b4", label="Stream"),
-            plt.Line2D([], [], color=FAULT_COLOR, lw=1.6, label="Fault (HFB faces)"),
+            plt.Line2D(
+                [], [], color=FAULT_COLOR, lw=1.6, ls="--", label="Fault (HFB faces)"
+            ),
             plt.Line2D(
                 [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
             ),
@@ -864,7 +866,9 @@ def boundary_end_figure():
                 )
                 for first, second in pairs:
                     shared = sorted(set(grid.cells[first]) & set(grid.cells[second]))
-                    ax.plot(*grid.vertices[shared].T, color=FAULT_COLOR, lw=1.6)
+                    ax.plot(
+                        *grid.vertices[shared].T, color=FAULT_COLOR, lw=1.6, ls="--"
+                    )
                 ax.plot(*grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
                 ax.plot(*SLANTED_FAULT.T, color="0.2", lw=0.8, ls="--")
                 ax.set_aspect("equal")
@@ -875,7 +879,9 @@ def boundary_end_figure():
             styles.xlabel(ax=ax, label="x, in meters")
             styles.ylabel(ax=ax, label="y, in meters")
         handles = [
-            plt.Line2D([], [], color=FAULT_COLOR, lw=1.6, label="Fault (HFB faces)"),
+            plt.Line2D(
+                [], [], color=FAULT_COLOR, lw=1.6, ls="--", label="Fault (HFB faces)"
+            ),
             plt.Line2D([], [], color="0.2", lw=0.8, ls="--", label="Given fault"),
             plt.Line2D(
                 [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
@@ -929,7 +935,7 @@ def junction_figure():
                 )
             )
             for line in lines:
-                ax.plot(*line.T, color=FAULT_COLOR, lw=1.4)
+                ax.plot(*line.T, color=FAULT_COLOR, lw=1.4, ls="--")
             ax.plot(*grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
             ax.set_aspect("equal")
             ax.set_xlim(25.0, 75.0)
@@ -941,7 +947,7 @@ def junction_figure():
             styles.xlabel(ax=ax, label="x, in meters")
             styles.ylabel(ax=ax, label="y, in meters")
         handles = [
-            plt.Line2D([], [], color=FAULT_COLOR, lw=1.4, label="Face line"),
+            plt.Line2D([], [], color=FAULT_COLOR, lw=1.4, ls="--", label="Face line"),
             plt.Line2D(
                 [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
             ),
@@ -974,7 +980,7 @@ def join_figure():
                     linewidths=0.3,
                 )
             )
-        ax.plot(*basins.divide.T, color=SEAM_COLOR, lw=1.2)
+        ax.plot(*basins.divide.T, color=SEAM_COLOR, lw=1.2, ls="--")
         ax.plot(*added.T, marker="o", color="black", ms=2.5, ls="none")
         styles.heading(ax=ax, letter="A", heading="Basins meshed separately")
         ax = axes[1]
@@ -986,7 +992,7 @@ def join_figure():
                 linewidths=0.3,
             )
         )
-        ax.plot(*basins.divide.T, color=SEAM_COLOR, lw=1.2)
+        ax.plot(*basins.divide.T, color=SEAM_COLOR, lw=1.2, ls="--")
         styles.heading(ax=ax, letter="B", heading="Voronoi grid of the joined mesh")
         for ax in axes:
             ax.set_aspect("equal")
@@ -998,7 +1004,7 @@ def join_figure():
         handles = [
             Patch(facecolor=BASIN_COLORS[0], edgecolor="0.35", label="South basin"),
             Patch(facecolor=BASIN_COLORS[1], edgecolor="0.35", label="North basin"),
-            plt.Line2D([], [], color=SEAM_COLOR, lw=1.2, label="Basin divide"),
+            plt.Line2D([], [], color=SEAM_COLOR, lw=1.2, ls="--", label="Basin divide"),
             plt.Line2D(
                 [],
                 [],
@@ -1070,7 +1076,7 @@ def simplify_figure():
                 )
                 ax.plot(*grid.centers.T, marker=".", color="0.2", ms=1.2, ls="none")
             ax.plot(*JOGGED_FAULT.T, color="0.2", lw=0.8, ls="--", marker="o", ms=2.5)
-            ax.plot(*simplified.T, color=FAULT_COLOR, lw=1.6)
+            ax.plot(*simplified.T, color=FAULT_COLOR, lw=1.6, ls="--")
             ax.set_aspect("equal")
             ax.set_xlim(window[0], window[1])
             ax.set_ylim(window[2], window[3])
@@ -1088,7 +1094,9 @@ def simplify_figure():
                 ms=2.5,
                 label="Given fault and its points",
             ),
-            plt.Line2D([], [], color=FAULT_COLOR, lw=1.6, label="Simplified fault"),
+            plt.Line2D(
+                [], [], color=FAULT_COLOR, lw=1.6, ls="--", label="Simplified fault"
+            ),
             plt.Line2D(
                 [], [], color="0.2", marker=".", ms=3, ls="none", label="Cell center"
             ),
