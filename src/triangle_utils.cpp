@@ -16,6 +16,8 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -1244,9 +1246,12 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
             const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
             std::vector<int> active;
             if (!idomain) active.assign(value_count, 1);
-            const std::filesystem::path target(path);
+            // the path is UTF-8, as Python's fsencode gives it on Windows
+            const std::string_view bytes(path);
+            const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
             std::filesystem::path partial = target;
             partial += ".partial";
+            try
             {
                 // a large buffer, since the file can be tens of gigabytes
                 std::vector<char> buffer(1 << 20);
@@ -1265,8 +1270,14 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
                 if (!output)
                     throw triangle_utils::Error(triangle_utils::message(
                         "the file ", partial.string(), " could not be written"));
+                std::filesystem::rename(partial, target);
             }
-            std::filesystem::rename(partial, target);
+            catch (...)
+            {
+                std::error_code ignored;
+                std::filesystem::remove(partial, ignored);
+                throw;
+            }
         });
 }
 

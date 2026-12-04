@@ -1650,8 +1650,9 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     for (const auto & segment : mesh.segments)
         segment_edges.insert(std::minmax(segment[0], segment[1]));
     // Triangle's neighbors (n switch), each opposite its corner
-    const auto neighbors =
-        mesh.neighbors.size() == mesh.triangles.size() ? mesh.neighbors : find_neighbors(mesh);
+    std::vector<std::array<int, 3>> found;
+    if (mesh.neighbors.size() != mesh.triangles.size()) found = find_neighbors(mesh);
+    const auto & neighbors = found.empty() ? mesh.neighbors : found;
     std::vector<bool> visited(mesh.triangles.size(), false);
     std::vector<std::size_t> stack;
     for (std::size_t first = 0; first < mesh.triangles.size(); first++)
