@@ -1510,6 +1510,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     if (options.maximum_area > 0.0) switches += "a" + switch_number(options.maximum_area);
     if (options.minimum_angle > 0.0) switches += "q" + switch_number(options.minimum_angle);
     if (options.conforming_delaunay) switches += "D";
+    if (!options.boundary_points) switches += "Y";
 
     // no vertex nearer a piece end or middle than its face's vertices, or
     // the face leaves the line there
@@ -1634,6 +1635,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
         std::string plain = "pzn";
         if (!regions.empty()) plain += "A";
         if (options.conforming_delaunay) plain += "D";
+        if (!options.boundary_points) plain += "Y";
         TriangleOutput second;
         run_triangle(plain, again, second);
         mesh = from_triangulateio(second.get());

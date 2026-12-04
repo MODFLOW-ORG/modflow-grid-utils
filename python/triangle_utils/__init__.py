@@ -27,6 +27,7 @@ from ._library import (
     GRID_POINTER,
     LAYERS_POINTER,
     MESH_POINTER,
+    NO_BOUNDARY_POINTS,
     OK,
     TriangleUtilsWarning,
     load,
@@ -482,8 +483,11 @@ def generate(
     minimum_angle=0.0,
     merge_distance=0.0,
     conforming_delaunay=False,
+    boundary_points=True,
 ):
-    """Mesh the geometry; a limit of 0 is no limit. Warns of each line, hole
+    """Mesh the geometry; a limit of 0 is no limit, and without
+    boundary_points no point is added on the boundary, which must then be
+    split as finely as the triangles need. Warns of each line, hole
     polygon, ring, and point outside the polygons or inside a hole,
     which the mesh leaves out, of hole polygons that cross the boundary or
     each other or lie inside one another, and of face lines and polygons
@@ -500,7 +504,8 @@ def generate(
                 maximum_area,
                 minimum_angle,
                 merge_distance,
-                int(conforming_delaunay),
+                int(conforming_delaunay)
+                + (0 if boundary_points else NO_BOUNDARY_POINTS),
                 ctypes.byref(mesh_handle),
             )
         )

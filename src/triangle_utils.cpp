@@ -767,7 +767,16 @@ int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double 
             options.maximum_area = maximum_area;
             options.minimum_angle = minimum_angle;
             options.merge_distance = merge_distance;
-            options.conforming_delaunay = conforming_delaunay != 0;
+            if (conforming_delaunay &
+                ~(TRIANGLE_UTILS_CONFORMING_DELAUNAY | TRIANGLE_UTILS_NO_BOUNDARY_POINTS))
+                throw ArgumentError(triangle_utils::message(
+                    "the meshing flags are ", conforming_delaunay, ", but they must be ",
+                    TRIANGLE_UTILS_CONFORMING_DELAUNAY, " (conforming Delaunay), ",
+                    TRIANGLE_UTILS_NO_BOUNDARY_POINTS, " (no boundary points), or both"));
+            options.conforming_delaunay =
+                (conforming_delaunay & TRIANGLE_UTILS_CONFORMING_DELAUNAY) != 0;
+            options.boundary_points =
+                (conforming_delaunay & TRIANGLE_UTILS_NO_BOUNDARY_POINTS) == 0;
             auto generated = std::make_unique<TriangleUtilsMesh>();
             generated->mesh = triangle_utils::generate_mesh(geometry->geometry, options);
             *mesh = generated.release();

@@ -5,6 +5,8 @@ Cases:
   - test_cells_sequence : cells kept as offsets and corners read by index,
                          negative index, slice, and iteration across blocks;
                          an index past the end is an IndexError.
+  - test_boundary_points : without boundary points, refining adds no point on
+                         a square's split boundary, and with them it does.
   - test_join          : two boxes meshed with the same seam vertices join
                          into one mesh with each seam vertex once and a
                          Voronoi grid, also within a merge distance, and no
@@ -909,3 +911,18 @@ def test_join():
     assert len(tu.join([]).vertices) == 0
     with pytest.raises(tu.Error, match="on one side only"):
         tu.join([left, box([(1, 0), (2, 0), (2, 1), (1, 1)])])
+
+
+def test_boundary_points():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)], spacing=20.0)
+    given = 20
+
+    def on_boundary(mesh):
+        x, y = mesh.vertices.T
+        return int(np.sum((x == 0) | (x == 100) | (y == 0) | (y == 100)))
+
+    kept = tu.generate(geometry, maximum_area=10.0, boundary_points=False)
+    assert on_boundary(kept) == given
+    added = tu.generate(geometry, maximum_area=10.0)
+    assert on_boundary(added) > given

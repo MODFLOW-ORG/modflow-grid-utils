@@ -306,8 +306,10 @@ int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
    angle under minimum_angle degrees (at most 34), each with no limit if 0;
    points closer than merge_distance, or than 1e-12 of the largest
    coordinate if that is larger, are merged, and a point that close to a
-   segment splits it; and every triangle is Delaunay if conforming_delaunay
-   is not 0, as a Voronoi grid needs. The mesh covers the polygons (or what
+   segment splits it. conforming_delaunay is TRIANGLE_UTILS_CONFORMING_DELAUNAY
+   for every triangle to be Delaunay, as a Voronoi grid needs, plus
+   TRIANGLE_UTILS_NO_BOUNDARY_POINTS for no point to be added on the boundary,
+   which must then be split as finely as the triangles need. The mesh covers the polygons (or what
    the segments enclose, without polygons), less everything inside a hole
    polygon, and has only the vertices its triangles use. Where segments
    repeat, including the pieces of split segments, the first one's marker is
@@ -317,6 +319,8 @@ int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
    polygons or inside a hole, for hole polygons that cross the boundary or
    each other or lie inside one another, and for each face line or polygon
    simplified. *mesh is NULL after a failure. */
+#define TRIANGLE_UTILS_CONFORMING_DELAUNAY 1
+#define TRIANGLE_UTILS_NO_BOUNDARY_POINTS 2
 int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double maximum_area,
                                  double minimum_angle, double merge_distance,
                                  int conforming_delaunay, TriangleUtilsMesh ** mesh);

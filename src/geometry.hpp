@@ -115,6 +115,9 @@ struct MeshOptions
     // whether every triangle is Delaunay (Triangle's D switch), as a Voronoi
     // grid needs
     bool conforming_delaunay = false;
+    // whether Triangle may add points on the boundary; without them (its Y
+    // switch) the boundary must be split as finely as the triangles need
+    bool boundary_points = true;
 };
 
 // Mesh the geometry. With face lines or polygons, the free vertices near them
