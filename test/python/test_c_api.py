@@ -66,6 +66,10 @@ Cases:
   - test_vertex_values : values at a square's corners give the plane's value
                          at each triangle's centroid; a wrong count is an
                          invalid argument.
+  - test_write_disv    : a grid writes a DISV file with its cells and the
+                         layer elevations; null pointers and a layer count
+                         below 1 are invalid arguments, and a missing
+                         directory is an error that leaves no file.
   - test_improve       : an interior vertex moves to the middle of a square
                          unless it is fixed; a bad smoothing and a null result
                          pointer are invalid arguments, and the result is null.
@@ -1224,6 +1228,44 @@ def test_vertex_values(library):
                 grid, mesh, 4, values, 2, None
             )
             assert status == INVALID_ARGUMENT
+        finally:
+            library.triangle_utils_grid_free(grid)
+    finally:
+        library.triangle_utils_mesh_free(mesh)
+
+
+def test_write_disv(library, tmp_path):
+    status, mesh = create_mesh(library, [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3])
+    assert status == OK
+    try:
+        grid = GRID_POINTER()
+        status = library.triangle_utils_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
+        assert status == OK
+        try:
+            top = (ctypes.c_double * 2)(1.0, 1.0)
+            bottoms = (ctypes.c_double * 2)(0.0, 0.0)
+            path = tmp_path / "grid.disv"
+            status = library.triangle_utils_grid_write_disv(
+                grid, bytes(path), 1, top, bottoms, None
+            )
+            assert status == OK
+            text = path.read_text()
+            assert "NCPL 2" in text.upper()
+            for arguments in (
+                (None, bytes(path), 1, top, bottoms, None),
+                (grid, None, 1, top, bottoms, None),
+                (grid, bytes(path), 1, None, bottoms, None),
+                (grid, bytes(path), 1, top, None, None),
+                (grid, bytes(path), 0, top, bottoms, None),
+            ):
+                status = library.triangle_utils_grid_write_disv(*arguments)
+                assert status == INVALID_ARGUMENT
+            missing = tmp_path / "missing" / "grid.disv"
+            status = library.triangle_utils_grid_write_disv(
+                grid, bytes(missing), 1, top, bottoms, None
+            )
+            assert status == ERROR
+            assert not (tmp_path / "missing").exists()
         finally:
             library.triangle_utils_grid_free(grid)
     finally:

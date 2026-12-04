@@ -7,6 +7,9 @@
 #include <ostream>
 #include <vector>
 
+#include <span>
+
+#include "grid.hpp"
 #include "mesh.hpp"
 
 namespace triangle_utils
@@ -70,6 +73,12 @@ struct GncFile
 // Write a MODFLOW 6 DISV file. Throws Error if a cell refers to a vertex
 // that does not exist or the counts do not match.
 void write_disv(std::ostream & output, const DisvFile & disv);
+
+// Write a DISV file of a grid's cells and their layers, with values of each
+// cell in each layer layer by layer; an empty idomain is all active.
+void write_disv(std::ostream & output, const Grid & grid, int layer_count,
+                std::span<const double> top, std::span<const double> bottoms,
+                std::span<const int> idomain);
 
 // Write a MODFLOW 6 DISU file, with each node's cell in VERTICES and CELL2D.
 // Throws Error if the counts do not match.

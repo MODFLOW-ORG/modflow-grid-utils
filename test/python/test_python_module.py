@@ -2,6 +2,9 @@
 Tests the Python module over the C API.
 
 Cases:
+  - test_cells_sequence : cells kept as offsets and corners read by index,
+                         negative index, slice, and iteration across blocks;
+                         an index past the end is an IndexError.
   - test_generate      : a square with a hole, a river, regions, and a well
                          meshes to the domain's area, with each region's
                          attribute and the well's area limit.
@@ -20,6 +23,11 @@ Cases:
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
                          raises Error.
+  - test_write_disv    : a grid written with two layers has its dimensions,
+                         vertices, and cells, with top, botm, and idomain as
+                         given, every cell active without idomain, from a
+                         grid of either kind of cells; a bad top raises
+                         ValueError and a bad path Error, leaving no file.
   - test_triangle_grid : a triangle grid has a cell per triangle with its
                          attributes; a bad center raises ValueError.
   - test_hybrid_grid   : the river's vertices, and those near it, get Voronoi
@@ -238,6 +246,38 @@ def test_voronoi():
     )
     with pytest.raises(tu.Error, match="over 90"):
         tu.voronoi(obtuse)
+
+
+def test_write_disv(tmp_path):
+    mesh = tu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    grid = tu.voronoi(mesh)
+    count = len(grid.cells)
+    path = tmp_path / "square.disv"
+    tu.write_disv(path, grid, 10.0, [0.0, np.linspace(-5.0, -4.0, count)], [1, 0])
+    text = path.read_text()
+    assert f"NLAY 2\n  NCPL {count}\n  NVERT {len(grid.vertices)}\n" in text
+    assert "TOP\n    CONSTANT 10\n" in text
+    assert "BOTM LAYERED\n    CONSTANT 0\n    INTERNAL\n      -5 " in text
+    assert "IDOMAIN LAYERED\n    CONSTANT 1\n    CONSTANT 0\n" in text
+    cell2d = text.split("BEGIN CELL2D\n")[1].split("END CELL2D")[0].splitlines()
+    assert len(cell2d) == count
+    first = cell2d[0].split()
+    assert int(first[0]) == 1 and int(first[3]) == len(grid.cells[0])
+    assert [int(v) - 1 for v in first[4:]] == grid.cells[0].tolist()
+    # a grid of a list of cells, as a caller builds it, without idomain
+    listed = tu.Grid(
+        grid.vertices, list(grid.cells), grid.centers, grid.sources, grid.attributes
+    )
+    tu.write_disv(path, listed, 10.0, 0.0)
+    assert "IDOMAIN LAYERED\n    CONSTANT 1\nEND GRIDDATA" in path.read_text()
+    with pytest.raises(ValueError):
+        tu.write_disv(path, grid, np.zeros(count + 1), 0.0)
+    missing = tmp_path / "missing" / "square.disv"
+    with pytest.raises(tu.Error, match="could not be opened"):
+        tu.write_disv(missing, grid, 10.0, 0.0)
+    assert not missing.parent.exists()
 
 
 def test_triangle_grid():
@@ -828,3 +868,17 @@ def test_warnings():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         tu.cells_along_line(grid, [(1, 1), (9, 9)])
+
+
+def test_cells_sequence(monkeypatch):
+    monkeypatch.setattr(tu, "CELL_BLOCK", 2)
+    offsets = np.array([0, 3, 7, 10, 13, 17])
+    corners = np.arange(17)
+    cells = tu.Cells(offsets, corners)
+    expected = [corners[offsets[i] : offsets[i + 1]] for i in range(5)]
+    assert len(cells) == 5
+    assert [c.tolist() for c in cells] == [c.tolist() for c in expected]
+    assert cells[-1].tolist() == expected[4].tolist()
+    assert [c.tolist() for c in cells[1:4]] == [c.tolist() for c in expected[1:4]]
+    with pytest.raises(IndexError):
+        cells[5]

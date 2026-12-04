@@ -56,6 +56,7 @@
     triangle_utils_grid_attribute_count;
     triangle_utils_grid_attributes;
     triangle_utils_grid_create;
+    triangle_utils_grid_write_disv;
     triangle_utils_grid_line_cells;
     triangle_utils_grid_segment_cells;
     triangle_utils_grid_line_cells_sides;

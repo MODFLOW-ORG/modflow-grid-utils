@@ -3,8 +3,11 @@
 #include "modflow_files.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <type_traits>
+#include <cstdlib>
+#include <cstdio>
 #include <cstddef>
-#include <limits>
 #include <span>
 
 #include "error.hpp"
@@ -18,7 +21,47 @@ namespace
 // values on each line of an INTERNAL array
 constexpr std::size_t VALUES_PER_LINE = 10;
 
-void check_cells(const GridCells & grid)
+// A number written in the fewest digits that read back to its value.
+template <typename T> struct Exact
+{
+    T value;
+};
+
+// Apple's library has floating point to_chars only from macOS 13.3, and the
+// wheel is built for older macOS
+#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) &&                                      \
+    __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 130300
+constexpr bool FLOAT_TO_CHARS = false;
+#else
+constexpr bool FLOAT_TO_CHARS = true;
+#endif
+
+template <typename T> std::ostream & operator<<(std::ostream & output, Exact<T> number)
+{
+    char text[32];
+    if constexpr (std::is_floating_point_v<T> && !FLOAT_TO_CHARS)
+    {
+        // the fewest of 15 to 17 significant digits that read back
+        for (const int digits : {15, 16, 17})
+        {
+            std::snprintf(text, sizeof text, "%.*g", digits, static_cast<double>(number.value));
+            if (static_cast<T>(std::strtod(text, nullptr)) == number.value) break;
+        }
+        return output << text;
+    }
+    else
+    {
+        const auto result = std::to_chars(text, text + sizeof text, number.value);
+        return output.write(text, result.ptr - text);
+    }
+}
+
+template <typename T> Exact<T> exact(T value)
+{
+    return {value};
+}
+
+template <typename G> void check_cells(const G & grid)
 {
     if (grid.centers.size() != grid.cells.size())
         throw Error(message("the grid has ", grid.cells.size(), " cells but ", grid.centers.size(),
@@ -37,32 +80,32 @@ void write_values(std::ostream & output, std::span<const T> values, T added = 0)
     if (!values.empty() &&
         std::all_of(values.begin(), values.end(), [&](T value) { return value == values[0]; }))
     {
-        output << "    CONSTANT " << values[0] + added << "\n";
+        output << "    CONSTANT " << exact<T>(values[0] + added) << "\n";
         return;
     }
     output << "    INTERNAL\n";
     for (std::size_t i = 0; i < values.size(); i++)
-        output << (i % VALUES_PER_LINE == 0 ? "      " : " ") << values[i] + added
+        output << (i % VALUES_PER_LINE == 0 ? "      " : " ") << exact<T>(values[i] + added)
                << (i % VALUES_PER_LINE == VALUES_PER_LINE - 1 || i + 1 == values.size() ? "\n"
                                                                                         : "");
 }
 
-void write_vertices(std::ostream & output, const GridCells & grid)
+template <typename G> void write_vertices(std::ostream & output, const G & grid)
 {
     output << "BEGIN VERTICES\n";
     for (std::size_t vertex = 0; vertex < grid.vertices.size(); vertex++)
-        output << "  " << vertex + 1 << " " << grid.vertices[vertex].x << " "
-               << grid.vertices[vertex].y << "\n";
+        output << "  " << exact(vertex + 1) << " " << exact(grid.vertices[vertex].x) << " "
+               << exact(grid.vertices[vertex].y) << "\n";
     output << "END VERTICES\n\n";
 }
 
 // Write the CELL2D line of a cell, numbered number.
-void write_cell2d(std::ostream & output, const GridCells & grid, std::size_t number,
-                  std::size_t cell)
+template <typename G>
+void write_cell2d(std::ostream & output, const G & grid, std::size_t number, std::size_t cell)
 {
-    output << "  " << number << " " << grid.centers[cell].x << " " << grid.centers[cell].y << " "
-           << grid.cells[cell].size();
-    for (const int vertex : grid.cells[cell]) output << " " << vertex + 1;
+    output << "  " << exact(number) << " " << exact(grid.centers[cell].x) << " "
+           << exact(grid.centers[cell].y) << " " << exact(grid.cells[cell].size());
+    for (const int vertex : grid.cells[cell]) output << " " << exact(vertex + 1);
     output << "\n";
 }
 
@@ -95,52 +138,73 @@ void write_usg_values(std::ostream & output, std::span<const T> values, T added 
     if (!values.empty() &&
         std::all_of(values.begin(), values.end(), [&](T value) { return value == values[0]; }))
     {
-        output << "CONSTANT " << values[0] + added << "\n";
+        output << "CONSTANT " << exact<T>(values[0] + added) << "\n";
         return;
     }
     output << "INTERNAL 1 (FREE) -1\n";
     for (std::size_t i = 0; i < values.size(); i++)
-        output << (i % VALUES_PER_LINE == 0 ? "" : " ") << values[i] + added
+        output << (i % VALUES_PER_LINE == 0 ? "" : " ") << exact<T>(values[i] + added)
                << (i % VALUES_PER_LINE == VALUES_PER_LINE - 1 || i + 1 == values.size() ? "\n"
                                                                                         : "");
 }
 
 } // namespace
 
-void write_disv(std::ostream & output, const DisvFile & disv)
+namespace
 {
-    check_cells(disv.grid);
-    const std::size_t cell_count = disv.grid.cells.size();
-    const std::size_t value_count = static_cast<std::size_t>(disv.layer_count) * cell_count;
-    if (disv.layer_count < 1 || disv.top.size() != cell_count ||
-        disv.bottoms.size() != value_count || disv.idomain.size() != value_count)
-        throw Error(message("the DISV values do not match ", disv.layer_count, " layers of ",
-                            cell_count, " cells"));
-    output.precision(std::numeric_limits<double>::max_digits10);
+
+template <typename G>
+void write_disv_of(std::ostream & output, const G & grid, int layer_count,
+                   std::span<const double> top, std::span<const double> bottoms,
+                   std::span<const int> idomain)
+{
+    check_cells(grid);
+    const std::size_t cell_count = grid.cells.size();
+    const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
+    if (layer_count < 1 || top.size() != cell_count || bottoms.size() != value_count ||
+        (!idomain.empty() && idomain.size() != value_count))
+        throw Error(message("the DISV values do not match ", layer_count, " layers of ", cell_count,
+                            " cells"));
     output << "# MODFLOW 6 DISV written by triangle-utils\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
-           << "  NLAY " << disv.layer_count << "\n"
+           << "  NLAY " << layer_count << "\n"
            << "  NCPL " << cell_count << "\n"
-           << "  NVERT " << disv.grid.vertices.size() << "\n"
+           << "  NVERT " << grid.vertices.size() << "\n"
            << "END DIMENSIONS\n\n"
            << "BEGIN GRIDDATA\n"
            << "  TOP\n";
-    write_values<double>(output, disv.top);
+    write_values<double>(output, top);
     output << "  BOTM LAYERED\n";
-    for (std::size_t layer = 0; layer < static_cast<std::size_t>(disv.layer_count); layer++)
-        write_values<double>(output,
-                             std::span(disv.bottoms).subspan(layer * cell_count, cell_count));
+    for (std::size_t layer = 0; layer < static_cast<std::size_t>(layer_count); layer++)
+        write_values<double>(output, bottoms.subspan(layer * cell_count, cell_count));
     output << "  IDOMAIN LAYERED\n";
-    for (std::size_t layer = 0; layer < static_cast<std::size_t>(disv.layer_count); layer++)
-        write_values<int>(output, std::span(disv.idomain).subspan(layer * cell_count, cell_count));
+    for (std::size_t layer = 0; layer < static_cast<std::size_t>(layer_count); layer++)
+        if (idomain.empty())
+            output << "    CONSTANT 1\n";
+        else
+            write_values<int>(output, idomain.subspan(layer * cell_count, cell_count));
     output << "END GRIDDATA\n\n";
-    write_vertices(output, disv.grid);
+    write_vertices(output, grid);
     output << "BEGIN CELL2D\n";
     for (std::size_t cell = 0; cell < cell_count; cell++)
-        write_cell2d(output, disv.grid, cell + 1, cell);
+        write_cell2d(output, grid, cell + 1, cell);
     output << "END CELL2D\n";
     if (!output) throw Error("the DISV file could not be written");
+}
+
+} // namespace
+
+void write_disv(std::ostream & output, const DisvFile & disv)
+{
+    write_disv_of(output, disv.grid, disv.layer_count, disv.top, disv.bottoms, disv.idomain);
+}
+
+void write_disv(std::ostream & output, const Grid & grid, int layer_count,
+                std::span<const double> top, std::span<const double> bottoms,
+                std::span<const int> idomain)
+{
+    write_disv_of(output, grid, layer_count, top, bottoms, idomain);
 }
 
 void write_disu(std::ostream & output, const DisuFile & disu)
@@ -153,7 +217,6 @@ void write_disu(std::ostream & output, const DisuFile & disu)
     for (std::size_t node = 0; node < node_count; node++)
         iac[node] = disu.offsets[node + 1] - disu.offsets[node];
 
-    output.precision(std::numeric_limits<double>::max_digits10);
     output << "# MODFLOW 6 DISU written by triangle-utils, " << disu.layer_count << " layers of "
            << cell_count << " cells\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
@@ -220,7 +283,6 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
                 disu.directions[c] == 1 ? disu.widths[c] * mean_thickness : disu.widths[c];
         }
 
-    output.precision(std::numeric_limits<double>::max_digits10);
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a
     // connection to a later layer is vertical
     output << "# MODFLOW-USG DISU written by triangle-utils, " << disu.layer_count << " layers of "
@@ -272,7 +334,7 @@ void write_gnc_row(std::ostream & output, const GncFile & gnc, std::size_t row)
     const std::size_t size = static_cast<std::size_t>(gnc.cellid_size);
     for (std::size_t i = 0; i < 4 * size; i++)
         output << (i == 0 ? "" : " ") << gnc.cellids[4 * size * row + i] + 1;
-    output << " " << gnc.weights[2 * row] << " " << gnc.weights[2 * row + 1] << "\n";
+    output << " " << exact(gnc.weights[2 * row]) << " " << exact(gnc.weights[2 * row + 1]) << "\n";
 }
 
 } // namespace
@@ -280,7 +342,6 @@ void write_gnc_row(std::ostream & output, const GncFile & gnc, std::size_t row)
 void write_gnc(std::ostream & output, const GncFile & gnc)
 {
     const std::size_t count = ghost_node_count(gnc);
-    output.precision(std::numeric_limits<double>::max_digits10);
     output << "# MODFLOW 6 GNC written by triangle-utils, " << count << " ghost nodes\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n  NUMGNC " << count << "\n  NUMALPHAJ 2\nEND DIMENSIONS\n\n"
@@ -298,7 +359,6 @@ void write_usg_gnc(std::ostream & output, const GncFile & gnc)
 {
     const std::size_t count = ghost_node_count(gnc);
     if (gnc.cellid_size != 1) throw Error("MODFLOW-USG ghost nodes need DISU nodes");
-    output.precision(std::numeric_limits<double>::max_digits10);
     // NPGNCn MXGNn NGNCNPn MXADJn I2Kn ISYMGNCn IFLALPHAn: no parameters, two
     // contributing nodes, and the implicit form
     output << "# MODFLOW-USG GNC written by triangle-utils, " << count << " ghost nodes\n"

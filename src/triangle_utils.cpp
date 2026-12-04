@@ -7,12 +7,17 @@
 #include <cstddef>
 #include <cstring>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <new>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -25,6 +30,7 @@
 #include "improve.hpp"
 #include "layers.hpp"
 #include "mesh.hpp"
+#include "modflow_files.hpp"
 #include "refine.hpp"
 #include "shapefile.hpp"
 
@@ -1219,6 +1225,56 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
             created->grid.sources.assign(static_cast<std::size_t>(cell_count), -1);
             triangle_utils::check_grid(created->grid);
             *grid = created.release();
+        });
+}
+
+int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * path,
+                                   int layer_count, const double * top, const double * bottoms,
+                                   const int * idomain)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            check_pointer(path, "path");
+            check_pointer(top, "top");
+            check_pointer(bottoms, "bottoms");
+            if (layer_count < 1)
+                throw ArgumentError(triangle_utils::message("the layer count is ", layer_count,
+                                                            ", but it must be at least 1"));
+            const std::size_t cell_count = grid->grid.cells.size();
+            const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
+            // the path is UTF-8, as Python's fsencode gives it on Windows
+            const std::string_view bytes(path);
+            const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
+            std::filesystem::path partial = target;
+            partial += ".partial";
+            try
+            {
+                // a large buffer, since the file can be tens of gigabytes
+                std::vector<char> buffer(1 << 20);
+                std::ofstream output;
+                output.rdbuf()->pubsetbuf(buffer.data(),
+                                          static_cast<std::streamsize>(buffer.size()));
+                output.open(partial, std::ios::binary);
+                if (!output)
+                    throw triangle_utils::Error(
+                        triangle_utils::message("the file ", path, ".partial could not be opened"));
+                triangle_utils::write_disv(
+                    output, grid->grid, layer_count, {top, cell_count}, {bottoms, value_count},
+                    idomain ? std::span<const int>(idomain, value_count) : std::span<const int>());
+                output.close();
+                if (!output)
+                    throw triangle_utils::Error(triangle_utils::message(
+                        "the file ", path, ".partial could not be written"));
+                std::filesystem::rename(partial, target);
+            }
+            catch (...)
+            {
+                std::error_code ignored;
+                std::filesystem::remove(partial, ignored);
+                throw;
+            }
         });
 }
 

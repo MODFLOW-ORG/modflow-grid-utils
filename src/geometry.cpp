@@ -1644,10 +1644,22 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
     // triangles inside a hole polygon or outside every polygon
     std::vector<bool> keep(mesh.triangles.size(), true);
     bool removes = false;
-    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+    // the polygons' edges are segments, so one triangle tests each patch the
+    // segments enclose, and the rest of the patch is reached across edges
+    std::set<std::pair<int, int>> segment_edges;
+    for (const auto & segment : mesh.segments)
+        segment_edges.insert(std::minmax(segment[0], segment[1]));
+    // Triangle's neighbors (n switch), each opposite its corner
+    std::vector<std::array<int, 3>> found;
+    if (mesh.neighbors.size() != mesh.triangles.size()) found = find_neighbors(mesh);
+    const auto & neighbors = found.empty() ? mesh.neighbors : found;
+    std::vector<bool> visited(mesh.triangles.size(), false);
+    std::vector<std::size_t> stack;
+    for (std::size_t first = 0; first < mesh.triangles.size(); first++)
     {
+        if (visited[first]) continue;
         Point center;
-        for (const int corner : mesh.triangles[triangle])
+        for (const int corner : mesh.triangles[first])
         {
             center.x += mesh.vertices[corner].x / 3.0;
             center.y += mesh.vertices[corner].y / 3.0;
@@ -1658,8 +1670,25 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options)
             in_domain = in_domain || inside(center, polygon.points);
         for (const Chain & hole : geometry.hole_polygons)
             in_domain = in_domain && !inside(center, hole.points);
-        keep[triangle] = in_domain;
         removes = removes || !in_domain;
+        visited[first] = true;
+        stack.push_back(first);
+        while (!stack.empty())
+        {
+            const std::size_t triangle = stack.back();
+            stack.pop_back();
+            keep[triangle] = in_domain;
+            const auto & corners = mesh.triangles[triangle];
+            for (int k = 0; k < 3; k++)
+            {
+                const int neighbor = neighbors[triangle][k];
+                if (neighbor < 0 || visited[static_cast<std::size_t>(neighbor)]) continue;
+                if (segment_edges.count(std::minmax(corners[(k + 1) % 3], corners[(k + 2) % 3])))
+                    continue;
+                visited[static_cast<std::size_t>(neighbor)] = true;
+                stack.push_back(static_cast<std::size_t>(neighbor));
+            }
+        }
     }
     // also drop vertices no triangle uses, such as points outside the domain
     std::vector<bool> used(mesh.vertices.size(), false);

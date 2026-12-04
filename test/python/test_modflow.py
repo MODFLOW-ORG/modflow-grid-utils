@@ -10,6 +10,9 @@ Cases:
                          package, gives the linear head.
   - test_disv_file_runs : the DISV file the disv command writes, run in place
                          of FloPy's, gives the linear head.
+  - test_write_disv_runs : the DISV file the Python module's write_disv
+                         writes, run in place of FloPy's, gives the linear
+                         head.
   - test_disu_runs     : the Voronoi grid in DISU, with its connections, gives
                          the linear head and the uniform specific discharge,
                          as in DISV.
@@ -197,6 +200,23 @@ def test_disv_file_runs(tmp_path):
     workspace = tmp_path / "model"
     centers, heads, _ = run_model(
         workspace, vertices, cell2d, disv_file=f"{base}.1.disv"
+    )
+    check_linear(centers, heads)
+
+
+def test_write_disv_runs(tmp_path):
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
+    mesh = tu.generate(
+        geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
+    )
+    grid = tu.voronoi(mesh)
+    tu.write_disv(tmp_path / "grid.disv", grid, 1.0, 0.0)
+    centers, heads, _ = run_model(
+        tmp_path / "model",
+        grid.disv_vertices(),
+        grid.disv_cell2d(),
+        disv_file=tmp_path / "grid.disv",
     )
     check_linear(centers, heads)
 
