@@ -2,11 +2,14 @@
 // with one copy of each seam vertex and segment and neighbors across the
 // seam; a seam vertex on one side only, two vertices of one mesh that
 // would become one, overlapping meshes, different attribute counts, and an
-// edge that is not Delaunay are errors; no meshes join into none, three
-// meshes meet at a point, and markers, attributes, area limits, and fixed
-// vertices carry over.
+// edge that is not Delaunay are errors, as are coordinates not finite or too
+// large for the merge distance; no meshes join into none, three meshes meet
+// at a point, vertices of negative coordinates merge within the distance, a
+// boundary edge shorter than it is not a seam, and markers, attributes, area
+// limits, and fixed vertices carry over.
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -201,4 +204,34 @@ TEST(Join, KeepsValues)
         if (joined.vertices[ends[0]].x == 1.0 && joined.vertices[ends[1]].x == 1.0)
             EXPECT_EQ(joined.segment_markers[segment], 3);
     }
+}
+
+TEST(Join, NegativeCoordinatesWithinDistance)
+{
+    // the squares left of x = 0, their shared corners 1e-7 apart across a
+    // cell boundary of the 1e-6 search
+    const Mesh left = square(-2.0, false, false, 1);
+    Mesh right = square(-1.0, false, false, 1);
+    for (Point & vertex : right.vertices)
+        if (vertex.x == -1.0) vertex.x -= 1e-7;
+    const Mesh joined = join_meshes({&left, &right}, 1e-6);
+    EXPECT_EQ(joined.vertices.size(), 8u);
+}
+
+TEST(Join, ShortBoundaryEdge)
+{
+    // a boundary edge shorter than the merge distance is not a seam
+    Mesh mesh;
+    mesh.vertices = {{0.0, 0.0}, {1.0, 0.0}, {1.0, 0.01}, {0.0, 1.0}};
+    mesh.triangles = {{0, 1, 2}, {0, 2, 3}};
+    EXPECT_NO_THROW(join_meshes({&mesh}, 0.05));
+}
+
+TEST(Join, BadCoordinates)
+{
+    Mesh mesh = square(0.0, false, false, 1);
+    mesh.vertices.push_back({std::nan(""), 0.0});
+    EXPECT_NE(error_of({&mesh}, 0.0).find("finite"), std::string::npos);
+    const Mesh far = square(5e6, false, false, 1);
+    EXPECT_NE(error_of({&far}, 1e-13).find("too small"), std::string::npos);
 }

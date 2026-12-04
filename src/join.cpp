@@ -132,8 +132,14 @@ void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
                     std::max(p.x, q.x) + merge_distance, std::max(p.y, q.y) + merge_distance,
                     [&](std::size_t vertex)
                     {
-                        if (static_cast<int>(vertex) == a || static_cast<int>(vertex) == b) return;
+                        const int v = static_cast<int>(vertex);
+                        if (v == a || v == b) return;
                         const Point & point = mesh.vertices[vertex];
+                        // near an end, as the far end of a short boundary
+                        // edge beside this one is
+                        if (std::hypot(point.x - p.x, point.y - p.y) <= merge_distance ||
+                            std::hypot(point.x - q.x, point.y - q.y) <= merge_distance)
+                            return;
                         if (distance_to_segment(point, p, q) <= merge_distance)
                             throw Error(message("the seam has vertex ", vertex, " at (", point.x,
                                                 ", ", point.y,
@@ -147,7 +153,7 @@ void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
 
 Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance)
 {
-    if (!(merge_distance >= 0.0))
+    if (!(merge_distance >= 0.0 && std::isfinite(merge_distance)))
         throw Error(
             message("the merge distance is ", merge_distance, ", but it must be 0 or more"));
     for (const Mesh * mesh : meshes)
@@ -156,6 +162,20 @@ Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance
         check_sizes(*mesh);
         check_triangles(*mesh);
     }
+    // finite coordinates, and cells of the merge distance that fit an int64
+    double largest = 0.0;
+    for (const Mesh * mesh : meshes)
+        for (const Point & point : mesh->vertices)
+        {
+            if (!std::isfinite(point.x) || !std::isfinite(point.y))
+                throw Error(message("a mesh to join has a vertex at (", point.x, ", ", point.y,
+                                    "), but its coordinates must be finite"));
+            largest = std::max({largest, std::abs(point.x), std::abs(point.y)});
+        }
+    // 1e18 cells, under the 9.2e18 an int64 holds
+    if (merge_distance > 0.0 && largest / merge_distance > 1e18)
+        throw Error(message("the merge distance is ", merge_distance,
+                            ", too small for coordinates as large as ", largest));
     Mesh joined;
     if (meshes.empty()) return joined;
     joined.triangle_attribute_count = meshes[0]->triangle_attribute_count;
@@ -392,7 +412,8 @@ Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance
                 throw Error(message("the joined mesh is not Delaunay: the angles opposite the "
                                     "edge from (",
                                     v[a].x, ", ", v[a].y, ") to (", v[b].x, ", ", v[b].y,
-                                    ") sum to ", sum, " degrees"));
+                                    ") sum to ", sum,
+                                    " degrees; the meshes must be conforming Delaunay"));
         }
     return joined;
 }

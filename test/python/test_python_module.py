@@ -7,8 +7,8 @@ Cases:
                          an index past the end is an IndexError.
   - test_join          : two boxes meshed with the same seam vertices join
                          into one mesh with each seam vertex once and a
-                         Voronoi grid; a seam vertex on one side only is an
-                         error.
+                         Voronoi grid, also within a merge distance; a seam
+                         vertex on one side only is an error.
   - test_generate      : a square with a hole, a river, regions, and a well
                          meshes to the domain's area, with each region's
                          attribute and the well's area limit.
@@ -900,5 +900,10 @@ def test_join():
     assert len(joined.vertices) == len(left.vertices) + len(right.vertices) - 3
     assert len(joined.triangles) == len(left.triangles) + len(right.triangles)
     assert len(tu.voronoi(joined).cells) == len(joined.vertices)
+    # within a merge distance, a seam a little off still joins
+    nudged = tu.Mesh(**{**vars(right), "vertices": right.vertices + 1e-9})
+    assert len(tu.join([left, nudged], merge_distance=1e-6).vertices) == len(
+        joined.vertices
+    )
     with pytest.raises(tu.Error, match="on one side only"):
         tu.join([left, box([(1, 0), (2, 0), (2, 1), (1, 1)])])
