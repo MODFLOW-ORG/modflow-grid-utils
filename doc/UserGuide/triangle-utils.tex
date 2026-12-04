@@ -145,6 +145,21 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
 
+\subsection*{Joining Meshes}
+
+A large model area can be meshed basin by basin and the meshes joined with \texttt{tu.join}, which makes one vertex of each pair of vertices of different meshes within a merge distance, 0 by default, and keeps each seam's segments once. The meshes must have the same vertices along each seam, and the joined mesh must be Delaunay, so the basins are meshed conforming Delaunay from the same densified seam; \texttt{tu.join} reports a seam vertex on one side only, overlapping meshes, and an edge that is not Delaunay. Triangle adds points on a seam to meet the area limit and minimum angle, and each such point is given to the basin on the other side and both are meshed again, until neither adds any. The script basins.py (appendix~\ref{appendix:listings}) divides a rectangle into a south and a north basin by a seam with a point every \joinspacing~m, \joingiven\ points in all, and joins their meshes:
+
+\excerpt{basins}{basins.py}
+
+\noindent Triangle adds \joinadded\ points on the seam, which take \joinrounds\ rounds of meshing to settle, and the meshes of \joinsouth\ and \joinnorth\ vertices join into one of \joinvertices\ vertices whose Voronoi grid has \joincells\ cells (fig.~\ref{fig:join}). The cells along the seam straddle it, as cells straddle a segment inside one mesh. Meshing one domain is usually faster than meshing its basins and exchanging points on the seams. For a subdomain of the conterminous United States meshed by its four HUC4 basins at a spacing of 250~m, the basins took 24 times as long as one mesh of the subdomain.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{join.pdf}
+  \caption{Two basins meshed separately and joined. \textit{A}, the meshes of the south and north basins, with the points Triangle added on their seam, given to both basins. \textit{B}, the Voronoi grid of the joined mesh}
+  \label{fig:join}
+\end{figure}
+
 \section{Refining a Mesh}
 
 Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from a model quantity, such as a hydraulic gradient from an earlier simulation.
@@ -494,7 +509,7 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, basins.py, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
 
 \subsection*{valley.py}
 
@@ -507,6 +522,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{valley\_files.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_files.py}
+
+\subsection*{basins.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{basins.py}
 
 \subsection*{uniform\_flow.py}
 

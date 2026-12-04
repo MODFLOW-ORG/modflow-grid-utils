@@ -25,6 +25,7 @@ from matplotlib.ticker import FuncFormatter
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 
+import basins  # noqa: E402
 import triangle_utils as tu  # noqa: E402
 import uniform_flow  # noqa: E402
 import well_flow  # noqa: E402
@@ -196,6 +197,7 @@ EXCERPTS = {
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
+    "basins": ("basins.py", "rounds = 0", "grid = tu.voronoi("),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -948,6 +950,78 @@ def junction_figure():
         save(fig, "junction.pdf")
         plt.close(fig)
     return {"junctionspacing": f"{JUNCTION_SPACING:g}"}
+
+
+# the colors of the south and north basins
+BASIN_COLORS = ("#e8e3d3", "#c6dbef")
+SEAM_COLOR = "#e31a1c"
+
+
+def join_figure():
+    """Two basins meshed separately, with the points exchanged on their seam,
+    and the Voronoi grid of the joined mesh."""
+    given = len(basins.x)
+    added = basins.seam[~np.isin(basins.seam[:, 0], basins.x)]
+    with styles.USGSMap():
+        fig, axes = plt.subplots(2, 1, figsize=(7.0, 8.2), layout="constrained")
+        ax = axes[0]
+        for mesh, color in zip(basins.meshes, BASIN_COLORS, strict=True):
+            ax.add_collection(
+                PolyCollection(
+                    mesh.vertices[mesh.triangles],
+                    facecolors=color,
+                    edgecolors="0.35",
+                    linewidths=0.3,
+                )
+            )
+        ax.plot(*basins.seam.T, color=SEAM_COLOR, lw=1.2)
+        ax.plot(*added.T, marker="o", color="black", ms=2.5, ls="none")
+        styles.heading(ax=ax, letter="A", heading="Basins meshed separately")
+        ax = axes[1]
+        ax.add_collection(
+            PolyCollection(
+                [basins.grid.vertices[cell] for cell in basins.grid.cells],
+                facecolors="none",
+                edgecolors="0.35",
+                linewidths=0.3,
+            )
+        )
+        ax.plot(*basins.seam.T, color=SEAM_COLOR, lw=1.2)
+        styles.heading(ax=ax, letter="B", heading="Voronoi grid of the joined mesh")
+        for ax in axes:
+            ax.set_aspect("equal")
+            ax.set_xlim(0.0, basins.LENGTH)
+            ax.set_ylim(0.0, basins.WIDTH)
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            styles.xlabel(ax=ax, label="x, in meters")
+            styles.ylabel(ax=ax, label="y, in meters")
+        handles = [
+            Patch(facecolor=BASIN_COLORS[0], edgecolor="0.35", label="South basin"),
+            Patch(facecolor=BASIN_COLORS[1], edgecolor="0.35", label="North basin"),
+            plt.Line2D([], [], color=SEAM_COLOR, lw=1.2, label="Seam"),
+            plt.Line2D(
+                [],
+                [],
+                color="black",
+                marker="o",
+                ms=3,
+                ls="none",
+                label="Point added on the seam",
+            ),
+        ]
+        explanation(fig, handles, columns=2)
+        save(fig, "join.pdf")
+        plt.close(fig)
+    return {
+        "joinspacing": f"{basins.SPACING:g}",
+        "joingiven": given,
+        "joinadded": len(added),
+        "joinrounds": basins.rounds,
+        "joinsouth": f"{len(basins.meshes[0].vertices):,}",
+        "joinnorth": f"{len(basins.meshes[1].vertices):,}",
+        "joinvertices": f"{len(basins.joined.vertices):,}",
+        "joincells": f"{len(basins.grid.cells):,}",
+    }
 
 
 # a fault digitized with a short jog, in a square, and the spacing of its
@@ -1850,6 +1924,7 @@ def main():
     jogged = simplify_figure()
     slanted = boundary_end_figure()
     junction = junction_figure()
+    joined = join_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -2038,6 +2113,7 @@ def main():
         **jogged,
         **slanted,
         **junction,
+        **joined,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",
