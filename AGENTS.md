@@ -38,6 +38,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `pixi run get-mf6-nightly`; MODFLOW-USG (`mfusg`) and
   MODFLOW-USG-Transport (`mfusgt`), which it also runs where installed:
   `pixi run get-mfusg`
+- **Check the grids in the MODFLOW programs** (a head linear in x and y on
+  each grid, holes, and interior boundaries, in each program installed;
+  `test_check_models.py` runs the same cases): print each case's head error
+  and run time with `pixi run check-models`, after `pixi run build`
 
 ## Repository orientation
 

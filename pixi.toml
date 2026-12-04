@@ -41,6 +41,9 @@ get-mf6-nightly = { cmd = "get-modflow :python --repo modflow6-nightly-build" }
 # and MODFLOW-USG (1.5.2) and MODFLOW-USG-Transport (2.8.1), which run the
 # MODFLOW-USG DISU files
 get-mfusg = { cmd = "get-modflow :python --subset mfusg,mfusgt --release-id 30.0" }
+# run the grids in the MODFLOW programs installed and print each case's head
+# error and run time, with the library and program pixi run build installs
+check-models = { cmd = "python test/python/model_checks.py", env = { PYTHONPATH = "python", TRIANGLE_UTILS_PROGRAM = "bin/triangle-utils" } }
 
 # tests built with the address and undefined behavior sanitizers; any error
 # they report fails the test, and so does a leak where the leak sanitizer runs

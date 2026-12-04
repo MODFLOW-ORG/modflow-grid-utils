@@ -1,0 +1,398 @@
+"""
+Run triangle-utils' grids in MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport.
+
+Each case fixes the heads of the cells on the domain's boundaries at a head
+that varies linearly in x and y, which a grid whose flow is calculated
+correctly gives exactly in every other cell. Run as a script (pixi run
+check-models), it prints the head error and run time of every case.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import triangle_utils as tu
+
+# the exact head, H0 + GX x + GY y, in a confined layer 1 thick with a
+# hydraulic conductivity of 1, so the specific discharge is (-GX, -GY)
+H0, GX, GY = 10.0, -0.1, -0.05
+# the largest head error of a case that represents the flow correctly; the
+# MODFLOW-USG programs save heads in single precision, 6e-8 relative
+TOLERANCE = {"mf6": 1e-6, "mfusg": 1e-5, "mfusgt": 1e-5}
+# the segment markers of the outer boundary, a hole's boundary, and the
+# interior boundaries
+OUTER, HOLE, INTERIOR = 1, 2, 3
+# the side of the square domains and of the lattice's triangle
+SIDE = 10.0
+# the triangles along each side of the lattice, and the largest move of
+# its interior vertices as a fraction of their spacing
+LATTICE_DIVISIONS = 12
+LATTICE_JITTER = 0.1
+
+
+def exact_head(points):
+    return H0 + GX * points[:, 0] + GY * points[:, 1]
+
+
+def square_geometry(name):
+    """A square, with a square hole ("hole") or with a polygon and a line
+    inside it ("interior")."""
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (SIDE, 0), (SIDE, SIDE), (0, SIDE)], marker=OUTER)
+    if name == "hole":
+        geometry.add_hole_polygon([(4, 4), (6, 4), (6, 6), (4, 6)], marker=HOLE)
+    elif name == "interior":
+        geometry.add_polygon([(3, 3), (7, 3), (7, 7), (3, 7)], marker=INTERIOR)
+        geometry.add_line([(1, 8), (9, 9)], marker=INTERIOR)
+    return geometry
+
+
+def lattice_geometry(name):
+    """An equilateral triangle meshed by a lattice of equilateral triangles
+    whose interior vertices are moved slightly, so every angle is acute and no
+    circumcenter is a centroid, with a triangular hole ("hole") or a line
+    along the lattice inside it ("interior")."""
+    n = LATTICE_DIVISIONS
+    spacing = SIDE / n
+    height = np.sqrt(3.0) / 2.0
+
+    def point(i, j):
+        # the lattice point i along the base and j up the rows
+        return np.array([spacing * (i + 0.5 * j), spacing * height * j])
+
+    # the hole, a lattice triangle of side 3, and the line, the row j = 8
+    hole = [(4, 2), (7, 2), (4, 5)]
+    in_hole = {(i, j) for i in range(4, 8) for j in range(2, 6) if i + j <= 9}
+    on_hole = {(i, j) for (i, j) in in_hole if i == 4 or j == 2 or i + j == 9}
+    on_line = {(i, 8) for i in range(n - 8 + 1)}
+    rng = np.random.default_rng(18)
+    boundary = [point(i, 0) for i in range(n)]
+    boundary += [point(n - j, j) for j in range(n)]
+    boundary += [point(0, n - j) for j in range(n)]
+    geometry = tu.Geometry()
+    geometry.add_polygon(boundary, marker=OUTER)
+    interior = []
+    for j in range(1, n):
+        for i in range(1, n - j):
+            if name == "hole" and (i, j) in in_hole - on_hole:
+                continue
+            fixed = (name == "hole" and (i, j) in on_hole) or (
+                name == "interior" and (i, j) in on_line
+            )
+            moved = point(i, j)
+            if not fixed:
+                moved = moved + LATTICE_JITTER * spacing * rng.uniform(-1, 1, 2)
+            interior.append(moved)
+    geometry.add_points(np.array(interior))
+    if name == "hole":
+        geometry.add_hole_polygon([point(i, j) for i, j in hole], marker=HOLE)
+    elif name == "interior":
+        geometry.add_line([point(0, 8), point(n - 8, 8)], marker=INTERIOR)
+    return geometry
+
+
+def build_grid(kind, geometry_name):
+    """The mesh and grid of a kind: "voronoi" of a conforming Delaunay mesh,
+    "centroid" of one refined and improved toward right triangles, or
+    "circumcenter" of the acute lattice."""
+    if kind == "circumcenter":
+        mesh = tu.generate(lattice_geometry(geometry_name))
+        if mesh.largest_angles().max() >= 90.0:
+            raise ValueError("the lattice has a triangle that is not acute")
+        return mesh, tu.triangle_grid(mesh, "circumcenter")
+    mesh = tu.generate(
+        square_geometry(geometry_name),
+        maximum_area=0.5,
+        minimum_angle=28,
+        conforming_delaunay=True,
+    )
+    if kind == "voronoi":
+        return mesh, tu.voronoi(mesh)
+    mesh = tu.refine(mesh, minimum_angle=28, maximum_angle=100)
+    mesh = tu.improve(mesh, maximum_angle=90)
+    return mesh, tu.triangle_grid(mesh, "centroid")
+
+
+def boundary_cells(grid, mesh):
+    """The cells on the outer boundary and a hole's boundary, if any."""
+    markers = [OUTER] + [HOLE] * bool((mesh.segment_markers == HOLE).any())
+    return np.unique(
+        np.concatenate(
+            [tu.cells_on_segments(grid, mesh, marker).cells for marker in markers]
+        )
+    )
+
+
+@dataclass
+class Result:
+    # the largest head error in the cells whose heads are not fixed
+    head_error: float
+    # the largest error in the specific discharge of those cells, or nan
+    # where the program does not report it
+    discharge_error: float
+    # the time the program took, in seconds
+    seconds: float
+
+
+def run_mf6(workspace, layers, fixed, discretization, correction):
+    """Run MODFLOW 6 on one layer with the cells in fixed at the exact head,
+    and correction "none", "gnc", or "xt3d"."""
+    import flopy
+
+    centers = layers.grid.centers
+    disu = discretization == "disu"
+    simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(
+        simulation,
+        outer_dvclose=1e-10,
+        inner_dvclose=1e-11,
+        rcloserecord=[1e-10, "strict"],
+        inner_maximum=1000,
+        # ghost nodes and XT3D make the matrix nonsymmetric
+        linear_acceleration="cg" if correction == "none" else "bicgstab",
+    )
+    model = flopy.mf6.ModflowGwf(simulation, modelname="check", save_flows=True)
+    if disu:
+        flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
+    else:
+        flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
+    flopy.mf6.ModflowGwfnpf(
+        model,
+        k=1.0,
+        save_specific_discharge=True,
+        xt3doptions=correction == "xt3d",
+    )
+    flopy.mf6.ModflowGwfic(model, strt=H0)
+    heads = exact_head(centers[fixed])
+    flopy.mf6.ModflowGwfchd(
+        model,
+        stress_period_data=[
+            [(cell,) if disu else (0, cell), head]
+            for cell, head in zip(fixed, heads, strict=True)
+        ],
+    )
+    if correction == "gnc":
+        gncdata = layers.ghost_nodes().gncdata(discretization)
+        flopy.mf6.ModflowGwfgnc(
+            model, numgnc=len(gncdata), numalphaj=2, gncdata=gncdata
+        )
+    flopy.mf6.ModflowGwfoc(
+        model,
+        head_filerecord="check.hds",
+        budget_filerecord="check.cbc",
+        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+    )
+    simulation.write_simulation(silent=True)
+    start = time.perf_counter()
+    success, _ = simulation.run_simulation(silent=True)
+    seconds = time.perf_counter() - start
+    if not success:
+        raise RuntimeError(f"mf6 did not terminate normally in {workspace}")
+    head = model.output.head().get_data().ravel()
+    discharge = model.output.budget().get_data(text="DATA-SPDIS")[0]
+    q = np.column_stack([discharge["qx"], discharge["qy"]])
+    free = np.setdiff1d(np.arange(len(centers)), fixed)
+    return Result(
+        np.abs(head[free] - exact_head(centers[free])).max(),
+        np.abs(q[free] - [-GX, -GY]).max(),
+        seconds,
+    )
+
+
+def write_mesh(base, mesh):
+    """Write a mesh to Triangle's .node and .ele files, numbered from 1."""
+    with open(f"{base}.node", "w") as file:
+        file.write(f"{len(mesh.vertices)} 2 0 0\n")
+        for number, (x, y) in enumerate(mesh.vertices, 1):
+            file.write(f"{number} {float(x)!r} {float(y)!r}\n")
+    with open(f"{base}.ele", "w") as file:
+        file.write(f"{len(mesh.triangles)} 3 0\n")
+        for number, corners in enumerate(mesh.triangles + 1, 1):
+            file.write(f"{number} {corners[0]} {corners[1]} {corners[2]}\n")
+
+
+def run_usg(workspace, mesh, layers, fixed, kind, correction, program_name):
+    """Run MODFLOW-USG or MODFLOW-USG-Transport on the DISU file, and with
+    correction "gnc" the GNC file, that the disu command writes for the mesh."""
+    import flopy
+
+    workspace.mkdir(parents=True, exist_ok=True)
+    base = str(workspace / "mesh")
+    write_mesh(base, mesh)
+    options = ["-g", kind, "-t", "1", "-b", "0", "-f", "usg", "-o", base]
+    if correction == "gnc":
+        options.append("-n")
+    subprocess.run(
+        [
+            os.environ.get("TRIANGLE_UTILS_PROGRAM", "triangle-utils"),
+            "disu",
+            *options,
+            base,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    d = layers.disu
+    cell_count = len(d.cells)
+    model = flopy.mfusg.MfUsg(
+        modelname="check", model_ws=workspace, exe_name=program_name, structured=False
+    )
+    # replaced by the files; FloPy needs them for the other packages
+    flopy.mfusg.MfUsgDisU(
+        model,
+        nodes=cell_count,
+        nlay=1,
+        njag=len(d.ja),
+        nodelay=[cell_count],
+        top=[d.top],
+        bot=[d.bot],
+        area=[d.area],
+        iac=d.iac,
+        ja=d.ja,
+        cl12=d.cl12,
+        fahl=d.hwva,
+    )
+    if correction == "gnc":
+        flopy.mfusg.MfUsgGnc(
+            model, numgnc=1, numalphaj=2, gncdata=[(0, 1, 0, 1, 0.0, 0.0)]
+        )
+    centers = layers.grid.centers
+    ibound = np.ones(cell_count, dtype=int)
+    ibound[fixed] = -1
+    strt = np.full(cell_count, H0)
+    strt[fixed] = exact_head(centers[fixed])
+    flopy.mfusg.MfUsgBas(model, ibound=[ibound], strt=[strt], structured=False)
+    flopy.mfusg.MfUsgLpf(model, hk=1.0)
+    flopy.mfusg.MfUsgSms(
+        model,
+        hclose=1e-10,
+        hiclose=1e-11,
+        mxiter=100,
+        iter1=2000,
+        linmeth=2,
+        rclosepcgu=1e-10,
+    )
+    flopy.modflow.ModflowOc(model, stress_period_data={(0, 0): ["save head"]})
+    model.write_input()
+    shutil.copy(f"{base}.disu", workspace / "check.disu")
+    if correction == "gnc":
+        shutil.copy(f"{base}.gnc", workspace / "check.gnc")
+    start = time.perf_counter()
+    success, _ = model.run_model(silent=True)
+    seconds = time.perf_counter() - start
+    if not success:
+        raise RuntimeError(f"{program_name} did not terminate normally in {workspace}")
+    head = np.concatenate(flopy.utils.HeadUFile(workspace / "check.hds").get_data())
+    free = np.setdiff1d(np.arange(cell_count), fixed)
+    return Result(np.abs(head[free] - exact_head(centers[free])).max(), np.nan, seconds)
+
+
+# the grids, and the corrections each is run with: a triangle grid on
+# centroids needs ghost nodes or XT3D, and misses the head without them
+GRIDS = {
+    "voronoi": ("none",),
+    "circumcenter": ("none",),
+    "centroid": ("none", "gnc", "xt3d"),
+}
+GEOMETRIES = ("plain", "hole", "interior")
+# the program and discretization of each run
+PROGRAMS = (
+    ("mf6", "disv"),
+    ("mf6", "disu"),
+    ("mfusg", "disu"),
+    ("mfusgt", "disu"),
+)
+
+
+@dataclass(frozen=True)
+class Case:
+    kind: str
+    geometry: str
+    correction: str
+    program: str
+    discretization: str
+
+    @property
+    def name(self):
+        return "-".join(
+            [
+                self.kind,
+                self.geometry,
+                self.correction,
+                self.program,
+                self.discretization,
+            ]
+        )
+
+    @property
+    def expected(self):
+        """ "misses" for a triangle grid on centroids without correction,
+        "approximate" with XT3D, whose head is in error next to the fixed
+        heads, and "exact" otherwise."""
+        if self.kind == "centroid" and self.correction == "none":
+            return "misses"
+        if self.correction == "xt3d":
+            return "approximate"
+        return "exact"
+
+
+def cases():
+    """Every case; XT3D is MODFLOW 6's."""
+    return [
+        Case(kind, geometry, correction, program, discretization)
+        for kind, corrections in GRIDS.items()
+        for geometry in GEOMETRIES
+        for correction in corrections
+        for program, discretization in PROGRAMS
+        if not (correction == "xt3d" and program != "mf6")
+    ]
+
+
+def run_case(case, workspace):
+    """The result of a case, run in workspace."""
+    geometry = "" if case.geometry == "plain" else case.geometry
+    mesh, grid = build_grid(case.kind, geometry)
+    layers = tu.layer_grid(grid, 1.0, [0.0])
+    fixed = boundary_cells(grid, mesh)
+    if case.program == "mf6":
+        return run_mf6(workspace, layers, fixed, case.discretization, case.correction)
+    return run_usg(
+        workspace, mesh, layers, fixed, case.kind, case.correction, case.program
+    )
+
+
+def main():
+    print(
+        f"{'case':<40} {'cells':>6} {'head error':>11} {'discharge':>10} {'seconds':>8}"
+    )
+    failed = 0
+    with tempfile.TemporaryDirectory() as directory:
+        for case in cases():
+            if shutil.which(case.program) is None:
+                print(f"{case.name:<40} skipped, {case.program} is not installed")
+                continue
+            geometry = "" if case.geometry == "plain" else case.geometry
+            cell_count = len(build_grid(case.kind, geometry)[1].cells)
+            result = run_case(case, Path(directory) / case.name)
+            within = result.head_error < TOLERANCE[case.program]
+            passed = case.expected == "approximate" or within == (
+                case.expected == "exact"
+            )
+            failed += not passed
+            print(
+                f"{case.name:<40} {cell_count:>6} {result.head_error:>11.2e} "
+                f"{result.discharge_error:>10.2e} {result.seconds:>8.3f}"
+                + ("" if passed else "  FAILED")
+            )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
