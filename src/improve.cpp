@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <numeric>
 #include <set>
 #include <utility>
 #include <vector>
@@ -153,17 +154,37 @@ bool same_values(const Mesh & mesh, int first, int second)
 
 // Flip edges that are not segments until every one is locally Delaunay: the
 // two angles opposite it sum to at most 180 degrees.
-void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segments)
+void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segments,
+                      std::vector<std::array<int, 3>> & neighbors)
 {
     // each flip reduces the sum of the opposite angles below 180 degrees, so
     // the passes end; the limit guards against a mesh where they do not
     constexpr int MAX_PASSES = 10000;
+    // the neighbor of a triangle across the edge opposite its vertex
+    const auto across = [&](int triangle, int vertex)
+    {
+        const auto & corners = mesh.triangles[triangle];
+        for (int k = 0; k < 3; k++)
+            if (corners[k] == vertex) return neighbors[triangle][k];
+        return NO_NEIGHBOR;
+    };
+    // point an outer triangle's neighbor at a new triangle
+    const auto retarget = [&](int outer, int from, int to)
+    {
+        if (outer == NO_NEIGHBOR) return;
+        for (int & neighbor : neighbors[outer])
+            if (neighbor == from) neighbor = to;
+    };
+    // an edge whose two triangles did not change keeps its test, so a pass
+    // after the first checks only the triangles flipped and those beside them
+    std::vector<std::size_t> checked(mesh.triangles.size());
+    std::iota(checked.begin(), checked.end(), std::size_t{0});
+    std::vector<bool> changed(mesh.triangles.size(), false);
+    std::vector<std::size_t> flips;
     for (int pass = 0; pass < MAX_PASSES; pass++)
     {
-        const auto neighbors = find_neighbors(mesh);
-        std::vector<bool> changed(mesh.triangles.size(), false);
         bool flipped = false;
-        for (std::size_t first = 0; first < mesh.triangles.size(); first++)
+        for (const std::size_t first : checked)
         {
             for (int corner = 0; corner < 3 && !changed[first]; corner++)
             {
@@ -195,23 +216,45 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
                     over_limit(mesh, static_cast<int>(first), 0.5 * cross(v[d], v[b], v[c]),
                                larger))
                     continue;
+                const int first_index = static_cast<int>(first);
+                const int beside_ca = neighbors[first][(corner + 2) % 3];
+                const int beside_bc = neighbors[first][(corner + 1) % 3];
+                const int beside_ad = across(second, b);
+                const int beside_db = across(second, a);
                 one = {c, a, d};
                 other = {d, b, c};
+                neighbors[first] = {beside_ad, second, beside_ca};
+                neighbors[second] = {beside_bc, first_index, beside_db};
+                retarget(beside_ad, second, first_index);
+                retarget(beside_bc, first_index, second);
                 changed[first] = changed[second] = true;
+                flips.push_back(first);
+                flips.push_back(static_cast<std::size_t>(second));
                 flipped = true;
             }
         }
         if (!flipped) return;
+        checked.clear();
+        for (const std::size_t triangle : flips)
+        {
+            changed[triangle] = false;
+            checked.push_back(triangle);
+            for (const int neighbor : neighbors[triangle])
+                if (neighbor != NO_NEIGHBOR) checked.push_back(static_cast<std::size_t>(neighbor));
+        }
+        flips.clear();
+        std::sort(checked.begin(), checked.end());
+        checked.erase(std::unique(checked.begin(), checked.end()), checked.end());
     }
 }
 
-} // namespace
-
-CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped)
+// The centroid offsets, given the triangles around each vertex and the
+// boundary vertices.
+CentroidOffsets offsets_of(const Mesh & mesh, const std::vector<bool> & skipped,
+                           const std::vector<std::vector<int>> & around,
+                           const std::vector<bool> & boundary)
 {
     CentroidOffsets offsets;
-    const auto around = triangles_around(mesh);
-    const auto boundary = on_boundary(mesh);
     for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
     {
         if (boundary[vertex] || around[vertex].empty() || (!skipped.empty() && skipped[vertex]))
@@ -228,6 +271,13 @@ CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & sk
     }
     if (offsets.count > 0) offsets.mean /= offsets.count;
     return offsets;
+}
+
+} // namespace
+
+CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped)
+{
+    return offsets_of(mesh, skipped, triangles_around(mesh), on_boundary(mesh));
 }
 
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
@@ -279,8 +329,9 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     // the edges a Voronoi grid needs the angle opposite of at most 90 degrees,
     // so the circumcenter stays in the mesh: segments and the boundary
     std::set<std::pair<int, int>> constrained = segments;
+    // kept current as edges flip, since moving a vertex changes no neighbor
+    auto neighbors = find_neighbors(result);
     {
-        const auto neighbors = find_neighbors(result);
         for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
             for (int corner = 0; corner < 3; corner++)
                 if (neighbors[triangle][corner] == NO_NEIGHBOR)
@@ -312,13 +363,7 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
 
     for (int iteration = 0; iteration < options.iterations; iteration++)
     {
-        flip_to_delaunay(result, segments);
-        // the vertices that move, so fixed ones cannot keep it from stopping
-        if (voronoi)
-        {
-            const auto offsets = centroid_offsets(result, fixed);
-            if (offsets.count > 0 && offsets.mean <= options.tolerance) break;
-        }
+        flip_to_delaunay(result, segments, neighbors);
         // the triangles around each vertex, and the mean edge length
         std::vector<std::vector<int>> around(result.vertices.size());
         double total_length = 0.0;
@@ -334,6 +379,12 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             }
         }
         const double mean_length = total_length / (3.0 * result.triangles.size());
+        // the vertices that move, so fixed ones cannot keep it from stopping
+        if (voronoi)
+        {
+            const auto offsets = offsets_of(result, fixed, around, boundary);
+            if (offsets.count > 0 && offsets.mean <= options.tolerance) break;
+        }
 
         // the corners of the triangles with a constrained edge, so only a
         // vertex beside one looks for those edges
@@ -435,14 +486,14 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             Point goal;
             if (options.smoothing == Smoothing::LAPLACIAN)
             {
-                std::set<int> neighbors;
+                std::set<int> ring;
                 for (const int triangle : around[vertex])
                     for (const int corner : result.triangles[triangle])
-                        if (corner != static_cast<int>(vertex)) neighbors.insert(corner);
-                for (const int neighbor : neighbors)
+                        if (corner != static_cast<int>(vertex)) ring.insert(corner);
+                for (const int neighbor : ring)
                 {
-                    goal.x += result.vertices[neighbor].x / neighbors.size();
-                    goal.y += result.vertices[neighbor].y / neighbors.size();
+                    goal.x += result.vertices[neighbor].x / ring.size();
+                    goal.y += result.vertices[neighbor].y / ring.size();
                 }
             }
             else if (voronoi)
@@ -538,8 +589,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
         // Voronoi smoothing stops on the centroid offsets instead
         if (voronoi ? largest_move == 0.0 : largest_move <= options.tolerance * mean_length) break;
     }
-    flip_to_delaunay(result, segments);
-    result.neighbors = find_neighbors(result);
+    flip_to_delaunay(result, segments, neighbors);
+    result.neighbors = std::move(neighbors);
     return result;
 }
 
