@@ -1,8 +1,9 @@
 // Tests meshing geometry: the mesh covers the domain, follows every boundary
 // and line, carries region attributes and limits, and merges repeated points;
-// a face line or polygon with no spacing, a repeated point, or corners too
-// close together is an error, and a face line ends on the boundary at any
-// length.
+// a face line or polygon with no spacing, a repeated point, corners too close
+// together, or a divide's faces with a bad radius or corner, or a vertex near
+// a corner, is an error; a face line ends on the boundary at any length, and
+// without boundary points keeps the boundary's given points.
 
 #include <algorithm>
 #include <cmath>
@@ -330,6 +331,30 @@ TEST(Geometry, FaceLineEndsOnTheBoundaryAtAnyLength)
         // and the same line given from the edge, ending there first
         geometry.face_lines = {{{{0.0, 200.0}, {x, 200.0}}, 20.0}};
         EXPECT_NO_THROW(generate_mesh(geometry, options)) << x << " reversed";
+    }
+}
+
+TEST(Geometry, FaceLineWithoutBoundaryPointsKeepsTheBoundary)
+{
+    // refinement adds points near the face line, which the second pass
+    // removes; without boundary points the boundary keeps its given points
+    Geometry geometry;
+    geometry.polygons.push_back(
+        {{{0, 0}, {50, 0}, {100, 0}, {100, 50}, {100, 100}, {50, 100}, {0, 100}, {0, 50}}});
+    geometry.face_lines.push_back({{{30.0, 50.0}, {70.0, 50.0}}, 10.0});
+    const MeshOptions options{.maximum_area = 20.0,
+                              .minimum_angle = 20.0,
+                              .conforming_delaunay = true,
+                              .boundary_points = false};
+    const Mesh mesh = generate_mesh(geometry, options);
+    check_mesh(mesh, 100.0 * 100.0);
+    for (const Point & vertex : mesh.vertices)
+    {
+        if (vertex.x != 0.0 && vertex.x != 100.0 && vertex.y != 0.0 && vertex.y != 100.0) continue;
+        bool given = false;
+        for (const Point & point : geometry.polygons[0].points)
+            given = given || (point.x == vertex.x && point.y == vertex.y);
+        EXPECT_TRUE(given) << vertex.x << ", " << vertex.y;
     }
 }
 
@@ -743,6 +768,27 @@ TEST(Geometry, ErrorsGiveTheReason)
     EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
               "face line 0's spacing 1e-08 adds too many points");
     geometry.face_lines.clear();
+
+    // a divide's faces need a positive radius, a radius for each corner, and
+    // finite corners, and no vertex nearer a corner than its radius
+    geometry.divide_faces = {{{{40.0, 50.0}, {60.0, 50.0}}, 0.0, {{50.0, 50.0}}, {5.0}}};
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "divide face 0 has a radius of 0, but it must be positive");
+    geometry.divide_faces[0].radius = 5.0;
+    geometry.divide_faces[0].corner_radii.clear();
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "divide face 0 has 1 corners but 0 corner radii");
+    geometry.divide_faces[0].corner_radii = {5.0};
+    geometry.divide_faces[0].corners = {{HUGE_VAL, 50.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); }).find("not finite"),
+              std::string::npos);
+    geometry.divide_faces[0].corners = {{50.0, 50.0}};
+    geometry.points = {{51.0, 50.0}};
+    EXPECT_NE(error_message([&] { generate_mesh(geometry, {}); })
+                  .find("divide face 0 leaves the cell faces near (50, 50)"),
+              std::string::npos);
+    geometry.points.clear();
+    geometry.divide_faces.clear();
 
     // Triangle's own reason
     geometry.polygons.clear();

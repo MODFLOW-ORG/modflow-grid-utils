@@ -45,6 +45,17 @@ struct Ring
     int marker = 0;
 };
 
+// One basin's side of a divide whose faces a Voronoi grid follows, from
+// basin_geometries(): the divide as placed, the radius of its vertex pairs,
+// and the cell corners on it, each with the distance to its nearest vertices.
+struct DivideFaces
+{
+    std::vector<Point> line;
+    double radius = 0.0;
+    std::vector<Point> corners;
+    std::vector<double> corner_radii;
+};
+
 // What to mesh.
 struct Geometry
 {
@@ -67,6 +78,10 @@ struct Geometry
     // within about two spacings of another, a segment, or a point
     std::vector<Chain> face_lines;
     std::vector<Chain> face_polygons;
+    // divides meshed as face lines are after meshing, without vertex pairs of
+    // their own; meshing fails if a vertex comes nearer a corner than its
+    // radius
+    std::vector<DivideFaces> divide_faces;
 };
 
 // The kind of a feature read from a GIS.
@@ -115,6 +130,9 @@ struct MeshOptions
     // whether every triangle is Delaunay (Triangle's D switch), as a Voronoi
     // grid needs
     bool conforming_delaunay = false;
+    // whether Triangle may add points on the boundary; without them (its Y
+    // switch) the boundary must be split as finely as the triangles need
+    bool boundary_points = true;
 };
 
 // Mesh the geometry. With face lines or polygons, the free vertices near them
@@ -132,6 +150,18 @@ struct MeshOptions
 // if the geometry or options are not valid, Triangle cannot mesh them, or no
 // triangle is left.
 Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options);
+
+// A face line as placed: its points after simplification and turns at its
+// ends, and the radius of its vertex pairs.
+struct PlacedFaceLine
+{
+    std::vector<Point> points;
+    double radius = 0.0;
+};
+
+// Mesh the geometry as generate_mesh() does, and give each face line as placed.
+Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
+                   std::vector<PlacedFaceLine> & placed);
 
 // Add features to geometry: polygons, hole polygons, and lines with their
 // spacing and marker, and points as vertices, regions with their attribute

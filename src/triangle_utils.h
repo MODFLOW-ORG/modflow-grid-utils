@@ -249,6 +249,32 @@ int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x,
                                      double radius, int point_count, double attribute,
                                      double area_limit, int marker);
 
+/* Add the features of other geometry, such as a basin's from
+   triangle_utils_basin_geometries(). */
+int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
+                                         const TriangleUtilsGeometry * other);
+
+/* The geometry of each basin, to mesh with TRIANGLE_UTILS_NO_BOUNDARY_POINTS
+   and join so the divides lie on the faces of a Voronoi grid. Basin i is the
+   polygon of points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy,
+   with basin_markers[i]; divide j is the open line of points
+   divide_offsets[j] up to divide_offsets[j + 1] of divide_xy, with the
+   spacing of its vertex pairs. The basins cover one polygon without holes
+   and share their common edges point for point, and the divides run along
+   the edges two basins share. The cells along a divide are built in the
+   lowest-numbered basin beside it. The outer boundary has points only at the
+   smallest divide spacing, so the basins are meshed with a maximum area and
+   minimum angle triangles of that spacing can meet; finer triangles leave
+   those along the boundary larger than the maximum area and those beside
+   them with smaller angles. geometries has basin_count handles, each freed
+   with triangle_utils_geometry_free(); geometries[0..basin_count) are NULL
+   after a failure. */
+int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
+                                    const double * basin_xy, const int * basin_markers,
+                                    int divide_count, const int * divide_offsets,
+                                    const double * divide_xy, const double * divide_spacings,
+                                    TriangleUtilsGeometry ** geometries);
+
 /* Read the features of a shapefile (.shp, .shx, and .dbf), named with or
    without .shp: a feature for each part of its points, lines, and polygons,
    in their multi-part and Z and M forms, and multipatch rings, in the order
@@ -302,21 +328,27 @@ int triangle_utils_features_z(const TriangleUtilsFeatures * features, int featur
 int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
                                          const TriangleUtilsFeatures * features, int points);
 
+#define TRIANGLE_UTILS_CONFORMING_DELAUNAY 1
+#define TRIANGLE_UTILS_NO_BOUNDARY_POINTS 2
+
 /* Mesh the geometry. Triangles are at most maximum_area in area and have no
    angle under minimum_angle degrees (at most 34), each with no limit if 0;
    points closer than merge_distance, or than 1e-12 of the largest
    coordinate if that is larger, are merged, and a point that close to a
-   segment splits it; and every triangle is Delaunay if conforming_delaunay
-   is not 0, as a Voronoi grid needs. The mesh covers the polygons (or what
-   the segments enclose, without polygons), less everything inside a hole
-   polygon, and has only the vertices its triangles use. Where segments
-   repeat, including the pieces of split segments, the first one's marker is
-   kept, and segments with marker 0 on the mesh's boundary get marker 1, as
-   Triangle gives them. The mesh has neighbors and segments. A warning for
-   each line, hole polygon, ring, and point the mesh leaves out, outside the
-   polygons or inside a hole, for hole polygons that cross the boundary or
-   each other or lie inside one another, and for each face line or polygon
-   simplified. *mesh is NULL after a failure. */
+   segment splits it. conforming_delaunay is 0, or
+   TRIANGLE_UTILS_CONFORMING_DELAUNAY for every triangle to be Delaunay, as a
+   Voronoi grid needs, plus TRIANGLE_UTILS_NO_BOUNDARY_POINTS for no point to
+   be added on the boundary, which must then be split as finely as the
+   triangles need; other values are an error. The mesh covers the polygons
+   (or what the segments enclose, without polygons), less everything inside
+   a hole polygon, and has only the vertices its triangles use. Where
+   segments repeat, including the pieces of split segments, the first one's
+   marker is kept, and segments with marker 0 on the mesh's boundary get
+   marker 1, as Triangle gives them. The mesh has neighbors and segments. A
+   warning for each line, hole polygon, ring, and point the mesh leaves out,
+   outside the polygons or inside a hole, for hole polygons that cross the
+   boundary or each other or lie inside one another, and for each face line
+   or polygon simplified. *mesh is NULL after a failure. */
 int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double maximum_area,
                                  double minimum_angle, double merge_distance,
                                  int conforming_delaunay, TriangleUtilsMesh ** mesh);

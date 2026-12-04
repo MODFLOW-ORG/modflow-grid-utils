@@ -199,6 +199,11 @@ EXCERPTS = {
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
     "basins": ("basins.py", "def join_basins(", "grid = tu.voronoi("),
+    "basinfaces": (
+        "gallery.py",
+        "basin_rings = rings(",
+        "face_joined_grid =",
+    ),
     "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
     "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
 }
@@ -1043,17 +1048,19 @@ def join_figure():
 
 
 # the gallery's panels: the grid, its heading, and whether the fault is on
-# its faces; the last panel is left empty
+# its faces
 GALLERY_PANELS = {
     "A": ("triangle_cells", "Grid of triangles"),
     "B": ("voronoi_grid", "Voronoi grid"),
     "C": ("smoothed_grid", "Smoothed Voronoi grid"),
-    "D": ("hybrid", "Hybrid grid"),
-    "E": ("face_grid", "Fault and divides on faces"),
-    "F": ("joined_grid", "Basins joined"),
-    "G": ("ring_grid", "Refined around the well"),
+    "D": ("ring_grid", "Refined around the well"),
+    "E": ("hybrid", "Hybrid grid"),
+    "F": ("face_grid", "Fault and divides on faces"),
+    "G": ("joined_grid", "Basins joined"),
+    "H": ("face_joined_grid", "Basins joined, on faces"),
 }
-GALLERY_FACES = "E"
+# the panels whose fault is on cell faces
+GALLERY_FACES = ("F", "H")
 # the basins, shaded under the cells, and their colors
 GALLERY_BASINS = {
     "Northwest basin": [
@@ -1106,7 +1113,7 @@ def gallery_figure():
             for divide in gallery.DIVIDES:
                 ax.plot(*np.array(divide).T, color=SEAM_COLOR, lw=1.2, ls="--")
             fault = np.array(gallery.FAULT).T
-            if letter == GALLERY_FACES:
+            if letter in GALLERY_FACES:
                 ax.plot(*fault, color=FAULT_COLOR, lw=1.6, ls="--")
             else:
                 ax.plot(*fault, color=FAULT_COLOR, lw=1.2)
@@ -1122,12 +1129,11 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "EFG":
+            if letter in "FGH":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
             styles.heading(ax=ax, letter=letter, heading=heading)
-        axd["H"].set_axis_off()
         axd["key"].set_axis_off()
         handles = [
             Patch(
@@ -1147,7 +1153,7 @@ def gallery_figure():
             ),
             well_handle(),
         ]
-        # the explanation in the last cell, beside the empty panel
+        # the explanation in the last cell
         legend = axd["key"].legend(
             handles=handles,
             labels=[h.get_label() for h in handles],
@@ -1162,6 +1168,7 @@ def gallery_figure():
         "galleryside": f"{gallery.SIDE:,.0f}",
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
+        "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
     }
 
 

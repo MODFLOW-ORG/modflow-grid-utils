@@ -178,6 +178,13 @@ BASIN_FEATURES = [
     lambda g: g.add_line(FAULT, spacing=FEATURE_SPACING, marker=FAULT_MARKER),
     lambda g: g.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER),
 ]
+# the same, with the fault on cell faces, for the basins joined with their
+# divides on faces
+FACE_BASIN_FEATURES = [
+    BASIN_FEATURES[0],
+    lambda g: g.add_face_line(FAULT, FEATURE_SPACING),
+    BASIN_FEATURES[2],
+]
 DIVIDE_BASINS = [(0, 2), (0, 1), (1, 2)]
 
 
@@ -225,6 +232,31 @@ def join_basins(divides):
 divides = [densify(*divide) for divide in DIVIDES]
 basin_meshes, joined, settled, rounds = join_basins(divides)
 joined_grid = tu.voronoi(joined)
+
+# the basins joined with the divides on cell faces: each basin's geometry
+# from the basins, which share the divides' points, meshed without adding
+# points on its boundary
+basin_rings = rings([densify(*divide) for divide in DIVIDES])
+face_basins = tu.basin_geometries(
+    basin_rings,
+    DIVIDES,
+    SPACING,
+    markers=[BOUNDARY_MARKER] * len(basin_rings),
+)
+face_basin_meshes = []
+for geometry, add in zip(face_basins, FACE_BASIN_FEATURES, strict=True):
+    add(geometry)
+    face_basin_meshes.append(
+        tu.generate(
+            geometry,
+            maximum_area=MAXIMUM_AREA,
+            minimum_angle=MINIMUM_ANGLE,
+            conforming_delaunay=True,
+            boundary_points=False,
+        )
+    )
+face_joined = tu.join(face_basin_meshes)
+face_joined_grid = tu.voronoi(face_joined)
 
 # finer cells around the well, in a ring of smaller triangles
 ring_mesh = delaunay(square_geometry(ring=True))

@@ -28,7 +28,9 @@ Cases:
                    the well is smaller than the plain grid's, the three
                    basins join into a grid of a cell for each joined vertex,
                    and the face grid's faces run the length of the fault
-                   and each divide, from end to end.
+                   and each divide, from end to end, as the joined grid's
+                   faces do along each divide of the basins meshed from
+                   tu.basin_geometries.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -228,6 +230,7 @@ def test_gallery():
         "hybrid",
         "face_grid",
         "joined_grid",
+        "face_joined_grid",
         "ring_grid",
     ):
         assert len(gallery[name].cells) > 100, name
@@ -252,23 +255,28 @@ def test_gallery():
     meshes = gallery["basin_meshes"]
     assert len(joined.vertices) == sum(len(m.vertices) for m in meshes) - shared
     # the faces on each face line cover it, so its piece ends are corners
-    grid = gallery["face_grid"]
-    edges = {
-        (min(a, b), max(a, b))
-        for cell in grid.cells
-        for a, b in zip(cell, np.roll(cell, -1), strict=True)
-    }
-    edges = np.array(sorted(edges))
-    for line in [*gallery["DIVIDES"], gallery["FAULT"]]:
-        start, end = np.array(line, dtype=float)
-        step = end - start
+    # and the basins joined with the divides on faces have them the same way
+    faces = [
+        (gallery["face_grid"], [*gallery["DIVIDES"], gallery["FAULT"]]),
+        (gallery["face_joined_grid"], [*gallery["DIVIDES"], gallery["FAULT"]]),
+    ]
+    for grid, lines in faces:
+        edges = {
+            (min(a, b), max(a, b))
+            for cell in grid.cells
+            for a, b in zip(cell, np.roll(cell, -1), strict=True)
+        }
+        edges = np.array(sorted(edges))
+        for line in lines:
+            start, end = np.array(line, dtype=float)
+            step = end - start
 
-        def off(points, start=start, step=step):
-            along = np.clip((points - start) @ step / (step @ step), 0.0, 1.0)
-            return np.hypot(*(points - start - np.outer(along, step)).T)
+            def off(points, start=start, step=step):
+                along = np.clip((points - start) @ step / (step @ step), 0.0, 1.0)
+                return np.hypot(*(points - start - np.outer(along, step)).T)
 
-        a, b = grid.vertices[edges[:, 0]], grid.vertices[edges[:, 1]]
-        on = (off(a) < 1e-9) & (off(b) < 1e-9)
-        assert np.hypot(*(b - a)[on].T).sum() == pytest.approx(length(line))
-        for point in (start, end):
-            assert np.hypot(*(grid.vertices - point).T).min() < 1e-9
+            a, b = grid.vertices[edges[:, 0]], grid.vertices[edges[:, 1]]
+            on = (off(a) < 1e-9) & (off(b) < 1e-9)
+            assert np.hypot(*(b - a)[on].T).sum() == pytest.approx(length(line))
+            for point in (start, end):
+                assert np.hypot(*(grid.vertices - point).T).min() < 1e-9

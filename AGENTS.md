@@ -69,16 +69,16 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - `src/` — the core: `mesh.hpp` and `mesh.cpp` (the mesh type, its conversion
   to and from Triangle's `triangulateio`, `TriangleOutput`, which frees
   Triangle's output, and the property checks), `geometry.hpp` and `.cpp`
-  (meshes polygons, holes, regions, points, lines, and rings), `refine.hpp` and
-  `.cpp` (refines by area and angle), `improve.hpp` and `.cpp` (moves vertices
-  and flips edges), `grid.hpp` and `.cpp` (Voronoi, triangle, and hybrid
-  grids for DISV), `features.hpp` and `.cpp` (the cells of points, and along
-  a line or marked segments, and in layers of points and lines with
-  elevations),
-  `connections.hpp` and `.cpp` (the faces cells share, for DISU),
-  `layers.hpp` and `.cpp` (layers of a grid, their DISU nodes and
-  connections, and values at cell centers), `ghost_nodes.hpp` and `.cpp`
-  (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
+  (meshes polygons, holes, regions, points, lines, and rings), `basins.hpp`
+  and `.cpp` (the geometry of basins joined with their divides on cell faces),
+  `refine.hpp` and `.cpp` (refines by area and angle), `improve.hpp` and
+  `.cpp` (moves vertices and flips edges), `grid.hpp` and `.cpp` (Voronoi,
+  triangle, and hybrid grids for DISV), `features.hpp` and `.cpp` (the cells
+  of points, and along a line or marked segments, and in layers of points and
+  lines with elevations), `connections.hpp` and `.cpp` (the faces cells
+  share, for DISU), `layers.hpp` and `.cpp` (layers of a grid, their DISU
+  nodes and connections, and values at cell centers), `ghost_nodes.hpp` and
+  `.cpp` (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
   Triangle and throws its reason for an error), and `error.hpp` (the one
   error type it throws, and `message()`); the C API: `triangle_utils.h`,
