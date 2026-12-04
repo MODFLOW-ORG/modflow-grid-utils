@@ -1,8 +1,8 @@
 [wrap-file]
-directory = triangle-7890e2724586cb0c20a221afb403e9df7627a849
-source_url = https://github.com/MODFLOW-ORG/triangle/archive/7890e2724586cb0c20a221afb403e9df7627a849.tar.gz
-source_filename = triangle-7890e2724586cb0c20a221afb403e9df7627a849.tar.gz
-source_hash = bfbd2dd247f05e9f3ff81c20f7e2eccaa10e6407831f4b2f45373d3a5131888a
+directory = triangle-c0eee16a76f6edb2992beb25fddf050f30dd0fcf
+source_url = https://github.com/MODFLOW-ORG/triangle/archive/c0eee16a76f6edb2992beb25fddf050f30dd0fcf.tar.gz
+source_filename = triangle-c0eee16a76f6edb2992beb25fddf050f30dd0fcf.tar.gz
+source_hash = 41123e350451e8ebde149ed1494074a8a6537e67698d42fedbfca2d097e0902a
 
 [provide]
 dependency_names = triangle

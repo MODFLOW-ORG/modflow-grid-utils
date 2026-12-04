@@ -62,7 +62,7 @@ without a change: #86 (adding vertices raised the count of obtuse triangles).
 ## Triangle
 
 - Triangle is built from MODFLOW-ORG/triangle as a static subproject
-  (`subprojects/triangle.wrap`), now commit 7890e27 on Triangle's `main`
+  (`subprojects/triangle.wrap`), now commit c0eee16 on Triangle's `main`
   (after v1.6.2).
 - A Triangle change triangle-utils needs is a pull request to Triangle's
   `main`, with no Triangle release (#10). The wrap then points at that
@@ -85,6 +85,9 @@ without a change: #86 (adding vertices raised the count of obtuse triangles).
   - MODFLOW-ORG/triangle#63 (merged in #64, 7890e27): the exact
     arithmetic no longer reads past the end of an array, which stopped the
     sanitizer tests of #42; results and speed are unchanged.
+  - MODFLOW-ORG/triangle#65 (merged in #66, c0eee16): allocations of 4 GB
+    or more, from about 30 million input vertices, are no longer cut short,
+    which the CONUS grid of #109 needs.
 
 ## Decisions
 
