@@ -327,6 +327,9 @@ TEST(Geometry, FaceLineEndsOnTheBoundaryAtAnyLength)
         options.minimum_angle = 30.0;
         options.conforming_delaunay = true;
         EXPECT_NO_THROW(generate_mesh(geometry, options)) << x;
+        // and the same line given from the edge, ending there first
+        geometry.face_lines = {{{{0.0, 200.0}, {x, 200.0}}, 20.0}};
+        EXPECT_NO_THROW(generate_mesh(geometry, options)) << x << " reversed";
     }
 }
 
