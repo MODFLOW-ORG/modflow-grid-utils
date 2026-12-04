@@ -1057,9 +1057,10 @@ GALLERY_PANELS = {
     "E": ("hybrid", "Hybrid grid"),
     "F": ("face_grid", "Fault and divides on faces"),
     "G": ("joined_grid", "Basins joined"),
-    "H": ("face_joined_grid", "Basins joined, divides on faces"),
+    "H": ("face_joined_grid", "Basins joined, on faces"),
 }
-GALLERY_FACES = "F"
+# the panels whose fault is on cell faces
+GALLERY_FACES = ("F", "H")
 # the basins, shaded under the cells, and their colors
 GALLERY_BASINS = {
     "Northwest basin": [
@@ -1112,7 +1113,7 @@ def gallery_figure():
             for divide in gallery.DIVIDES:
                 ax.plot(*np.array(divide).T, color=SEAM_COLOR, lw=1.2, ls="--")
             fault = np.array(gallery.FAULT).T
-            if letter == GALLERY_FACES:
+            if letter in GALLERY_FACES:
                 ax.plot(*fault, color=FAULT_COLOR, lw=1.6, ls="--")
             else:
                 ax.plot(*fault, color=FAULT_COLOR, lw=1.2)

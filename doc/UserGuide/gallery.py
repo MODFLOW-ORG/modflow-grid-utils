@@ -178,6 +178,13 @@ BASIN_FEATURES = [
     lambda g: g.add_line(FAULT, spacing=FEATURE_SPACING, marker=FAULT_MARKER),
     lambda g: g.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER),
 ]
+# the same, with the fault on cell faces, for the basins joined with their
+# divides on faces
+FACE_BASIN_FEATURES = [
+    BASIN_FEATURES[0],
+    lambda g: g.add_face_line(FAULT, FEATURE_SPACING),
+    BASIN_FEATURES[2],
+]
 DIVIDE_BASINS = [(0, 2), (0, 1), (1, 2)]
 
 
@@ -237,7 +244,7 @@ face_basins = tu.basin_geometries(
     markers=[BOUNDARY_MARKER] * len(basin_rings),
 )
 face_basin_meshes = []
-for geometry, add in zip(face_basins, BASIN_FEATURES, strict=True):
+for geometry, add in zip(face_basins, FACE_BASIN_FEATURES, strict=True):
     add(geometry)
     face_basin_meshes.append(
         tu.generate(

@@ -258,7 +258,7 @@ def test_gallery():
     # and the basins joined with the divides on faces have them the same way
     faces = [
         (gallery["face_grid"], [*gallery["DIVIDES"], gallery["FAULT"]]),
-        (gallery["face_joined_grid"], gallery["DIVIDES"]),
+        (gallery["face_joined_grid"], [*gallery["DIVIDES"], gallery["FAULT"]]),
     ]
     for grid, lines in faces:
         edges = {
