@@ -2,7 +2,8 @@
 // Voronoi grid have connections perpendicular to their faces that bisect
 // them, a triangle grid's centroids do not where its triangles are not
 // equilateral, the cells' angles and areas are those of their shapes with
-// repeated corners skipped, and an invalid grid is an error.
+// repeated corners skipped, a center beyond a face gives an infinite
+// offset, and an invalid grid is an error.
 
 #include <algorithm>
 #include <cmath>
@@ -119,4 +120,18 @@ TEST(Quality, InvalidGridIsAnError)
     grid.centers = {{0.3, 0.3}};
     grid.sources = {-1};
     EXPECT_THROW(grid_quality(grid), Error);
+}
+
+TEST(Quality, CenterBeyondAFaceHasAnInfiniteOffset)
+{
+    // two unit squares, the first centered past the face they share
+    Grid grid;
+    grid.vertices = {{0.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, 0.0}, {2.0, 1.0}, {2.0, 0.0}};
+    grid.cells = {{0, 1, 2, 3}, {3, 2, 4, 5}};
+    grid.centers = {{1.6, 0.5}, {1.5, 0.5}};
+    grid.sources = {-1, -1};
+    const GridQuality quality = grid_quality(grid);
+    ASSERT_EQ(quality.face_offsets.size(), 2u);
+    EXPECT_TRUE(std::isinf(quality.face_offsets[0]));
+    EXPECT_NEAR(quality.nonorthogonal_angles[0], 180.0, TOLERANCE);
 }

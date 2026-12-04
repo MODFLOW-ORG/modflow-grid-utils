@@ -1227,6 +1227,11 @@ class GridQuality:
         """The largest of a value for each connection over each cell's
         connections, or nan for a cell with none."""
         values = np.asarray(values, dtype=np.float64)
+        if values.shape != self.connections.cells.shape:
+            raise ValueError(
+                f"there are {len(values)} values, but {len(self.connections.cells)} "
+                "connections"
+            )
         offsets = self.connections.offsets
         result = np.full(len(offsets) - 1, np.nan)
         connected = offsets[1:] > offsets[:-1]

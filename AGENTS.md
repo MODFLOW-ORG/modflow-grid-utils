@@ -76,7 +76,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   triangle, and hybrid grids for DISV), `features.hpp` and `.cpp` (the cells
   of points, and along a line or marked segments, and in layers of points and
   lines with elevations), `connections.hpp` and `.cpp` (the faces cells
-  share, for DISU), `layers.hpp` and `.cpp` (layers of a grid, their DISU
+  share, for DISU), `quality.hpp` and `.cpp` (the quality of a grid's cells
+  and connections), `layers.hpp` and `.cpp` (layers of a grid, their DISU
   nodes and connections, and values at cell centers), `ghost_nodes.hpp` and
   `.cpp` (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
@@ -235,8 +236,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 ## Command line
 
 - **Form:** `triangle-utils <command> [options]`, with one command per
-  utility (`generate`, `refine`, `improve`, `disv`, `disu`, `cells`,
-  `layer-cells`), and
+  utility (`generate`, `refine`, `improve`, `disv`, `disu`, `quality`,
+  `cells`, `layer-cells`), and
   `check`, which checks a mesh in Triangle's files.
 - **Information:** `-h` and `--help`, for the program and for each command;
   `--version`, which prints the triangle-utils version, Triangle's version,

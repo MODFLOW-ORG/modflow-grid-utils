@@ -639,7 +639,8 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
    triangle_utils_connections(), the larger area of its two cells over the
    smaller, the angle between the line joining their centers and the face's
    normal in degrees, and the distance from the face's midpoint to where that
-   line crosses the face over the face's width. An error as for
+   line crosses the face over the face's width, or infinity where the other
+   center is not beyond the face. An error as for
    triangle_utils_grid_connections(), except for a center on a face or
    beyond it. */
 int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,

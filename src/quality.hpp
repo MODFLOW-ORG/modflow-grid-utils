@@ -24,7 +24,8 @@ struct GridQuality
     // normal, in degrees; 0 where the line is perpendicular to the face
     std::vector<double> nonorthogonal_angles;
     // the distance from the face's midpoint to where the line joining the
-    // centers crosses it, over the face's width; 0 where the line bisects it
+    // centers crosses it, over the face's width; 0 where the line bisects it,
+    // and infinity where the other center is not beyond the face
     std::vector<double> face_offsets;
 };
 

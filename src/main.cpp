@@ -282,7 +282,7 @@ bisecting it, as a fraction of the face's width. The angle is 0 for a
 Voronoi grid's connections, and where it is not, the flow between the cells
 needs ghost nodes or XT3D to be accurate. With -o, each cell's
 smallest angle, area, and the largest of each of the others over its
-connections are written to <output>.quality.
+connections, or nan for a cell with none, are written to <output>.quality.
 
 Options:
   -h, --help              show this help
@@ -1408,12 +1408,14 @@ int quality_command(const std::vector<std::string> & arguments)
              << cell_count << "\n";
         for (std::size_t cell = 0; cell < cells; cell++)
         {
-            double ratio = 0.0, angle = 0.0, offset = 0.0;
+            // nan for a cell with no connections
+            double ratio = std::numeric_limits<double>::quiet_NaN(), angle = ratio, offset = ratio;
             for (int k = offsets[cell]; k < offsets[cell + 1]; k++)
             {
-                ratio = std::max(ratio, ratios[k]);
-                angle = std::max(angle, nonorthogonal[k]);
-                offset = std::max(offset, face_offsets[k]);
+                // the first connection replaces the nan, which std::max would keep
+                ratio = k == offsets[cell] ? ratios[k] : std::max(ratio, ratios[k]);
+                angle = k == offsets[cell] ? nonorthogonal[k] : std::max(angle, nonorthogonal[k]);
+                offset = k == offsets[cell] ? face_offsets[k] : std::max(offset, face_offsets[k]);
             }
             file << cell + 1 << " " << smallest_angles[cell] << " " << areas[cell] << " " << ratio
                  << " " << angle << " " << offset << "\n";
