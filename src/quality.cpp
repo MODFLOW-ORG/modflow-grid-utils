@@ -78,15 +78,16 @@ GridQuality grid_quality(const Grid & grid)
             const double along = dx * face.normal.x + dy * face.normal.y;
             const double across = dx * face.normal.y - dy * face.normal.x;
             quality.nonorthogonal_angles.push_back(std::atan2(std::abs(across), along) * DEGREES);
-            if (!(along > 0.0))
+            // the fraction of the way from this center to the other where
+            // the line joining them crosses the face, which must be between
+            const double reach =
+                (face.middle.x - here.x) * face.normal.x + (face.middle.y - here.y) * face.normal.y;
+            const double t = reach / along;
+            if (!(along > 0.0 && t > 0.0 && t < 1.0))
             {
                 quality.face_offsets.push_back(std::numeric_limits<double>::infinity());
                 return;
             }
-            // where the line joining the centers crosses the face
-            const double t = ((face.middle.x - here.x) * face.normal.x +
-                              (face.middle.y - here.y) * face.normal.y) /
-                             along;
             const double cross_x = here.x + t * dx - face.middle.x;
             const double cross_y = here.y + t * dy - face.middle.y;
             quality.face_offsets.push_back(

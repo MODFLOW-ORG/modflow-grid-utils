@@ -25,7 +25,7 @@ struct GridQuality
     std::vector<double> nonorthogonal_angles;
     // the distance from the face's midpoint to where the line joining the
     // centers crosses it, over the face's width; 0 where the line bisects it,
-    // and infinity where the other center is not beyond the face
+    // and infinity where the face is not between the centers
     std::vector<double> face_offsets;
 };
 
