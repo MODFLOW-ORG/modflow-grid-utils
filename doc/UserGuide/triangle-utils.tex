@@ -498,7 +498,7 @@ The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfc
 
 \subsection*{Refining Where the Heads Change Fastest}
 
-A mesh can also be refined where the heads of a model run change fastest. Given the heads at the mesh's vertices, each triangle's area is limited so the head, varying linearly across the triangle, changes by no more than a given amount across it: the limit is the area of an equilateral triangle across which the head changes by that amount at the triangle's hydraulic gradient, no smaller than a smallest area, and no larger than the triangle's own limit. The heads at the new vertices are not known until the model is run again, so each refinement is one pass. The aquifer is meshed coarsely, without the ring, with the well at a vertex, and run as a Voronoi grid of \fieldcoarsecells\ cells, whose cells are the mesh's vertices, so the simulated heads are the heads at the vertices. The mesh is refined so the head changes by no more than \fieldchange~m across a triangle, with no triangle smaller than \fieldsmallest~m$^2$, and run again; for comparison, the coarse mesh is also refined everywhere, with a largest area that gives about as many triangles as the mesh refined by the heads:
+A mesh can also be refined where the heads of a model run change fastest. Given the heads at the mesh's vertices, each triangle's area is limited so the head, varying linearly across the triangle, changes by about a given amount, or less, across it: the limit is the area of an equilateral triangle across which the head changes by that amount at the triangle's hydraulic gradient, no smaller than a smallest area, and no larger than the triangle's own limit. The heads at the new vertices are not known until the model is run again, so each refinement is one pass. The aquifer is meshed coarsely, without the ring, with the well at a vertex, and run as a Voronoi grid of \fieldcoarsecells\ cells, whose cells are the mesh's vertices, so the simulated heads are the heads at the vertices. The mesh is refined so the head changes by about \fieldchange~m, or less, across a triangle, with no triangle smaller than \fieldsmallest~m$^2$, and run again; for comparison, the coarse mesh is also refined everywhere, with a largest area that gives about as many triangles as the mesh refined by the heads:
 
 \excerpt{fieldrefine}{well_flow.py}
 
@@ -507,7 +507,7 @@ A mesh can also be refined where the heads of a model run change fastest. Given 
 \begin{figure}[htbp]
   \centering
   \includegraphics{field_refinement.pdf}
-  \caption{Simulated head minus the Thiem head in the Voronoi cells more than \fielddistance~m from a well pumping from a circular aquifer, within \fieldwindow~m of it in x and y. \textit{A}, the coarse grid, run first. \textit{B}, the grid of the mesh refined so the coarse run's head changes by no more than \fieldchange~m across a triangle. \textit{C}, the grid of the coarse mesh refined everywhere to about as many cells as \textit{B}}
+  \caption{Simulated head minus the Thiem head in the Voronoi cells more than \fielddistance~m from a well pumping from a circular aquifer, within \fieldwindow~m of it in x and y. \textit{A}, the coarse grid, run first. \textit{B}, the grid of the mesh refined so the coarse run's head changes by about \fieldchange~m, or less, across a triangle. \textit{C}, the grid of the coarse mesh refined everywhere to about as many cells as \textit{B}}
   \label{fig:fieldrefinement}
 \end{figure}
 
