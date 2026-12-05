@@ -2269,7 +2269,7 @@ def valley_model_figure(runs):
         )
         for letter, heading in zip(
             "ABC",
-            ("Heads of the first run", "Grid refined by both", "Change in head"),
+            ("Heads of the first run", "Refined by both fields", "Change in head"),
             strict=True,
         ):
             ax = axd[letter]
@@ -2283,36 +2283,44 @@ def valley_model_figure(runs):
         save(fig, "valley_model.pdf")
         plt.close(fig)
     # the triangles each field limits, where the new vertices are, and the
-    # largest changes, as the guide says
+    # largest changes, as the guide says, each against all triangles or cells
     corners = mesh.vertices[mesh.triangles]
     u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
     area = 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
     over = {name: area > limits for name, limits in runs["limits"].items()}
+    shore = [[*valley.LAKE, valley.LAKE[0]]]
+
+    def near_shore(points):
+        return valley.distance_to_lines(points, shore) < VALLEY_NEAR
+
+    centroids = corners.mean(axis=1)
+    heads_shore = near_shore(centroids[over["heads"]]).mean()
+    all_shore = near_shore(centroids).mean()
     old = {tuple(xy) for xy in mesh.vertices}
     new = np.array([xy for xy in refined.vertices if tuple(xy) not in old])
-    river = valley.distance_to_lines(new, [valley.RIVER]) < VALLEY_NEAR
-    south = river & (new[:, 1] < RIDGE_Y)
     ridge = np.abs(new[:, 1] - RIDGE_Y) < valley.RIDGE_WIDTH
     near_wells = np.hypot(*(new[:, np.newaxis] - wells).T).min(axis=0) < VALLEY_NEAR
-    largest = np.abs(change) > 0.5 * limit
-    beside = valley.distance_to_lines(grid.centers[largest], [valley.RIVER])
+    largest = near_shore(grid.centers[np.abs(change) > 0.5 * limit]).mean()
     if not (
-        ridge.mean() > south.mean() > 0.2
+        heads_shore > 2.0 * all_shore
+        and ridge.mean() > 0.4
         and near_wells.mean() < 0.1
-        and (beside < VALLEY_NEAR).mean() > 0.5
+        and largest > 0.9
     ):
         raise ValueError("the valley's refinement no longer compares as the guide says")
     return {
         "vmnear": f"{VALLEY_NEAR:g}",
-        "vmsouthpercent": f"{100 * south.mean():.0f}",
+        "vmheadsshore": f"{100 * heads_shore:.0f}",
+        "vmallshore": f"{100 * all_shore:.0f}",
         "vmridgepercent": f"{100 * ridge.mean():.0f}",
         "vmridgewidth": f"{valley.RIDGE_WIDTH:g}",
+        "vmwellpercent": f"{100 * near_wells.mean():.0f}",
+        "vmlargestshore": f"{100 * largest:.0f}",
         "vmheadspercent": f"{100 * over['heads'].mean():.0f}",
         "vmlandpercent": f"{100 * over['land'].mean():.0f}",
         "vmbothpercent": f"{100 * (over['heads'] & over['land']).mean():.0f}",
         "vmlandchange": f"{valley_model.LAND_CHANGE:g}",
-        "vmbesidepercent": f"{100 * (beside < VALLEY_NEAR).mean():.0f}",
-        "vmwellpercent": f"{100 * near_wells.mean():.0f}",
+        "vmstagedepth": f"{valley_model.STAGE_DEPTH:g}",
         "vmcells": f"{len(grid.cells):,}",
         "vmrefinedcells": f"{len(refined_grid.cells):,}",
         "vmchange": f"{valley_model.HEAD_CHANGE:g}",

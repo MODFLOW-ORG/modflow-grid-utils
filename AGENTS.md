@@ -117,11 +117,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `well_flow.py`, the example of a pumping well in a triangle grid and a
   hybrid grid, which runs MODFLOW 6 too; `valley_model.py`, a steady
   model of the valley, run again with its mesh refined by its heads and
-  land surface;
-  `basins.py`, two basins meshed
-  separately and joined; `gallery.py`, the grids of the gallery appendix;
-  and `make_figures.py`, which writes the figures from these scripts, and
-  `values.tex`, the numbers the text quotes and the lines of each excerpt.
+  land surface; `basins.py`, two basins meshed separately and joined;
+  `gallery.py`, the grids of the gallery appendix; and `make_figures.py`,
+  which writes the figures from these scripts, and `values.tex`, the
+  numbers the text quotes and the lines of each excerpt.
 - `test/` — the GoogleTest tests; `test_c_header.c`, which builds the API
   header as C; and `python/`, the pytest tests of the C API through
   `ctypes` (declared in `python/triangle_utils/_library.py`), of the Python
@@ -129,9 +128,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   geopandas), of the installed package (`test_package.py`), of the user
   guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
   `valley_gis.py`, `basins.py`, `gallery.py`, `uniform_flow.py`,
-  `well_flow.py`, and `valley_model.py`), and of the program (`test_command_line.py`, which also
-  runs the guide's commands),
-  which `meson test` runs except under the sanitizers; the wheels run all
+  `well_flow.py`, and `valley_model.py`), and of the program
+  (`test_command_line.py`, which also runs the guide's commands), which
+  `meson test` runs except under the sanitizers; the wheels run all
   but the program's and MODFLOW 6's.
 - `src/shapelib/` — shapelib, vendored unmodified from a release archive
   (its `README.md` gives the version, source, and hash), which

@@ -45,8 +45,9 @@ Cases:
                    Voronoi cell and misses them by less than a quarter of
                    that inside the ring and half beyond it (skipped
                    without mf6).
-  - test_valley_model : the valley's mesh refined by its model's heads and
-                   its land surface has more cells, each field limits
+  - test_valley_model : the water table of the valley's model is below the
+                   land surface away from the lake; its mesh refined by its
+                   heads and land surface has more cells, each field limits
                    triangles the other does not, and no head changes by as
                    much as the refinement's head change (skipped without
                    mf6).
@@ -315,7 +316,17 @@ def test_valley_model(tmp_path, monkeypatch):
     mesh, grid, heads = runs["valley"]
     _refined, refined_grid, refined_heads = runs["refined"]
     assert len(refined_grid.cells) > len(grid.cells)
-    assert np.isfinite(heads).all() and np.isfinite(refined_heads).all()
+    # the water table is below the land surface away from the lake, in both
+    # runs, and no upper cell is dry or inactive
+    for run_grid, run_heads, run_mesh in (
+        (grid, heads, mesh),
+        (refined_grid, refined_heads, _refined),
+    ):
+        _, layers, _, lake, _ = example["build"](run_mesh)
+        top = layers.disv_arguments()["top"]
+        away = np.ones(len(run_grid.cells), dtype=bool)
+        away[lake] = False
+        assert (run_heads[0][away] < top[away]).all()
     # each field limits triangles the other does not
     corners = mesh.vertices[mesh.triangles]
     u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]

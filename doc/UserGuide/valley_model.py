@@ -1,11 +1,9 @@
-"""A steady MODFLOW 6 model of the example valley, and its mesh refined by the
-model's heads.
+"""A steady MODFLOW 6 model of the example valley, run again with its mesh
+refined by its heads and land surface.
 
-The valley's Voronoi grid and three layers, with the streams as rivers at the
-land surface, the lake at a fixed stage, the wells pumping, and recharge
-over the valley, are run, the mesh is refined where the heads change fastest,
-and the refined grid is run again, as the user guide shows. Run it with the
-workspace as its argument.
+The valley's grid and layers, with the streams as rivers, the lake at a fixed
+stage, the wells pumping, and recharge, as the user guide shows. Run it with
+the workspace as its argument.
 """
 
 import sys
@@ -21,15 +19,16 @@ import valley
 # aquifer, in meters per day, horizontal and vertical
 CONDUCTIVITY = [10.0, 0.01, 20.0]
 VERTICAL_CONDUCTIVITY = [1.0, 0.001, 2.0]
-# the recharge, in meters per day (about 180 millimeters per year)
-RECHARGE = 0.0005
-# the conductance of the streambed for each meter of stream, in square
-# meters per day, and the depth of the streambed below the land surface,
-# in meters
-STREAMBED_CONDUCTANCE = 10.0
+# the recharge, in meters per day (about 73 millimeters per year)
+RECHARGE = 0.0002
+# the streams' stage below the land surface, the depth of the streambed
+# below the stage, both in meters, and the streambed's conductance for each
+# meter of stream, in square meters per day
+STAGE_DEPTH = 1.5
 STREAMBED_DEPTH = 1.0
+STREAMBED_CONDUCTANCE = 100.0
 # the lake's stage, in meters
-LAKE_STAGE = 9.0
+LAKE_STAGE = 5.0
 # each well's pumping rate, in cubic meters per day
 PUMPING_RATE = 3000.0
 # the most the head and the land surface may change across a triangle, in
@@ -81,14 +80,14 @@ def run(workspace, mesh):
     flopy.mf6.ModflowGwfnpf(model, k=CONDUCTIVITY, k33=VERTICAL_CONDUCTIVITY)
     flopy.mf6.ModflowGwfic(model, strt=float(np.mean(top)))
     flopy.mf6.ModflowGwfrcha(model, recharge=RECHARGE)
-    # the streams at the land surface of each cell, their conductance in
+    # the streams below the land surface of each cell, their conductance in
     # proportion to the length of stream in it
     rivers = [
         [
             (0, int(cell)),
-            top[cell],
+            top[cell] - STAGE_DEPTH,
             STREAMBED_CONDUCTANCE * length,
-            top[cell] - STREAMBED_DEPTH,
+            top[cell] - STAGE_DEPTH - STREAMBED_DEPTH,
         ]
         for stream in streams
         for cell, length in zip(stream.cells, stream.lengths, strict=True)
@@ -122,11 +121,8 @@ def run(workspace, mesh):
 
 
 def refine_by_heads(workspace):
-    """The valley's mesh and grid run, its mesh refined where the heads of the
-    upper aquifer change by more than HEAD_CHANGE or the land surface by more
-    than LAND_CHANGE across a triangle, and the refined grid run; the meshes
-    and the grid and heads of each run, and each triangle's area limit by
-    the heads and by the land surface."""
+    """The valley's mesh run, refined by its heads and land surface, and run
+    again."""
     mesh = valley.delaunay_refined
     grid, heads = run(workspace / "valley", mesh)
     # a Voronoi grid's cells are its mesh's vertices, so these are the heads
