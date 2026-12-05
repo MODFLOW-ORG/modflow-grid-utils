@@ -84,6 +84,12 @@ Cases:
                          interior cell's area follows from them; circumcenters
                          outside their triangles raise Error, and a grid with
                          no cells has no connections.
+  - test_split_layers  : a triangle grid split toward one corner has parts
+                         that tile it, layers split to different levels get
+                         their tops from the bottoms above, connect part to
+                         whole in DISU, give flopy's DISU arguments, and have
+                         vertical ghost nodes; levels on a Voronoi cell and
+                         values of the wrong size raise errors.
   - test_layers        : elevations at the mesh's vertices give each cell's
                          value; top, botm, and idomain are taken as numbers,
                          values for each layer, or values for each cell, and
@@ -601,6 +607,61 @@ def test_connections():
     )
     np.testing.assert_array_equal(empty.offsets, [0])
     assert len(empty.cells) == 0
+
+
+def test_split_layers():
+    mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
+    grid = tu.triangle_grid(mesh, "centroid")
+    count = len(grid.cells)
+    near = np.hypot(*grid.centers.T) < 1.0
+    levels = np.where(near, 1, 0)
+    split = tu.split_grid(grid, levels)
+    assert len(split.cells) == count + 3 * near.sum()
+    x, y = split.vertices.T
+    area = sum(
+        0.5 * abs(np.dot(x[c], np.roll(y[c], -1)) - np.dot(y[c], np.roll(x[c], -1)))
+        for c in split.cells
+    )
+    assert area == pytest.approx(mesh.triangle_areas().sum())
+
+    layers = tu.split_layers(
+        grid, [np.zeros(count, int), levels, 2 * levels], 10.0, [6.0, 3.0, 0.0]
+    )
+    assert [len(g.cells) for g in layers.grids] == [
+        count,
+        count + 3 * near.sum(),
+        count + 15 * near.sum(),
+    ]
+    np.testing.assert_allclose(layers.top[1], 6.0)
+    np.testing.assert_allclose(layers.top[2], 3.0)
+    d = layers.disu
+    assert len(d.cells) == sum(len(g.cells) for g in layers.grids)
+    # the vertical connections of the first layer cover its area once
+    first = np.flatnonzero(d.layers == 0)
+    vertical = sum(
+        d.hwva[start + 1 : start + size][d.ihc[start + 1 : start + size] == 0].sum()
+        for start, size in zip(np.cumsum(np.r_[0, d.iac])[first], d.iac[first])
+    )
+    assert vertical == pytest.approx(d.area[first].sum())
+    arguments = layers.disu_arguments()
+    assert arguments["nodes"] == len(d.cells) and len(arguments["cell2d"]) == len(
+        d.cells
+    )
+    ghost_nodes = layers.ghost_nodes()
+    across = ghost_nodes.layers[:, 0] != ghost_nodes.layers[:, 1]
+    assert across.any()
+    # a vertical ghost node is in the larger cell, interpolated in its layer
+    assert (ghost_nodes.layers[across, 2] == ghost_nodes.layers[across, 0]).all()
+    assert len(ghost_nodes.gncdata("disu")) == len(ghost_nodes.weights)
+
+    with pytest.raises(tu.Error, match="only a triangle can be split"):
+        tu.split_grid(
+            tu.voronoi(tu.generate(square_geometry(), conforming_delaunay=True)), 1
+        )
+    with pytest.raises(ValueError, match="levels must have"):
+        tu.split_layers(grid, [[0]], 1.0, [0.0])
+    with pytest.raises(ValueError, match="botm of layer 1 must be"):
+        tu.split_layers(grid, [levels, levels], 1.0, [0.5, np.zeros(count)])
 
 
 def test_layers():

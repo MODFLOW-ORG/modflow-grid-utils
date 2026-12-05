@@ -2,9 +2,10 @@
 Run triangle-utils' grids in MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport.
 
 Each case fixes the heads of the cells on the domain's boundaries at a head
-that varies linearly in x and y, which a grid whose flow is calculated
-correctly gives exactly in every other cell. Run as a script (pixi run
-check-models), it prints the head error and run time of every case.
+that varies linearly in x and y, and in z across split layers, which a grid
+whose flow is calculated correctly gives exactly in every other cell. Run
+as a script (pixi run check-models), it prints the head error and run time
+of every case.
 """
 
 import os
@@ -335,7 +336,7 @@ class Case:
     def expected(self):
         """Whether the case gives the "exact" head, "misses" it, or is
         "approximate", as XT3D is next to the fixed heads."""
-        if self.kind == "centroid" and self.correction == "none":
+        if self.kind in ("centroid", "split") and self.correction == "none":
             return "misses"
         if self.correction == "xt3d":
             return "approximate"
@@ -343,7 +344,7 @@ class Case:
 
 
 def cases():
-    """Every case; XT3D is MODFLOW 6's."""
+    """Every case; XT3D is MODFLOW 6's, and split layers are DISU only."""
     return [
         Case(kind, geometry, correction, program, discretization)
         for kind, corrections in GRIDS.items()
@@ -351,11 +352,183 @@ def cases():
         for correction in corrections
         for program, discretization in PROGRAMS
         if not (correction == "xt3d" and program != "mf6")
+    ] + [
+        Case("split", "plain", correction, program, "disu")
+        for correction in ("none", "gnc")
+        for program, discretization in PROGRAMS
+        if discretization == "disu"
     ]
+
+
+# the bottoms of the split layers' four layers, the top of the first, and
+# the vertical part of the exact head, GZ z
+SPLIT_TOP = 4.0
+SPLIT_BOTTOMS = (3.0, 2.0, 1.0, 0.0)
+GZ = 0.02
+
+
+def split_case_layers():
+    """The mesh, grid, levels, and split layers of a square refined toward
+    its middle in the second and third of four layers."""
+    mesh, grid = build_grid("centroid", "")
+    distance = np.hypot(*(grid.centers - 0.5 * SIDE).T)
+    levels = np.zeros((len(SPLIT_BOTTOMS), len(grid.cells)), dtype=int)
+    levels[1][distance < 3.0] = 1
+    levels[2][distance < 4.5] = 1
+    levels[2][distance < 3.0] = 2
+    layers = tu.split_layers(grid, levels, SPLIT_TOP, list(SPLIT_BOTTOMS))
+    return mesh, grid, levels, layers
+
+
+def split_fixed(layers):
+    """The DISU nodes of the first and last layers and of the cells on the
+    square's sides, and the exact head of every node."""
+    d = layers.disu
+    centers = np.array(
+        [layers.grids[layer].centers[cell] for layer, cell in zip(d.layers, d.cells)]
+    )
+    exact = exact_head(centers) + GZ * 0.5 * (d.top + d.bot)
+    fixed = set(np.flatnonzero((d.layers == 0) | (d.layers == len(layers.grids) - 1)))
+    for node, (layer, cell) in enumerate(zip(d.layers, d.cells)):
+        corners = layers.grids[layer].vertices[layers.grids[layer].cells[cell]]
+        if any(
+            np.count_nonzero(corners[:, i] == side) >= 2
+            for i in (0, 1)
+            for side in (0, SIDE)
+        ):
+            fixed.add(node)
+    return np.array(sorted(fixed)), exact
+
+
+def run_split(case, workspace):
+    """Run the split layers in MODFLOW 6 from the Python module's arrays, or
+    in MODFLOW-USG or MODFLOW-USG-Transport from the disu command's files."""
+    import flopy
+
+    mesh, _grid, levels, layers = split_case_layers()
+    fixed, exact = split_fixed(layers)
+    d = layers.disu
+    node_count = len(d.cells)
+    free = np.setdiff1d(np.arange(node_count), fixed)
+    if case.program == "mf6":
+        simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+        flopy.mf6.ModflowTdis(simulation)
+        flopy.mf6.ModflowIms(
+            simulation,
+            outer_dvclose=1e-10,
+            inner_dvclose=1e-11,
+            rcloserecord=[1e-10, "strict"],
+            inner_maximum=1000,
+            linear_acceleration="bicgstab",
+        )
+        model = flopy.mf6.ModflowGwf(simulation, modelname="check")
+        flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
+        flopy.mf6.ModflowGwfnpf(model, k=1.0)
+        flopy.mf6.ModflowGwfic(model, strt=H0)
+        flopy.mf6.ModflowGwfchd(
+            model, stress_period_data=[[(node,), exact[node]] for node in fixed]
+        )
+        if case.correction == "gnc":
+            gncdata = layers.ghost_nodes().gncdata("disu")
+            flopy.mf6.ModflowGwfgnc(
+                model, numgnc=len(gncdata), numalphaj=2, gncdata=gncdata
+            )
+        flopy.mf6.ModflowGwfoc(
+            model, head_filerecord="check.hds", saverecord=[("HEAD", "ALL")]
+        )
+        simulation.write_simulation(silent=True)
+        start = time.perf_counter()
+        success, _ = simulation.run_simulation(silent=True)
+        seconds = time.perf_counter() - start
+        if not success:
+            raise RuntimeError(f"mf6 did not terminate normally in {workspace}")
+        head = model.output.head().get_data().ravel()
+    else:
+        workspace.mkdir(parents=True, exist_ok=True)
+        base = str(workspace / "mesh")
+        write_mesh(base, mesh)
+        options = ["-g", "centroid", "-t", str(SPLIT_TOP), "-f", "usg", "-o", base]
+        for layer, bottom in enumerate(SPLIT_BOTTOMS):
+            np.savetxt(workspace / f"levels{layer}.txt", levels[layer], fmt="%d")
+            options += ["-b", str(bottom), "-s", str(workspace / f"levels{layer}.txt")]
+        if case.correction == "gnc":
+            options.append("-n")
+        subprocess.run(
+            [
+                os.environ.get("TRIANGLE_UTILS_PROGRAM", "triangle-utils"),
+                "disu",
+                *options,
+                base,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        layer_count = len(SPLIT_BOTTOMS)
+        in_layer = [d.layers == layer for layer in range(layer_count)]
+        model = flopy.mfusg.MfUsg(
+            modelname="check",
+            model_ws=workspace,
+            exe_name=case.program,
+            structured=False,
+        )
+        # replaced by the files; FloPy needs them for the other packages
+        flopy.mfusg.MfUsgDisU(
+            model,
+            nodes=node_count,
+            nlay=layer_count,
+            njag=len(d.ja),
+            nodelay=[int(nodes.sum()) for nodes in in_layer],
+            top=[d.top[nodes] for nodes in in_layer],
+            bot=[d.bot[nodes] for nodes in in_layer],
+            area=[d.area[nodes] for nodes in in_layer],
+            iac=d.iac,
+            ja=d.ja,
+            cl12=d.cl12,
+            fahl=d.hwva,
+        )
+        if case.correction == "gnc":
+            flopy.mfusg.MfUsgGnc(
+                model, numgnc=1, numalphaj=2, gncdata=[(0, 1, 0, 1, 0.0, 0.0)]
+            )
+        ibound = np.ones(node_count, dtype=int)
+        ibound[fixed] = -1
+        strt = np.where(ibound < 0, exact, H0)
+        flopy.mfusg.MfUsgBas(
+            model,
+            ibound=[ibound[nodes] for nodes in in_layer],
+            strt=[strt[nodes] for nodes in in_layer],
+            structured=False,
+        )
+        flopy.mfusg.MfUsgLpf(model, hk=1.0, vka=1.0)
+        flopy.mfusg.MfUsgSms(
+            model,
+            hclose=1e-10,
+            hiclose=1e-11,
+            mxiter=100,
+            iter1=2000,
+            linmeth=2,
+            rclosepcgu=1e-10,
+        )
+        flopy.modflow.ModflowOc(model, stress_period_data={(0, 0): ["save head"]})
+        model.write_input()
+        shutil.copy(f"{base}.disu", workspace / "check.disu")
+        if case.correction == "gnc":
+            shutil.copy(f"{base}.gnc", workspace / "check.gnc")
+        start = time.perf_counter()
+        success, _ = model.run_model(silent=True)
+        seconds = time.perf_counter() - start
+        if not success:
+            raise RuntimeError(
+                f"{case.program} did not terminate normally in {workspace}"
+            )
+        head = np.concatenate(flopy.utils.HeadUFile(workspace / "check.hds").get_data())
+    return Result(np.abs(head[free] - exact[free]).max(), np.nan, seconds, node_count)
 
 
 def run_case(case, workspace):
     """The result of a case, run in workspace."""
+    if case.kind == "split":
+        return run_split(case, workspace)
     geometry = "" if case.geometry == "plain" else case.geometry
     mesh, grid = build_grid(case.kind, geometry)
     layers = tu.layer_grid(grid, 1.0, [0.0])
@@ -377,7 +550,8 @@ def failure(case, result, uncorrected=None):
     if case.expected == "exact":
         if result.head_error >= tolerance:
             return "the head is not exact"
-        if case.program == "mf6" and not result.discharge_error < 10 * tolerance:
+        reported = not np.isnan(result.discharge_error)
+        if reported and not result.discharge_error < 10 * tolerance:
             return "the specific discharge is not exact"
     elif case.expected == "misses":
         if not result.head_error > MISS * tolerance:

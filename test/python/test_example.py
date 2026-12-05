@@ -30,7 +30,8 @@ Cases:
                    and the face grid's faces run the length of the fault
                    and each divide, from end to end, as the joined grid's
                    faces do along each divide of the basins meshed from
-                   tu.basin_geometries.
+                   tu.basin_geometries; the lowest split layer has more
+                   cells than the triangles and vertical ghost nodes.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -232,8 +233,14 @@ def test_gallery():
         "joined_grid",
         "face_joined_grid",
         "ring_grid",
+        "split_cells",
     ):
         assert len(gallery[name].cells) > 100, name
+    # the lowest layer is split near the well, and its smaller cells have
+    # vertical ghost nodes in the larger cells above them
+    assert len(gallery["split_cells"].cells) > len(gallery["triangle_cells"].cells)
+    ghost_nodes = gallery["split_ghost_nodes"]
+    assert (ghost_nodes.layers[:, 0] != ghost_nodes.layers[:, 1]).any()
     # the hybrid grid has Voronoi cells near the stream and well, and
     # triangles elsewhere
     sizes = {len(cell) for cell in gallery["hybrid"].cells}

@@ -227,4 +227,78 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
     return ghost_nodes;
 }
 
+GhostNodes split_ghost_nodes(const SplitLayers & layers,
+                             const std::vector<Connections> & connections)
+{
+    const std::size_t layer_count = layers.grids.size();
+    if (connections.size() != layer_count)
+        throw Error(message("there are ", layer_count, " layers but ", connections.size(),
+                            " sets of connections"));
+    GhostNodes ghost_nodes;
+    // the cells around each cell of each layer
+    std::vector<std::vector<std::vector<int>>> around;
+    for (std::size_t layer = 0; layer < layer_count; layer++)
+    {
+        const Grid & grid = layers.grids[layer].grid;
+        const int first = layers.offsets[layer];
+        Layers one;
+        one.layer_count = 1;
+        one.cell_count = static_cast<int>(grid.cells.size());
+        one.idomain.assign(layers.idomain.begin() + first,
+                           layers.idomain.begin() + layers.offsets[layer + 1]);
+        const GhostNodes found = layer_ghost_nodes(grid, connections[layer], one);
+        for (GhostNode node : found.nodes)
+        {
+            node.cell += first;
+            node.other += first;
+            node.contributors[0] += first;
+            node.contributors[1] += first;
+            ghost_nodes.nodes.push_back(node);
+        }
+        ghost_nodes.left_out += found.left_out;
+        around.push_back(cells_around(grid));
+    }
+
+    // the layer of each layer cell
+    std::vector<int> layer_of(layers.offsets.back());
+    for (std::size_t layer = 0; layer < layer_count; layer++)
+        std::fill(layer_of.begin() + layers.offsets[layer],
+                  layer_of.begin() + layers.offsets[layer + 1], static_cast<int>(layer));
+    const auto active = [&](int i) { return layers.idomain[i] > 0; };
+    for (const Overlap & overlap : layer_overlaps(layers))
+    {
+        if (!active(overlap.upper) || !active(overlap.lower)) continue;
+        const auto local = [&](int i) { return i - layers.offsets[layer_of[i]]; };
+        const SplitGrid & upper_grid = layers.grids[layer_of[overlap.upper]];
+        const SplitGrid & lower_grid = layers.grids[layer_of[overlap.lower]];
+        // the larger cell, split fewer times, holds the ghost node
+        const bool upper_larger =
+            upper_grid.levels[local(overlap.upper)] <= lower_grid.levels[local(overlap.lower)];
+        const int large = upper_larger ? overlap.upper : overlap.lower;
+        const int small = upper_larger ? overlap.lower : overlap.upper;
+        const Grid & large_grid = (upper_larger ? upper_grid : lower_grid).grid;
+        const Grid & small_grid = (upper_larger ? lower_grid : upper_grid).grid;
+        const Point & here = large_grid.centers[local(large)];
+        const Point & there = small_grid.centers[local(small)];
+        if (std::hypot(there.x - here.x, there.y - here.y) <=
+            OFFSET_FRACTION * std::sqrt(overlap.area))
+            continue;
+        const int first = layers.offsets[layer_of[large]];
+        auto pairs =
+            pairs_around(large_grid, local(large), around[layer_of[large]][local(large)], there);
+        sort_pairs(pairs);
+        const auto found =
+            std::find_if(pairs.begin(), pairs.end(), [&](const Pair & p)
+                         { return active(first + p.first) && active(first + p.second); });
+        if (found == pairs.end())
+        {
+            ghost_nodes.left_out++;
+            continue;
+        }
+        ghost_nodes.nodes.push_back(
+            {large, small, {first + found->first, first + found->second}, found->weights});
+    }
+    return ghost_nodes;
+}
+
 } // namespace triangle_utils

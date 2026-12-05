@@ -29,6 +29,7 @@ from ._library import (
     MESH_POINTER,
     NO_BOUNDARY_POINTS,
     OK,
+    SPLIT_LAYERS_POINTER,
     TriangleUtilsWarning,
     load,
 )
@@ -50,6 +51,7 @@ __all__ = [
     "LayerCells",
     "Layers",
     "Mesh",
+    "SplitLayers",
     "TriangleUtilsWarning",
     "barrier_pairs",
     "basin_geometries",
@@ -69,6 +71,8 @@ __all__ = [
     "read_features",
     "read_shapefile",
     "refine",
+    "split_grid",
+    "split_layers",
     "triangle_grid",
     "values_at_centers",
     "version",
@@ -1961,4 +1965,283 @@ def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
         disu,
         given.reshape(layer_count, cell_count),
         float(minimum_thickness),
+    )
+
+
+def split_grid(grid, levels):
+    """The grid with each cell's triangle split levels[cell] times, into four
+    at its edges' midpoints each time, so every part lies inside one cell of
+    a grid split fewer times; a cell beside a split one takes the midpoints
+    on its sides as corners, and a part is centered on its centroid. An
+    error if a level is negative or over 16, or a cell with a level above 0
+    is not a triangle. levels is a number for every cell or one for each."""
+    levels = _integers(levels, "levels")
+    if levels.ndim == 0:
+        levels = np.full(len(grid.cells), levels)
+    levels, level_pointer = _ints(levels)
+    api = _api()
+    grid_handle = _grid_handle(grid)
+    try:
+        result = GRID_POINTER()
+        _check(
+            api.triangle_utils_grid_split(
+                grid_handle, len(levels), level_pointer, ctypes.byref(result)
+            )
+        )
+    finally:
+        api.triangle_utils_grid_free(grid_handle)
+    try:
+        return _grid_from_handle(result)
+    finally:
+        api.triangle_utils_grid_free(result)
+
+
+@dataclass(eq=False)
+class SplitLayers:
+    """Layers whose grids split the same grid's triangles to different
+    levels, for MODFLOW DISU; indices are zero based. Each layer's values are
+    for the cells of its own grid."""
+
+    # the grid of each layer
+    grids: list
+    # the top and bottom of each cell of each layer
+    top: list
+    botm: list
+    # > 0 active, 0 not in the model, for each cell of each layer
+    idomain: list
+    # the DISU data; its layers and cells are each node's layer and its cell
+    # in that layer's grid
+    disu: Disu
+    # the levels and the grid they split, for the ghost nodes
+    _levels: np.ndarray
+    _grid: Grid
+
+    def ghost_nodes(self):
+        """The ghost nodes of each layer's horizontal connections, as
+        Layers.ghost_nodes() finds them, and of each vertical connection
+        between active cells whose centers are apart: in the larger cell,
+        below or above the smaller cell's center, its head interpolated from
+        the larger cell's and two active cells sharing a corner with it in its
+        layer."""
+        api = _api()
+        handle = _split_layers_handle(
+            self._grid, self._levels, self.top[0], self.botm, self.idomain
+        )
+        try:
+            count = ctypes.c_int()
+            left_out = ctypes.c_int()
+            _check(
+                api.triangle_utils_split_layers_ghost_node_count(
+                    handle, ctypes.byref(count), ctypes.byref(left_out)
+                )
+            )
+            found, found_pointer = _ints(np.zeros(4 * count.value))
+            weights, weight_pointer = _doubles(np.zeros((count.value, 2)))
+            _check(
+                api.triangle_utils_split_layers_ghost_nodes(
+                    handle, count.value, found_pointer, weight_pointer
+                )
+            )
+        finally:
+            api.triangle_utils_split_layers_free(handle)
+        offsets = np.cumsum([0] + [len(grid.cells) for grid in self.grids])
+        layers = (np.searchsorted(offsets, found, side="right") - 1).astype(np.intc)
+        cells = (found - offsets[layers]).astype(np.intc)
+        nodes = np.full(offsets[-1], -1, dtype=np.intc)
+        nodes[offsets[self.disu.layers] + self.disu.cells] = np.arange(
+            len(self.disu.cells), dtype=np.intc
+        )
+        return GhostNodes(
+            layers.reshape(-1, 4),
+            cells.reshape(-1, 4),
+            nodes[found].reshape(-1, 4),
+            weights,
+            left_out.value,
+        )
+
+    def disu_arguments(self):
+        """The arguments of flopy's ModflowGwfdisu for the layers, with each
+        node's cell as its vertices, the layers' vertices one after another."""
+        d = self.disu
+        first = np.cumsum([0] + [len(grid.vertices) for grid in self.grids])
+        vertices = [
+            [int(first[layer]) + i, float(x), float(y)]
+            for layer, grid in enumerate(self.grids)
+            for i, (x, y) in enumerate(grid.vertices)
+        ]
+        cell2d = []
+        for node, (layer, cell) in enumerate(zip(d.layers, d.cells, strict=True)):
+            grid = self.grids[layer]
+            corners = (grid.cells[cell][::-1] + first[layer]).tolist()
+            x, y = grid.centers[cell]
+            cell2d.append([node, float(x), float(y), len(corners), *corners])
+        return {
+            "nodes": len(d.cells),
+            "nja": len(d.ja),
+            "nvert": len(vertices),
+            "top": d.top,
+            "bot": d.bot,
+            "area": d.area,
+            "iac": d.iac,
+            "ja": d.ja,
+            "ihc": d.ihc,
+            "cl12": d.cl12,
+            "hwva": d.hwva,
+            "angldegx": d.angldegx,
+            "vertices": vertices,
+            "cell2d": cell2d,
+        }
+
+
+def _split_layers_handle(grid, levels, top, botm, idomain):
+    """A C API handle of split layers, to free."""
+    layer_count, cell_count = levels.shape
+    _levels, level_pointer = _ints(levels)
+    tops, top_pointer = _doubles(top)
+    bottoms, bottom_pointer = _doubles(np.concatenate(botm))
+    # the domain array is kept while its pointer is used
+    _domain, domain_pointer = (None, None)
+    if idomain is not None:
+        _domain, domain_pointer = _ints(np.concatenate(idomain))
+    api = _api()
+    grid_handle = _grid_handle(grid)
+    try:
+        handle = SPLIT_LAYERS_POINTER()
+        _check(
+            api.triangle_utils_grid_split_layers(
+                grid_handle,
+                layer_count,
+                cell_count,
+                level_pointer,
+                len(tops),
+                top_pointer,
+                len(bottoms),
+                bottom_pointer,
+                domain_pointer,
+                ctypes.byref(handle),
+            )
+        )
+    finally:
+        api.triangle_utils_grid_free(grid_handle)
+    return handle
+
+
+def split_layers(grid, levels, top, botm, idomain=None):
+    """Layers whose grids split a grid's triangles: levels has, for each
+    layer, a level for each cell of the grid, as split_grid() takes, so each
+    layer's grid is split_grid(grid, levels[layer]). top is a number or a value
+    for each cell of the first layer's grid; botm and idomain (> 0 active, 0
+    not in the model) have, for each layer, a number or a value for each cell
+    of its grid. A cell's top is the mean of the bottoms above it, by area.
+    The layers are for DISU only, since their grids differ."""
+    levels = np.atleast_2d(_integers(levels, "levels")).astype(np.intc)
+    layer_count, cell_count = levels.shape
+    if cell_count != len(grid.cells):
+        raise ValueError(
+            f"levels must have {len(grid.cells)} values for each layer, "
+            f"not {cell_count}"
+        )
+    grids = [split_grid(grid, layer_levels) for layer_levels in levels]
+    counts = [len(g.cells) for g in grids]
+
+    def per_layer(values, name, dtype):
+        if not isinstance(values, (list, tuple)) and np.ndim(values) == 0:
+            values = [values] * layer_count
+        if len(values) != layer_count:
+            raise ValueError(
+                f"{name} must have a value for each of {layer_count} layers"
+            )
+        result = []
+        for layer, (value, count) in enumerate(zip(values, counts, strict=True)):
+            array = np.asarray(value, dtype=dtype)
+            if array.ndim == 0:
+                array = np.full(count, array, dtype=dtype)
+            if array.shape != (count,):
+                raise ValueError(
+                    f"{name} of layer {layer} must be a number or {count} values, not "
+                    f"shape {array.shape}"
+                )
+            result.append(array)
+        return result
+
+    tops = per_layer([top] + [0.0] * (layer_count - 1), "top", np.float64)[0]
+    bottoms = per_layer(botm, "botm", np.float64)
+    domains = None
+    if idomain is not None:
+        domains = [
+            _integers(values, "idomain").astype(np.intc)
+            for values in per_layer(idomain, "idomain", np.float64)
+        ]
+    api = _api()
+    handle = _split_layers_handle(grid, levels, tops, bottoms, domains)
+    try:
+        total = sum(counts)
+        all_tops, all_top_pointer = _doubles(np.zeros(total))
+        _check(api.triangle_utils_split_layers_top(handle, total, all_top_pointer))
+        node_count = ctypes.c_int()
+        count = ctypes.c_int()
+        _check(
+            api.triangle_utils_split_layers_disu_count(
+                handle, ctypes.byref(node_count), ctypes.byref(count)
+            )
+        )
+        n = node_count.value
+        cells, cell_pointer = _ints(np.zeros(n))
+        node_top, node_top_pointer = _doubles(np.zeros(n))
+        node_bot, node_bot_pointer = _doubles(np.zeros(n))
+        area, area_pointer = _doubles(np.zeros(n))
+        _check(
+            api.triangle_utils_split_layers_disu_nodes(
+                handle,
+                n,
+                cell_pointer,
+                node_top_pointer,
+                node_bot_pointer,
+                area_pointer,
+            )
+        )
+        offsets, offset_pointer = _ints(np.zeros(n + 1))
+        ja, ja_pointer = _ints(np.zeros(count.value))
+        ihc, ihc_pointer = _ints(np.zeros(count.value))
+        cl12, cl12_pointer = _doubles(np.zeros(count.value))
+        hwva, hwva_pointer = _doubles(np.zeros(count.value))
+        angles, angle_pointer = _doubles(np.zeros(count.value))
+        _check(
+            api.triangle_utils_split_layers_disu_connections(
+                handle,
+                n,
+                offset_pointer,
+                count,
+                ja_pointer,
+                ihc_pointer,
+                cl12_pointer,
+                hwva_pointer,
+                angle_pointer,
+            )
+        )
+    finally:
+        api.triangle_utils_split_layers_free(handle)
+    first = np.cumsum([0, *counts])
+    node_layers = (np.searchsorted(first, cells, side="right") - 1).astype(np.intc)
+    disu = Disu(
+        node_layers,
+        (cells - first[node_layers]).astype(np.intc),
+        node_top,
+        node_bot,
+        area,
+        np.diff(offsets).astype(np.intc),
+        ja,
+        ihc,
+        cl12,
+        hwva,
+        angles,
+    )
+    return SplitLayers(
+        grids,
+        np.split(all_tops, first[1:-1]),
+        bottoms,
+        domains if domains is not None else [np.ones(c, dtype=np.intc) for c in counts],
+        disu,
+        levels,
+        grid,
     )

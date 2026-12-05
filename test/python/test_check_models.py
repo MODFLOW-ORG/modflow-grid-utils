@@ -12,7 +12,10 @@ Cases:
                          circumcenters give the exact head, and in MODFLOW 6
                          the exact specific discharge, in DISV and DISU; the
                          triangles on centroids miss it without correction
-                         and give it with ghost nodes, in every program.
+                         and give it with ghost nodes, in every program; so do
+                         four layers whose triangles are split toward the
+                         middle, with a head linear in z too, in DISU, with
+                         vertical ghost nodes.
   - test_xt3d          : with XT3D, the triangles on centroids are closer to
                          the exact head than without correction, in DISV and
                          DISU.

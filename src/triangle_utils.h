@@ -60,6 +60,10 @@ typedef struct TriangleUtilsConnections TriangleUtilsConnections;
    them with triangle_utils_layers_free(). */
 typedef struct TriangleUtilsLayers TriangleUtilsLayers;
 
+/* Layers whose grids split a grid's triangles to different levels; free
+   with triangle_utils_split_layers_free(). */
+typedef struct TriangleUtilsSplitLayers TriangleUtilsSplitLayers;
+
 /* Features read from a GIS file, one for each part of each shape; free them
    with triangle_utils_features_free(). */
 typedef struct TriangleUtilsFeatures TriangleUtilsFeatures;
@@ -785,6 +789,93 @@ int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
    for each ghost node, ordered by layer. */
 int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
                                       int * cells, double * weights);
+
+/* A grid's cells with each triangle split levels[cell] times, into four
+   at its edges' midpoints each time, so every part lies inside one cell of
+   a grid split fewer times; a cell beside a split one takes the midpoints
+   on its sides as corners. A part is centered on its centroid; a cell not
+   split keeps its center. An error if a level is negative or over 16, or a
+   cell with a level above 0 is not a triangle. *result is NULL after a
+   failure. */
+int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, const int * levels,
+                              TriangleUtilsGrid ** result);
+
+/* Layers whose grids are a grid's cells split, levels giving each cell's
+   level in each layer (layer * cell_count + cell), from the top of each cell
+   of the first layer and the bottom of each cell of each layer, and
+   idomain, > 0 active and 0 not in the model, or all 1 if NULL; values of
+   the layers' cells are layer by layer, as
+   triangle_utils_split_layers_cell_counts() gives them. Each layer's grid is
+   triangle_utils_grid_split() of the grid with its levels. A cell's top is
+   the mean of the bottoms above it, by area. An error as for
+   triangle_utils_grid_split(), or if a count does not match, a value is not
+   finite, an idomain is negative, or an active cell is not thicker than 0.
+   *layers is NULL after a failure. */
+int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
+                                     int cell_count, const int * levels, int top_count,
+                                     const double * top, int value_count, const double * bottoms,
+                                     const int * idomain, TriangleUtilsSplitLayers ** layers);
+
+/* Free split layers; NULL is ignored. */
+void triangle_utils_split_layers_free(TriangleUtilsSplitLayers * layers);
+
+/* The number of layers and of cells in all of them. */
+int triangle_utils_split_layers_count(const TriangleUtilsSplitLayers * layers, int * layer_count,
+                                      int * value_count);
+
+/* The number of cells in each layer. */
+int triangle_utils_split_layers_cell_counts(const TriangleUtilsSplitLayers * layers,
+                                            int layer_count, int * cell_counts);
+
+/* The grid of a layer, numbered from 0. *grid is NULL after a failure. */
+int triangle_utils_split_layers_grid(const TriangleUtilsSplitLayers * layers, int layer,
+                                     TriangleUtilsGrid ** grid);
+
+/* The cell of the grid the layers split that holds each cell of each
+   layer, layer by layer. */
+int triangle_utils_split_layers_base_cells(const TriangleUtilsSplitLayers * layers, int value_count,
+                                           int * base_cells);
+
+/* The top of each cell of each layer, layer by layer. */
+int triangle_utils_split_layers_top(const TriangleUtilsSplitLayers * layers, int value_count,
+                                    double * top);
+
+/* The number of DISU nodes, one for each active cell, and of DISU
+   connections (NJA), each node's connection to itself included. The first
+   DISU or ghost node call connects each layer's cells, an error if they
+   cannot be connected. */
+int triangle_utils_split_layers_disu_count(const TriangleUtilsSplitLayers * layers,
+                                           int * node_count, int * connection_count);
+
+/* For each DISU node, numbered layer by layer: its cell in the layers,
+   counted layer by layer, top, bottom, and area. */
+int triangle_utils_split_layers_disu_nodes(const TriangleUtilsSplitLayers * layers, int node_count,
+                                           int * cells, double * top, double * bottom,
+                                           double * area);
+
+/* The DISU connections, as triangle_utils_layers_disu_connections() gives
+   them; a node connects to the active cells beside it and to the active
+   cells above and below that overlap it, with the area of the overlap, the
+   smaller cell's, as HWVA and half the node's thickness as CL12. */
+int triangle_utils_split_layers_disu_connections(const TriangleUtilsSplitLayers * layers,
+                                                 int node_count, int * offsets,
+                                                 int connection_count, int * nodes,
+                                                 int * directions, double * distances,
+                                                 double * widths, double * angles);
+
+/* The number of ghost nodes for the GNC package, and of those left out: one
+   for each horizontal connection, as triangle_utils_layers_ghost_node_count()
+   finds them in each layer, and one for each vertical connection between
+   active cells whose centers are apart, in the larger cell below or above
+   the smaller cell's center, its head interpolated from the larger cell's
+   and two active cells sharing a corner with it in its layer. */
+int triangle_utils_split_layers_ghost_node_count(const TriangleUtilsSplitLayers * layers,
+                                                 int * ghost_node_count, int * left_out);
+
+/* For each ghost node, four cells in the layers, counted layer by layer,
+   and two weights, as triangle_utils_layers_ghost_nodes() gives them. */
+int triangle_utils_split_layers_ghost_nodes(const TriangleUtilsSplitLayers * layers,
+                                            int ghost_node_count, int * cells, double * weights);
 
 #ifdef __cplusplus
 }

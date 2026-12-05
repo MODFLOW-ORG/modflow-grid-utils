@@ -204,7 +204,13 @@ do; `triangle_utils_grid_vertex_values()` interpolates values at the mesh's
 vertices, such as elevations, to the cell centers. In Python,
 `layer_grid()` returns them with the arguments of FloPy's DISV and DISU
 packages, and the layers' `with_elevations()` gives them with new
-elevations. `triangle_utils_shapefile_read()` reads a shapefile's features,
+elevations. `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
+and `disu -s` give each layer its own grid, the grid's triangles split into
+four at their edges' midpoints a number of times for each cell, so smaller
+cells nest inside larger ones; a node connects to the overlapping cells above
+and below through the smaller cell's area, the ghost nodes include one for
+each vertical connection whose centers are apart, and the layers are for DISU
+only, without pass-through cells. `triangle_utils_shapefile_read()` reads a shapefile's features,
 one for each part of each point, line, polygon, or multipatch ring, with a
 polygon's holes as hole polygons and every polygon counterclockwise, skipping
 null shapes; each feature's marker, spacing, region attribute, and area limit

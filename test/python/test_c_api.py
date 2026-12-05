@@ -44,6 +44,11 @@ Cases:
   - test_grid_quality  : two cells whose centers are offset across their face
                          report the angle from perpendicular and bisect it;
                          wrong counts and null pointers are invalid arguments.
+  - test_split_layers  : a triangle split once gives five cells; layers of
+                         the two triangles and of those five overlap part to
+                         whole, with the bottoms above as tops, give seven
+                         DISU nodes, and wrong counts, layers, and levels are
+                         invalid arguments or errors.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -107,6 +112,7 @@ from triangle_utils._library import (
     LAYERS_POINTER,
     MESH_POINTER,
     OK,
+    SPLIT_LAYERS_POINTER,
 )
 
 
@@ -882,6 +888,164 @@ def disu(library, layers):
         "hwva": list(hwva),
         "angles": list(angles),
     }
+
+
+def two_triangles(library):
+    """The unit square as two triangles, centered on their centroids."""
+    xy = (ctypes.c_double * 8)(0, 0, 1, 0, 1, 1, 0, 1)
+    offsets = (ctypes.c_int * 3)(0, 3, 6)
+    corners = (ctypes.c_int * 6)(0, 2, 1, 0, 3, 2)
+    centers = (ctypes.c_double * 4)(2 / 3, 1 / 3, 1 / 3, 2 / 3)
+    grid = GRID_POINTER()
+    status = library.triangle_utils_grid_create(
+        4, xy, 2, offsets, 6, corners, centers, ctypes.byref(grid)
+    )
+    assert status == OK
+    return grid
+
+
+def test_split_layers(library):
+    grid = two_triangles(library)
+    try:
+        split = GRID_POINTER()
+        levels = (ctypes.c_int * 2)(1, 0)
+        assert (
+            library.triangle_utils_grid_split(grid, 2, levels, ctypes.byref(split))
+            == OK
+        )
+        counts = [ctypes.c_int(-1) for _ in range(3)]
+        assert (
+            library.triangle_utils_grid_counts(
+                split, *[ctypes.byref(count) for count in counts]
+            )
+            == OK
+        )
+        # the midpoints of the first triangle's sides added to the corners
+        assert [count.value for count in counts] == [7, 5, 16]
+        library.triangle_utils_grid_free(split)
+        status = library.triangle_utils_grid_split(
+            grid, 2, (ctypes.c_int * 2)(17, 0), ctypes.byref(split)
+        )
+        assert status == ERROR
+        assert not split
+
+        layer_levels = (ctypes.c_int * 4)(0, 0, 1, 0)
+        top = (ctypes.c_double * 2)(10.0, 10.0)
+        bottoms = (ctypes.c_double * 7)(5.0, 5.0, 0, 0, 0, 0, 0)
+        layers = ctypes.cast(ctypes.c_void_p(1), SPLIT_LAYERS_POINTER)
+        status = library.triangle_utils_grid_split_layers(
+            grid, 2, 2, layer_levels, 2, top, 7, bottoms, None, ctypes.byref(layers)
+        )
+        assert status == OK
+        try:
+            layer_count, value_count = ctypes.c_int(), ctypes.c_int()
+            assert (
+                library.triangle_utils_split_layers_count(
+                    layers, ctypes.byref(layer_count), ctypes.byref(value_count)
+                )
+                == OK
+            )
+            assert (layer_count.value, value_count.value) == (2, 7)
+            cell_counts = (ctypes.c_int * 2)()
+            assert (
+                library.triangle_utils_split_layers_cell_counts(layers, 2, cell_counts)
+                == OK
+            )
+            assert list(cell_counts) == [2, 5]
+            base_cells = (ctypes.c_int * 7)()
+            assert (
+                library.triangle_utils_split_layers_base_cells(layers, 7, base_cells)
+                == OK
+            )
+            assert list(base_cells) == [0, 1, 0, 0, 0, 0, 1]
+            tops = (ctypes.c_double * 7)()
+            assert library.triangle_utils_split_layers_top(layers, 7, tops) == OK
+            assert list(tops) == [10, 10, 5, 5, 5, 5, 5]
+            node_count, connection_count = ctypes.c_int(), ctypes.c_int()
+            assert (
+                library.triangle_utils_split_layers_disu_count(
+                    layers, ctypes.byref(node_count), ctypes.byref(connection_count)
+                )
+                == OK
+            )
+            assert node_count.value == 7
+            n, count = node_count.value, connection_count.value
+            cells = (ctypes.c_int * n)()
+            node_top, node_bottom, area = ((ctypes.c_double * n)() for _ in range(3))
+            assert (
+                library.triangle_utils_split_layers_disu_nodes(
+                    layers, n, cells, node_top, node_bottom, area
+                )
+                == OK
+            )
+            assert list(area) == pytest.approx([0.5, 0.5] + [0.125] * 4 + [0.5])
+            offsets = (ctypes.c_int * (n + 1))()
+            ja, ihc = ((ctypes.c_int * count)() for _ in range(2))
+            cl12, hwva, angles = ((ctypes.c_double * count)() for _ in range(3))
+            assert (
+                library.triangle_utils_split_layers_disu_connections(
+                    layers, n, offsets, count, ja, ihc, cl12, hwva, angles
+                )
+                == OK
+            )
+            # the first triangle reaches the four parts below it
+            first = list(ja[offsets[0] : offsets[1]])
+            assert first == [0, 1, 2, 3, 4, 5]
+            assert list(hwva[offsets[0] + 2 : offsets[1]]) == pytest.approx([0.125] * 4)
+            ghost_count, left_out = ctypes.c_int(-1), ctypes.c_int(-1)
+            assert (
+                library.triangle_utils_split_layers_ghost_node_count(
+                    layers, ctypes.byref(ghost_count), ctypes.byref(left_out)
+                )
+                == OK
+            )
+            g = ghost_count.value
+            ghost_cells = (ctypes.c_int * (4 * g))()
+            weights = (ctypes.c_double * (2 * g))()
+            assert (
+                library.triangle_utils_split_layers_ghost_nodes(
+                    layers, g, ghost_cells, weights
+                )
+                == OK
+            )
+            assert (
+                library.triangle_utils_split_layers_ghost_nodes(
+                    layers, g + 1, ghost_cells, weights
+                )
+                == INVALID_ARGUMENT
+            )
+            grid_out = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+            status = library.triangle_utils_split_layers_grid(
+                layers, 2, ctypes.byref(grid_out)
+            )
+            assert status == INVALID_ARGUMENT
+            assert not grid_out
+            assert (
+                library.triangle_utils_split_layers_grid(
+                    layers, 1, ctypes.byref(grid_out)
+                )
+                == OK
+            )
+            library.triangle_utils_grid_free(grid_out)
+            assert (
+                library.triangle_utils_split_layers_top(layers, 6, tops)
+                == INVALID_ARGUMENT
+            )
+        finally:
+            library.triangle_utils_split_layers_free(layers)
+        library.triangle_utils_split_layers_free(None)
+        # bottoms for 6 cells, not 7
+        status = library.triangle_utils_grid_split_layers(
+            grid, 2, 2, layer_levels, 2, top, 6, bottoms, None, ctypes.byref(layers)
+        )
+        assert status == ERROR
+        assert not layers
+        status = library.triangle_utils_grid_split_layers(
+            grid, 0, 2, layer_levels, 2, top, 7, bottoms, None, ctypes.byref(layers)
+        )
+        assert status == INVALID_ARGUMENT
+    finally:
+        library.triangle_utils_grid_free(grid)
 
 
 def test_layers(library):

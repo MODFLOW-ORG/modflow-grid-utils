@@ -36,6 +36,7 @@
 #include "quality.hpp"
 #include "refine.hpp"
 #include "shapefile.hpp"
+#include "split_layers.hpp"
 
 struct TriangleUtilsMesh
 {
@@ -69,6 +70,15 @@ struct TriangleUtilsLayers
     // connected on the first DISU call, since DISV does not need them, and
     // kept for layers with new elevations
     mutable std::optional<triangle_utils::Connections> connections;
+    mutable std::optional<triangle_utils::Disu> disu;
+    mutable std::optional<triangle_utils::GhostNodes> ghost_nodes;
+};
+
+struct TriangleUtilsSplitLayers
+{
+    triangle_utils::SplitLayers layers;
+    // connected on the first DISU or ghost node call
+    mutable std::optional<std::vector<triangle_utils::Connections>> connections;
     mutable std::optional<triangle_utils::Disu> disu;
     mutable std::optional<triangle_utils::GhostNodes> ghost_nodes;
 };
@@ -2019,6 +2029,304 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
         {
             check_pointer(layers, "layers");
             const auto & g = layers_ghost_nodes(layers);
+            check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
+            if (ghost_node_count > 0)
+            {
+                check_pointer(cells, "cell");
+                check_pointer(weights, "weight");
+            }
+            for (std::size_t i = 0; i < g.nodes.size(); i++)
+            {
+                const auto & node = g.nodes[i];
+                cells[4 * i] = node.cell;
+                cells[4 * i + 1] = node.other;
+                cells[4 * i + 2] = node.contributors[0];
+                cells[4 * i + 3] = node.contributors[1];
+                weights[2 * i] = node.weights[0];
+                weights[2 * i + 1] = node.weights[1];
+            }
+        });
+}
+
+int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, const int * levels,
+                              TriangleUtilsGrid ** result)
+{
+    return call(
+        [&]
+        {
+            check_pointer(result, "result");
+            *result = nullptr;
+            check_pointer(grid, "grid");
+            check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
+            if (cell_count > 0) check_pointer(levels, "level");
+            auto stored = std::make_unique<TriangleUtilsGrid>();
+            stored->grid = triangle_utils::split_grid(grid->grid,
+                                                      std::vector<int>(levels, levels + cell_count))
+                               .grid;
+            *result = stored.release();
+        });
+}
+
+int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
+                                     int cell_count, const int * levels, int top_count,
+                                     const double * top, int value_count, const double * bottoms,
+                                     const int * idomain, TriangleUtilsSplitLayers ** layers)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            *layers = nullptr;
+            check_pointer(grid, "grid");
+            check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
+            if (layer_count < 1)
+                throw ArgumentError(
+                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+            if (cell_count > 0 && layer_count > std::numeric_limits<int>::max() / cell_count)
+                throw ArgumentError(triangle_utils::message(layer_count, " layers of ", cell_count,
+                                                            " cells are too many"));
+            if (top_count < 0 || value_count < 0) throw ArgumentError("a count is negative");
+            if (cell_count > 0) check_pointer(levels, "level");
+            if (top_count > 0) check_pointer(top, "top");
+            if (value_count > 0) check_pointer(bottoms, "bottom");
+            std::vector<std::vector<int>> layer_levels;
+            for (int layer = 0; layer < layer_count; layer++)
+                layer_levels.emplace_back(levels + static_cast<std::size_t>(layer) * cell_count,
+                                          levels +
+                                              static_cast<std::size_t>(layer + 1) * cell_count);
+            std::vector<int> domain;
+            if (idomain != nullptr) domain.assign(idomain, idomain + value_count);
+            auto stored = std::make_unique<TriangleUtilsSplitLayers>();
+            stored->layers = triangle_utils::split_layers(
+                grid->grid, layer_levels, std::vector<double>(top, top + top_count),
+                std::vector<double>(bottoms, bottoms + value_count), domain);
+            *layers = stored.release();
+        });
+}
+
+void triangle_utils_split_layers_free(TriangleUtilsSplitLayers * layers)
+{
+    delete layers;
+}
+
+namespace
+{
+
+// The connections of each layer's grid, connected on the first call.
+const std::vector<triangle_utils::Connections> &
+split_connections(const TriangleUtilsSplitLayers * layers)
+{
+    if (!layers->connections)
+    {
+        std::vector<triangle_utils::Connections> connections;
+        for (std::size_t layer = 0; layer < layers->layers.grids.size(); layer++)
+        {
+            try
+            {
+                connections.push_back(
+                    triangle_utils::connect_cells(layers->layers.grids[layer].grid));
+            }
+            catch (const triangle_utils::Error & error)
+            {
+                throw triangle_utils::Error(triangle_utils::message("the connections of layer ",
+                                                                    layer, ": ", error.what()));
+            }
+        }
+        layers->connections = std::move(connections);
+    }
+    return *layers->connections;
+}
+
+const triangle_utils::Disu & split_disu(const TriangleUtilsSplitLayers * layers)
+{
+    if (!layers->disu)
+        layers->disu = triangle_utils::split_disu(layers->layers, split_connections(layers));
+    return *layers->disu;
+}
+
+const triangle_utils::GhostNodes & split_ghost_nodes(const TriangleUtilsSplitLayers * layers)
+{
+    if (!layers->ghost_nodes)
+        layers->ghost_nodes =
+            triangle_utils::split_ghost_nodes(layers->layers, split_connections(layers));
+    return *layers->ghost_nodes;
+}
+
+} // namespace
+
+int triangle_utils_split_layers_count(const TriangleUtilsSplitLayers * layers, int * layer_count,
+                                      int * value_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_pointer(layer_count, "layer count");
+            check_pointer(value_count, "value count");
+            *layer_count = static_cast<int>(layers->layers.grids.size());
+            *value_count = layers->layers.offsets.back();
+        });
+}
+
+int triangle_utils_split_layers_cell_counts(const TriangleUtilsSplitLayers * layers,
+                                            int layer_count, int * cell_counts)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & offsets = layers->layers.offsets;
+            check_matches(layer_count, offsets.size() - 1, "layer", "layers");
+            check_pointer(cell_counts, "cell count");
+            for (int layer = 0; layer < layer_count; layer++)
+                cell_counts[layer] = offsets[layer + 1] - offsets[layer];
+        });
+}
+
+int triangle_utils_split_layers_grid(const TriangleUtilsSplitLayers * layers, int layer,
+                                     TriangleUtilsGrid ** grid)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            *grid = nullptr;
+            check_pointer(layers, "layers");
+            const int layer_count = static_cast<int>(layers->layers.grids.size());
+            if (layer < 0 || layer >= layer_count)
+                throw ArgumentError(
+                    triangle_utils::message("layer ", layer, " is not 0 to ", layer_count - 1));
+            auto stored = std::make_unique<TriangleUtilsGrid>();
+            stored->grid = layers->layers.grids[layer].grid;
+            *grid = stored.release();
+        });
+}
+
+int triangle_utils_split_layers_base_cells(const TriangleUtilsSplitLayers * layers, int value_count,
+                                           int * base_cells)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_matches(value_count, layers->layers.top.size(), "value", "layers");
+            if (value_count > 0) check_pointer(base_cells, "base cell");
+            for (const auto & split : layers->layers.grids)
+                base_cells =
+                    std::copy(split.base_cells.begin(), split.base_cells.end(), base_cells);
+        });
+}
+
+int triangle_utils_split_layers_top(const TriangleUtilsSplitLayers * layers, int value_count,
+                                    double * top)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & values = layers->layers.top;
+            check_matches(value_count, values.size(), "value", "layers");
+            if (value_count > 0) check_pointer(top, "top");
+            std::copy(values.begin(), values.end(), top);
+        });
+}
+
+int triangle_utils_split_layers_disu_count(const TriangleUtilsSplitLayers * layers,
+                                           int * node_count, int * connection_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_pointer(node_count, "node count");
+            check_pointer(connection_count, "connection count");
+            const auto & d = split_disu(layers);
+            *node_count = static_cast<int>(d.cells.size());
+            *connection_count = static_cast<int>(d.nodes.size());
+        });
+}
+
+int triangle_utils_split_layers_disu_nodes(const TriangleUtilsSplitLayers * layers, int node_count,
+                                           int * cells, double * top, double * bottom,
+                                           double * area)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & d = split_disu(layers);
+            check_matches(node_count, d.cells.size(), "node", "layers");
+            if (node_count > 0)
+            {
+                check_pointer(cells, "cell");
+                check_pointer(top, "top");
+                check_pointer(bottom, "bottom");
+                check_pointer(area, "area");
+            }
+            std::copy(d.cells.begin(), d.cells.end(), cells);
+            std::copy(d.top.begin(), d.top.end(), top);
+            std::copy(d.bottom.begin(), d.bottom.end(), bottom);
+            std::copy(d.area.begin(), d.area.end(), area);
+        });
+}
+
+int triangle_utils_split_layers_disu_connections(const TriangleUtilsSplitLayers * layers,
+                                                 int node_count, int * offsets,
+                                                 int connection_count, int * nodes,
+                                                 int * directions, double * distances,
+                                                 double * widths, double * angles)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & d = split_disu(layers);
+            check_matches(node_count, d.cells.size(), "node", "layers");
+            check_matches(connection_count, d.nodes.size(), "connection", "layers");
+            check_pointer(offsets, "offset");
+            if (connection_count > 0)
+            {
+                check_pointer(nodes, "node");
+                check_pointer(directions, "direction");
+                check_pointer(distances, "distance");
+                check_pointer(widths, "width");
+                check_pointer(angles, "angle");
+            }
+            std::copy(d.offsets.begin(), d.offsets.end(), offsets);
+            std::copy(d.nodes.begin(), d.nodes.end(), nodes);
+            std::copy(d.directions.begin(), d.directions.end(), directions);
+            std::copy(d.distances.begin(), d.distances.end(), distances);
+            std::copy(d.widths.begin(), d.widths.end(), widths);
+            std::copy(d.angles.begin(), d.angles.end(), angles);
+        });
+}
+
+int triangle_utils_split_layers_ghost_node_count(const TriangleUtilsSplitLayers * layers,
+                                                 int * ghost_node_count, int * left_out)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_pointer(ghost_node_count, "ghost node count");
+            check_pointer(left_out, "left-out count");
+            const auto & g = split_ghost_nodes(layers);
+            if (g.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+                throw triangle_utils::Error(
+                    triangle_utils::message(g.nodes.size(), " ghost nodes are too many"));
+            *ghost_node_count = static_cast<int>(g.nodes.size());
+            *left_out = g.left_out;
+        });
+}
+
+int triangle_utils_split_layers_ghost_nodes(const TriangleUtilsSplitLayers * layers,
+                                            int ghost_node_count, int * cells, double * weights)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & g = split_ghost_nodes(layers);
             check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
             if (ghost_node_count > 0)
             {

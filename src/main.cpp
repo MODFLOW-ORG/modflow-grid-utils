@@ -247,6 +247,20 @@ numbered as in the DISV file, are written to <output>.nodes, and each
 cell's vertex or triangle and its attributes to <output>.cells. The layers'
 options are those of disv.
 
+With -s, once for each layer, each layer has its own grid: the grid's
+triangles split a number of times, a whole number for every cell or a file
+of one for each cell, into four at their edges' midpoints each time, so
+every part lies inside one cell of a layer split fewer times. A node then
+connects to the cells above and below that overlap it, with the smaller
+cell's area as HWVA. A bottom or idomain file has one value for each cell of
+its layer's grid, or a bottom one for each vertex of the mesh; a cell's top
+is the mean of the bottoms above it, by area, and there are no pass-through
+cells. Each node's layer, its cell in the layer, and the grid's cell that
+holds it are written to <output>.nodes, and no .cells file. With -n, the
+ghost nodes include one for each vertical connection between cells whose
+centers are apart, in the larger cell above or below the smaller one's
+center.
+
 The MODFLOW 6 file has each node's cell in its VERTICES and CELL2D blocks.
 The MODFLOW-USG file, which MODFLOW-USG-Transport also reads, has one
 steady-state stress period, with a length of 1, and leaves the time and
@@ -265,6 +279,8 @@ Options:
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
+  -s, --split <s>         the times a layer's triangles are split (default
+                          none; give it for every layer or none)
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -1147,22 +1163,23 @@ std::vector<double> cell_values(const std::string & text, const TriangleUtilsGri
 
 // An idomain of each cell: a whole number, or the values of a file with one
 // for each cell.
-std::vector<int> cell_idomain(const std::string & text, int cell_count)
+std::vector<int> cell_idomain(const std::string & text, int cell_count,
+                              const char * name = "idomain")
 {
     double number = 0.0;
     const bool is_number = parse_number(text, number);
     const std::vector<double> values =
         is_number ? std::vector<double>(cell_count, number) : read_numbers(text);
     if (values.size() != static_cast<std::size_t>(cell_count))
-        throw triangle_utils::Error(triangle_utils::message(text, " has ", values.size(),
-                                                            " idomain values, but the grid has ",
+        throw triangle_utils::Error(triangle_utils::message(text, " has ", values.size(), " ", name,
+                                                            " values, but the grid has ",
                                                             cell_count, " cells"));
     std::vector<int> idomain;
     for (const double value : values)
     {
         if (value != std::floor(value) || std::abs(value) > INT_MAX)
             throw triangle_utils::Error(triangle_utils::message(
-                "the idomain ", value, is_number ? "" : " in " + text, " is not an integer"));
+                "the ", name, " ", value, is_number ? "" : " in " + text, " is not an integer"));
         idomain.push_back(static_cast<int>(value));
     }
     return idomain;
@@ -1427,12 +1444,177 @@ int quality_command(const std::vector<std::string> & arguments)
     return EXIT_OK;
 }
 
+struct SplitLayersFree
+{
+    void operator()(TriangleUtilsSplitLayers * layers) const
+    {
+        triangle_utils_split_layers_free(layers);
+    }
+};
+
+// Write the DISU file, the nodes, and with ghost_nodes the GNC file of layers
+// whose grids split the grid's cells, and say what was written.
+void write_split_disu(const std::string & output_base, const TriangleUtilsGrid * grid,
+                      const TriangleUtilsMesh * mesh, const LayerOptions & options,
+                      const std::vector<std::string> & split, const std::string & format,
+                      bool ghost_nodes)
+{
+    const int layer_count = static_cast<int>(options.bottoms.size());
+    const int cell_count = static_cast<int>(grid_data(grid).sources.size());
+    std::vector<int> levels;
+    for (const std::string & text : split)
+    {
+        const std::vector<int> values = cell_idomain(text, cell_count, "split level");
+        levels.insert(levels.end(), values.begin(), values.end());
+    }
+    // each layer's grid, for the elevations at its cells
+    std::vector<GridHandle> grids;
+    std::vector<int> counts;
+    for (int layer = 0; layer < layer_count; layer++)
+    {
+        TriangleUtilsGrid * split_grid = nullptr;
+        check_status(triangle_utils_grid_split(
+            grid, cell_count, levels.data() + static_cast<std::size_t>(layer) * cell_count,
+            &split_grid));
+        grids.emplace_back(split_grid);
+        counts.push_back(static_cast<int>(grid_data(split_grid).sources.size()));
+    }
+    const std::vector<double> top = cell_values(options.top, grids[0].get(), mesh, counts[0]);
+    std::vector<double> bottoms;
+    std::vector<int> idomain;
+    for (int layer = 0; layer < layer_count; layer++)
+    {
+        const auto values =
+            cell_values(options.bottoms[layer], grids[layer].get(), mesh, counts[layer]);
+        bottoms.insert(bottoms.end(), values.begin(), values.end());
+        if (!options.idomain.empty())
+        {
+            const auto domain = cell_idomain(options.idomain[layer], counts[layer]);
+            idomain.insert(idomain.end(), domain.begin(), domain.end());
+        }
+    }
+    TriangleUtilsSplitLayers * built = nullptr;
+    check_status(triangle_utils_grid_split_layers(
+        grid, layer_count, cell_count, levels.data(), static_cast<int>(top.size()), top.data(),
+        static_cast<int>(bottoms.size()), bottoms.data(),
+        idomain.empty() ? nullptr : idomain.data(), &built));
+    const std::unique_ptr<TriangleUtilsSplitLayers, SplitLayersFree> layers(built);
+
+    // the layers' cells one after another, as the DISU file's grid
+    triangle_utils::DisuFile disu;
+    disu.layer_count = layer_count;
+    disu.layer_offsets.push_back(0);
+    for (int layer = 0; layer < layer_count; layer++)
+    {
+        const GridData data = grid_data(grids[layer].get());
+        const int first = static_cast<int>(disu.grid.vertices.size());
+        disu.grid.vertices.insert(disu.grid.vertices.end(), data.cells.vertices.begin(),
+                                  data.cells.vertices.end());
+        for (std::size_t cell = 0; cell < data.cells.cells.size(); cell++)
+        {
+            std::vector<int> corners = data.cells.cells[cell];
+            for (int & corner : corners) corner += first;
+            disu.grid.cells.push_back(std::move(corners));
+            disu.grid.centers.push_back(data.cells.centers[cell]);
+        }
+        disu.layer_offsets.push_back(static_cast<int>(disu.grid.cells.size()));
+    }
+    int node_count = 0, connection_count = 0;
+    check_status(
+        triangle_utils_split_layers_disu_count(layers.get(), &node_count, &connection_count));
+    const std::size_t nodes = static_cast<std::size_t>(node_count);
+    const std::size_t connections = static_cast<std::size_t>(connection_count);
+    disu.node_cells.resize(nodes);
+    disu.top.resize(nodes);
+    disu.bottom.resize(nodes);
+    disu.area.resize(nodes);
+    check_status(triangle_utils_split_layers_disu_nodes(layers.get(), node_count,
+                                                        disu.node_cells.data(), disu.top.data(),
+                                                        disu.bottom.data(), disu.area.data()));
+    disu.offsets.resize(nodes + 1);
+    disu.nodes.resize(connections);
+    disu.directions.resize(connections);
+    disu.distances.resize(connections);
+    disu.widths.resize(connections);
+    disu.angles.resize(connections);
+    check_status(triangle_utils_split_layers_disu_connections(
+        layers.get(), node_count, disu.offsets.data(), connection_count, disu.nodes.data(),
+        disu.directions.data(), disu.distances.data(), disu.widths.data(), disu.angles.data()));
+    // written in full before the file is opened, so an error leaves it as it was
+    std::ostringstream text;
+    if (format == "mf6")
+        triangle_utils::write_disu(text, disu);
+    else
+        triangle_utils::write_usg_disu(text, disu);
+    std::ofstream disu_file = open_output(output_base + ".disu");
+    disu_file << text.str();
+    if (!disu_file) throw triangle_utils::Error("the DISU file could not be written");
+
+    // each node's layer, its cell in the layer's grid, and the grid's cell
+    // that holds it, numbered from 1
+    std::vector<int> base_cells(disu.grid.cells.size());
+    check_status(triangle_utils_split_layers_base_cells(
+        layers.get(), static_cast<int>(base_cells.size()), base_cells.data()));
+    std::ofstream nodes_file = open_output(output_base + ".nodes");
+    nodes_file << "# node, layer, cell in the layer, and the grid's cell that holds it\n"
+               << node_count << "\n";
+    for (std::size_t node = 0; node < nodes; node++)
+    {
+        const int cell = disu.node_cells[node];
+        const auto layer = static_cast<std::size_t>(
+            std::upper_bound(disu.layer_offsets.begin(), disu.layer_offsets.end(), cell) -
+            disu.layer_offsets.begin() - 1);
+        nodes_file << node + 1 << " " << layer + 1 << " " << cell - disu.layer_offsets[layer] + 1
+                   << " " << base_cells[cell] + 1 << "\n";
+    }
+    if (!nodes_file) throw triangle_utils::Error("the nodes file could not be written");
+    std::cout << output_base << ".disu: " << node_count << " nodes and " << connection_count
+              << " connections in " << layer_count << (layer_count == 1 ? " layer" : " layers")
+              << " of ";
+    for (int layer = 0; layer < layer_count; layer++)
+        std::cout << (layer == 0                 ? ""
+                      : layer + 1 == layer_count ? ", and "
+                                                 : ", ")
+                  << counts[layer];
+    std::cout << " cells\n";
+    if (!ghost_nodes) return;
+
+    int count = 0, left_out = 0;
+    check_status(triangle_utils_split_layers_ghost_node_count(layers.get(), &count, &left_out));
+    const std::string name = output_base + ".gnc";
+    if (count == 0)
+    {
+        std::cout << name << ": not written, no ghost nodes, " << left_out << " left out\n";
+        return;
+    }
+    std::vector<int> cells(4 * static_cast<std::size_t>(count));
+    triangle_utils::GncFile gnc;
+    gnc.weights.resize(2 * static_cast<std::size_t>(count));
+    check_status(triangle_utils_split_layers_ghost_nodes(layers.get(), count, cells.data(),
+                                                         gnc.weights.data()));
+    std::vector<int> node_of(disu.grid.cells.size(), -1);
+    for (std::size_t node = 0; node < nodes; node++)
+        node_of[disu.node_cells[node]] = static_cast<int>(node);
+    gnc.cellid_size = 1;
+    for (const int cell : cells) gnc.cellids.push_back(node_of[cell]);
+    std::ostringstream gnc_text;
+    if (format == "usg")
+        triangle_utils::write_usg_gnc(gnc_text, gnc);
+    else
+        triangle_utils::write_gnc(gnc_text, gnc);
+    std::ofstream gnc_file = open_output(name);
+    gnc_file << gnc_text.str();
+    if (!gnc_file) throw triangle_utils::Error("the GNC file could not be written");
+    std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
+}
+
 int disu_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
     GridOptions grid_options;
     std::string format = "mf6";
     LayerOptions layer_options;
+    std::vector<std::string> split;
     bool ghost_nodes = false;
     std::vector<std::string> bases;
     Options options("disu", arguments);
@@ -1451,6 +1633,8 @@ int disu_command(const std::vector<std::string> & arguments)
             format = options.value();
         else if (options.is_flag("-n", "--ghost-nodes"))
             ghost_nodes = true;
+        else if (options.is("-s", "--split"))
+            split.push_back(options.value());
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1464,12 +1648,27 @@ int disu_command(const std::vector<std::string> & arguments)
         throw UsageError(
             triangle_utils::message("disu: the format must be mf6 or usg, not ", format));
     layer_options.check("disu");
+    if (!split.empty())
+    {
+        if (split.size() != layer_options.bottoms.size())
+            throw UsageError(triangle_utils::message("disu: give -s once for each layer, ",
+                                                     layer_options.bottoms.size(), ", not ",
+                                                     split.size(), " times"));
+        if (layer_options.minimum_thickness != 0.0)
+            throw UsageError("disu: -m is not for split layers (-s), which have no pass-through");
+    }
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;
 
     triangle_utils::VertexFile vertices;
     const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
     const GridHandle grid = build_grid(mesh.get(), grid_options);
+    if (!split.empty())
+    {
+        write_split_disu(output_base, grid.get(), mesh.get(), layer_options, split, format,
+                         ghost_nodes);
+        return EXIT_OK;
+    }
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);

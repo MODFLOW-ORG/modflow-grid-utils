@@ -9,6 +9,7 @@
 #include "connections.hpp"
 #include "grid.hpp"
 #include "layers.hpp"
+#include "split_layers.hpp"
 
 namespace triangle_utils
 {
@@ -39,6 +40,15 @@ struct GhostNodes
 // if the connections or layers do not match the grid.
 GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                              const Layers & layers);
+
+// The ghost nodes of split layers, cells numbered as layer cells: those of
+// each layer's horizontal connections, and for each vertical connection
+// between active cells whose centers are apart, one in the larger cell below
+// or above the smaller cell's center, its head interpolated from the larger
+// cell's and two active cells sharing a corner with it in its layer. Throws
+// Error if the connections do not match the layers.
+GhostNodes split_ghost_nodes(const SplitLayers & layers,
+                             const std::vector<Connections> & connections);
 
 } // namespace triangle_utils
 

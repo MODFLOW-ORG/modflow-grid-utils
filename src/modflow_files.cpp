@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstddef>
 #include <span>
+#include <string>
+#include <utility>
 
 #include "error.hpp"
 
@@ -124,11 +126,39 @@ void check_disu(const DisuFile & disu)
         disu.widths.size() != connection_count || disu.angles.size() != connection_count)
         throw Error(message("the DISU values do not match ", node_count, " nodes and ",
                             connection_count, " connections"));
+    const std::size_t layer_cells = disu.layer_offsets.empty()
+                                        ? static_cast<std::size_t>(disu.layer_count) * cell_count
+                                        : cell_count;
+    if (!disu.layer_offsets.empty() &&
+        (disu.layer_offsets.size() != static_cast<std::size_t>(disu.layer_count) + 1 ||
+         disu.layer_offsets.front() != 0 ||
+         static_cast<std::size_t>(disu.layer_offsets.back()) != cell_count ||
+         !std::is_sorted(disu.layer_offsets.begin(), disu.layer_offsets.end())))
+        throw Error(message("the layer offsets do not match ", disu.layer_count, " layers of ",
+                            cell_count, " cells in all"));
     for (const int cell : disu.node_cells)
-        if (cell < 0 || static_cast<std::size_t>(cell) >=
-                            static_cast<std::size_t>(disu.layer_count) * cell_count)
-            throw Error(message("a node's cell ", cell, " is not in ", disu.layer_count,
-                                " layers of ", cell_count, " cells"));
+        if (cell < 0 || static_cast<std::size_t>(cell) >= layer_cells)
+            throw Error(message("a node's cell ", cell, " is not one of the layers' ", layer_cells,
+                                " cells"));
+}
+
+// The layer of a node's cell, and its cell in the DISU file's grid.
+std::pair<int, int> node_layer_cell(const DisuFile & disu, int cell)
+{
+    if (disu.layer_offsets.empty())
+    {
+        const int cell_count = static_cast<int>(disu.grid.cells.size());
+        return {cell / cell_count, cell % cell_count};
+    }
+    const auto after = std::upper_bound(disu.layer_offsets.begin(), disu.layer_offsets.end(), cell);
+    return {static_cast<int>(after - disu.layer_offsets.begin()) - 1, cell};
+}
+
+// The header line's description of the layers.
+std::string layers_description(const DisuFile & disu)
+{
+    if (!disu.layer_offsets.empty()) return message(disu.layer_count, " layers of their own grids");
+    return message(disu.layer_count, " layers of ", disu.grid.cells.size(), " cells");
 }
 
 // Write values as a MODFLOW-USG array, in free format, plus added.
@@ -210,15 +240,13 @@ void write_disv(std::ostream & output, const Grid & grid, int layer_count,
 void write_disu(std::ostream & output, const DisuFile & disu)
 {
     check_disu(disu);
-    const std::size_t cell_count = disu.grid.cells.size();
     const std::size_t node_count = disu.node_cells.size();
     const std::size_t connection_count = disu.nodes.size();
     std::vector<int> iac(node_count);
     for (std::size_t node = 0; node < node_count; node++)
         iac[node] = disu.offsets[node + 1] - disu.offsets[node];
 
-    output << "# MODFLOW 6 DISU written by triangle-utils, " << disu.layer_count << " layers of "
-           << cell_count << " cells\n"
+    output << "# MODFLOW 6 DISU written by triangle-utils, " << layers_description(disu) << "\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
            << "  NODES " << node_count << "\n"
@@ -250,7 +278,8 @@ void write_disu(std::ostream & output, const DisuFile & disu)
     write_vertices(output, disu.grid);
     output << "BEGIN CELL2D\n";
     for (std::size_t node = 0; node < node_count; node++)
-        write_cell2d(output, disu.grid, node + 1, disu.node_cells[node] % cell_count);
+        write_cell2d(output, disu.grid, node + 1,
+                     node_layer_cell(disu, disu.node_cells[node]).second);
     output << "END CELL2D\n";
     if (!output) throw Error("the DISU file could not be written");
 }
@@ -258,12 +287,11 @@ void write_disu(std::ostream & output, const DisuFile & disu)
 void write_usg_disu(std::ostream & output, const DisuFile & disu)
 {
     check_disu(disu);
-    const std::size_t cell_count = disu.grid.cells.size();
     const std::size_t node_count = disu.node_cells.size();
     const std::size_t connection_count = disu.nodes.size();
     // the nodes of each layer, which are numbered layer by layer
     std::vector<int> layer_nodes(static_cast<std::size_t>(disu.layer_count));
-    for (const int cell : disu.node_cells) layer_nodes[cell / cell_count]++;
+    for (const int cell : disu.node_cells) layer_nodes[node_layer_cell(disu, cell).first]++;
     for (std::size_t layer = 0; layer < layer_nodes.size(); layer++)
         if (layer_nodes[layer] == 0)
             throw Error(message("layer ", layer, " has no active cells, which MODFLOW-USG needs"));
@@ -285,8 +313,7 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
 
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a
     // connection to a later layer is vertical
-    output << "# MODFLOW-USG DISU written by triangle-utils, " << disu.layer_count << " layers of "
-           << cell_count << " cells\n"
+    output << "# MODFLOW-USG DISU written by triangle-utils, " << layers_description(disu) << "\n"
            << node_count << " " << disu.layer_count << " " << connection_count << " 0 1 0 0 0\n";
     // LAYCBD: no confining beds
     for (int layer = 0; layer < disu.layer_count; layer++) output << (layer == 0 ? "" : " ") << 0;
