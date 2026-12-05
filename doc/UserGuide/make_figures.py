@@ -29,6 +29,7 @@ import basins  # noqa: E402
 import gallery  # noqa: E402
 import triangle_utils as tu  # noqa: E402
 import uniform_flow  # noqa: E402
+import valley  # noqa: E402
 import well_flow  # noqa: E402
 from valley import (  # noqa: E402
     AQUIFER,
@@ -183,6 +184,7 @@ EXCERPTS = {
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
+    "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),
     "hybridghostnodes": (
@@ -1824,6 +1826,76 @@ def draw_streams_and_lake(ax, mesh):
             ax.plot(*mesh.vertices[segment].T, color="#08306b", lw=0.6, ls="--")
 
 
+# the side of the block of the valley's layers drawn in 3D, around the
+# confluence, where the clay has not pinched out, in meters, and how many
+# times its depths are drawn
+VTK_WINDOW = 600.0
+VTK_EXAGGERATION = 10.0
+LAYER_COLORS = ("#a6cee3", "#b2df8a", "#fdbf6f")
+
+
+def vtk_figure(path, windows):
+    """The valley's layers around the confluence as the prisms of the VTK
+    file, read back from it, drawn in 3D."""
+    import xml.etree.ElementTree as ElementTree
+
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    arrays = {}
+    for array in ElementTree.parse(path).iter("DataArray"):
+        arrays[array.get("Name") or "points"] = np.array(
+            array.text.split(), dtype=float
+        )
+    points = arrays["points"].reshape(-1, 3)
+    offsets = arrays["offsets"].astype(int)
+    starts = np.r_[0, offsets[:-1]]
+    d = valley.layers.disu
+    x, y, side = windows["C"][0], windows["C"][1], VTK_WINDOW
+    faces, colors = [], []
+    for node, (start, end) in enumerate(zip(starts, offsets, strict=True)):
+        prism = points[start:end]
+        if np.abs(prism[:, :2].mean(axis=0) - (x, y)).max() > 0.5 * side:
+            continue
+        n = len(prism) // 2
+        scaled = prism * (1.0, 1.0, VTK_EXAGGERATION)
+        top, bottom = scaled[:n], scaled[n:]
+        faces.append(top)
+        faces.extend(
+            [top[i], top[(i + 1) % n], bottom[(i + 1) % n], bottom[i]] for i in range(n)
+        )
+        colors.extend([LAYER_COLORS[d.layers[node]]] * (n + 1))
+    with styles.USGSPlot():
+        fig = plt.figure(figsize=(5.5, 4.6))
+        ax = fig.add_subplot(projection="3d")
+        ax.add_collection3d(
+            Poly3DCollection(
+                faces, facecolors=colors, edgecolors="0.3", linewidths=0.15
+            )
+        )
+        ax.set_xlim(x - 0.5 * side, x + 0.5 * side)
+        ax.set_ylim(y - 0.5 * side, y + 0.5 * side)
+        z = points[:, 2] * VTK_EXAGGERATION
+        ax.set_zlim(z.min(), z.max())
+        ax.view_init(elev=25, azim=-60)
+        ax.set_xlabel("x, in meters")
+        ax.set_ylabel("y, in meters")
+        ax.set_zlabel(f"Elevation, in meters, depths drawn {VTK_EXAGGERATION:g} times")
+        handles = [
+            Patch(facecolor=color, edgecolor="0.3", label=name)
+            for color, name in zip(
+                LAYER_COLORS, ("Upper aquifer", "Clay", "Lower aquifer"), strict=True
+            )
+        ]
+        ax.legend(handles=handles, loc="upper left", frameon=False)
+        fig.savefig(FIGURES / "valley_vtk.pdf", bbox_inches="tight", pad_inches=0.05)
+        plt.close(fig)
+    return {
+        "vtkwindow": f"{VTK_WINDOW:,.0f}",
+        "vtkexaggeration": f"{VTK_EXAGGERATION:g}",
+        "vtknodes": f"{len(offsets):,}",
+    }
+
+
 def layers_figure(grid, mesh, layers):
     """The land surface, the clay's thickness with its pass-through cells,
     the base of the lower aquifer, and a west-east section of the layers."""
@@ -2415,6 +2487,9 @@ def main():
     well_flow_figure(well_errors)
     field_values = field_refinement_figure(field_runs)
     layers_figure(grid, delaunay, layers)
+    with tempfile.TemporaryDirectory() as workspace:
+        valley.write_for_gis_and_3d(Path(workspace))
+        vtk_values = vtk_figure(Path(workspace) / "valley.vtu", windows)
     cover_figure(refined)
     # the class puts this page in place of the agency logo on the cover
     blank = plt.figure(figsize=(1, 1))
@@ -2423,6 +2498,7 @@ def main():
 
     # the values the text quotes, so they always match the figures
     values = {
+        **vtk_values,
         **merged_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",

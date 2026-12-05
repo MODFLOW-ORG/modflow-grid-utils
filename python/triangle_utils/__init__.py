@@ -83,6 +83,8 @@ __all__ = [
     "voronoi",
     "voronoi_layers",
     "write_disv",
+    "write_geojson",
+    "write_vtk",
 ]
 
 _library = None
@@ -2468,3 +2470,103 @@ def merge_grids(grids, tolerance=0.0):
         return _grid_from_handle(merged)
     finally:
         api.triangle_utils_grid_free(merged)
+
+
+def _named_values(values, count):
+    """The names and values, name by name, of a mapping of names to a value
+    for each of count cells, as the C API takes them."""
+    values = dict(values or {})
+    names = (ctypes.c_char_p * max(len(values), 1))(
+        *[str(name).encode() for name in values]
+    )
+    arrays = []
+    for name, array in values.items():
+        array = np.asarray(array, dtype=np.float64).reshape(-1)
+        if len(array) != count:
+            raise ValueError(
+                f"values {name!r} must have {count} values, not {len(array)}"
+            )
+        arrays.append(array)
+    flat = np.concatenate(arrays) if arrays else np.zeros(0)
+    flat, flat_pointer = _doubles(flat)
+    return len(values), names, len(flat), flat, flat_pointer
+
+
+def write_geojson(path, grid, values=None):
+    """Write a grid's cells to a GeoJSON file of polygons, for a GIS, with
+    values, a mapping of names to a value for each cell."""
+    count, names, size, _flat, flat_pointer = _named_values(values, len(grid.cells))
+    api = _api()
+    handle = _grid_handle(grid, with_attributes=True)
+    try:
+        _check(
+            api.triangle_utils_grid_write_geojson(
+                handle, os.fsencode(path), count, names, size, flat_pointer
+            )
+        )
+    finally:
+        api.triangle_utils_grid_free(handle)
+
+
+def write_vtk(path, layers, values=None):
+    """Write the active cells of layers to a VTK file (.vtu) of prisms, for
+    viewing in 3D, with values, a mapping of names to a value for each active
+    cell or for each cell of each layer."""
+    d = layers.disu
+    if isinstance(layers, LayerGrids):
+        grids = layers.grids
+        cell_counts = [len(grid.cells) for grid in grids]
+    else:
+        grids = [layers.grid] * len(layers.botm)
+        cell_counts = [len(layers.grid.cells)] * len(layers.botm)
+    first_vertex = np.cumsum([0] + [len(grid.vertices) for grid in grids])
+    vertices = np.concatenate([grid.vertices for grid in grids]).astype(np.float64)
+    polygons = [
+        np.asarray(grids[layer].cells[cell]) + first_vertex[layer]
+        for layer, cell in zip(d.layers, d.cells, strict=True)
+    ]
+    first_cell = np.cumsum([0, *cell_counts])
+    node_values = {}
+    for name, array in (values or {}).items():
+        # a list of an array for each layer, not a list of numbers
+        if (
+            isinstance(array, (list, tuple))
+            and len(array) == len(grids)
+            and all(np.ndim(a) == 1 for a in array)
+        ):
+            array = np.concatenate([np.asarray(a, dtype=np.float64) for a in array])
+        array = np.asarray(array, dtype=np.float64).reshape(-1)
+        if len(array) == first_cell[-1] and len(array) != len(d.cells):
+            array = array[first_cell[d.layers] + d.cells]
+        elif len(array) != len(d.cells):
+            raise ValueError(
+                f"values {name!r} must have a value for each of {len(d.cells)} nodes "
+                f"or each of {first_cell[-1]} cells of the layers, not {len(array)}"
+            )
+        node_values[name] = array
+    count, names, size, _flat, flat_pointer = _named_values(node_values, len(d.cells))
+    offsets = np.concatenate([[0], np.cumsum([len(p) for p in polygons])])
+    corners = np.concatenate(polygons) if polygons else np.zeros(0)
+    # the arrays are kept while their pointers are used
+    _vertex_xy, vertex_pointer = _doubles(vertices)
+    offsets, offset_pointer = _ints(offsets)
+    corners, corner_pointer = _ints(corners)
+    _top, top_pointer = _doubles(d.top)
+    _bottom, bottom_pointer = _doubles(d.bot)
+    _check(
+        _api().triangle_utils_write_vtk(
+            os.fsencode(path),
+            len(vertices),
+            vertex_pointer,
+            len(polygons),
+            offset_pointer,
+            len(corners),
+            corner_pointer,
+            top_pointer,
+            bottom_pointer,
+            count,
+            names,
+            size,
+            flat_pointer,
+        )
+    )

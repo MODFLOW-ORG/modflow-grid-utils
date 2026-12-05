@@ -397,3 +397,11 @@ lak_connections = [
 lak_connectiondata = [
     (row[0], iconn, *row[1:]) for iconn, row in enumerate(lak_connections)
 ]
+
+
+def write_for_gis_and_3d(directory):
+    """Write the grid's cells for a GIS and its layers as prisms for viewing
+    in 3D, with each cell's thickness, to a directory."""
+    tu.write_geojson(directory / "valley.geojson", grid)
+    d = layers.disu
+    tu.write_vtk(directory / "valley.vtu", layers, {"thickness": d.top - d.bot})

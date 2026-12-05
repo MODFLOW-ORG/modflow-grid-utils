@@ -237,6 +237,10 @@ Options:
                           for a hybrid grid, the distance from those
                           segments within which vertices get them too
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
+  -J, --geojson           write the grid's cells to <output>.geojson, for a
+                          GIS
+  -K, --vtk               write the active cells as prisms, with their layer
+                          and cell, to <output>.vtu, for viewing in 3D
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -294,6 +298,11 @@ Options:
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
+  -J, --geojson           write the grid's cells to <output>.geojson, for a
+                          GIS, or each layer's to <output>.<layer>.geojson
+                          with -s or -L
+  -K, --vtk               write the active cells as prisms, with their layer
+                          and cell, to <output>.vtu, for viewing in 3D
   -s, --split <s>         the times a layer's triangles are split (with -g
                           centroid; give it for every layer or none)
   -L, --layer-mesh <base> the mesh in <base>.node and .ele whose Voronoi grid
@@ -1335,12 +1344,51 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
     std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
 }
 
+// Write a grid's cells to a GeoJSON file, for a GIS, and say so.
+void write_geojson_file(const std::string & name, const TriangleUtilsGrid * grid)
+{
+    check_status(triangle_utils_grid_write_geojson(grid, name.c_str(), 0, nullptr, 0, nullptr));
+    std::cout << name << ": the grid's cells for a GIS\n";
+}
+
+// Write DISU nodes as prisms to a VTK file, with each node's layer and cell.
+void write_vtk_file(const std::string & name, const triangle_utils::GridCells & cells,
+                    const std::vector<int> & polygon_of, const std::vector<double> & top,
+                    const std::vector<double> & bottom, const std::vector<int> & layers,
+                    const std::vector<int> & layer_cells)
+{
+    std::vector<double> xy;
+    for (const auto & p : cells.vertices)
+    {
+        xy.push_back(p.x);
+        xy.push_back(p.y);
+    }
+    std::vector<int> offsets{0}, corners;
+    for (const int polygon : polygon_of)
+    {
+        const auto & corner_list = cells.cells[polygon];
+        corners.insert(corners.end(), corner_list.begin(), corner_list.end());
+        offsets.push_back(static_cast<int>(corners.size()));
+    }
+    const std::size_t nodes = polygon_of.size();
+    std::vector<double> values;
+    for (const int layer : layers) values.push_back(layer + 1.0);
+    for (const int cell : layer_cells) values.push_back(cell + 1.0);
+    const char * names[] = {"layer", "cell"};
+    check_status(triangle_utils_write_vtk(
+        name.c_str(), static_cast<int>(cells.vertices.size()), xy.data(), static_cast<int>(nodes),
+        offsets.data(), static_cast<int>(corners.size()), corners.data(), top.data(), bottom.data(),
+        2, names, static_cast<int>(values.size()), values.data()));
+    std::cout << name << ": " << nodes << " active cells as prisms, for viewing in 3D\n";
+}
+
 int disv_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
     GridOptions grid_options;
     LayerOptions layer_options;
     bool ghost_nodes = false;
+    bool geojson = false, vtk = false;
     std::vector<std::string> bases;
     Options options("disv", arguments);
     while (options.next())
@@ -1356,6 +1404,10 @@ int disv_command(const std::vector<std::string> & arguments)
             continue;
         else if (options.is_flag("-n", "--ghost-nodes"))
             ghost_nodes = true;
+        else if (options.is_flag("-J", "--geojson"))
+            geojson = true;
+        else if (options.is_flag("-K", "--vtk"))
+            vtk = true;
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1397,6 +1449,27 @@ int disv_command(const std::vector<std::string> & arguments)
               << pass_through_count(disv.idomain) << " pass-through\n";
     if (ghost_nodes)
         write_ghost_nodes(output_base, built.layers.get(), disv.layer_count, cell_count, "disv");
+    if (geojson) write_geojson_file(output_base + ".geojson", grid.get());
+    if (vtk)
+    {
+        int node_count = 0, connection_count = 0;
+        check_status(
+            triangle_utils_layers_disu_count(built.layers.get(), &node_count, &connection_count));
+        const std::size_t nodes = static_cast<std::size_t>(node_count);
+        std::vector<int> node_cells(nodes);
+        std::vector<double> top(nodes), bottom(nodes), area(nodes);
+        check_status(triangle_utils_layers_disu_nodes(built.layers.get(), node_count,
+                                                      node_cells.data(), top.data(), bottom.data(),
+                                                      area.data()));
+        std::vector<int> polygon_of, layers, cells;
+        for (const int cell : node_cells)
+        {
+            polygon_of.push_back(cell % cell_count);
+            layers.push_back(cell / cell_count);
+            cells.push_back(cell % cell_count);
+        }
+        write_vtk_file(output_base + ".vtu", disv.grid, polygon_of, top, bottom, layers, cells);
+    }
     return EXIT_OK;
 }
 
@@ -1513,7 +1586,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
                             const TriangleUtilsMesh * mesh, const LayerOptions & options,
                             const std::vector<std::string> & split,
                             const std::vector<MeshHandle> & layer_meshes,
-                            const std::string & format, bool ghost_nodes)
+                            const std::string & format, bool ghost_nodes, bool geojson, bool vtk)
 {
     const int layer_count = static_cast<int>(options.bottoms.size());
     const bool voronoi = !layer_meshes.empty();
@@ -1656,6 +1729,24 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     check_status(triangle_utils_layer_grids_idomain(
         layers.get(), static_cast<int>(final_idomain.size()), final_idomain.data()));
     std::cout << " cells, " << pass_through_count(final_idomain) << " pass-through\n";
+    if (geojson)
+        for (int layer = 0; layer < layer_count; layer++)
+            write_geojson_file(output_base + "." + std::to_string(layer + 1) + ".geojson",
+                               grids[layer].get());
+    if (vtk)
+    {
+        std::vector<int> node_layers, node_cells;
+        for (const int cell : disu.node_cells)
+        {
+            const auto layer = static_cast<int>(
+                std::upper_bound(disu.layer_offsets.begin(), disu.layer_offsets.end(), cell) -
+                disu.layer_offsets.begin() - 1);
+            node_layers.push_back(layer);
+            node_cells.push_back(cell - disu.layer_offsets[layer]);
+        }
+        write_vtk_file(output_base + ".vtu", disu.grid, disu.node_cells, disu.top, disu.bottom,
+                       node_layers, node_cells);
+    }
     if (!ghost_nodes) return;
 
     int count = 0, left_out = 0;
@@ -1696,6 +1787,7 @@ int disu_command(const std::vector<std::string> & arguments)
     std::vector<std::string> split;
     std::vector<std::string> layer_mesh_bases;
     bool ghost_nodes = false;
+    bool geojson = false, vtk = false;
     std::vector<std::string> bases;
     Options options("disu", arguments);
     while (options.next())
@@ -1717,6 +1809,10 @@ int disu_command(const std::vector<std::string> & arguments)
             split.push_back(options.value());
         else if (options.is("-L", "--layer-mesh"))
             layer_mesh_bases.push_back(options.value());
+        else if (options.is_flag("-J", "--geojson"))
+            geojson = true;
+        else if (options.is_flag("-K", "--vtk"))
+            vtk = true;
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1766,7 +1862,7 @@ int disu_command(const std::vector<std::string> & arguments)
             layer_meshes.push_back(read_mesh(layer_base, layer_vertices, false));
         }
         write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split,
-                               layer_meshes, format, ghost_nodes);
+                               layer_meshes, format, ghost_nodes, geojson, vtk);
         return EXIT_OK;
     }
     GridData data = grid_data(grid.get());
@@ -1822,6 +1918,19 @@ int disu_command(const std::vector<std::string> & arguments)
               << " cells, " << pass_through_count(built.idomain) << " pass-through\n";
     if (ghost_nodes)
         write_ghost_nodes(output_base, built.layers.get(), disu.layer_count, cell_count, format);
+    if (geojson) write_geojson_file(output_base + ".geojson", grid.get());
+    if (vtk)
+    {
+        std::vector<int> polygon_of, layers, cells;
+        for (const int cell : disu.node_cells)
+        {
+            polygon_of.push_back(cell % cell_count);
+            layers.push_back(cell / cell_count);
+            cells.push_back(cell % cell_count);
+        }
+        write_vtk_file(output_base + ".vtu", disu.grid, polygon_of, disu.top, disu.bottom, layers,
+                       cells);
+    }
     return EXIT_OK;
 }
 

@@ -61,6 +61,8 @@
     triangle_utils_grid_attributes;
     triangle_utils_grid_create;
     triangle_utils_grid_write_disv;
+    triangle_utils_grid_write_geojson;
+    triangle_utils_write_vtk;
     triangle_utils_grid_line_cells;
     triangle_utils_grid_segment_cells;
     triangle_utils_grid_line_cells_sides;

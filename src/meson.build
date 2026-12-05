@@ -37,6 +37,7 @@ core_lib = static_library(
   'triangle_utils_core',
   'basins.cpp',
   'connections.cpp',
+  'export_files.cpp',
   'features.cpp',
   'geometry.cpp',
   'ghost_nodes.cpp',

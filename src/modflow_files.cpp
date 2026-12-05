@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "error.hpp"
+#include "shortest.hpp"
 
 namespace triangle_utils
 {
@@ -29,33 +30,9 @@ template <typename T> struct Exact
     T value;
 };
 
-// Apple's library has floating point to_chars only from macOS 13.3, and the
-// wheel is built for older macOS
-#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) &&                                      \
-    __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 130300
-constexpr bool FLOAT_TO_CHARS = false;
-#else
-constexpr bool FLOAT_TO_CHARS = true;
-#endif
-
 template <typename T> std::ostream & operator<<(std::ostream & output, Exact<T> number)
 {
-    char text[32];
-    if constexpr (std::is_floating_point_v<T> && !FLOAT_TO_CHARS)
-    {
-        // the fewest of 15 to 17 significant digits that read back
-        for (const int digits : {15, 16, 17})
-        {
-            std::snprintf(text, sizeof text, "%.*g", digits, static_cast<double>(number.value));
-            if (static_cast<T>(std::strtod(text, nullptr)) == number.value) break;
-        }
-        return output << text;
-    }
-    else
-    {
-        const auto result = std::to_chars(text, text + sizeof text, number.value);
-        return output.write(text, result.ptr - text);
-    }
+    return write_shortest(output, number.value);
 }
 
 template <typename T> Exact<T> exact(T value)
