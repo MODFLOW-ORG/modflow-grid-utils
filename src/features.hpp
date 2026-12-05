@@ -84,7 +84,8 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
 // part on a face or corner is in the cell there with the closest center, the
 // lowest-numbered on a tie; otherwise as cells_along_line(). Parts outside the
 // grid or the layers are left out; a warning if the line meets no cell.
-// Throws Error if the layers are not of the grid, or the line has fewer than 2 points or a point not finite.
+// Throws Error if the layers are not of the grid, or the line has fewer than
+// 2 points or a point not finite.
 std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
                                                const std::vector<Point3> & line);
 

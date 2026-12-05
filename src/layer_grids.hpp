@@ -80,8 +80,8 @@ struct LayerGrids
 // and the bottom of each layer cell; idomain is all 1 if empty, and an
 // active cell thinner than minimum_thickness, if positive, passes flow
 // through. A cell's top is the mean of the bottoms above it, by area. Throws
-// Error as split_grid() and layer_grid() do, or if a cell is not a
-// triangle centered on its centroid.
+// Error as split_grid() and layer_grid() do, or if a cell is not a triangle,
+// is around a vertex, or is not centered on its centroid.
 LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> & levels,
                         const std::vector<double> & top, const std::vector<double> & bottoms,
                         const std::vector<int> & idomain, double minimum_thickness = 0.0);
