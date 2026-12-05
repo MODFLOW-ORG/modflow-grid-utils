@@ -12,7 +12,7 @@ import os
 import sys
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -62,6 +62,7 @@ __all__ = [
     "connect_cells",
     "count_angles_over",
     "feature_vertices",
+    "field_area_limits",
     "generate",
     "grid_quality",
     "hybrid_grid",
@@ -71,6 +72,7 @@ __all__ = [
     "read_features",
     "read_shapefile",
     "refine",
+    "refine_by_field",
     "split_grid",
     "split_layers",
     "triangle_grid",
@@ -629,6 +631,47 @@ def refine(
         return _from_handle(refined)
     finally:
         api.triangle_utils_mesh_free(refined)
+
+
+def field_area_limits(mesh, values, change, minimum_area=0.0):
+    """The area limit of each triangle that keeps the change of a field, such
+    as heads from a model run, given at each vertex and linear across each
+    triangle, to at most change: the area of an equilateral triangle across
+    which the field changes by change, no smaller than minimum_area, and no
+    larger than the mesh's own limit; a flat triangle keeps its own, 0 for
+    none."""
+    values, value_pointer = _doubles(np.asarray(values, dtype=np.float64).reshape(-1))
+    api = _api()
+    handle = _to_handle(mesh)
+    try:
+        count = len(mesh.triangles)
+        limits, limit_pointer = _doubles(np.zeros(count))
+        _check(
+            api.triangle_utils_mesh_field_area_limits(
+                handle,
+                len(values),
+                value_pointer,
+                float(change),
+                float(minimum_area),
+                count,
+                limit_pointer,
+            )
+        )
+    finally:
+        api.triangle_utils_mesh_free(handle)
+    return limits
+
+
+def refine_by_field(mesh, values, change, minimum_area=0.0, **options):
+    """The mesh refined so a field given at each vertex, such as heads from a
+    model run, changes by at most about change across each triangle, with the
+    limits of field_area_limits() and the options of refine(). The field at
+    the new vertices is not known, so a further pass needs the field again,
+    from another run."""
+    limited = replace(
+        mesh, area_limits=field_area_limits(mesh, values, change, minimum_area)
+    )
+    return refine(limited, **options)
 
 
 def count_angles_over(mesh, limit):

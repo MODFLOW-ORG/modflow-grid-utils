@@ -80,13 +80,14 @@ def thiem(distance):
     return -RATE / (2.0 * np.pi * transmissivity) * np.log(RADIUS / distance)
 
 
-def run(workspace, grid):
-    """The heads, the well's cell, and the fixed-head cells of a grid, run
-    with the ghost nodes of its triangles."""
+def run(workspace, grid, grid_mesh=None):
+    """The heads, the well's cell, and the fixed-head cells of a grid of a
+    mesh, the ring's if not given, run with the ghost nodes of its
+    triangles."""
     layers = tu.layer_grid(grid, THICKNESS, [0.0])
     distance = np.hypot(*grid.centers.T)
     # the cells on the edge, held at the Thiem head at their centers
-    edge = tu.cells_on_segments(grid, mesh, EDGE_MARKER).cells
+    edge = tu.cells_on_segments(grid, grid_mesh or mesh, EDGE_MARKER).cells
     well = tu.cells_at_points(grid, [(0.0, 0.0)])[0]
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
@@ -107,7 +108,9 @@ def run(workspace, grid):
     )
     flopy.mf6.ModflowGwfwel(model, stress_period_data=[[(0, well), -RATE]])
     rows = layers.ghost_nodes().gncdata()
-    flopy.mf6.ModflowGwfgnc(model, numgnc=len(rows), numalphaj=2, gncdata=rows)
+    # a Voronoi grid needs none
+    if rows:
+        flopy.mf6.ModflowGwfgnc(model, numgnc=len(rows), numalphaj=2, gncdata=rows)
     flopy.mf6.ModflowGwfoc(
         model, head_filerecord="well.hds", saverecord=[("HEAD", "ALL")]
     )
@@ -130,6 +133,52 @@ def head_errors(grid, heads, well, edge):
     # the cells of the ring's vertices are on the ring, within round-off
     inside = distance < RING_RADIUS * (1.0 - 1e-6)
     return distance, error, free & inside, free & ~inside
+
+
+# the aquifer meshed coarsely, without the ring, with the well at a vertex
+coarse_geometry = tu.Geometry()
+coarse_geometry.add_polygon(
+    np.column_stack([RADIUS * np.cos(angles), RADIUS * np.sin(angles)]),
+    marker=EDGE_MARKER,
+)
+coarse_geometry.add_points([(0.0, 0.0)])
+coarse = tu.generate(
+    coarse_geometry,
+    maximum_area=MAXIMUM_AREA,
+    minimum_angle=MINIMUM_ANGLE,
+    conforming_delaunay=True,
+)
+# the most the head may change across a triangle, in meters, and the
+# smallest triangle refining by it makes, in square meters
+HEAD_CHANGE = 0.1
+SMALLEST_AREA = 50.0
+
+
+def refine_by_heads(workspace):
+    """The coarse mesh's Voronoi grid run, its mesh refined where the heads
+    change by more than HEAD_CHANGE across a triangle, and a mesh refined
+    everywhere to about as many triangles, for comparison."""
+    coarse_grid = tu.voronoi(coarse)
+    heads = run(workspace / "coarse", coarse_grid, coarse)[0]
+    # a Voronoi grid's cells are its mesh's vertices, so these are the heads
+    # at the vertices
+    vertex_heads = np.full(len(coarse.vertices), np.nan)
+    vertex_heads[coarse_grid.sources] = heads
+    by_heads = tu.refine_by_field(
+        coarse,
+        vertex_heads,
+        HEAD_CHANGE,
+        minimum_area=SMALLEST_AREA,
+        minimum_angle=MINIMUM_ANGLE,
+        conforming_delaunay=True,
+    )
+    uniform = tu.refine(
+        coarse,
+        maximum_area=MAXIMUM_AREA * len(coarse.triangles) / len(by_heads.triangles),
+        minimum_angle=MINIMUM_ANGLE,
+        conforming_delaunay=True,
+    )
+    return {"coarse": coarse, "by heads": by_heads, "uniform": uniform}
 
 
 if __name__ == "__main__":

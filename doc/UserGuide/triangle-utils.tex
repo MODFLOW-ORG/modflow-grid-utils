@@ -147,7 +147,7 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \section{Refining a Mesh}
 
-Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines, to give smaller cells where heads change rapidly or to remove triangles whose shape distorts the flow between cells. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from a model quantity, such as the hydraulic gradient of an earlier simulation, so cells are smallest where heads are steepest.
+Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines, to give smaller cells where heads change rapidly or to remove triangles whose shape distorts the flow between cells. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from the heads of an earlier simulation, so cells are smallest where heads are steepest (Refining Where the Heads Change Fastest).
 
 Refining by a maximum angle reduces the obtuse triangles of a mesh, which, centered on their circumcenters, would have their heads calculated at points outside their cells. Triangle can reduce the largest angle to about 95 to 100 degrees, but not to 90 degrees, at which refining does not finish. Refining by a maximum angle stops after a given number of triangles have been split, and the triangles left with an angle over the limit can be counted. The attributes and area limits of regions are kept exactly only where polygons or lines bound them; elsewhere they are averaged with those of neighboring triangles.
 
@@ -496,6 +496,21 @@ The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfc
   \label{fig:wellflow}
 \end{figure}
 
+\subsection*{Refining Where the Heads Change Fastest}
+
+A mesh can also be refined where the heads of a model run change fastest. Given the heads at the mesh's vertices, each triangle's area is limited so the head, varying linearly across the triangle, changes by about a given amount, or less, across it: the limit is the area of an equilateral triangle across which the head changes by that amount at the triangle's hydraulic gradient, no smaller than a smallest area, and no larger than the triangle's own limit. The heads at the new vertices are not known until the model is run again, so each refinement is one pass. The aquifer is meshed coarsely, without the ring, with the well at a vertex, and run as a Voronoi grid of \fieldcoarsecells\ cells, whose cells are the mesh's vertices, so the simulated heads are the heads at the vertices. The mesh is refined so the head changes by about \fieldchange~m, or less, across a triangle, with no triangle smaller than \fieldsmallest~m$^2$, and run again; for comparison, the coarse mesh is also refined everywhere, with a largest area that gives about as many triangles as the mesh refined by the heads:
+
+\excerpt{fieldrefine}{well_flow.py}
+
+\noindent Refining by the heads puts the smaller cells near the well, where the drawdown is steepest (fig.~\ref{fig:fieldrefinement}). Beyond \fielddistance~m of the well, which leaves out the cells whose heads depend on how the well is placed in its cell, the heads of the coarse grid differ from the Thiem heads by as much as \fieldcoarselargest~m. Those of the grid refined by the heads, \fieldheadscells\ cells, differ by as much as \fieldheadslargest~m, and those of the grid refined everywhere, with about the same number of cells, \fielduniformcells, by as much as \fielduniformlargest~m. The grid refined everywhere has the smaller root-mean-square error, \fielduniformrms~mm against \fieldheadsrms~mm, so refining by the heads reduces the largest error at the cost of a larger root-mean-square error.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{field_refinement.pdf}
+  \caption{Simulated head minus the Thiem head in the Voronoi cells more than \fielddistance~m from a well pumping from a circular aquifer, within \fieldwindow~m of it in x and y. \textit{A}, the coarse grid, run first. \textit{B}, the grid of the mesh refined so the coarse run's head changes by about \fieldchange~m, or less, across a triangle. \textit{C}, the grid of the coarse mesh refined everywhere to about as many cells as \textit{B}}
+  \label{fig:fieldrefinement}
+\end{figure}
+
 \section{Using triangle-utils}
 
 triangle-utils is used from Python, from the command line, and from C, C++, and Fortran programs through its C interface, declared in triangle\_utils.h. Until its first release, it is built from its repository with pixi: \texttt{pixi run setup} and \texttt{pixi run build} build the program, the library, and its header, the Python module in the repository's python folder uses that library, and \texttt{pixi run wheel} builds a wheel of the module with the library inside it, which \texttt{pip install} installs. From the first release, the module will be installed with \texttt{pip install triangle-utils}, or \texttt{pip install triangle-utils[gis]} to read features from a GIS with geopandas. Table~\ref{tab:reference} lists each capability of this guide with its Python function, its C function, and its command.
@@ -527,6 +542,7 @@ triangle-utils is used from Python, from the command line, and from C, C++, and 
     Values at cell centers & \texttt{tu.values\_at\_centers} & \texttt{triangle\_utils\_grid\_vertex\_values} & \texttt{disv -t}, \texttt{-b} \\
     Write a DISV file & \texttt{tu.write\_disv} & \texttt{triangle\_utils\_grid\_write\_disv} & \texttt{disv} \\
     Layers & \texttt{tu.layer\_grid} & \texttt{triangle\_utils\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
+    Refine by a field & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
     Triangles split & \texttt{tu.split\_grid} & \texttt{triangle\_utils\_grid\_split} & --- \\
     Layers of split triangles & \texttt{tu.split\_layers} & \texttt{triangle\_utils\_grid\_split\_layers} & \texttt{disu -s} \\
     Layers of Voronoi grids & \texttt{tu.voronoi\_layers} & \texttt{triangle\_utils\_voronoi\_layers} & \texttt{disu -L} \\
@@ -559,7 +575,7 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \APPENDIX{Gallery of Grids}{}
 \label{appendix:gallery}
 
-A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; fig.~\ref{fig:gallery}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides run through cell centers in the Voronoi grids (panels~\textit{B}, \textit{C}, \textit{D}, and \textit{G}), along cell corners where the cells are triangles (panels~\textit{A} and \textit{E}), and on cell faces in panels~\textit{F} and \textit{H}; in panels~\textit{G} and \textit{H}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells. In panel~\textit{H}, the basins are meshed separately and joined with the divides on cell faces. Panel~\textit{I} is the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids).
+A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; fig.~\ref{fig:gallery}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides run through cell centers in the Voronoi grids (panels~\textit{B}, \textit{C}, \textit{D}, and \textit{G}), along cell corners where the cells are triangles (panels~\textit{A} and \textit{E}), and on cell faces in panels~\textit{F} and \textit{H}; in panels~\textit{G} and \textit{H}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells. In panel~\textit{H}, the basins are meshed separately and joined with the divides on cell faces. Panel~\textit{I} is the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids), and panel~\textit{J} the Voronoi grid of panel~\textit{B}'s mesh refined where the well's drawdown, from the Thiem equation in place of heads from a model run, changes fastest (Refining Where the Heads Change Fastest).
 
 \begin{figure}[htbp]
   \centering

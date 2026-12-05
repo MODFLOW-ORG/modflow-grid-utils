@@ -32,7 +32,9 @@ Cases:
                          0, takes them from the .node file.
   - test_refine        : a generated mesh refines by an .area file and a
                          maximum area to x.2 within the limits, keeping its
-                         area, and reports angles over a maximum angle.
+                         area, and reports angles over a maximum angle; -F
+                         and -c refine by a field of a value at each vertex,
+                         and need each other and one value for each vertex.
   - test_improve_voronoi : voronoi smoothing reports the mean centroid offset
                          falling.
   - test_improve_keeps_points : generate, refine, and improve keep a point
@@ -455,6 +457,42 @@ def test_refine(tmp_path):
     )
     status, output, _ = run("check", f"{base}.2")
     assert status == 0
+
+    # a field steep at the west end refines there
+    with open(f"{base}.1.node") as node_file:
+        rows = [line.split() for line in node_file][1:]
+    x = [float(row[1]) for row in rows if row and row[0] != "#"]
+    (tmp_path / "field.txt").write_text("\n".join(f"{1.0 / (0.2 + v)}" for v in x))
+    field_options = ["-F", str(tmp_path / "field.txt"), "-c", "0.2"]
+    status, _, errors = run("refine", *field_options, "-o", f"{base}.f", f"{base}.1")
+    assert status == 0, errors
+    refined = read_triangles(f"{base}.f")
+    assert len(refined) > len(original)
+    # more of them at the steep west end
+    centers = [sum(corner[0] for corner in t) / 3.0 for t in refined]
+    assert sum(c < 1.0 for c in centers) > sum(c > 3.0 for c in centers)
+    status, _, errors = run("refine", "-F", str(tmp_path / "field.txt"), f"{base}.1")
+    assert status == 2
+    assert "give -F and -c together" in errors
+    status, _, errors = run("refine", *field_options[:2], "-c", "0", f"{base}.1")
+    assert status == 2
+    assert "the change (0) must be over 0" in errors
+    # a smallest area keeps the triangles at the steep end from being split
+    # as far
+    status, _, errors = run(
+        "refine", *field_options, "-m", "0.05", "-o", f"{base}.m", f"{base}.1"
+    )
+    assert status == 0, errors
+    assert len(read_triangles(f"{base}.m")) < len(refined)
+    status, _, errors = run("refine", "-m", "0.05", f"{base}.1")
+    assert status == 2
+    assert "-m is for refining by a field (-F)" in errors
+    (tmp_path / "short.txt").write_text("1 2")
+    status, _, errors = run(
+        "refine", "-F", str(tmp_path / "short.txt"), "-c", "1", f"{base}.1"
+    )
+    assert status == 1
+    assert "short.txt has 2 values, but the mesh has" in errors
 
 
 def test_improve_command(tmp_path):

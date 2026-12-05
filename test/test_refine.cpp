@@ -1,8 +1,11 @@
 // Tests refining a mesh: area limits are met, the area, boundary, segments,
-// and attributes are kept, and the maximum angle is reached or reported.
+// and attributes are kept, and the maximum angle is reached or reported; and
+// a field's area limits keep its change across each triangle to at most the
+// change, where it is not flat, and refine the mesh to meet them.
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -229,4 +232,55 @@ TEST(Refine, ErrorsGiveTheReason)
     square.segments = {{0, 1}, {1, 0}};
     EXPECT_EQ(error_message([&] { refine_mesh(square, {}); }),
               "segment 1 (numbered from 0) repeats an earlier one");
+}
+
+TEST(Refine, FieldAreaLimitsFollowTheGradient)
+{
+    const Mesh mesh = polygon_mesh();
+    // 2 x + 1, so the gradient is 2 everywhere
+    std::vector<double> values;
+    for (const Point & vertex : mesh.vertices) values.push_back(2.0 * vertex.x + 1.0);
+    const double change = 0.5;
+    const double expected = std::sqrt(3.0) / 4.0 * 0.25 * 0.25;
+    const auto limits = field_area_limits(mesh, values, change, 0.0);
+    ASSERT_EQ(limits.size(), mesh.triangles.size());
+    for (const double limit : limits) EXPECT_NEAR(limit, expected, 1e-12);
+    // no smaller than the minimum
+    for (const double limit : field_area_limits(mesh, values, change, 0.1))
+        EXPECT_DOUBLE_EQ(limit, 0.1);
+    // a flat field keeps the mesh's own limits, and a smaller own limit wins
+    Mesh limited = mesh;
+    limited.triangle_area_limits.assign(mesh.triangles.size(), 0.01);
+    for (const double limit :
+         field_area_limits(limited, std::vector<double>(mesh.vertices.size(), 3.0), change, 0.0))
+        EXPECT_DOUBLE_EQ(limit, 0.01);
+    for (const double limit : field_area_limits(limited, values, change, 0.0))
+        EXPECT_DOUBLE_EQ(limit, 0.01);
+
+    // refined to the limits, the field changes by at most about the change
+    // across each triangle
+    Mesh refined_input = mesh;
+    refined_input.triangle_area_limits = limits;
+    const Mesh refined = refine_mesh(refined_input, {});
+    EXPECT_GT(refined.triangles.size(), mesh.triangles.size());
+    for (const auto & corners : refined.triangles)
+    {
+        const Point & a = refined.vertices[corners[0]];
+        const Point & b = refined.vertices[corners[1]];
+        const Point & c = refined.vertices[corners[2]];
+        EXPECT_LE(0.5 * std::abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)),
+                  expected * (1.0 + TOLERANCE));
+    }
+}
+
+TEST(Refine, FieldAreaLimitErrors)
+{
+    const Mesh mesh = polygon_mesh();
+    const std::vector<double> values(mesh.vertices.size(), 1.0);
+    EXPECT_THROW(field_area_limits(mesh, {1.0}, 1.0, 0.0), Error);
+    EXPECT_THROW(field_area_limits(mesh, values, 0.0, 0.0), Error);
+    EXPECT_THROW(field_area_limits(mesh, values, 1.0, -1.0), Error);
+    std::vector<double> bad = values;
+    bad[0] = std::nan("");
+    EXPECT_THROW(field_area_limits(mesh, bad, 1.0, 0.0), Error);
 }

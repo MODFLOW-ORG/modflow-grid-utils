@@ -32,7 +32,9 @@ Cases:
                    faces do along each divide of the basins meshed from
                    tu.basin_geometries; the lowest split layer has more
                    cells than the triangles and vertical ghost nodes, and
-                   the Voronoi layers vertical ghost nodes only.
+                   the Voronoi layers vertical ghost nodes only; the grid
+                   refined by the well's drawdown has a smaller cell at
+                   the well than the plain grid.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -235,6 +237,7 @@ def test_gallery():
         "face_joined_grid",
         "ring_grid",
         "split_cells",
+        "field_grid",
     ):
         assert len(gallery[name].cells) > 100, name
     # the lowest layer is split near the well, and its smaller cells have
@@ -259,6 +262,8 @@ def test_gallery():
         return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
     assert nearest_area(gallery["ring_grid"]) < nearest_area(gallery["voronoi_grid"])
+    # refining by the drawdown makes the cells near the well smaller
+    assert nearest_area(gallery["field_grid"]) < nearest_area(gallery["voronoi_grid"])
     joined = gallery["joined"]
     assert len(gallery["joined_grid"].cells) == len(joined.vertices)
     # each divide's points, the junction among them, are in two meshes, and

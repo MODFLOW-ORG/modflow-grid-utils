@@ -145,6 +145,54 @@ Mesh refine_mesh(const Mesh & mesh, const RefineOptions & options)
     return refined;
 }
 
+std::vector<double> field_area_limits(const Mesh & mesh, const std::vector<double> & values,
+                                      double change, double minimum_area)
+{
+    check_sizes(mesh);
+    if (values.size() != mesh.vertices.size())
+        throw Error(message("the mesh has ", mesh.vertices.size(), " vertices but ", values.size(),
+                            " field values"));
+    for (std::size_t i = 0; i < values.size(); i++)
+        if (!std::isfinite(values[i]))
+            throw Error(message("the field value of vertex ", i, " is not finite"));
+    if (!(change > 0.0 && std::isfinite(change)))
+        throw Error(message("the change is ", change, ", but it must be finite and over 0"));
+    if (!(minimum_area >= 0.0 && std::isfinite(minimum_area)))
+        throw Error(message("the minimum area is ", minimum_area,
+                            ", but it must be finite and at least 0"));
+    // the area of an equilateral triangle of side h is sqrt(3) / 4 h^2
+    const double equilateral = std::sqrt(3.0) / 4.0;
+    std::vector<double> limits(mesh.triangles.size(), 0.0);
+    for (std::size_t t = 0; t < mesh.triangles.size(); t++)
+    {
+        const auto & corners = mesh.triangles[t];
+        const Point & a = mesh.vertices[corners[0]];
+        const Point & b = mesh.vertices[corners[1]];
+        const Point & c = mesh.vertices[corners[2]];
+        const double fb = values[corners[1]] - values[corners[0]];
+        const double fc = values[corners[2]] - values[corners[0]];
+        const double twice_area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        const double gx = (fb * (c.y - a.y) - fc * (b.y - a.y)) / twice_area;
+        const double gy = (fc * (b.x - a.x) - fb * (c.x - a.x)) / twice_area;
+        const double gradient = std::hypot(gx, gy);
+        const double own = mesh.triangle_area_limits.empty() ? 0.0 : mesh.triangle_area_limits[t];
+        if (!(gradient > 0.0) || !std::isfinite(gradient))
+        {
+            limits[t] = own;
+            continue;
+        }
+        const double side = change / gradient;
+        double limit = std::max(equilateral * side * side, minimum_area);
+        // nearly flat, so large it overflows
+        if (!std::isfinite(limit))
+            limit = own;
+        else if (own > 0.0)
+            limit = std::min(limit, own);
+        limits[t] = limit;
+    }
+    return limits;
+}
+
 std::size_t count_angles_over(const Mesh & mesh, double limit)
 {
     std::size_t count = 0;

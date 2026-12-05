@@ -953,6 +953,25 @@ int triangle_utils_mesh_set_area_limits(TriangleUtilsMesh * mesh, int triangle_c
         });
 }
 
+int triangle_utils_mesh_field_area_limits(const TriangleUtilsMesh * mesh, int vertex_count,
+                                          const double * values, double change, double minimum_area,
+                                          int triangle_count, double * area_limits)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            check_matches(vertex_count, mesh->mesh.vertices.size(), "vertex");
+            check_matches(triangle_count, mesh->mesh.triangles.size(), "triangle");
+            if (vertex_count > 0) check_pointer(values, "value");
+            if (triangle_count > 0) check_pointer(area_limits, "area limit");
+            const auto limits = triangle_utils::field_area_limits(
+                mesh->mesh, std::vector<double>(values, values + vertex_count), change,
+                minimum_area);
+            std::copy(limits.begin(), limits.end(), area_limits);
+        });
+}
+
 int triangle_utils_mesh_refine(const TriangleUtilsMesh * mesh, double maximum_area,
                                double minimum_angle, double maximum_angle, int maximum_angle_splits,
                                int conforming_delaunay, TriangleUtilsMesh ** refined)

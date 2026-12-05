@@ -38,6 +38,7 @@
     triangle_utils_mesh_set_triangle_attributes;
     triangle_utils_mesh_set_area_limits;
     triangle_utils_mesh_refine;
+    triangle_utils_mesh_field_area_limits;
     triangle_utils_mesh_count_angles_over;
     triangle_utils_mesh_set_fixed_vertices;
     triangle_utils_mesh_fixed_vertex_count;

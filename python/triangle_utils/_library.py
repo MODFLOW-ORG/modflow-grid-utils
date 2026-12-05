@@ -106,6 +106,10 @@ SIGNATURES = {
     "mesh_set_segments": (INT, [MESH_POINTER, INT, INT_ARRAY, INT_ARRAY]),
     "mesh_set_triangle_attributes": (INT, [MESH_POINTER, INT, INT, DOUBLE_ARRAY]),
     "mesh_set_area_limits": (INT, [MESH_POINTER, INT, DOUBLE_ARRAY]),
+    "mesh_field_area_limits": (
+        INT,
+        [MESH_POINTER, INT, DOUBLE_ARRAY, DOUBLE, DOUBLE, INT, DOUBLE_ARRAY],
+    ),
     "mesh_refine": (
         INT,
         [MESH_POINTER, DOUBLE, DOUBLE, DOUBLE, INT, INT, ctypes.POINTER(MESH_POINTER)],
