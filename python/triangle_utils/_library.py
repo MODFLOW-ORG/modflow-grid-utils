@@ -455,6 +455,17 @@ SIGNATURES = {
             ctypes.POINTER(GEOMETRY_POINTER),
         ],
     ),
+    "basin_geometries_shared": (
+        INT,
+        [
+            INT,
+            INT_ARRAY,
+            DOUBLE_ARRAY,
+            INT_ARRAY,
+            ctypes.c_double,
+            ctypes.POINTER(GEOMETRY_POINTER),
+        ],
+    ),
     "shapefile_read": (
         INT,
         [

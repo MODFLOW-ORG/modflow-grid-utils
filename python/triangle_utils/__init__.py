@@ -519,16 +519,16 @@ def basin_geometries(basins, divides, spacing, markers=None):
 
     The basins are polygons that cover one domain without holes and share their
     common edges point for point; the divides are open lines along the edges
-    two basins share, with vertex pairs spacing apart. Each geometry can take
-    more features, such as points or face lines away from the divides."""
+    two basins share, with vertex pairs spacing apart, or, if None, the runs of
+    edges two basins share, each from a junction or the outer boundary to the
+    next. Each geometry can take more features, such as points or face lines
+    away from the divides."""
     api = _api()
     basin_rows = [np.array(_rows(b, 2, "basin", np.float64)) for b in basins]
-    divide_rows = [np.array(_rows(d, 2, "divide", np.float64)) for d in divides]
     if markers is None:
         markers = [0] * len(basin_rows)
     markers = [_int(m, "marker") for m in markers]
     _check_length(markers, len(basin_rows), "markers", "basin")
-    spacings = np.full(len(divide_rows), float(spacing))
 
     def joined(rows):
         offsets = np.zeros(len(rows) + 1, dtype=np.intc)
@@ -537,25 +537,36 @@ def basin_geometries(basins, divides, spacing, markers=None):
         return offsets, points
 
     basin_offsets, basin_points = joined(basin_rows)
-    divide_offsets, divide_points = joined(divide_rows)
     basin_offsets, basin_offset_pointer = _ints(basin_offsets)
     basin_points, basin_point_pointer = _doubles(basin_points)
     markers, marker_pointer = _ints(markers)
-    divide_offsets, divide_offset_pointer = _ints(divide_offsets)
-    divide_points, divide_point_pointer = _doubles(divide_points)
-    spacings, spacing_pointer = _doubles(spacings)
     handles = (GEOMETRY_POINTER * max(len(basin_rows), 1))()
-    status = api.triangle_utils_basin_geometries(
-        len(basin_rows),
-        basin_offset_pointer,
-        basin_point_pointer,
-        marker_pointer,
-        len(divide_rows),
-        divide_offset_pointer,
-        divide_point_pointer,
-        spacing_pointer,
-        handles,
-    )
+    if divides is None:
+        status = api.triangle_utils_basin_geometries_shared(
+            len(basin_rows),
+            basin_offset_pointer,
+            basin_point_pointer,
+            marker_pointer,
+            float(spacing),
+            handles,
+        )
+    else:
+        divide_rows = [np.array(_rows(d, 2, "divide", np.float64)) for d in divides]
+        divide_offsets, divide_points = joined(divide_rows)
+        divide_offsets, divide_offset_pointer = _ints(divide_offsets)
+        divide_points, divide_point_pointer = _doubles(divide_points)
+        _spacings, spacing_pointer = _doubles(np.full(len(divide_rows), float(spacing)))
+        status = api.triangle_utils_basin_geometries(
+            len(basin_rows),
+            basin_offset_pointer,
+            basin_point_pointer,
+            marker_pointer,
+            len(divide_rows),
+            divide_offset_pointer,
+            divide_point_pointer,
+            spacing_pointer,
+            handles,
+        )
     # owned before the status is checked, so a warning raised as an error
     # frees them
     owned = [_GeometryHandle(handles[i]) for i in range(len(basin_rows))]

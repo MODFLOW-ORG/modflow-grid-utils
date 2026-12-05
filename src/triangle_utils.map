@@ -35,6 +35,7 @@
     triangle_utils_geometry_add_ring;
     triangle_utils_geometry_add_geometry;
     triangle_utils_basin_geometries;
+    triangle_utils_basin_geometries_shared;
     triangle_utils_mesh_generate;
     triangle_utils_mesh_set_segments;
     triangle_utils_mesh_set_triangle_attributes;

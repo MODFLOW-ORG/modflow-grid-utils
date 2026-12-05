@@ -140,6 +140,93 @@ std::vector<Point> outer_ring(const std::vector<std::vector<Point>> & basins)
 
 } // namespace
 
+std::vector<Chain> shared_divides(const std::vector<Chain> & basins, double spacing)
+{
+    if (!(spacing > 0.0 && std::isfinite(spacing)))
+        throw Error(message("the spacing is ", spacing, ", but it must be positive"));
+    // the points, each once, and the basins of each edge between two
+    std::map<Key, int> index;
+    std::vector<Point> points;
+    const auto number = [&](const Point & point)
+    {
+        const auto [found, added] = index.try_emplace(key(point), static_cast<int>(points.size()));
+        if (added) points.push_back(point);
+        return found->second;
+    };
+    std::map<std::pair<int, int>, std::vector<std::size_t>> edges;
+    for (std::size_t basin = 0; basin < basins.size(); basin++)
+    {
+        auto ring = basins[basin].points;
+        if (ring.size() > 1 && key(ring.front()) == key(ring.back())) ring.pop_back();
+        for (std::size_t i = 0; i < ring.size(); i++)
+        {
+            const int a = number(ring[i]), b = number(ring[(i + 1) % ring.size()]);
+            if (a == b) continue;
+            auto & beside = edges[std::minmax(a, b)];
+            if (beside.empty() || beside.back() != basin) beside.push_back(basin);
+        }
+    }
+    // the shared edges at each point
+    std::vector<std::vector<int>> next(points.size());
+    for (const auto & [edge, beside] : edges)
+    {
+        if (beside.size() > 2)
+            throw Error(message("the edge from (", points[edge.first].x, ", ", points[edge.first].y,
+                                ") to (", points[edge.second].x, ", ", points[edge.second].y,
+                                ") is in ", beside.size(),
+                                " basins, but an edge can be in at most 2"));
+        if (beside.size() == 2)
+        {
+            next[edge.first].push_back(edge.second);
+            next[edge.second].push_back(edge.first);
+        }
+    }
+    // each divide from a junction, then from the boundary, to the next end
+    std::set<std::pair<int, int>> used;
+    std::vector<Chain> divides;
+    const auto walk = [&](int start)
+    {
+        for (const int first : next[start])
+        {
+            if (used.contains(std::minmax(start, first))) continue;
+            Chain divide{{points[start]}, spacing, 0};
+            int previous = start, here = first;
+            used.insert(std::minmax(start, first));
+            while (true)
+            {
+                divide.points.push_back(points[here]);
+                if (next[here].size() != 2) break;
+                const int after = next[here][0] == previous ? next[here][1] : next[here][0];
+                // a divide is between the same two basins along its length
+                if (used.contains(std::minmax(here, after)) ||
+                    edges.at(std::minmax(here, after)) != edges.at(std::minmax(start, first)))
+                    break;
+                used.insert(std::minmax(here, after));
+                previous = here;
+                here = after;
+            }
+            divides.push_back(std::move(divide));
+        }
+    };
+    for (std::size_t point = 0; point < points.size(); point++)
+        if (next[point].size() > 2) walk(static_cast<int>(point));
+    for (std::size_t point = 0; point < points.size(); point++)
+        if (next[point].size() == 1) walk(static_cast<int>(point));
+    // and from where the basins on either side change
+    for (std::size_t point = 0; point < points.size(); point++)
+        if (next[point].size() == 2 &&
+            edges.at(std::minmax(static_cast<int>(point), next[point][0])) !=
+                edges.at(std::minmax(static_cast<int>(point), next[point][1])))
+            walk(static_cast<int>(point));
+    // a shared edge left is on a loop with no end, around a basin inside another
+    for (std::size_t point = 0; point < points.size(); point++)
+        for (const int other : next[point])
+            if (!used.contains(std::minmax(static_cast<int>(point), other)))
+                throw Error(message("the divide through (", points[point].x, ", ", points[point].y,
+                                    ") is a loop; a basin must not be inside another"));
+    return divides;
+}
+
 std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
                                        const std::vector<Chain> & divides)
 {

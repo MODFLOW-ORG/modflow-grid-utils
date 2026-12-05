@@ -134,7 +134,9 @@ stay in the joined mesh.
 `triangle_utils_basin_geometries()`, `basin_geometries()` in Python, takes
 basins that share their common edges point for point, the divides along those
 edges, and the spacing of the divides' pieces, and gives each basin's
-geometry. Each divide is placed as vertex pairs, as for a face line, and the
+geometry. `triangle_utils_basin_geometries_shared()`, or `None` for the
+divides in Python, takes the divides to be the runs of edges two basins
+share, from each junction or the outer boundary to the next. Each divide is placed as vertex pairs, as for a face line, and the
 cells along it, whose faces are the divide, are built in the lowest-numbered
 basin beside it: that basin's boundary runs along the pairs on
 the other basin's side, and the pairs on its own side are points inside it.

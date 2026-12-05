@@ -286,6 +286,13 @@ int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
                                     const double * divide_xy, const double * divide_spacings,
                                     TriangleUtilsGeometry ** geometries);
 
+/* The geometry of each basin as triangle_utils_basin_geometries() gives it,
+   with the divides the runs of edges two basins share, each from a junction
+   or the outer boundary to the next, with vertex pairs spacing apart. */
+int triangle_utils_basin_geometries_shared(int basin_count, const int * basin_offsets,
+                                           const double * basin_xy, const int * basin_markers,
+                                           double spacing, TriangleUtilsGeometry ** geometries);
+
 /* Read the features of a shapefile (.shp, .shx, and .dbf), named with or
    without .shp: a feature for each part of its points, lines, and polygons,
    in their multi-part and Z and M forms, and multipatch rings, in the order
