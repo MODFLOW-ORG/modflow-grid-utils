@@ -296,6 +296,24 @@ SIGNATURES = {
     "layers_cell_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
     "layers_ghost_node_count": (INT, [LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
     "grid_set_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
+    "grid_set_attributes": (INT, [GRID_POINTER, INT, INT, DOUBLE_ARRAY]),
+    "grid_structured": (
+        INT,
+        [
+            INT,
+            DOUBLE_ARRAY,
+            INT,
+            DOUBLE_ARRAY,
+            DOUBLE,
+            DOUBLE,
+            INT,
+            ctypes.POINTER(GRID_POINTER),
+        ],
+    ),
+    "grids_merge": (
+        INT,
+        [INT, ctypes.POINTER(GRID_POINTER), DOUBLE, ctypes.POINTER(GRID_POINTER)],
+    ),
     "grid_split": (INT, [GRID_POINTER, INT, INT_ARRAY, ctypes.POINTER(GRID_POINTER)]),
     "grid_split_layers": (
         INT,

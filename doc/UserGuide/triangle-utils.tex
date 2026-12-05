@@ -312,6 +312,24 @@ The quality of each grid is reported from the grid:
   \label{fig:quality}
 \end{figure}
 
+\subsection*{Structured and Merged Grids}
+
+A grid can also start from a structured model, as when a regional model with rows and columns is refined around a well or a stream. \texttt{tu.structured\_grid} takes the column widths (DELR) and row widths (DELC) of the model's DIS, and the coordinates of its lower left corner, and gives its rectangles as cells, numbered row by row from the top as MODFLOW numbers them, or each rectangle divided into two or four triangles. \texttt{tu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction or XT3D. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid cannot fill a hole in another grid as it is; triangles centered on their centroids can.
+
+The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallery}\textit{K}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. The model checks of triangle-utils give the exact head of a uniform flow on such a grid with ghost nodes or XT3D.
+
+\codelead
+The structured grid of the square, with the hole selected out of it and the triangles merged in:
+
+\excerpt{mergedgrid}{gallery.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{merged_grid.pdf}
+  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with the triangles of a finer mesh in a hole around the well, within \mergedwindow~m of it. The rectangles beside the hole take the triangles' corners on their sides}
+  \label{fig:mergedgrid}
+\end{figure}
+
 \section{Mapping Rivers, Boundaries, and Wells to Cells}
 
 The Streamflow-Routing (SFR) package of MODFLOW 6 needs the reaches of a river: the cells the river passes through, in order, with the length of river in each. The General-Head Boundary (GHB) package and other boundary packages need the cells along a boundary with the length of boundary in each; the length sets the conductance of each cell's connection to the boundary. The Well (WEL) and Multi-Aquifer Well (MAW) packages need the cell of each well. triangle-utils finds these cells in a triangle or Voronoi grid. For a line given by its points, such as a river, it finds the cells along the line. For the segments of a mesh with a marker, such as the valley's boundary, it finds the cells on the segments, in the order the segments were digitized. For each point, such as a well, it finds the cell containing the point or, where the point is on a face or corner, the cell there with the closest center, the lowest-numbered on a tie. A cell the line passes through twice appears twice along it; a part of a line along a face two cells share, as a river along a triangle's edge, is in the cell on the line's left, or, with \texttt{both\_sides}, in both cells, marked as shared. A river, drain, or general-head boundary along such a face can then be given to both cells, with the same stage and bottom and its conductance split between them.
@@ -543,6 +561,8 @@ triangle-utils is used from Python, from the command line, and from C, C++, and 
     Write a DISV file & \texttt{tu.write\_disv} & \texttt{triangle\_utils\_grid\_write\_disv} & \texttt{disv} \\
     Layers & \texttt{tu.layer\_grid} & \texttt{triangle\_utils\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
     Refine by a field & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
+    Structured grid & \texttt{tu.structured\_grid} & \texttt{triangle\_utils\_grid\_structured} & --- \\
+    Merged grids & \texttt{tu.merge\_grids} & \texttt{triangle\_utils\_grids\_merge} & --- \\
     Triangles split & \texttt{tu.split\_grid} & \texttt{triangle\_utils\_grid\_split} & --- \\
     Layers of split triangles & \texttt{tu.split\_layers} & \texttt{triangle\_utils\_grid\_split\_layers} & \texttt{disu -s} \\
     Layers of Voronoi grids & \texttt{tu.voronoi\_layers} & \texttt{triangle\_utils\_voronoi\_layers} & \texttt{disu -L} \\
@@ -575,7 +595,7 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \APPENDIX{Gallery of Grids}{}
 \label{appendix:gallery}
 
-A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; fig.~\ref{fig:gallery}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides run through cell centers in the Voronoi grids (panels~\textit{B}, \textit{C}, \textit{D}, and \textit{G}), along cell corners where the cells are triangles (panels~\textit{A} and \textit{E}), and on cell faces in panels~\textit{F} and \textit{H}; in panels~\textit{G} and \textit{H}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells. In panel~\textit{H}, the basins are meshed separately and joined with the divides on cell faces. Panel~\textit{I} is the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids), and panel~\textit{J} the Voronoi grid of panel~\textit{B}'s mesh refined where the well's drawdown, from the Thiem equation in place of heads from a model run, changes fastest (Refining Where the Heads Change Fastest).
+A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; fig.~\ref{fig:gallery}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides run through cell centers in the Voronoi grids (panels~\textit{B}, \textit{C}, \textit{D}, and \textit{G}), along cell corners where the cells are triangles (panels~\textit{A} and \textit{E}), and on cell faces in panels~\textit{F} and \textit{H}; in panels~\textit{G} and \textit{H}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells. In panel~\textit{H}, the basins are meshed separately and joined with the divides on cell faces. Panel~\textit{I} is the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids), panel~\textit{J} the Voronoi grid of panel~\textit{B}'s mesh refined where the well's drawdown, from the Thiem equation in place of heads from a model run, changes fastest (Refining Where the Heads Change Fastest), and panel~\textit{K} the square as rectangles with a finer grid of triangles in a hole around the well (Structured and Merged Grids).
 
 \begin{figure}[htbp]
   \centering

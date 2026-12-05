@@ -69,12 +69,14 @@ __all__ = [
     "improve",
     "join",
     "layer_grid",
+    "merge_grids",
     "read_features",
     "read_shapefile",
     "refine",
     "refine_by_field",
     "split_grid",
     "split_layers",
+    "structured_grid",
     "triangle_grid",
     "values_at_centers",
     "version",
@@ -847,6 +849,25 @@ class Grid:
     # rather than from a triangle; a hybrid grid has both
     around_vertex: np.ndarray = None
 
+    def select(self, cells):
+        """The grid of only some of the cells, given by index or as a mask,
+        with every vertex, such as a structured grid with a hole for another
+        grid to merge into it."""
+        cells = np.asarray(cells)
+        if cells.dtype != bool:
+            cells = cells.astype(np.intp)
+        elif cells.shape != (len(self.cells),):
+            raise ValueError(f"a mask of cells must have {len(self.cells)} values")
+        keep = np.atleast_1d(np.arange(len(self.cells))[cells])
+        return Grid(
+            self.vertices,
+            [np.asarray(self.cells[i]) for i in keep],
+            self.centers[keep],
+            self.sources[keep],
+            self.attributes[keep],
+            None if self.around_vertex is None else self.around_vertex[keep],
+        )
+
     def disv_vertices(self):
         """The vertices as flopy's ModflowGwfdisv takes them."""
         return [[vertex, x, y] for vertex, (x, y) in enumerate(self.vertices.tolist())]
@@ -997,9 +1018,10 @@ def feature_vertices(mesh, markers, distance=0.0):
     return np.flatnonzero(found).astype(np.intc)
 
 
-def _grid_handle(grid):
+def _grid_handle(grid, with_attributes=False):
     """A grid handle with the grid's vertices, cells, centers, and which
-    cells are around a vertex; free it with triangle_utils_grid_free."""
+    cells are around a vertex, and its attributes if with_attributes, as
+    merging keeps them; free it with triangle_utils_grid_free."""
     vertices = _rows(grid.vertices, 2, "vertices", np.float64)
     centers = _rows(grid.centers, 2, "centers", np.float64)
     if isinstance(grid.cells, Cells):
@@ -1033,6 +1055,15 @@ def _grid_handle(grid):
         around, around_pointer = _ints(around)
         status = _api().triangle_utils_grid_set_around_vertex(
             handle, len(around), around_pointer
+        )
+        if status != OK:
+            _api().triangle_utils_grid_free(handle)
+            _check(status)
+    attributes = getattr(grid, "attributes", None) if with_attributes else None
+    if attributes is not None and np.ndim(attributes) == 2 and np.shape(attributes)[1]:
+        values, value_pointer = _doubles(attributes)
+        status = _api().triangle_utils_grid_set_attributes(
+            handle, values.shape[1], values.size, value_pointer
         )
         if status != OK:
             _api().triangle_utils_grid_free(handle)
@@ -2376,3 +2407,64 @@ def voronoi_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
             grids, tops, bottoms, domains, minimum_thickness
         ),
     )
+
+
+def structured_grid(delr, delc, x_origin=0.0, y_origin=0.0, parts=1):
+    """The grid of the rectangles of DIS column widths (delr, along x) and
+    row widths (delc, along y), its lower left corner at the origin, cells
+    numbered row by row from the top, as MODFLOW numbers them; parts is 1
+    for each rectangle as a cell, or 2 or 4 for its triangles, split by the
+    diagonal from its upper left corner or around its center. A cell's
+    source is its rectangle."""
+    delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
+    delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
+    if delr.ndim != 1 or delc.ndim != 1:
+        raise ValueError("delr and delc must each be a number or one value for each")
+    delr, delr_pointer = _doubles(delr)
+    delc, delc_pointer = _doubles(delc)
+    api = _api()
+    handle = GRID_POINTER()
+    _check(
+        api.triangle_utils_grid_structured(
+            len(delr),
+            delr_pointer,
+            len(delc),
+            delc_pointer,
+            float(x_origin),
+            float(y_origin),
+            _int(parts, "parts"),
+            ctypes.byref(handle),
+        )
+    )
+    try:
+        return _grid_from_handle(handle)
+    finally:
+        api.triangle_utils_grid_free(handle)
+
+
+def merge_grids(grids, tolerance=0.0):
+    """One grid of the cells of several, keeping their centers, such as a
+    structured grid with a finer grid placed in a hole in it: vertices within
+    tolerance of each other are one, and a vertex on another cell's side
+    becomes a corner of that cell, so the cells share faces. A cell's source
+    is its index in the grids' cells one grid after another."""
+    grids = list(grids)
+    api = _api()
+    handles = []
+    try:
+        for grid in grids:
+            handles.append(_grid_handle(grid, with_attributes=True))
+        array = (GRID_POINTER * len(handles))(*handles)
+        merged = GRID_POINTER()
+        _check(
+            api.triangle_utils_grids_merge(
+                len(handles), array, float(tolerance), ctypes.byref(merged)
+            )
+        )
+    finally:
+        for handle in handles:
+            api.triangle_utils_grid_free(handle)
+    try:
+        return _grid_from_handle(merged)
+    finally:
+        api.triangle_utils_grid_free(merged)

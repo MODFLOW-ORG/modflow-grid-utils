@@ -34,7 +34,8 @@ Cases:
                    cells than the triangles and vertical ghost nodes, and
                    the Voronoi layers vertical ghost nodes only; the grid
                    refined by the well's drawdown has a smaller cell at
-                   the well than the plain grid.
+                   the well than the plain grid; the merged grid has
+                   rectangles with the triangles' corners on their sides.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -238,6 +239,7 @@ def test_gallery():
         "ring_grid",
         "split_cells",
         "field_grid",
+        "merged_grid",
     ):
         assert len(gallery[name].cells) > 100, name
     # the lowest layer is split near the well, and its smaller cells have

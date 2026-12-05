@@ -274,6 +274,25 @@ its value. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run
 concurrently, since Triangle keeps global state.
 
+`triangle_utils_grid_structured()`, `structured_grid()` in Python, gives the
+rectangles of DIS column widths (delr) and row widths (delc), the lower left
+corner at the origin, numbered row by row from the top, each centered on its
+centroid, or each divided into 2 triangles by the diagonal from its upper
+left corner or into 4 around its center (parts 1, 2, or 4), a cell's source
+its rectangle; widths that are not finite and positive are an error.
+`triangle_utils_grids_merge()`, `merge_grids()`, joins several grids' cells
+into one, keeping their centers: vertices within the tolerance of a vertex
+already kept become it, a vertex on another cell's side becomes its
+corner, so the cells share faces, and vertices no cell uses are left out, as
+for a structured grid with a finer grid of triangles in a hole in it; a
+cell's source is its index in the grids' cells in turn, the attributes are
+kept where every grid has as many, and the rectangles and the finer cells
+need ghost nodes or XT3D. A Voronoi grid's boundary cells are centered
+on its boundary, so a Voronoi grid cannot fill such a hole as it is.
+`Grid.select()` in Python keeps some of a grid's cells, as for the hole, and
+`triangle_utils_grid_set_attributes()` sets a grid's cell attributes, which
+merging keeps.
+
 ## User guide
 
 The user guide in `doc/UserGuide/` describes the utilities for groundwater

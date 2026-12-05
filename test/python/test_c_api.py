@@ -54,6 +54,9 @@ Cases:
                          DISU nodes, and wrong counts, layers, and levels are
                          invalid arguments or errors; the same cells marked
                          as Voronoi cells layer over themselves.
+  - test_structured_and_merged : a structured grid of 2 by 1 rectangles and a
+                         grid beside it merge into one; wrong counts and
+                         parts are invalid arguments.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1156,6 +1159,59 @@ def test_split_layers(library):
         assert status == INVALID_ARGUMENT
     finally:
         library.triangle_utils_grid_free(grid)
+
+
+def test_structured_and_merged(library):
+    delr = (ctypes.c_double * 2)(1.0, 1.0)
+    delc = (ctypes.c_double * 1)(1.0)
+    left, right, merged = (GRID_POINTER() for _ in range(3))
+    assert (
+        library.triangle_utils_grid_structured(
+            2, delr, 1, delc, 0.0, 0.0, 1, ctypes.byref(left)
+        )
+        == OK
+    )
+    assert (
+        library.triangle_utils_grid_structured(
+            1, delr, 1, delc, 2.0, 0.0, 2, ctypes.byref(right)
+        )
+        == OK
+    )
+    try:
+        grids = (GRID_POINTER * 2)(left, right)
+        assert (
+            library.triangle_utils_grids_merge(2, grids, 0.0, ctypes.byref(merged))
+            == OK
+        )
+        counts = [ctypes.c_int(-1) for _ in range(3)]
+        assert (
+            library.triangle_utils_grid_counts(
+                merged, *[ctypes.byref(count) for count in counts]
+            )
+            == OK
+        )
+        # 2 rectangles and 2 triangles on 6 + 4 vertices, 2 of them shared
+        assert [count.value for count in counts][:2] == [8, 4]
+        library.triangle_utils_grid_free(merged)
+        merged = GRID_POINTER()
+        status = library.triangle_utils_grids_merge(0, grids, 0.0, ctypes.byref(merged))
+        assert status == INVALID_ARGUMENT
+        assert not merged
+        values = (ctypes.c_double * 2)(1.0, 2.0)
+        assert library.triangle_utils_grid_set_attributes(left, 1, 2, values) == OK
+        assert (
+            library.triangle_utils_grid_set_attributes(left, 1, 3, values)
+            == INVALID_ARGUMENT
+        )
+    finally:
+        library.triangle_utils_grid_free(merged)
+        library.triangle_utils_grid_free(left)
+        library.triangle_utils_grid_free(right)
+    status = library.triangle_utils_grid_structured(
+        2, delr, 1, delc, 0.0, 0.0, 3, ctypes.byref(left)
+    )
+    assert status == INVALID_ARGUMENT
+    assert not left
 
 
 def test_layers(library):

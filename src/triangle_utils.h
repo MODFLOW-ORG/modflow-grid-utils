@@ -530,11 +530,30 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
                                const int * corner_offsets, int corner_count, const int * corners,
                                const double * center_xy, TriangleUtilsGrid ** grid);
 
+/* The grid of the rectangles of DIS column widths (delr) and row widths
+   (delc), numbered row by row from the top, as 1, 2, or 4 cells each
+   (parts); see README.md. *grid is NULL after a failure. */
+int triangle_utils_grid_structured(int column_count, const double * delr, int row_count,
+                                   const double * delc, double x_origin, double y_origin, int parts,
+                                   TriangleUtilsGrid ** grid);
+
+/* One grid of the cells of grid_count grids, a vertex on another cell's
+   side becoming its corner; see README.md. *merged is NULL after a
+   failure. */
+int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const * grids,
+                               double tolerance, TriangleUtilsGrid ** merged);
+
 /* Set whether each cell is around a mesh vertex, 1, as a Voronoi grid's
    cells are, or from a triangle, 0, as triangle_utils_grid_around_vertex()
    gives them; values are 0 or 1. */
 int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_count,
                                           const int * around_vertex);
+
+/* Set attribute_count attributes of each cell, as
+   triangle_utils_grid_attributes() gives them; value_count is the attribute
+   count times the cell count. */
+int triangle_utils_grid_set_attributes(TriangleUtilsGrid * grid, int attribute_count,
+                                       int value_count, const double * attributes);
 
 /* Write the grid and its layers to a MODFLOW 6 DISV file: top has a value
    for each cell, and bottoms and idomain one for each cell of each layer,
