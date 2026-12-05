@@ -350,3 +350,25 @@ TEST(LayerGrids, PassThroughVoronoiLayers)
     }
     for (std::size_t i = 0; i < a; i++) EXPECT_NEAR(covered[i], layers.areas[i], 1e-9);
 }
+
+TEST(LayerGrids, PassThroughStopsAtACellOutsideTheModel)
+{
+    // the middle layer passes flow through over the first triangle; the
+    // first triangle's cell below it is outside the model, so the cell above
+    // connects to nothing below
+    const LayerGrids layers =
+        split_layers(square_grid(), {{0, 0}, {0, 0}, {0, 0}}, {10.0, 10.0},
+                     {6.0, 6.0, 5.999, 3.0, 0.0, 0.0}, {1, 1, 1, 1, 0, 1}, 0.01);
+    EXPECT_EQ(layers.idomain[2], -1);
+    for (const Overlap & overlap : layers.vertical) EXPECT_NE(overlap.upper, 0);
+}
+
+TEST(LayerGrids, ThinCellBottomMovesUpToItsTop)
+{
+    // the middle layer's first cell has its bottom above its top of 6
+    const LayerGrids layers = split_layers(square_grid(), {{0, 0}, {0, 0}, {0, 0}}, {10.0, 10.0},
+                                           {6.0, 6.0, 6.5, 3.0, 0.0, 0.0}, {}, 0.01);
+    EXPECT_EQ(layers.idomain[2], -1);
+    EXPECT_EQ(layers.bottom[2], 6.0);
+    EXPECT_EQ(layers.top[4], 6.0);
+}

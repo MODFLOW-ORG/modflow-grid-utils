@@ -1001,6 +1001,16 @@ def test_split_layers(library):
             assert list(base_cells) == [0, 1, 0, 0, 0, 0, 1]
             tops = (ctypes.c_double * 7)()
             assert library.triangle_utils_layer_grids_top(layers, 7, tops) == OK
+            domains = (ctypes.c_int * 7)()
+            assert library.triangle_utils_layer_grids_idomain(layers, 7, domains) == OK
+            assert list(domains) == [1] * 7
+            got = (ctypes.c_double * 7)()
+            assert library.triangle_utils_layer_grids_bottoms(layers, 7, got) == OK
+            assert list(got) == list(bottoms)
+            assert (
+                library.triangle_utils_layer_grids_idomain(layers, 6, domains)
+                == INVALID_ARGUMENT
+            )
             assert list(tops) == [10, 10, 5, 5, 5, 5, 5]
             node_count, connection_count = ctypes.c_int(), ctypes.c_int()
             assert (
@@ -1105,6 +1115,21 @@ def test_split_layers(library):
             ctypes.byref(layers),
         )
         assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_grid_split_layers(
+            grid,
+            2,
+            2,
+            layer_levels,
+            2,
+            top,
+            7,
+            bottoms,
+            None,
+            -1.0,
+            ctypes.byref(layers),
+        )
+        assert status == ERROR
+        assert b"minimum thickness" in library.triangle_utils_last_error()
         # the triangles are not Voronoi cells until marked as around vertices
         grids = (GRID_POINTER * 2)(grid, grid)
         voronoi_bottoms = (ctypes.c_double * 4)(5.0, 5.0, 0.0, 0.0)
