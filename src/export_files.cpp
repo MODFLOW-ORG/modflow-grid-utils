@@ -5,6 +5,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 
 #include "error.hpp"
 
@@ -14,9 +16,18 @@ namespace triangle_utils
 namespace
 {
 
+// Apple's library has floating point to_chars only from macOS 13.3, and the
+// wheel is built for older macOS
+#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) &&                                      \
+    __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 130300
+constexpr bool FLOAT_TO_CHARS = false;
+#else
+constexpr bool FLOAT_TO_CHARS = true;
+#endif
+
 // Write a number with the fewest digits that read back to it, or null for
 // JSON if it is not finite.
-void write_number(std::ostream & output, double value, bool json = false)
+template <typename T> void write_number(std::ostream & output, T value, bool json = false)
 {
     if (!std::isfinite(value))
     {
@@ -24,8 +35,21 @@ void write_number(std::ostream & output, double value, bool json = false)
         return;
     }
     char text[32];
-    const auto result = std::to_chars(text, text + sizeof text, value);
-    output.write(text, result.ptr - text);
+    if constexpr (!FLOAT_TO_CHARS)
+    {
+        // the fewest of 15 to 17 significant digits that read back
+        for (const int digits : {15, 16, 17})
+        {
+            std::snprintf(text, sizeof text, "%.*g", digits, value);
+            if (std::strtod(text, nullptr) == value) break;
+        }
+        output << text;
+    }
+    else
+    {
+        const auto result = std::to_chars(text, text + sizeof text, value);
+        output.write(text, result.ptr - text);
+    }
 }
 
 // Write a string as a JSON string, escaping the characters JSON requires.

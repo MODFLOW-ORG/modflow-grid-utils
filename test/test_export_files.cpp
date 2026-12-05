@@ -3,6 +3,7 @@
 // polyhedron has its two caps and a side for each edge, and values of the
 // wrong size are errors.
 
+#include <cmath>
 #include <sstream>
 #include <string>
 #include <vector>
