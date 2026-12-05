@@ -46,7 +46,7 @@ in the user guide), #131 (a face line ending on the boundary at any length),
 #128 (meshes joined with the basin divides on cell faces), #14 (grid quality
 report), #18 (the grids checked in MODFLOW 6, MODFLOW-USG, and
 MODFLOW-USG-Transport), #20 (layers with their own grids, triangles split
-to nest).
+to nest or Voronoi grids by overlap).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 

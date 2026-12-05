@@ -1,8 +1,10 @@
-// Tests split grids and layers: a split triangle's parts tile it and a
+// Tests layers with their own grids: a split triangle's parts tile it and a
 // neighbor takes the midpoints as corners, so the cells connect; layers of
 // different levels overlap part to whole, with the bottoms above as the tops
-// below; their DISU connections are symmetric; and the vertical ghost nodes
-// are in the larger cell, none where the centers are one above the other.
+// below; their DISU connections are symmetric; the vertical ghost nodes are
+// in the larger cell, none where the centers are one above the other; and
+// Voronoi layers overlap by the area their polygons share, cover each cell
+// once, and reject a grid that is not Voronoi.
 
 #include <algorithm>
 #include <cmath>
@@ -13,10 +15,11 @@
 
 #include "connections.hpp"
 #include "error.hpp"
+#include "geometry.hpp"
 #include "ghost_nodes.hpp"
 #include "grid.hpp"
 #include "mesh.hpp"
-#include "split_layers.hpp"
+#include "layer_grids.hpp"
 
 using namespace triangle_utils;
 
@@ -47,7 +50,7 @@ double area(const Grid & grid, std::size_t cell)
     return 0.5 * std::abs(sum);
 }
 
-std::vector<Connections> connect(const SplitLayers & layers)
+std::vector<Connections> connect(const LayerGrids & layers)
 {
     std::vector<Connections> connections;
     for (const auto & split : layers.grids) connections.push_back(connect_cells(split.grid));
@@ -56,7 +59,7 @@ std::vector<Connections> connect(const SplitLayers & layers)
 
 } // namespace
 
-TEST(SplitLayers, SplitTriangleTilesItAndItsNeighborConnects)
+TEST(LayerGrids, SplitTriangleTilesItAndItsNeighborConnects)
 {
     const Grid base = square_grid();
     const SplitGrid split = split_grid(base, {1, 0});
@@ -77,7 +80,7 @@ TEST(SplitLayers, SplitTriangleTilesItAndItsNeighborConnects)
     EXPECT_EQ(connections.offsets[5] - connections.offsets[4], 2);
 }
 
-TEST(SplitLayers, TwoLevelsBesideAnUnsplitCell)
+TEST(LayerGrids, TwoLevelsBesideAnUnsplitCell)
 {
     const SplitGrid split = split_grid(square_grid(), {2, 0});
     ASSERT_EQ(split.grid.cells.size(), 17u);
@@ -89,7 +92,7 @@ TEST(SplitLayers, TwoLevelsBesideAnUnsplitCell)
     EXPECT_EQ(connections.offsets[17] - connections.offsets[16], 4);
 }
 
-TEST(SplitLayers, InvalidLevelsAreErrors)
+TEST(LayerGrids, InvalidLevelsAreErrors)
 {
     const Grid base = square_grid();
     EXPECT_THROW(split_grid(base, {1}), Error);
@@ -104,11 +107,11 @@ TEST(SplitLayers, InvalidLevelsAreErrors)
     EXPECT_NO_THROW(split_grid(square, {0}));
 }
 
-TEST(SplitLayers, FineBelowCoarseOverlapsPartToWhole)
+TEST(LayerGrids, FineBelowCoarseOverlapsPartToWhole)
 {
     // two layers, the second split once; the first layer's bottoms 5 and 3
-    const SplitLayers layers = split_layers(square_grid(), {{0, 0}, {1, 1}}, {10.0, 10.0},
-                                            {5.0, 3.0, 0, 0, 0, 0, 0, 0, 0, 0}, {});
+    const LayerGrids layers = split_layers(square_grid(), {{0, 0}, {1, 1}}, {10.0, 10.0},
+                                           {5.0, 3.0, 0, 0, 0, 0, 0, 0, 0, 0}, {});
     ASSERT_EQ(layers.offsets, (std::vector<int>{0, 2, 10}));
     const auto overlaps = layer_overlaps(layers);
     ASSERT_EQ(overlaps.size(), 8u);
@@ -120,19 +123,19 @@ TEST(SplitLayers, FineBelowCoarseOverlapsPartToWhole)
     }
 }
 
-TEST(SplitLayers, CoarseBelowFineTakesTheMeanBottom)
+TEST(LayerGrids, CoarseBelowFineTakesTheMeanBottom)
 {
     // the first layer split once, its parts with bottoms 1 to 4 in the
     // first triangle; the second layer not split
     std::vector<double> bottoms{4.0, 3.0, 2.0, 1.0, 2.0, 2.0, 2.0, 2.0, 0.0, 0.0};
-    const SplitLayers layers =
+    const LayerGrids layers =
         split_layers(square_grid(), {{1, 1}, {0, 0}}, std::vector<double>(8, 10.0), bottoms, {});
     EXPECT_NEAR(layers.top[8], 2.5, TOLERANCE);
     EXPECT_NEAR(layers.top[9], 2.0, TOLERANCE);
     EXPECT_EQ(layer_overlaps(layers).size(), 8u);
 }
 
-TEST(SplitLayers, InvalidLayersAreErrors)
+TEST(LayerGrids, InvalidLayersAreErrors)
 {
     const Grid base = square_grid();
     EXPECT_THROW(split_layers(base, {}, {}, {}, {}), Error);
@@ -143,16 +146,16 @@ TEST(SplitLayers, InvalidLayersAreErrors)
     EXPECT_NO_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 2.0}, {1, 0}));
 }
 
-TEST(SplitLayers, DisuConnectionsAreSymmetric)
+TEST(LayerGrids, DisuConnectionsAreSymmetric)
 {
     std::vector<double> bottoms(2 + 17, 0.0);
     bottoms[0] = bottoms[1] = 5.0;
     // the second cell of the second layer not in the model
     std::vector<int> idomain(19, 1);
     idomain[3] = 0;
-    const SplitLayers layers =
+    const LayerGrids layers =
         split_layers(square_grid(), {{0, 0}, {2, 0}}, {10.0, 10.0}, bottoms, idomain);
-    const Disu disu = split_disu(layers, connect(layers));
+    const Disu disu = layer_grids_disu(layers, connect(layers));
     ASSERT_EQ(disu.cells.size(), 18u);
     double vertical = 0.0;
     for (std::size_t node = 0; node < disu.cells.size(); node++)
@@ -177,7 +180,7 @@ TEST(SplitLayers, DisuConnectionsAreSymmetric)
     EXPECT_NEAR(vertical, 15.0 / 32.0 + 0.5, TOLERANCE);
 }
 
-TEST(SplitLayers, VerticalGhostNodesAreInTheLargerCell)
+TEST(LayerGrids, VerticalGhostNodesAreInTheLargerCell)
 {
     // a square of 4 by 4 squares, each two triangles, the second layer split
     Mesh mesh;
@@ -194,10 +197,10 @@ TEST(SplitLayers, VerticalGhostNodesAreInTheLargerCell)
     const std::size_t count = base.cells.size();
     std::vector<double> bottoms(count * 5, 0.0);
     std::fill(bottoms.begin(), bottoms.begin() + count, 5.0);
-    const SplitLayers layers =
+    const LayerGrids layers =
         split_layers(base, {std::vector<int>(count, 0), std::vector<int>(count, 1)},
                      std::vector<double>(count, 10.0), bottoms, {});
-    const GhostNodes ghost_nodes = split_ghost_nodes(layers, connect(layers));
+    const GhostNodes ghost_nodes = layer_grids_ghost_nodes(layers, connect(layers));
     const int first = static_cast<int>(count);
     int vertical = 0;
     for (const GhostNode & node : ghost_nodes.nodes)
@@ -214,4 +217,77 @@ TEST(SplitLayers, VerticalGhostNodesAreInTheLargerCell)
     // the three corner parts of each triangle, less any left out
     EXPECT_EQ(vertical + ghost_nodes.left_out, static_cast<int>(3 * count));
     EXPECT_GT(vertical, static_cast<int>(2 * count));
+}
+
+namespace
+{
+
+// The Voronoi grid of a square of side 10, with a finer region in its middle
+// if refined.
+Grid square_voronoi(bool refined)
+{
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, 0.0, 1});
+    if (refined)
+    {
+        geometry.polygons.push_back({{{3.0, 3.0}, {7.0, 3.0}, {7.0, 7.0}, {3.0, 7.0}}, 0.0, 2});
+        geometry.regions.push_back({{5.0, 5.0}, 0.0, 0.1});
+    }
+    MeshOptions options;
+    options.maximum_area = 1.0;
+    options.minimum_angle = 28.0;
+    options.conforming_delaunay = true;
+    return voronoi_grid(generate_mesh(geometry, options));
+}
+
+} // namespace
+
+TEST(LayerGrids, VoronoiLayersOverlapByTheirSharedArea)
+{
+    const std::vector<Grid> grids{square_voronoi(false), square_voronoi(true)};
+    const std::size_t first = grids[0].cells.size(), second = grids[1].cells.size();
+    std::vector<double> bottoms(first + second, 0.0);
+    std::fill(bottoms.begin(), bottoms.begin() + first, 5.0);
+    const LayerGrids layers = voronoi_layers(grids, std::vector<double>(first, 10.0), bottoms, {});
+    // each cell of either layer is covered once by the other's
+    std::vector<double> covered(first + second, 0.0);
+    for (const Overlap & overlap : layers.overlaps)
+    {
+        covered[overlap.upper] += overlap.area;
+        covered[overlap.lower] += overlap.area;
+    }
+    for (std::size_t i = 0; i < covered.size(); i++)
+        EXPECT_NEAR(covered[i], layers.areas[i], 1e-9 * layers.areas[i]) << i;
+    for (std::size_t i = first; i < first + second; i++) EXPECT_NEAR(layers.top[i], 5.0, 1e-12);
+    // the same grid below itself overlaps cell to cell
+    std::vector<double> same_bottoms(2 * first, 0.0);
+    std::fill(same_bottoms.begin(), same_bottoms.begin() + first, 5.0);
+    const LayerGrids same =
+        voronoi_layers({grids[0], grids[0]}, std::vector<double>(first, 10.0), same_bottoms, {});
+    ASSERT_EQ(same.overlaps.size(), first);
+    for (const Overlap & overlap : same.overlaps)
+        EXPECT_EQ(overlap.lower, overlap.upper + static_cast<int>(first));
+    const GhostNodes ghost_nodes = layer_grids_ghost_nodes(layers, connect(layers));
+    EXPECT_EQ(ghost_nodes.left_out, 0);
+    EXPECT_FALSE(ghost_nodes.nodes.empty());
+}
+
+TEST(LayerGrids, VoronoiLayersAreVoronoiGrids)
+{
+    const Grid voronoi = square_voronoi(false);
+    const std::size_t count = voronoi.cells.size();
+    EXPECT_THROW(voronoi_layers({}, {}, {}, {}), Error);
+    EXPECT_THROW(voronoi_layers({voronoi, square_grid()}, std::vector<double>(count, 1.0),
+                                std::vector<double>(count + 2, 0.0), {}),
+                 Error);
+    EXPECT_THROW(split_layers(voronoi, {std::vector<int>(count, 0)},
+                              std::vector<double>(count, 1.0), std::vector<double>(count, 0.0), {}),
+                 Error);
+    // a grid of a different area leaves a cell under no cell above
+    Grid shifted = voronoi;
+    for (Point & vertex : shifted.vertices) vertex.x += 20.0;
+    for (Point & center : shifted.centers) center.x += 20.0;
+    EXPECT_THROW(voronoi_layers({voronoi, shifted}, std::vector<double>(count, 1.0),
+                                std::vector<double>(2 * count, 0.0), {}),
+                 Error);
 }

@@ -31,7 +31,8 @@ Cases:
                    and each divide, from end to end, as the joined grid's
                    faces do along each divide of the basins meshed from
                    tu.basin_geometries; the lowest split layer has more
-                   cells than the triangles and vertical ghost nodes.
+                   cells than the triangles and vertical ghost nodes, and
+                   the Voronoi layers vertical ghost nodes only.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -241,6 +242,10 @@ def test_gallery():
     assert len(gallery["split_cells"].cells) > len(gallery["triangle_cells"].cells)
     ghost_nodes = gallery["split_ghost_nodes"]
     assert (ghost_nodes.layers[:, 0] != ghost_nodes.layers[:, 1]).any()
+    # the Voronoi layers have only vertical ghost nodes, none left out
+    ghost_nodes = gallery["voronoi_ghost_nodes"]
+    assert (ghost_nodes.layers[:, 0] != ghost_nodes.layers[:, 1]).all()
+    assert ghost_nodes.left_out == 0
     # the hybrid grid has Voronoi cells near the stream and well, and
     # triangles elsewhere
     sizes = {len(cell) for cell in gallery["hybrid"].cells}

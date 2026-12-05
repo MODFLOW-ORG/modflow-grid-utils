@@ -80,8 +80,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `.cpp` (moves vertices and flips edges), `grid.hpp` and `.cpp` (Voronoi,
   triangle, and hybrid grids for DISV), `features.hpp` and `.cpp` (the cells
   of points, and along a line or marked segments, and in layers of points and
-  lines with elevations), `split_layers.hpp` and `.cpp`
-  (layers whose grids split a grid's triangles), `connections.hpp` and
+  lines with elevations), `layer_grids.hpp` and `.cpp`
+  (layers with their own grids, triangles split or Voronoi grids), `connections.hpp` and
   `.cpp` (the faces cells
   share, for DISU), `quality.hpp` and `.cpp` (the quality of a grid's cells
   and connections), `layers.hpp` and `.cpp` (layers of a grid, their DISU

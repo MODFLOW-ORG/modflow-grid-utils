@@ -44,7 +44,7 @@ class Layers(ctypes.Structure):
     """The opaque layers."""
 
 
-class SplitLayers(ctypes.Structure):
+class LayerGrids(ctypes.Structure):
     """The opaque split layers."""
 
 
@@ -59,7 +59,7 @@ CELL_LENGTHS_POINTER = ctypes.POINTER(CellLengths)
 CELL_PAIRS_POINTER = ctypes.POINTER(CellPairs)
 CONNECTIONS_POINTER = ctypes.POINTER(Connections)
 LAYERS_POINTER = ctypes.POINTER(Layers)
-SPLIT_LAYERS_POINTER = ctypes.POINTER(SplitLayers)
+LAYER_GRIDS_POINTER = ctypes.POINTER(LayerGrids)
 FEATURES_POINTER = ctypes.POINTER(Features)
 
 INT = ctypes.c_int
@@ -291,6 +291,7 @@ SIGNATURES = {
     ),
     "layers_cell_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
     "layers_ghost_node_count": (INT, [LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
+    "grid_set_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_split": (INT, [GRID_POINTER, INT, INT_ARRAY, ctypes.POINTER(GRID_POINTER)]),
     "grid_split_layers": (
         INT,
@@ -304,34 +305,47 @@ SIGNATURES = {
             INT,
             DOUBLE_ARRAY,
             INT_ARRAY,
-            ctypes.POINTER(SPLIT_LAYERS_POINTER),
+            ctypes.POINTER(LAYER_GRIDS_POINTER),
         ],
     ),
-    "split_layers_free": (None, [SPLIT_LAYERS_POINTER]),
-    "split_layers_count": (INT, [SPLIT_LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
-    "split_layers_cell_counts": (INT, [SPLIT_LAYERS_POINTER, INT, INT_ARRAY]),
-    "split_layers_grid": (
-        INT,
-        [SPLIT_LAYERS_POINTER, INT, ctypes.POINTER(GRID_POINTER)],
-    ),
-    "split_layers_top": (INT, [SPLIT_LAYERS_POINTER, INT, DOUBLE_ARRAY]),
-    "split_layers_base_cells": (INT, [SPLIT_LAYERS_POINTER, INT, INT_ARRAY]),
-    "split_layers_disu_count": (INT, [SPLIT_LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
-    "split_layers_disu_nodes": (
+    "voronoi_layers": (
         INT,
         [
-            SPLIT_LAYERS_POINTER,
             INT,
+            ctypes.POINTER(GRID_POINTER),
+            INT,
+            DOUBLE_ARRAY,
+            INT,
+            DOUBLE_ARRAY,
             INT_ARRAY,
-            DOUBLE_ARRAY,
-            DOUBLE_ARRAY,
-            DOUBLE_ARRAY,
+            ctypes.POINTER(LAYER_GRIDS_POINTER),
         ],
     ),
-    "split_layers_disu_connections": (
+    "layer_grids_free": (None, [LAYER_GRIDS_POINTER]),
+    "layer_grids_count": (INT, [LAYER_GRIDS_POINTER, INT_ARRAY, INT_ARRAY]),
+    "layer_grids_cell_counts": (INT, [LAYER_GRIDS_POINTER, INT, INT_ARRAY]),
+    "layer_grids_grid": (
+        INT,
+        [LAYER_GRIDS_POINTER, INT, ctypes.POINTER(GRID_POINTER)],
+    ),
+    "layer_grids_top": (INT, [LAYER_GRIDS_POINTER, INT, DOUBLE_ARRAY]),
+    "layer_grids_base_cells": (INT, [LAYER_GRIDS_POINTER, INT, INT_ARRAY]),
+    "layer_grids_disu_count": (INT, [LAYER_GRIDS_POINTER, INT_ARRAY, INT_ARRAY]),
+    "layer_grids_disu_nodes": (
         INT,
         [
-            SPLIT_LAYERS_POINTER,
+            LAYER_GRIDS_POINTER,
+            INT,
+            INT_ARRAY,
+            DOUBLE_ARRAY,
+            DOUBLE_ARRAY,
+            DOUBLE_ARRAY,
+        ],
+    ),
+    "layer_grids_disu_connections": (
+        INT,
+        [
+            LAYER_GRIDS_POINTER,
             INT,
             INT_ARRAY,
             INT,
@@ -342,13 +356,13 @@ SIGNATURES = {
             DOUBLE_ARRAY,
         ],
     ),
-    "split_layers_ghost_node_count": (
+    "layer_grids_ghost_node_count": (
         INT,
-        [SPLIT_LAYERS_POINTER, INT_ARRAY, INT_ARRAY],
+        [LAYER_GRIDS_POINTER, INT_ARRAY, INT_ARRAY],
     ),
-    "split_layers_ghost_nodes": (
+    "layer_grids_ghost_nodes": (
         INT,
-        [SPLIT_LAYERS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY],
+        [LAYER_GRIDS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY],
     ),
     "layers_ghost_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY]),
     "layers_point_cells": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),

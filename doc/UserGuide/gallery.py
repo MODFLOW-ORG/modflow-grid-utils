@@ -2,7 +2,8 @@
 
 A square is divided into three basins by divides that meet at a junction,
 with a pumping well in the northwest basin, a fault in the southwest basin,
-and a stream in the east basin; three layers of it are split around the well.
+and a stream in the east basin; three layers of it are split, or refined as
+Voronoi grids, around the well.
 """
 
 import numpy as np
@@ -283,3 +284,10 @@ split_layers = tu.split_layers(
 )
 split_cells = split_layers.grids[-1]
 split_ghost_nodes = split_layers.ghost_nodes()
+
+# three layers of Voronoi grids, Voronoi over Voronoi: the grid of B over
+# the grid of D, refined around the well, twice
+voronoi_layers = tu.voronoi_layers(
+    [voronoi_grid, ring_grid, ring_grid], LAYER_TOP, list(LAYER_BOTTOMS)
+)
+voronoi_ghost_nodes = voronoi_layers.ghost_nodes()

@@ -88,8 +88,11 @@ Cases:
                          that tile it, layers split to different levels get
                          their tops from the bottoms above, connect part to
                          whole in DISU, give flopy's DISU arguments, and have
-                         vertical ghost nodes; levels on a Voronoi cell and
-                         values of the wrong size raise errors.
+                         vertical ghost nodes; Voronoi grids of a mesh and
+                         its refinement layer by the area they share, with no
+                         ghost node left out; mixing kinds, levels on a
+                         Voronoi cell, and values of the wrong size raise
+                         errors.
   - test_layers        : elevations at the mesh's vertices give each cell's
                          value; top, botm, and idomain are taken as numbers,
                          values for each layer, or values for each cell, and
@@ -654,6 +657,22 @@ def test_split_layers():
     assert (ghost_nodes.layers[across, 2] == ghost_nodes.layers[across, 0]).all()
     assert len(ghost_nodes.gncdata("disu")) == len(ghost_nodes.weights)
 
+    # Voronoi over Voronoi, the middle layer refined near the corner
+    coarse = tu.generate(square_geometry(), maximum_area=0.5, conforming_delaunay=True)
+    fine = tu.refine(coarse, maximum_area=0.1, conforming_delaunay=True)
+    grids = [tu.voronoi(coarse), tu.voronoi(fine), tu.voronoi(coarse)]
+    voronoi = tu.voronoi_layers(grids, 10.0, [6.0, 3.0, 0.0])
+    d = voronoi.disu
+    assert len(d.cells) == sum(len(g.cells) for g in grids)
+    # each interface is crossed by the domain's area once
+    assert d.hwva[d.ihc == 0].sum() == pytest.approx(
+        2 * 2 * mesh.triangle_areas().sum()
+    )
+    assert voronoi.ghost_nodes().left_out == 0
+    with pytest.raises(tu.Error, match="is not a Voronoi grid"):
+        tu.voronoi_layers([grids[0], grid], 1.0, [0.5, 0.0])
+    with pytest.raises(tu.Error, match="triangles over triangles"):
+        tu.split_layers(grids[0], np.zeros((1, len(grids[0].cells)), int), 1.0, [0.0])
     with pytest.raises(tu.Error, match="only a triangle can be split"):
         tu.split_grid(
             tu.voronoi(tu.generate(square_geometry(), conforming_delaunay=True)), 1

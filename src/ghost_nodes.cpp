@@ -227,8 +227,8 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
     return ghost_nodes;
 }
 
-GhostNodes split_ghost_nodes(const SplitLayers & layers,
-                             const std::vector<Connections> & connections)
+GhostNodes layer_grids_ghost_nodes(const LayerGrids & layers,
+                                   const std::vector<Connections> & connections)
 {
     const std::size_t layer_count = layers.grids.size();
     if (connections.size() != layer_count)
@@ -265,38 +265,53 @@ GhostNodes split_ghost_nodes(const SplitLayers & layers,
         std::fill(layer_of.begin() + layers.offsets[layer],
                   layer_of.begin() + layers.offsets[layer + 1], static_cast<int>(layer));
     const auto active = [&](int i) { return layers.idomain[i] > 0; };
-    for (const Overlap & overlap : layer_overlaps(layers))
+    for (const Overlap & overlap : layers.overlaps)
     {
         if (!active(overlap.upper) || !active(overlap.lower)) continue;
         const auto local = [&](int i) { return i - layers.offsets[layer_of[i]]; };
-        const SplitGrid & upper_grid = layers.grids[layer_of[overlap.upper]];
-        const SplitGrid & lower_grid = layers.grids[layer_of[overlap.lower]];
-        // the larger cell, split fewer times, holds the ghost node
-        const bool upper_larger =
-            upper_grid.levels[local(overlap.upper)] <= lower_grid.levels[local(overlap.lower)];
+        // the larger cell holds the ghost node, at the smaller cell's center,
+        // or the smaller one, at the larger's, where the larger cannot
+        // interpolate it
+        const bool upper_larger = layers.areas[overlap.upper] >= layers.areas[overlap.lower];
+        const auto try_in = [&](int cell, int other) -> bool
+        {
+            const Grid & grid = layers.grids[layer_of[cell]].grid;
+            const Grid & other_grid = layers.grids[layer_of[other]].grid;
+            const Point & there = other_grid.centers[local(other)];
+            const int first = layers.offsets[layer_of[cell]];
+            const auto & cells_around = around[layer_of[cell]];
+            const auto usable = [&](const Pair & p)
+            { return active(first + p.first) && active(first + p.second); };
+            auto pairs = pairs_around(grid, local(cell), cells_around[local(cell)], there);
+            sort_pairs(pairs);
+            auto found = std::find_if(pairs.begin(), pairs.end(), usable);
+            if (found == pairs.end())
+            {
+                // the cells around those around it, for a center a small
+                // overlap puts more than a cell away
+                std::vector<int> ring = cells_around[local(cell)];
+                for (const int near : cells_around[local(cell)])
+                    ring.insert(ring.end(), cells_around[near].begin(), cells_around[near].end());
+                std::sort(ring.begin(), ring.end());
+                ring.erase(std::unique(ring.begin(), ring.end()), ring.end());
+                ring.erase(std::remove(ring.begin(), ring.end(), local(cell)), ring.end());
+                pairs = pairs_around(grid, local(cell), ring, there);
+                sort_pairs(pairs);
+                found = std::find_if(pairs.begin(), pairs.end(), usable);
+            }
+            if (found == pairs.end()) return false;
+            ghost_nodes.nodes.push_back(
+                {cell, other, {first + found->first, first + found->second}, found->weights});
+            return true;
+        };
         const int large = upper_larger ? overlap.upper : overlap.lower;
         const int small = upper_larger ? overlap.lower : overlap.upper;
-        const Grid & large_grid = (upper_larger ? upper_grid : lower_grid).grid;
-        const Grid & small_grid = (upper_larger ? lower_grid : upper_grid).grid;
-        const Point & here = large_grid.centers[local(large)];
-        const Point & there = small_grid.centers[local(small)];
+        const Point & here = layers.grids[layer_of[large]].grid.centers[local(large)];
+        const Point & there = layers.grids[layer_of[small]].grid.centers[local(small)];
         if (std::hypot(there.x - here.x, there.y - here.y) <=
             OFFSET_FRACTION * std::sqrt(overlap.area))
             continue;
-        const int first = layers.offsets[layer_of[large]];
-        auto pairs =
-            pairs_around(large_grid, local(large), around[layer_of[large]][local(large)], there);
-        sort_pairs(pairs);
-        const auto found =
-            std::find_if(pairs.begin(), pairs.end(), [&](const Pair & p)
-                         { return active(first + p.first) && active(first + p.second); });
-        if (found == pairs.end())
-        {
-            ghost_nodes.left_out++;
-            continue;
-        }
-        ghost_nodes.nodes.push_back(
-            {large, small, {first + found->first, first + found->second}, found->weights});
+        if (!try_in(large, small) && !try_in(small, large)) ghost_nodes.left_out++;
     }
     return ghost_nodes;
 }

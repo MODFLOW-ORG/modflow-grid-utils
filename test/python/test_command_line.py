@@ -64,7 +64,10 @@ Cases:
                          file has a node for each cell of both layers, the
                          .nodes file each node's layer, cell, and grid cell,
                          and -n writes vertical ghost nodes; -s for some
-                         layers, with -m, or on a Voronoi grid is an error.
+                         layers, with -m, or on a Voronoi grid is an error;
+                         -L layers the Voronoi grids of meshes, with no ghost
+                         nodes for a grid over itself, and only with -g
+                         voronoi and without -s.
   - test_disu          : the same layers write a MODFLOW 6 DISU file with a
                          node for each active cell, each row starting with the
                          node, a .nodes file of each node's layer and cell,
@@ -773,10 +776,29 @@ def test_disu_split(tmp_path):
     assert "give -s once for each layer, 2, not 1 times" in errors
     status, _, errors = run("disu", *options, "-m", "0.1", base)
     assert status == 2
-    assert "-m is not for split layers" in errors
-    status, _, errors = run("disu", "-b", "0", "-s", "1", base)
+    assert "-m is not for layers with their own grids" in errors
+    status, _, errors = run("disu", "-b", "0", "-s", "0", base)
     assert status == 1
-    assert "only a triangle can be split" in errors
+    assert "layers split from a grid are triangles over triangles" in errors
+
+    # Voronoi over Voronoi: the mesh's Voronoi grid over itself
+    options = ["-t", "10", "-b", "5", "-L", base, "-b", "0", "-L", base, "-n"]
+    status, output, errors = run("disu", *options, "-o", f"{base}.v", base)
+    assert status == 0, errors
+    assert " in 2 layers of " in output.splitlines()[0]
+    rows = [line.split() for line in open(f"{base}.v.nodes")][2:]
+    assert all(len(row) == 3 for row in rows)
+    # the same cells one over the other need no ghost nodes
+    assert (
+        output.splitlines()[1]
+        == f"{base}.v.gnc: not written, no ghost nodes, 0 left out"
+    )
+    status, _, errors = run("disu", "-g", "centroid", *options, base)
+    assert status == 2
+    assert "-L is for Voronoi layers" in errors
+    status, _, errors = run("disu", "-b", "0", "-L", base, "-s", "0", base)
+    assert status == 2
+    assert "give -s or -L, not both" in errors
 
 
 def test_disu(tmp_path):

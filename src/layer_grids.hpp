@@ -1,7 +1,7 @@
-// Layers whose grids split a base grid's triangles to different levels.
+// Layers with their own grids: triangles split to nest, or Voronoi grids.
 
-#ifndef TRIANGLE_UTILS_SPLIT_LAYERS_HPP
-#define TRIANGLE_UTILS_SPLIT_LAYERS_HPP
+#ifndef TRIANGLE_UTILS_LAYER_GRIDS_HPP
+#define TRIANGLE_UTILS_LAYER_GRIDS_HPP
 
 #include <cstdint>
 #include <vector>
@@ -37,10 +37,21 @@ struct SplitGrid
 // MAXIMUM_SPLIT_LEVEL, or a cell with a level above 0 is not a triangle.
 SplitGrid split_grid(const Grid & base, const std::vector<int> & levels);
 
-// Layers whose grids split the same base grid; values of each layer's cells
-// are layer by layer, from offsets[layer].
-struct SplitLayers
+// A cell of one layer that overlaps a cell of the next.
+struct Overlap
 {
+    // the layer cells, upper first
+    int upper = 0;
+    int lower = 0;
+    // the area they share
+    double area = 0.0;
+};
+
+// Layers with their own grids; values of each layer's cells are layer by
+// layer, from offsets[layer].
+struct LayerGrids
+{
+    // each layer's grid; a Voronoi grid has no split data
     std::vector<SplitGrid> grids;
     // layer count + 1 values: the first layer cell of each layer
     std::vector<int> offsets;
@@ -49,6 +60,11 @@ struct SplitLayers
     std::vector<double> bottom;
     // > 0 active, 0 not in the model
     std::vector<int> idomain;
+    // the area of each layer cell
+    std::vector<double> areas;
+    // the cells of each layer that overlap cells of the next, in order of
+    // the upper cell and then the lower
+    std::vector<Overlap> overlaps;
 };
 
 // Layers of split grids of a base grid, levels[layer] giving each base
@@ -57,30 +73,25 @@ struct SplitLayers
 // is the mean of the bottoms above it, by area. Throws Error as split_grid()
 // does, or if a size does not match, a value is not finite, an idomain is
 // negative, or an active cell is not thicker than 0.
-SplitLayers split_layers(const Grid & base, const std::vector<std::vector<int>> & levels,
-                         const std::vector<double> & top, const std::vector<double> & bottoms,
-                         const std::vector<int> & idomain);
+LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> & levels,
+                        const std::vector<double> & top, const std::vector<double> & bottoms,
+                        const std::vector<int> & idomain);
 
-// A cell of one layer that overlaps a cell of the next: the smaller lies
-// inside the larger.
-struct Overlap
-{
-    // the layer cells, upper first
-    int upper = 0;
-    int lower = 0;
-    // the area of the smaller
-    double area = 0.0;
-};
+// Layers of Voronoi grids of the same model area, one for each layer, as
+// split_layers() takes their values; a cell overlaps the cells of the next
+// layer its polygon shares area with. Throws Error if a grid is not valid
+// or not a Voronoi grid, or as split_layers() does.
+LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<double> & top,
+                          const std::vector<double> & bottoms, const std::vector<int> & idomain);
 
-// The cells of each layer that overlap cells of the next, in order of the
-// upper cell and then the lower.
-std::vector<Overlap> layer_overlaps(const SplitLayers & layers);
+// The overlaps of layers, as LayerGrids holds them.
+std::vector<Overlap> layer_overlaps(const LayerGrids & layers);
 
-// The DISU data of split layers, with the connections of each layer's grid:
+// The DISU data of layers with their own grids, with the connections of each layer's grid:
 // a node connects to the active cells beside it and to the active cells of
 // the layers above and below that overlap it, with the overlap's area as
 // HWVA and half of each node's thickness as CL12.
-Disu split_disu(const SplitLayers & layers, const std::vector<Connections> & connections);
+Disu layer_grids_disu(const LayerGrids & layers, const std::vector<Connections> & connections);
 
 } // namespace triangle_utils
 

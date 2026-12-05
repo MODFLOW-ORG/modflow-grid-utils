@@ -336,7 +336,9 @@ class Case:
     def expected(self):
         """Whether the case gives the "exact" head, "misses" it, or is
         "approximate", as XT3D is next to the fixed heads."""
-        if self.kind in ("centroid", "split") and self.correction == "none":
+        if self.kind in ("centroid", "split", "voronoi-layers") and (
+            self.correction == "none"
+        ):
             return "misses"
         if self.correction == "xt3d":
             return "approximate"
@@ -353,7 +355,8 @@ def cases():
         for program, discretization in PROGRAMS
         if not (correction == "xt3d" and program != "mf6")
     ] + [
-        Case("split", "plain", correction, program, "disu")
+        Case(kind, "plain", correction, program, "disu")
+        for kind in ("split", "voronoi-layers")
         for correction in ("none", "gnc")
         for program, discretization in PROGRAMS
         if discretization == "disu"
@@ -378,6 +381,27 @@ def split_case_layers():
     levels[2][distance < 3.0] = 2
     layers = tu.split_layers(grid, levels, SPLIT_TOP, list(SPLIT_BOTTOMS))
     return mesh, grid, levels, layers
+
+
+def voronoi_case_layers():
+    """The meshes of four Voronoi layers of the square, the middle two
+    refined in a square around its middle, and the layers."""
+
+    def layer_mesh(refined):
+        geometry = square_geometry("")
+        if refined:
+            geometry.add_polygon([(3, 3), (7, 3), (7, 7), (3, 7)], marker=INTERIOR)
+            geometry.add_region(5, 5, area_limit=0.1)
+        return tu.generate(
+            geometry, maximum_area=1.0, minimum_angle=28, conforming_delaunay=True
+        )
+
+    coarse, fine = layer_mesh(False), layer_mesh(True)
+    meshes = [coarse, fine, fine, coarse]
+    layers = tu.voronoi_layers(
+        [tu.voronoi(mesh) for mesh in meshes], SPLIT_TOP, list(SPLIT_BOTTOMS)
+    )
+    return meshes, layers
 
 
 def split_fixed(layers):
@@ -405,7 +429,10 @@ def run_split(case, workspace):
     in MODFLOW-USG or MODFLOW-USG-Transport from the disu command's files."""
     import flopy
 
-    mesh, _grid, levels, layers = split_case_layers()
+    if case.kind == "split":
+        mesh, _grid, levels, layers = split_case_layers()
+    else:
+        meshes, layers = voronoi_case_layers()
     fixed, exact = split_fixed(layers)
     d = layers.disu
     node_count = len(d.cells)
@@ -446,11 +473,20 @@ def run_split(case, workspace):
     else:
         workspace.mkdir(parents=True, exist_ok=True)
         base = str(workspace / "mesh")
-        write_mesh(base, mesh)
-        options = ["-g", "centroid", "-t", str(SPLIT_TOP), "-f", "usg", "-o", base]
+        kind = "centroid" if case.kind == "split" else "voronoi"
+        options = ["-g", kind, "-t", str(SPLIT_TOP), "-f", "usg", "-o", base]
+        if case.kind == "split":
+            write_mesh(base, mesh)
+        else:
+            write_mesh(base, meshes[0])
         for layer, bottom in enumerate(SPLIT_BOTTOMS):
-            np.savetxt(workspace / f"levels{layer}.txt", levels[layer], fmt="%d")
-            options += ["-b", str(bottom), "-s", str(workspace / f"levels{layer}.txt")]
+            options += ["-b", str(bottom)]
+            if case.kind == "split":
+                np.savetxt(workspace / f"levels{layer}.txt", levels[layer], fmt="%d")
+                options += ["-s", str(workspace / f"levels{layer}.txt")]
+            else:
+                write_mesh(str(workspace / f"layer{layer}"), meshes[layer])
+                options += ["-L", str(workspace / f"layer{layer}")]
         if case.correction == "gnc":
             options.append("-n")
         subprocess.run(
@@ -527,7 +563,7 @@ def run_split(case, workspace):
 
 def run_case(case, workspace):
     """The result of a case, run in workspace."""
-    if case.kind == "split":
+    if case.kind in ("split", "voronoi-layers"):
         return run_split(case, workspace)
     geometry = "" if case.geometry == "plain" else case.geometry
     mesh, grid = build_grid(case.kind, geometry)
