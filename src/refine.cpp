@@ -183,7 +183,11 @@ std::vector<double> field_area_limits(const Mesh & mesh, const std::vector<doubl
         }
         const double side = change / gradient;
         double limit = std::max(equilateral * side * side, minimum_area);
-        if (own > 0.0) limit = std::min(limit, own);
+        // nearly flat, so large it overflows
+        if (!std::isfinite(limit))
+            limit = own;
+        else if (own > 0.0)
+            limit = std::min(limit, own);
         limits[t] = limit;
     }
     return limits;

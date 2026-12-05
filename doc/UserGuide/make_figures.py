@@ -2113,6 +2113,17 @@ def field_refinement_figure(runs):
         name: np.sqrt(np.mean(error[compared] ** 2))
         for name, (_, error, compared) in errors.items()
     }
+    # what the guide says of them
+    largest = {
+        name: error[compared].max() for name, (_, error, compared) in errors.items()
+    }
+    cells = {name: len(grid.cells) for name, (grid, _, _) in errors.items()}
+    if not (
+        largest["by heads"] < largest["uniform"] < largest["coarse"]
+        and rms["uniform"] < rms["by heads"]
+        and abs(cells["uniform"] - cells["by heads"]) < 0.05 * cells["by heads"]
+    ):
+        raise ValueError("the refinement by heads no longer compares as the guide says")
     return {
         "fieldchange": f"{well_flow.HEAD_CHANGE:g}",
         "fieldsmallest": f"{well_flow.SMALLEST_AREA:g}",

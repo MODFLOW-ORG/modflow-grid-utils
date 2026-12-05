@@ -789,6 +789,7 @@ int refine_command(const std::vector<std::string> & arguments)
     bool conforming_delaunay = false;
     std::string field;
     double change = 0.0;
+    bool change_given = false;
     double minimum_area = 0.0;
     std::vector<std::string> bases;
     Options options("refine", arguments);
@@ -814,7 +815,10 @@ int refine_command(const std::vector<std::string> & arguments)
         else if (options.is("-F", "--field"))
             field = options.value();
         else if (options.is("-c", "--change"))
+        {
             change = options.number();
+            change_given = true;
+        }
         else if (options.is("-m", "--minimum-area"))
             minimum_area = options.number();
         else if (options.is_option())
@@ -823,7 +827,10 @@ int refine_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("refine: give one <base>");
-    if (field.empty() != (change == 0.0)) throw UsageError("refine: give -F and -c together");
+    if (field.empty() == change_given) throw UsageError("refine: give -F and -c together");
+    if (change_given && !(change > 0.0))
+        throw UsageError(
+            triangle_utils::message("refine: the change (", change, ") must be over 0"));
     if (field.empty() && minimum_area != 0.0)
         throw UsageError("refine: -m is for refining by a field (-F)");
     const std::string & base = bases[0];

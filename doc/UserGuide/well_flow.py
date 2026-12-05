@@ -162,7 +162,7 @@ def refine_by_heads(workspace):
     heads = run(workspace / "coarse", coarse_grid, coarse)[0]
     # a Voronoi grid's cells are its mesh's vertices, so these are the heads
     # at the vertices
-    vertex_heads = np.empty(len(coarse.vertices))
+    vertex_heads = np.full(len(coarse.vertices), np.nan)
     vertex_heads[coarse_grid.sources] = heads
     by_heads = tu.refine_by_field(
         coarse,

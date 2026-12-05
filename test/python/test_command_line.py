@@ -459,16 +459,24 @@ def test_refine(tmp_path):
     assert status == 0
 
     # a field steep at the west end refines there
-    rows = [line.split() for line in open(f"{base}.1.node")][1:]
+    with open(f"{base}.1.node") as node_file:
+        rows = [line.split() for line in node_file][1:]
     x = [float(row[1]) for row in rows if row and row[0] != "#"]
     (tmp_path / "field.txt").write_text("\n".join(f"{1.0 / (0.2 + v)}" for v in x))
     field_options = ["-F", str(tmp_path / "field.txt"), "-c", "0.2"]
     status, _, errors = run("refine", *field_options, "-o", f"{base}.f", f"{base}.1")
     assert status == 0, errors
-    assert len(read_triangles(f"{base}.f")) > len(original)
+    refined = read_triangles(f"{base}.f")
+    assert len(refined) > len(original)
+    # more of them at the steep west end
+    centers = [sum(corner[0] for corner in t) / 3.0 for t in refined]
+    assert sum(c < 1.0 for c in centers) > sum(c > 3.0 for c in centers)
     status, _, errors = run("refine", "-F", str(tmp_path / "field.txt"), f"{base}.1")
     assert status == 2
     assert "give -F and -c together" in errors
+    status, _, errors = run("refine", *field_options[:2], "-c", "0", f"{base}.1")
+    assert status == 2
+    assert "the change (0) must be over 0" in errors
     (tmp_path / "short.txt").write_text("1 2")
     status, _, errors = run(
         "refine", "-F", str(tmp_path / "short.txt"), "-c", "1", f"{base}.1"

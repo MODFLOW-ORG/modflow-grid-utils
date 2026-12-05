@@ -22,8 +22,8 @@ Cases:
   - test_refine        : refining the mesh by area limits and a maximum angle
                          keeps its area and segments, and counts what is left.
   - test_refine_by_field : a field steep near one corner refines the mesh
-                         there, its change across each triangle near the
-                         limit, and keeps the mesh's own limits elsewhere.
+                         there, keeping its area; a flat field sets no limit,
+                         and a change of 0 is an error.
   - test_improve       : improving toward 90 degrees removes obtuse triangles,
                          keeps the area, and does not move the ring's center.
   - test_voronoi_smoothing : Voronoi smoothing reduces the mean centroid
