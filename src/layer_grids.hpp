@@ -63,9 +63,6 @@ struct LayerGrids
     // > 0 active, 0 not in the model, < 0 vertical pass-through, with the
     // pass-through cells the minimum thickness made
     std::vector<int> idomain;
-    // the idomain and minimum thickness the layers were given
-    std::vector<int> given_idomain;
-    double minimum_thickness = 0.0;
     // the area of each layer cell
     std::vector<double> areas;
     // the cells of each layer that overlap cells of the next, in order of

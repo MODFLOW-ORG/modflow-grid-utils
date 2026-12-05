@@ -585,8 +585,6 @@ void finish_layers(LayerGrids & layers, const std::vector<double> & top,
         throw Error(message("the minimum thickness ", minimum_thickness,
                             " is not a finite number of at least 0"));
     layers.idomain = idomain.empty() ? std::vector<int>(total, 1) : idomain;
-    layers.given_idomain = layers.idomain;
-    layers.minimum_thickness = minimum_thickness;
     layers.bottom = bottoms;
     layers.top.assign(total, 0.0);
     std::copy(top.begin(), top.end(), layers.top.begin());

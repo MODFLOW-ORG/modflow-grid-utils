@@ -316,7 +316,6 @@ TEST(LayerGrids, PassThroughConnectsTheLayersAround)
         split_layers(square_grid(), {{0, 0}, {1, 0}, {0, 0}}, {10.0, 10.0}, bottoms, {}, 0.01);
     ASSERT_EQ(layers.offsets, (std::vector<int>{0, 2, 7, 9}));
     for (int i = 2; i < 6; i++) EXPECT_EQ(layers.idomain[i], -1);
-    EXPECT_EQ(layers.given_idomain[2], 1);
     // the first triangle reaches the cell two layers below through them
     double through = 0.0;
     for (const Overlap & overlap : layers.vertical)
@@ -371,4 +370,26 @@ TEST(LayerGrids, ThinCellBottomMovesUpToItsTop)
     EXPECT_EQ(layers.idomain[2], -1);
     EXPECT_EQ(layers.bottom[2], 6.0);
     EXPECT_EQ(layers.top[4], 6.0);
+}
+
+TEST(LayerGrids, PassThroughTwoLayersInARow)
+{
+    // four layers, the middle two thin everywhere and split differently, so
+    // the top layer reaches the bottom one through both
+    // 2, 5, 20, and 2 cells; all above the last at 6, so the middle two
+    // have no thickness
+    std::vector<double> bottoms(2 + 5 + 20, 6.0);
+    bottoms.push_back(0.0);
+    bottoms.push_back(0.0);
+    const LayerGrids layers = split_layers(square_grid(), {{0, 0}, {1, 0}, {2, 1}, {0, 0}},
+                                           {10.0, 10.0}, bottoms, {}, 0.01);
+    const int last = layers.offsets[3];
+    double reached = 0.0;
+    for (const Overlap & overlap : layers.vertical)
+    {
+        EXPECT_LT(overlap.upper, 2);
+        EXPECT_EQ(overlap.lower, last + overlap.upper);
+        reached += overlap.area;
+    }
+    EXPECT_NEAR(reached, 1.0, 1e-12);
 }
