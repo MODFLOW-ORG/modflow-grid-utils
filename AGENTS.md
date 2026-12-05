@@ -116,7 +116,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   conda-forge in the `doc` environment) without and with ghost nodes;
   `well_flow.py`, the example of a pumping well in a triangle grid and a
   hybrid grid, which runs MODFLOW 6 too; `valley_model.py`, a steady
-  model of the valley, run again with its mesh refined by its heads;
+  model of the valley, run again with its mesh refined by its heads and
+  land surface;
   `basins.py`, two basins meshed
   separately and joined; `gallery.py`, the grids of the gallery appendix;
   and `make_figures.py`, which writes the figures from these scripts, and

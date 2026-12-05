@@ -9,6 +9,7 @@ workspace as its argument.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import flopy
@@ -31,9 +32,10 @@ STREAMBED_DEPTH = 1.0
 LAKE_STAGE = 9.0
 # each well's pumping rate, in cubic meters per day
 PUMPING_RATE = 3000.0
-# the most the head may change across a triangle, in meters, and the
-# smallest triangle refining by it makes, in square meters
+# the most the head and the land surface may change across a triangle, in
+# meters, and the smallest triangle refining by them makes, in square meters
 HEAD_CHANGE = 0.25
+LAND_CHANGE = 1.0
 SMALLEST_AREA = 400.0
 
 
@@ -121,24 +123,32 @@ def run(workspace, mesh):
 
 def refine_by_heads(workspace):
     """The valley's mesh and grid run, its mesh refined where the heads of the
-    upper aquifer change by more than HEAD_CHANGE across a triangle, and the
-    refined grid run; the meshes and the grid and heads of each run."""
+    upper aquifer change by more than HEAD_CHANGE or the land surface by more
+    than LAND_CHANGE across a triangle, and the refined grid run; the meshes
+    and the grid and heads of each run, and each triangle's area limit by
+    the heads and by the land surface."""
     mesh = valley.delaunay_refined
     grid, heads = run(workspace / "valley", mesh)
     # a Voronoi grid's cells are its mesh's vertices, so these are the heads
     # at the vertices
     vertex_heads = np.full(len(mesh.vertices), np.nan)
     vertex_heads[grid.sources] = heads[0]
-    refined = tu.refine_by_field(
-        mesh,
-        vertex_heads,
-        HEAD_CHANGE,
-        minimum_area=SMALLEST_AREA,
-        minimum_angle=valley.MINIMUM_ANGLE,
-        conforming_delaunay=True,
+    land = valley.surfaces(mesh.vertices)[0]
+    limits = {
+        "heads": tu.field_area_limits(mesh, vertex_heads, HEAD_CHANGE, SMALLEST_AREA),
+        "land": tu.field_area_limits(mesh, land, LAND_CHANGE, SMALLEST_AREA),
+    }
+    # each triangle limited by whichever field needs it smaller
+    limited = replace(mesh, area_limits=np.minimum(limits["heads"], limits["land"]))
+    refined = tu.refine(
+        limited, minimum_angle=valley.MINIMUM_ANGLE, conforming_delaunay=True
     )
     refined_run = run(workspace / "refined", refined)
-    return {"valley": (mesh, grid, heads), "refined": (refined, *refined_run)}
+    return {
+        "valley": (mesh, grid, heads),
+        "refined": (refined, *refined_run),
+        "limits": limits,
+    }
 
 
 def head_changes(runs):

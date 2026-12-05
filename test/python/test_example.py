@@ -45,9 +45,9 @@ Cases:
                    Voronoi cell and misses them by less than a quarter of
                    that inside the ring and half beyond it (skipped
                    without mf6).
-  - test_valley_model : the valley's mesh refined by its model's heads has
-                   more cells, its new vertices nearer the streams and
-                   wells than the first mesh's, and changes no head by as
+  - test_valley_model : the valley's mesh refined by its model's heads and
+                   its land surface has more cells, each field limits
+                   triangles the other does not, and no head changes by as
                    much as the refinement's head change (skipped without
                    mf6).
 """
@@ -313,20 +313,15 @@ def test_valley_model(tmp_path, monkeypatch):
     example = runpy.run_path(str(GUIDE / "valley_model.py"))
     runs = example["refine_by_heads"](tmp_path)
     mesh, grid, heads = runs["valley"]
-    refined, refined_grid, refined_heads = runs["refined"]
+    _refined, refined_grid, refined_heads = runs["refined"]
     assert len(refined_grid.cells) > len(grid.cells)
     assert np.isfinite(heads).all() and np.isfinite(refined_heads).all()
-    # the new vertices are nearer the streams and wells than the first ones
-    valley = example["valley"]
-
-    def distance(points):
-        wells = np.hypot(*(points[:, np.newaxis] - np.array(valley.WELLS)).T)
-        return np.minimum(
-            valley.distance_to_lines(points, valley.STREAMS), wells.min(0)
-        )
-
-    old = {tuple(xy) for xy in mesh.vertices}
-    new = np.array([xy for xy in refined.vertices if tuple(xy) not in old])
-    assert np.median(distance(new)) < np.median(distance(mesh.vertices))
+    # each field limits triangles the other does not
+    corners = mesh.vertices[mesh.triangles]
+    u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area = 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+    heads_over = area > runs["limits"]["heads"]
+    land_over = area > runs["limits"]["land"]
+    assert (heads_over & ~land_over).any() and (land_over & ~heads_over).any()
     change = example["head_changes"](runs)
     assert np.abs(change).max() < example["HEAD_CHANGE"]

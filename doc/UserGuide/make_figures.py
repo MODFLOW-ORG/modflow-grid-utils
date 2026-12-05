@@ -2269,7 +2269,7 @@ def valley_model_figure(runs):
         )
         for letter, heading in zip(
             "ABC",
-            ("Heads of the first run", "Grid refined by the heads", "Change in head"),
+            ("Heads of the first run", "Grid refined by both", "Change in head"),
             strict=True,
         ):
             ax = axd[letter]
@@ -2282,21 +2282,36 @@ def valley_model_figure(runs):
         styles.ylabel(ax=axd["A"], label="y, in meters")
         save(fig, "valley_model.pdf")
         plt.close(fig)
-    # where the new vertices are, and the largest changes, as the guide says
+    # the triangles each field limits, where the new vertices are, and the
+    # largest changes, as the guide says
+    corners = mesh.vertices[mesh.triangles]
+    u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area = 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+    over = {name: area > limits for name, limits in runs["limits"].items()}
     old = {tuple(xy) for xy in mesh.vertices}
     new = np.array([xy for xy in refined.vertices if tuple(xy) not in old])
     river = valley.distance_to_lines(new, [valley.RIVER]) < VALLEY_NEAR
     south = river & (new[:, 1] < RIDGE_Y)
+    ridge = np.abs(new[:, 1] - RIDGE_Y) < valley.RIDGE_WIDTH
     near_wells = np.hypot(*(new[:, np.newaxis] - wells).T).min(axis=0) < VALLEY_NEAR
     largest = np.abs(change) > 0.5 * limit
     beside = valley.distance_to_lines(grid.centers[largest], [valley.RIVER])
     if not (
-        south.mean() > 0.5 and near_wells.mean() < 0.1 and (beside < VALLEY_NEAR).all()
+        ridge.mean() > south.mean() > 0.2
+        and near_wells.mean() < 0.1
+        and (beside < VALLEY_NEAR).mean() > 0.5
     ):
         raise ValueError("the valley's refinement no longer compares as the guide says")
     return {
         "vmnear": f"{VALLEY_NEAR:g}",
         "vmsouthpercent": f"{100 * south.mean():.0f}",
+        "vmridgepercent": f"{100 * ridge.mean():.0f}",
+        "vmridgewidth": f"{valley.RIDGE_WIDTH:g}",
+        "vmheadspercent": f"{100 * over['heads'].mean():.0f}",
+        "vmlandpercent": f"{100 * over['land'].mean():.0f}",
+        "vmbothpercent": f"{100 * (over['heads'] & over['land']).mean():.0f}",
+        "vmlandchange": f"{valley_model.LAND_CHANGE:g}",
+        "vmbesidepercent": f"{100 * (beside < VALLEY_NEAR).mean():.0f}",
         "vmwellpercent": f"{100 * near_wells.mean():.0f}",
         "vmcells": f"{len(grid.cells):,}",
         "vmrefinedcells": f"{len(refined_grid.cells):,}",
