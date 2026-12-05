@@ -14,8 +14,10 @@ Cases:
                          triangles on centroids miss it without correction
                          and give it with ghost nodes, in every program; so do
                          four layers whose triangles are split toward the
-                         middle, with a head linear in z too, in DISU, with
-                         vertical ghost nodes.
+                         middle, or of Voronoi grids, with a head linear in z
+                         too, in DISU, with vertical ghost nodes, and with the
+                         second layer pinched out to pass flow through, in
+                         MODFLOW 6.
   - test_xt3d          : with XT3D, the triangles on centroids are closer to
                          the exact head than without correction, in DISV and
                          DISU.

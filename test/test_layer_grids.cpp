@@ -141,7 +141,11 @@ TEST(LayerGrids, InvalidLayersAreErrors)
     EXPECT_THROW(split_layers(base, {}, {}, {}, {}), Error);
     EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0}, {0.0, 0.0}, {}), Error);
     EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0}, {}), Error);
-    EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 0.0}, {1, -1}), Error);
+    EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 0.0}, {}, -1.0), Error);
+    // a pass-through cell above another layer with its bottom above its top
+    EXPECT_THROW(
+        split_layers(base, {{0, 0}, {0, 0}}, {1.0, 1.0}, {2.0, 0.0, -1.0, -1.0}, {-1, 1, 1, 1}),
+        Error);
     EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 2.0}, {}), Error);
     EXPECT_NO_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 2.0}, {1, 0}));
     // triangles centered on their circumcenters, which split parts are not
@@ -297,4 +301,103 @@ TEST(LayerGrids, VoronoiLayersAreVoronoiGrids)
     EXPECT_THROW(voronoi_layers({voronoi, shifted}, std::vector<double>(count, 1.0),
                                 std::vector<double>(2 * count, 0.0), {}),
                  Error);
+}
+
+TEST(LayerGrids, PassThroughConnectsTheLayersAround)
+{
+    // three layers, the middle split once and thin over the first triangle,
+    // so its four parts there pass flow through
+    std::vector<double> bottoms{6.0, 6.0};
+    for (int part = 0; part < 4; part++) bottoms.push_back(6.0 - 1e-3);
+    bottoms.push_back(3.0);
+    bottoms.push_back(0.0);
+    bottoms.push_back(0.0);
+    const LayerGrids layers =
+        split_layers(square_grid(), {{0, 0}, {1, 0}, {0, 0}}, {10.0, 10.0}, bottoms, {}, 0.01);
+    ASSERT_EQ(layers.offsets, (std::vector<int>{0, 2, 7, 9}));
+    for (int i = 2; i < 6; i++) EXPECT_EQ(layers.idomain[i], -1);
+    // the first triangle reaches the cell two layers below through them
+    double through = 0.0;
+    for (const Overlap & overlap : layers.vertical)
+    {
+        EXPECT_GT(layers.idomain[overlap.upper], 0);
+        EXPECT_GT(layers.idomain[overlap.lower], 0);
+        if (overlap.upper == 0 && overlap.lower == 7) through += overlap.area;
+    }
+    EXPECT_NEAR(through, 0.5, 1e-12);
+    const Disu disu = layer_grids_disu(layers, connect(layers));
+    EXPECT_EQ(disu.cells.size(), 5u);
+}
+
+TEST(LayerGrids, PassThroughVoronoiLayers)
+{
+    const std::vector<Grid> grids{square_voronoi(false), square_voronoi(true),
+                                  square_voronoi(false)};
+    const std::size_t a = grids[0].cells.size(), b = grids[1].cells.size();
+    std::vector<double> bottoms(a + b + a, 0.0);
+    std::fill(bottoms.begin(), bottoms.begin() + a, 6.0);
+    std::fill(bottoms.begin() + a, bottoms.begin() + a + b, 6.0);
+    const LayerGrids layers = voronoi_layers(grids, std::vector<double>(a, 10.0), bottoms, {}, 0.5);
+    // the whole middle layer passes through, so each upper cell reaches the
+    // same cell below, over its whole area
+    std::vector<double> covered(a, 0.0);
+    for (const Overlap & overlap : layers.vertical)
+    {
+        ASSERT_LT(overlap.upper, static_cast<int>(a));
+        EXPECT_EQ(overlap.lower, overlap.upper + static_cast<int>(a + b));
+        covered[overlap.upper] += overlap.area;
+    }
+    for (std::size_t i = 0; i < a; i++) EXPECT_NEAR(covered[i], layers.areas[i], 1e-9);
+}
+
+TEST(LayerGrids, PassThroughStopsAtACellOutsideTheModel)
+{
+    // the middle layer passes flow through over the first triangle; the
+    // first triangle's cell below it is outside the model, so the cell above
+    // connects to nothing below
+    const LayerGrids layers =
+        split_layers(square_grid(), {{0, 0}, {0, 0}, {0, 0}}, {10.0, 10.0},
+                     {6.0, 6.0, 5.999, 3.0, 0.0, 0.0}, {1, 1, 1, 1, 0, 1}, 0.01);
+    EXPECT_EQ(layers.idomain[2], -1);
+    // the first triangle connects to nothing below, and the second still
+    // connects to the cell below it
+    bool second = false;
+    for (const Overlap & overlap : layers.vertical)
+    {
+        EXPECT_NE(overlap.upper, 0);
+        second = second || (overlap.upper == 1 && overlap.lower == 3);
+    }
+    EXPECT_TRUE(second);
+}
+
+TEST(LayerGrids, ThinCellBottomMovesUpToItsTop)
+{
+    // the middle layer's first cell has its bottom above its top of 6
+    const LayerGrids layers = split_layers(square_grid(), {{0, 0}, {0, 0}, {0, 0}}, {10.0, 10.0},
+                                           {6.0, 6.0, 6.5, 3.0, 0.0, 0.0}, {}, 0.01);
+    EXPECT_EQ(layers.idomain[2], -1);
+    EXPECT_EQ(layers.bottom[2], 6.0);
+    EXPECT_EQ(layers.top[4], 6.0);
+}
+
+TEST(LayerGrids, PassThroughTwoLayersInARow)
+{
+    // four layers, the middle two thin everywhere and split differently, so
+    // the top layer reaches the bottom one through both
+    // 2, 5, 20, and 2 cells; all above the last at 6, so the middle two
+    // have no thickness
+    std::vector<double> bottoms(2 + 5 + 20, 6.0);
+    bottoms.push_back(0.0);
+    bottoms.push_back(0.0);
+    const LayerGrids layers = split_layers(square_grid(), {{0, 0}, {1, 0}, {2, 1}, {0, 0}},
+                                           {10.0, 10.0}, bottoms, {}, 0.01);
+    const int last = layers.offsets[3];
+    double reached = 0.0;
+    for (const Overlap & overlap : layers.vertical)
+    {
+        EXPECT_LT(overlap.upper, 2);
+        EXPECT_EQ(overlap.lower, last + overlap.upper);
+        reached += overlap.area;
+    }
+    EXPECT_NEAR(reached, 1.0, 1e-12);
 }

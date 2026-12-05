@@ -60,31 +60,36 @@ struct LayerGrids
     // the top and bottom of each layer cell
     std::vector<double> top;
     std::vector<double> bottom;
-    // > 0 active, 0 not in the model
+    // > 0 active, 0 not in the model, < 0 vertical pass-through, with the
+    // pass-through cells the minimum thickness made
     std::vector<int> idomain;
     // the area of each layer cell
     std::vector<double> areas;
     // the cells of each layer that overlap cells of the next, in order of
     // the upper cell and then the lower
     std::vector<Overlap> overlaps;
+    // the active cells connected vertically, directly or through
+    // pass-through cells, with the area they share, in the same order
+    std::vector<Overlap> vertical;
 };
 
 // Layers of split grids of a base grid, levels[layer] giving each base
 // cell's level in the layer, from the top of each cell of the first layer
-// and the bottom of each layer cell; idomain is all 1 if empty. A cell's top
-// is the mean of the bottoms above it, by area. Throws Error as split_grid()
-// does, or if a size does not match, a value is not finite, an idomain is
-// negative, or an active cell is not thicker than 0.
+// and the bottom of each layer cell; idomain is all 1 if empty, and an
+// active cell thinner than minimum_thickness, if positive, passes flow
+// through. A cell's top is the mean of the bottoms above it, by area. Throws
+// Error as split_grid() and layer_grid() do.
 LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> & levels,
                         const std::vector<double> & top, const std::vector<double> & bottoms,
-                        const std::vector<int> & idomain);
+                        const std::vector<int> & idomain, double minimum_thickness = 0.0);
 
 // Layers of Voronoi grids of the same model area, one for each layer, as
 // split_layers() takes their values; a cell overlaps the cells of the next
 // layer its polygon shares area with. Throws Error if a grid is not valid
 // or not a Voronoi grid, or as split_layers() does.
 LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<double> & top,
-                          const std::vector<double> & bottoms, const std::vector<int> & idomain);
+                          const std::vector<double> & bottoms, const std::vector<int> & idomain,
+                          double minimum_thickness = 0.0);
 
 // The overlaps of layers, as LayerGrids holds them.
 std::vector<Overlap> layer_overlaps(const LayerGrids & layers);

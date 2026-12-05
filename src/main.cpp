@@ -262,10 +262,12 @@ every part lies inside one cell of a layer split fewer times. A node then
 connects to the cells above and below that overlap it, with the smaller
 cell's area as HWVA. A bottom or idomain file has one value for each cell of
 its layer's grid, or a bottom one for each vertex of the mesh; a cell's top
-is the mean of the bottoms above it, by area, and there are no pass-through
-cells. Each node's layer, its cell in the layer, and the grid's cell that
-holds it are written to <output>.nodes, and no .cells file. With -L, once
-for each layer and -g voronoi, each layer's grid is the Voronoi grid of its
+is the mean of the bottoms above it, by area, and a node connects through
+pass-through cells, as -m and -i make them, to the active cells beyond,
+through the area they all share. Each node's layer, its cell in the layer,
+and the grid's cell that holds it are written to <output>.nodes, and no
+.cells file. With -L, once for each layer and -g voronoi, each layer's
+grid is the Voronoi grid of its
 own mesh, such as the mesh refined near a well, Voronoi over Voronoi: a node
 connects to the cells above and below whose polygons share area with it,
 through that area, and a bottom file of one value for each vertex is of
@@ -1561,13 +1563,13 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         check_status(triangle_utils_voronoi_layers(
             layer_count, handles.data(), static_cast<int>(top.size()), top.data(),
             static_cast<int>(bottoms.size()), bottoms.data(),
-            idomain.empty() ? nullptr : idomain.data(), &built));
+            idomain.empty() ? nullptr : idomain.data(), options.minimum_thickness, &built));
     }
     else
         check_status(triangle_utils_grid_split_layers(
             grid, layer_count, cell_count, levels.data(), static_cast<int>(top.size()), top.data(),
             static_cast<int>(bottoms.size()), bottoms.data(),
-            idomain.empty() ? nullptr : idomain.data(), &built));
+            idomain.empty() ? nullptr : idomain.data(), options.minimum_thickness, &built));
     const std::unique_ptr<TriangleUtilsLayerGrids, LayerGridsFree> layers(built);
 
     // the layers' cells one after another, as the DISU file's grid
@@ -1650,7 +1652,10 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
                       : layer_count == 2        ? " and "
                                                 : ", and ")
                   << counts[layer];
-    std::cout << " cells\n";
+    std::vector<int> final_idomain(disu.grid.cells.size());
+    check_status(triangle_utils_layer_grids_idomain(
+        layers.get(), static_cast<int>(final_idomain.size()), final_idomain.data()));
+    std::cout << " cells, " << pass_through_count(final_idomain) << " pass-through\n";
     if (!ghost_nodes) return;
 
     int count = 0, left_out = 0;
@@ -1735,9 +1740,6 @@ int disu_command(const std::vector<std::string> & arguments)
                                                      layer_mesh_bases.size(), " times"));
         if (grid_options.name != "voronoi")
             throw UsageError("disu: -L is for Voronoi layers (-g voronoi), Voronoi over Voronoi");
-        if (layer_options.minimum_thickness != 0.0)
-            throw UsageError(
-                "disu: -m is not for layers with their own grids, which have no pass-through");
     }
     if (!split.empty())
     {
@@ -1748,9 +1750,6 @@ int disu_command(const std::vector<std::string> & arguments)
             throw UsageError(triangle_utils::message("disu: give -s once for each layer, ",
                                                      layer_options.bottoms.size(), ", not ",
                                                      split.size(), " times"));
-        if (layer_options.minimum_thickness != 0.0)
-            throw UsageError(
-                "disu: -m is not for layers with their own grids, which have no pass-through");
     }
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;

@@ -346,7 +346,8 @@ class Case:
 
 
 def cases():
-    """Every case; XT3D is MODFLOW 6's, and split layers are DISU only."""
+    """Every case; XT3D is MODFLOW 6's, layers with their own grids are DISU
+    only, and a layer pinched out everywhere runs in MODFLOW 6 only."""
     return [
         Case(kind, geometry, correction, program, discretization)
         for kind, corrections in GRIDS.items()
@@ -355,11 +356,14 @@ def cases():
         for program, discretization in PROGRAMS
         if not (correction == "xt3d" and program != "mf6")
     ] + [
-        Case(kind, "plain", correction, program, "disu")
+        Case(kind, geometry, correction, program, "disu")
         for kind in ("split", "voronoi-layers")
+        for geometry in ("plain", "pinched")
         for correction in ("none", "gnc")
         for program, discretization in PROGRAMS
-        if discretization == "disu"
+        # MODFLOW-USG needs an active cell in every layer, which a layer
+        # pinched out everywhere has not
+        if discretization == "disu" and not (geometry == "pinched" and program != "mf6")
     ]
 
 
@@ -370,22 +374,47 @@ SPLIT_BOTTOMS = (3.0, 2.0, 1.0, 0.0)
 GZ = 0.02
 
 
-def split_case_layers():
+# the thinnest active cell of a layered case, in meters, below which the
+# second layer, pinched out to no thickness, passes flow through
+PINCHED_THICKNESS = 0.1
+
+
+def case_bottoms(grids, pinched):
+    """The bottoms of each layer's cells, the second layer pinched out where
+    pinched(centers) is true, at the bottom of the layer above."""
+    bottoms = [
+        np.full(len(grid.cells), bottom) for grid, bottom in zip(grids, SPLIT_BOTTOMS)
+    ]
+    if pinched is not None:
+        bottoms[1][pinched(grids[1].centers)] = SPLIT_BOTTOMS[0]
+    return bottoms
+
+
+def split_case_layers(pinched=False):
     """The mesh, grid, levels, and split layers of a square refined toward
-    its middle in the second and third of four layers."""
+    its middle in the second and third of four layers, the second pinched
+    out everywhere if pinched, which keeps the layers below flat, so the
+    head linear in z is exact."""
     mesh, grid = build_grid("centroid", "")
     distance = np.hypot(*(grid.centers - 0.5 * SIDE).T)
     levels = np.zeros((len(SPLIT_BOTTOMS), len(grid.cells)), dtype=int)
     levels[1][distance < 3.0] = 1
     levels[2][distance < 4.5] = 1
     levels[2][distance < 3.0] = 2
-    layers = tu.split_layers(grid, levels, SPLIT_TOP, list(SPLIT_BOTTOMS))
+    grids = [tu.split_grid(grid, layer_levels) for layer_levels in levels]
+    bottoms = case_bottoms(
+        grids, (lambda c: np.ones(len(c), bool)) if pinched else None
+    )
+    layers = tu.split_layers(
+        grid, levels, SPLIT_TOP, bottoms, minimum_thickness=PINCHED_THICKNESS
+    )
     return mesh, grid, levels, layers
 
 
-def voronoi_case_layers():
+def voronoi_case_layers(pinched=False):
     """The meshes of four Voronoi layers of the square, the middle two
-    refined in a square around its middle, and the layers."""
+    refined in a square around its middle, and the layers, the second
+    pinched out everywhere if pinched."""
 
     def layer_mesh(refined):
         geometry = square_geometry("")
@@ -398,8 +427,12 @@ def voronoi_case_layers():
 
     coarse, fine = layer_mesh(False), layer_mesh(True)
     meshes = [coarse, fine, fine, coarse]
+    grids = [tu.voronoi(mesh) for mesh in meshes]
+    bottoms = case_bottoms(
+        grids, (lambda c: np.ones(len(c), bool)) if pinched else None
+    )
     layers = tu.voronoi_layers(
-        [tu.voronoi(mesh) for mesh in meshes], SPLIT_TOP, list(SPLIT_BOTTOMS)
+        grids, SPLIT_TOP, bottoms, minimum_thickness=PINCHED_THICKNESS
     )
     return meshes, layers
 
@@ -429,10 +462,11 @@ def run_split(case, workspace):
     in MODFLOW-USG or MODFLOW-USG-Transport from the disu command's files."""
     import flopy
 
+    pinched = case.geometry == "pinched"
     if case.kind == "split":
-        mesh, _grid, levels, layers = split_case_layers()
+        mesh, _grid, levels, layers = split_case_layers(pinched)
     else:
-        meshes, layers = voronoi_case_layers()
+        meshes, layers = voronoi_case_layers(pinched)
     fixed, exact = split_fixed(layers)
     d = layers.disu
     node_count = len(d.cells)
@@ -479,8 +513,10 @@ def run_split(case, workspace):
             write_mesh(base, mesh)
         else:
             write_mesh(base, meshes[0])
-        for layer, bottom in enumerate(SPLIT_BOTTOMS):
-            options += ["-b", str(bottom)]
+        options += ["-m", str(PINCHED_THICKNESS)]
+        for layer, bottom in enumerate(layers.botm):
+            np.savetxt(workspace / f"bottom{layer}.txt", bottom)
+            options += ["-b", str(workspace / f"bottom{layer}.txt")]
             if case.kind == "split":
                 np.savetxt(workspace / f"levels{layer}.txt", levels[layer], fmt="%d")
                 options += ["-s", str(workspace / f"levels{layer}.txt")]
