@@ -74,9 +74,11 @@ __all__ = [
     "read_shapefile",
     "refine",
     "refine_by_field",
+    "set_threads",
     "split_grid",
     "split_layers",
     "structured_grid",
+    "threads",
     "triangle_grid",
     "values_at_centers",
     "version",
@@ -702,6 +704,17 @@ def version():
         api.triangle_utils_triangle_version().decode(),
         api.triangle_utils_triangle_release().decode(),
     )
+
+
+def set_threads(threads):
+    """Set the threads that improving a mesh uses, 0 for every core (the
+    default); the result does not depend on the number."""
+    _check(_api().triangle_utils_set_threads(_int(threads, "threads")))
+
+
+def threads():
+    """The threads that improving a mesh uses."""
+    return _api().triangle_utils_threads()
 
 
 def centroid_offsets(mesh):

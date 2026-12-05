@@ -1,7 +1,7 @@
 // Tests improving a mesh by moving vertices: the smallest angle does not
 // decrease, fixed and boundary vertices do not move, the area is kept,
 // obtuse triangles are removed toward a maximum angle, and Voronoi smoothing
-// moves vertices toward their cells' centroids.
+// moves vertices toward their cells' centroids, the same on any threads.
 
 #include <algorithm>
 #include <cmath>
@@ -15,6 +15,7 @@
 #include "geometry.hpp"
 #include "grid.hpp"
 #include "improve.hpp"
+#include "parallel.hpp"
 #include "refine.hpp"
 
 using namespace triangle_utils;
@@ -423,4 +424,52 @@ TEST(Improve, VoronoiSmoothingMovesVerticesTowardTheirCellsCentroids)
                 beside++;
             }
     EXPECT_GT(beside, 0);
+}
+
+TEST(Improve, VoronoiSmoothingDoesNotDependOnTheThreads)
+{
+    // enough vertices that each color is split among a dozen threads, with a
+    // well's ring and a segment across the domain
+    Geometry geometry = polygon_geometry();
+    geometry.rings.push_back({{4.0, 4.0}, 0.5, 8, 2.0, 0.0, 3});
+    geometry.lines.push_back({{{1.0, 3.0}, {9.0, 2.5}}, 0.1, 5});
+    MeshOptions mesh_options;
+    mesh_options.maximum_area = 0.0003;
+    mesh_options.minimum_angle = 25.0;
+    mesh_options.conforming_delaunay = true;
+    const Mesh mesh = generate_mesh(geometry, mesh_options);
+    ASSERT_GT(mesh.vertices.size(), 150000u);
+    ASSERT_EQ(mesh.fixed_vertices.size(), 1u);
+
+    ImproveOptions options;
+    options.smoothing = Smoothing::VORONOI;
+    options.iterations = 2;
+    options.tolerance = 0.0;
+    set_thread_count(1);
+    const Mesh one = improve_mesh(mesh, options);
+    set_thread_count(16);
+    const Mesh many = improve_mesh(mesh, options);
+    set_thread_count(0);
+    EXPECT_GE(thread_count(), 1);
+    ASSERT_EQ(one.vertices.size(), many.vertices.size());
+    for (std::size_t vertex = 0; vertex < one.vertices.size(); vertex++)
+    {
+        EXPECT_EQ(one.vertices[vertex].x, many.vertices[vertex].x);
+        EXPECT_EQ(one.vertices[vertex].y, many.vertices[vertex].y);
+    }
+    EXPECT_EQ(one.triangles, many.triangles);
+    // and with the well's neighbors fixed too
+    options.fix_beside_fixed = true;
+    set_thread_count(1);
+    const Mesh kept_one = improve_mesh(mesh, options);
+    set_thread_count(16);
+    const Mesh kept_many = improve_mesh(mesh, options);
+    set_thread_count(0);
+    for (std::size_t vertex = 0; vertex < kept_one.vertices.size(); vertex++)
+    {
+        EXPECT_EQ(kept_one.vertices[vertex].x, kept_many.vertices[vertex].x);
+        EXPECT_EQ(kept_one.vertices[vertex].y, kept_many.vertices[vertex].y);
+    }
+    EXPECT_LT(centroid_offsets(many).mean, centroid_offsets(mesh).mean);
+    EXPECT_THROW(set_thread_count(-1), Error);
 }

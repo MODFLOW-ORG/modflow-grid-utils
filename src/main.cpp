@@ -180,6 +180,8 @@ Options:
   -d, --damping <d>         the fraction of the way to its centroid a vertex
                             moves in a voronoi sweep, over 0 and up to 1
                             (default 0.2; 1 is Lloyd's full step)
+  -j, --threads <j>         the threads to use (default 0: every core);
+                            the mesh does not depend on it
 
 The voronoi smoothing reports the mean and largest centroid offset, the
 distance from a vertex to its Voronoi cell's centroid divided by the square
@@ -928,6 +930,8 @@ int improve_command(const std::vector<std::string> & arguments)
             tolerance = options.number();
         else if (options.is("-d", "--damping"))
             damping = options.number();
+        else if (options.is("-j", "--threads"))
+            check_status(triangle_utils_set_threads(options.integer()));
         else if (options.is_option())
             options.unknown();
         else

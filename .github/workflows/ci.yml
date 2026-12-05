@@ -188,3 +188,11 @@ jobs:
 
       - name: Test triangle-utils with the sanitizers
         run: pixi run -e gcc sanitize
+
+      # the thread sanitizer cannot map its memory with the runner's default
+      # address randomization
+      - name: Reduce address randomization for the thread sanitizer
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Test improving with the thread sanitizer
+        run: pixi run -e gcc sanitize-threads

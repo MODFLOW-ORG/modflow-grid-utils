@@ -9,10 +9,12 @@
 #include <numbers>
 #include <numeric>
 #include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
 #include "error.hpp"
+#include "parallel.hpp"
 
 namespace triangle_utils
 {
@@ -30,6 +32,13 @@ constexpr std::array<double, 3> STEP_FRACTIONS = {1.0, 0.5, 0.25};
 // the steps, as fractions of the mean length of a vertex's edges, of the
 // search around a vertex whose triangles exceed the target angle
 constexpr std::array<double, 4> SEARCH_STEPS = {0.2, 0.1, 0.05, 0.02};
+
+// the fewest vertices or triangles worth a thread
+constexpr std::size_t ITEMS_PER_THREAD = 2048;
+
+// the vertices whose centroid offsets are summed together, a number that
+// does not depend on the threads, so neither does the sum
+constexpr std::size_t OFFSET_CHUNK = 4096;
 
 // Twice the signed area of the triangle a, b, c.
 double cross(const Point & a, const Point & b, const Point & c)
@@ -55,8 +64,8 @@ Point circumcenter_of(const Point & a, const Point & b, const Point & c)
 // The centroid and area of the Voronoi cell of a vertex inside the mesh, the
 // polygon of its triangles' circumcenters in order around it; false if the
 // polygon has no positive area.
-bool voronoi_cell(const Mesh & mesh, int vertex, const std::vector<int> & triangles,
-                  Point & centroid, double & area)
+bool voronoi_cell(const Mesh & mesh, int vertex, std::span<const int> triangles, Point & centroid,
+                  double & area)
 {
     const Point & here = mesh.vertices[vertex];
     std::vector<std::pair<double, Point>> corners;
@@ -89,15 +98,31 @@ bool voronoi_cell(const Mesh & mesh, int vertex, const std::vector<int> & triang
     return true;
 }
 
-// The triangles around each vertex.
-std::vector<std::vector<int>> triangles_around(const Mesh & mesh)
+// The triangles around each vertex, in one array.
+class Around
 {
-    std::vector<std::vector<int>> around(mesh.vertices.size());
-    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
-        for (const int vertex : mesh.triangles[triangle])
-            around[vertex].push_back(static_cast<int>(triangle));
-    return around;
-}
+public:
+    explicit Around(const Mesh & mesh) : starts_(mesh.vertices.size() + 1, 0)
+    {
+        for (const auto & corners : mesh.triangles)
+            for (const int vertex : corners) starts_[vertex + 1]++;
+        std::partial_sum(starts_.begin(), starts_.end(), starts_.begin());
+        triangles_.resize(starts_.back());
+        std::vector<std::size_t> next(starts_.begin(), starts_.end() - 1);
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+            for (const int vertex : mesh.triangles[triangle])
+                triangles_[next[vertex]++] = static_cast<int>(triangle);
+    }
+
+    std::span<const int> operator[](std::size_t vertex) const
+    {
+        return {triangles_.data() + starts_[vertex], starts_[vertex + 1] - starts_[vertex]};
+    }
+
+private:
+    std::vector<std::size_t> starts_;
+    std::vector<int> triangles_;
+};
 
 // Whether each vertex is on the boundary, where an edge has one triangle.
 std::vector<bool> on_boundary(const Mesh & mesh)
@@ -152,6 +177,47 @@ bool same_values(const Mesh & mesh, int first, int second)
            mesh.triangle_area_limits[first] == mesh.triangle_area_limits[second];
 }
 
+// Whether the edge of a triangle opposite a corner is not a segment, joins
+// triangles of the same values, and is not locally Delaunay.
+bool flippable(const Mesh & mesh, const std::set<std::pair<int, int>> & segments,
+               const std::vector<std::array<int, 3>> & neighbors, std::size_t first, int corner)
+{
+    const int second = neighbors[first][corner];
+    if (second == NO_NEIGHBOR) return false;
+    const auto & one = mesh.triangles[first];
+    const int c = one[corner];
+    const int a = one[(corner + 1) % 3];
+    const int b = one[(corner + 2) % 3];
+    if (segments.contains(std::minmax(a, b)) || !same_values(mesh, static_cast<int>(first), second))
+        return false;
+    int d = -1;
+    for (const int vertex : mesh.triangles[second])
+        if (vertex != a && vertex != b) d = vertex;
+    const auto & v = mesh.vertices;
+    return angle_at(v[c], v[a], v[b]) + angle_at(v[d], v[b], v[a]) > 180.0 + ANGLE_MARGIN;
+}
+
+// The triangles with an edge to flip, in order, found on several threads;
+// one without stays so until a neighbor flips.
+std::vector<std::size_t> needing_flips(const Mesh & mesh,
+                                       const std::set<std::pair<int, int>> & segments,
+                                       const std::vector<std::array<int, 3>> & neighbors)
+{
+    std::vector<char> needs(mesh.triangles.size(), 0);
+    parallel_ranges(mesh.triangles.size(), ITEMS_PER_THREAD,
+                    [&](int, std::size_t first, std::size_t last)
+                    {
+                        for (std::size_t triangle = first; triangle < last; triangle++)
+                            for (int corner = 0; corner < 3 && !needs[triangle]; corner++)
+                                needs[triangle] =
+                                    flippable(mesh, segments, neighbors, triangle, corner);
+                    });
+    std::vector<std::size_t> found;
+    for (std::size_t triangle = 0; triangle < needs.size(); triangle++)
+        if (needs[triangle]) found.push_back(triangle);
+    return found;
+}
+
 // Flip edges that are not segments until every one is locally Delaunay: the
 // two angles opposite it sum to at most 180 degrees.
 void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segments,
@@ -177,8 +243,7 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
     };
     // an edge whose two triangles did not change keeps its test, so a pass
     // after the first checks only the triangles flipped and those beside them
-    std::vector<std::size_t> checked(mesh.triangles.size());
-    std::iota(checked.begin(), checked.end(), std::size_t{0});
+    std::vector<std::size_t> checked = needing_flips(mesh, segments, neighbors);
     std::vector<bool> changed(mesh.triangles.size(), false);
     std::vector<std::size_t> flips;
     for (int pass = 0; pass < MAX_PASSES; pass++)
@@ -189,7 +254,9 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
             for (int corner = 0; corner < 3 && !changed[first]; corner++)
             {
                 const int second = neighbors[first][corner];
-                if (second == NO_NEIGHBOR || changed[second]) continue;
+                if (second == NO_NEIGHBOR || changed[second] ||
+                    !flippable(mesh, segments, neighbors, first, corner))
+                    continue;
                 auto & one = mesh.triangles[first];
                 auto & other = mesh.triangles[second];
                 // the first triangle is c, a, b with the edge a-b opposite c;
@@ -197,15 +264,10 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
                 const int c = one[corner];
                 const int a = one[(corner + 1) % 3];
                 const int b = one[(corner + 2) % 3];
-                if (segments.contains(std::minmax(a, b)) ||
-                    !same_values(mesh, static_cast<int>(first), second))
-                    continue;
                 int d = -1;
                 for (const int vertex : other)
                     if (vertex != a && vertex != b) d = vertex;
                 const auto & v = mesh.vertices;
-                if (angle_at(v[c], v[a], v[b]) + angle_at(v[d], v[b], v[a]) <= 180.0 + ANGLE_MARGIN)
-                    continue;
                 // the flipped triangles must both be counterclockwise
                 if (!(cross(v[c], v[a], v[d]) > 0.0 && cross(v[d], v[b], v[c]) > 0.0)) continue;
                 // the two share an area limit, which both flipped triangles must meet
@@ -251,33 +313,77 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
 // The centroid offsets, given the triangles around each vertex and the
 // boundary vertices.
 CentroidOffsets offsets_of(const Mesh & mesh, const std::vector<bool> & skipped,
-                           const std::vector<std::vector<int>> & around,
-                           const std::vector<bool> & boundary)
+                           const Around & around, const std::vector<bool> & boundary)
 {
+    const std::size_t chunks = (mesh.vertices.size() + OFFSET_CHUNK - 1) / OFFSET_CHUNK;
+    std::vector<CentroidOffsets> parts(chunks);
+    parallel_ranges(
+        chunks, 1,
+        [&](int, std::size_t first, std::size_t last)
+        {
+            for (std::size_t chunk = first; chunk < last; chunk++)
+            {
+                CentroidOffsets & part = parts[chunk];
+                const std::size_t end = std::min(mesh.vertices.size(), (chunk + 1) * OFFSET_CHUNK);
+                for (std::size_t vertex = chunk * OFFSET_CHUNK; vertex < end; vertex++)
+                {
+                    if (boundary[vertex] || around[vertex].empty() ||
+                        (!skipped.empty() && skipped[vertex]))
+                        continue;
+                    Point centroid;
+                    double area = 0.0;
+                    if (!voronoi_cell(mesh, static_cast<int>(vertex), around[vertex], centroid,
+                                      area))
+                        continue;
+                    const Point & here = mesh.vertices[vertex];
+                    const double offset =
+                        std::hypot(centroid.x - here.x, centroid.y - here.y) / std::sqrt(area);
+                    part.mean += offset;
+                    part.largest = std::max(part.largest, offset);
+                    part.count++;
+                }
+            }
+        });
     CentroidOffsets offsets;
-    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+    for (const auto & part : parts)
     {
-        if (boundary[vertex] || around[vertex].empty() || (!skipped.empty() && skipped[vertex]))
-            continue;
-        Point centroid;
-        double area = 0.0;
-        if (!voronoi_cell(mesh, static_cast<int>(vertex), around[vertex], centroid, area)) continue;
-        const Point & here = mesh.vertices[vertex];
-        const double offset =
-            std::hypot(centroid.x - here.x, centroid.y - here.y) / std::sqrt(area);
-        offsets.mean += offset;
-        offsets.largest = std::max(offsets.largest, offset);
-        offsets.count++;
+        offsets.mean += part.mean;
+        offsets.largest = std::max(offsets.largest, part.largest);
+        offsets.count += part.count;
     }
     if (offsets.count > 0) offsets.mean /= offsets.count;
     return offsets;
+}
+
+// The vertices that move, in groups of which no two share a triangle, each
+// given the lowest group none of its neighbors is in.
+std::vector<std::vector<std::size_t>> colors_of(const Mesh & mesh, const std::vector<bool> & fixed,
+                                                const Around & around)
+{
+    std::vector<int> color(mesh.vertices.size(), -1);
+    std::vector<std::vector<std::size_t>> groups;
+    std::vector<bool> taken;
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+    {
+        if (fixed[vertex] || around[vertex].empty()) continue;
+        taken.assign(groups.size() + 1, false);
+        for (const int triangle : around[vertex])
+            for (const int neighbor : mesh.triangles[triangle])
+                if (color[neighbor] >= 0) taken[color[neighbor]] = true;
+        const auto chosen =
+            static_cast<std::size_t>(std::find(taken.begin(), taken.end(), false) - taken.begin());
+        if (chosen == groups.size()) groups.emplace_back();
+        color[vertex] = static_cast<int>(chosen);
+        groups[chosen].push_back(vertex);
+    }
+    return groups;
 }
 
 } // namespace
 
 CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped)
 {
-    return offsets_of(mesh, skipped, triangles_around(mesh), on_boundary(mesh));
+    return offsets_of(mesh, skipped, Around(mesh), on_boundary(mesh));
 }
 
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
@@ -365,14 +471,12 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     {
         flip_to_delaunay(result, segments, neighbors);
         // the triangles around each vertex, and the mean edge length
-        std::vector<std::vector<int>> around(result.vertices.size());
+        const Around around(result);
         double total_length = 0.0;
-        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
+        for (const auto & corners : result.triangles)
         {
-            const auto & corners = result.triangles[triangle];
             for (int corner = 0; corner < 3; corner++)
             {
-                around[corners[corner]].push_back(static_cast<int>(triangle));
                 const Point & a = result.vertices[corners[corner]];
                 const Point & b = result.vertices[corners[(corner + 1) % 3]];
                 total_length += std::hypot(b.x - a.x, b.y - a.y);
@@ -398,10 +502,10 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                         constrained.contains(std::minmax(a, b)))
                         for (const int c : corners) beside_constrained[c] = true;
                 }
-        double largest_move = 0.0;
-        for (std::size_t vertex = 0; vertex < result.vertices.size(); vertex++)
+        // move a vertex and return how far it moved; it reads only its own
+        // triangles and the fixed ends of constrained edges near it
+        const auto move_vertex = [&](std::size_t vertex) -> double
         {
-            if (fixed[vertex] || around[vertex].empty()) continue;
             const Point here = result.vertices[vertex];
             // the mean length of the vertex's edges, the scale of its moves
             double local_length = 0.0;
@@ -481,7 +585,7 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             };
             Shape now;
             // a vertex whose triangles are already degenerate stays put
-            if (!shape_with(here, now)) continue;
+            if (!shape_with(here, now)) return 0.0;
 
             Point goal;
             if (options.smoothing == Smoothing::LAPLACIAN)
@@ -500,7 +604,7 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             {
                 double area = 0.0;
                 if (!voronoi_cell(result, static_cast<int>(vertex), around[vertex], goal, area))
-                    continue;
+                    return 0.0;
                 goal.x = here.x + options.damping * (goal.x - here.x);
                 goal.y = here.y + options.damping * (goal.y - here.y);
             }
@@ -580,12 +684,31 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                     if (moved) break;
                 }
             }
-            if (moved)
+            if (!moved) return 0.0;
+            result.vertices[vertex] = best;
+            return std::hypot(best.x - here.x, best.y - here.y);
+        };
+        double largest_move = 0.0;
+        if (voronoi)
+        {
+            // no two vertices of a color share a triangle, so a color's
+            // vertices move at once with the same result in any order
+            for (const auto & group : colors_of(result, fixed, around))
             {
-                largest_move = std::max(largest_move, std::hypot(best.x - here.x, best.y - here.y));
-                result.vertices[vertex] = best;
+                std::vector<double> moves(group.size(), 0.0);
+                parallel_ranges(group.size(), ITEMS_PER_THREAD,
+                                [&](int, std::size_t first, std::size_t last)
+                                {
+                                    for (std::size_t i = first; i < last; i++)
+                                        moves[i] = move_vertex(group[i]);
+                                });
+                for (const double move : moves) largest_move = std::max(largest_move, move);
             }
         }
+        else
+            for (std::size_t vertex = 0; vertex < result.vertices.size(); vertex++)
+                if (!fixed[vertex] && !around[vertex].empty())
+                    largest_move = std::max(largest_move, move_vertex(vertex));
         // Voronoi smoothing stops on the centroid offsets instead
         if (voronoi ? largest_move == 0.0 : largest_move <= options.tolerance * mean_length) break;
     }

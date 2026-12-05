@@ -19,7 +19,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `pixi run build` first
 - **Remove the build directory:** `pixi run clean`
 - **Run the tests with the address and undefined behavior sanitizers**
-  (in `builddir-sanitize/`): `pixi run sanitize`
+  (in `builddir-sanitize/`): `pixi run sanitize`; the improve tests with
+  the thread sanitizer (in `builddir-tsan/`): `pixi run sanitize-threads`
 - **Check the format, lint, and spelling** (clang-format, ruff,
   codespell), as CI does: `pixi run check-format`; apply the fixes:
   `pixi run fix-format`
@@ -145,7 +146,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `MACOSX_DEPLOYMENT_TARGET`; `wheels.yml` runs it.
 - `.github/workflows/ci.yml` — builds and tests on Linux, macOS, and
   Windows with the compilers of MODFLOW-ORG/triangle and gridgen, and
-  runs the tests under the sanitizers on Linux, on every push and pull
+  runs the tests under the sanitizers, and the improve tests under the
+  thread sanitizer, on Linux, on every push and pull
   request to `main` that can affect the build or tests, and daily;
   `.github/workflows/lint.yml` runs `pixi run check-format`;
   `.github/workflows/guide.yml` builds the user guide when it, the library,
@@ -179,6 +181,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   caller can read. Every allocation it returns has a matching free function,
   and the API carries a version number. Calls must not run concurrently,
   since Triangle keeps global state; say so in the API documentation.
+- **Threads:** work outside Triangle may run on several threads
+  (`src/parallel.hpp`, set by `triangle_utils_set_threads()`), and its
+  result must not depend on their number: split the work so no two threads
+  write what another reads, and sum in chunks of a fixed size.
 - **File formats:** read and write Triangle's formats (`.node`, `.poly`,
   `.ele`, `.neigh`) as Triangle does, so the utilities work with `triangle`
   input and output: numbering from 0 or 1 as the first vertex sets it, and
@@ -276,7 +282,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   convex, except where the boundary turns inward, do not overlap, and cover the
   domain. Test the C API from Python with pytest through `ctypes`, and file I/O
   with read-write round trips. Run the tests under the address and undefined
-  behavior sanitizers in CI.
+  behavior sanitizers in CI, and the tests of code that runs on several
+  threads under the thread sanitizer.
 - **Testing scope:** rebuild, then run the tests that cover the change
   before the full test suite.
 - **Errors:** in the core, report an error that stops the action by

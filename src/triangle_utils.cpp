@@ -34,6 +34,7 @@
 #include "layers.hpp"
 #include "mesh.hpp"
 #include "modflow_files.hpp"
+#include "parallel.hpp"
 #include "quality.hpp"
 #include "refine.hpp"
 #include "shapefile.hpp"
@@ -189,6 +190,16 @@ const char * triangle_utils_warning(int index)
     const auto & kept = triangle_utils::warnings();
     if (index < 0 || static_cast<std::size_t>(index) >= kept.size()) return nullptr;
     return kept[index].c_str();
+}
+
+int triangle_utils_set_threads(int threads)
+{
+    return call([&] { triangle_utils::set_thread_count(threads); });
+}
+
+int triangle_utils_threads(void)
+{
+    return triangle_utils::thread_count();
 }
 
 const char * triangle_utils_version(void)

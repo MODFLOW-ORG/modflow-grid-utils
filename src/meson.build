@@ -48,18 +48,19 @@ core_lib = static_library(
   'layers.cpp',
   'mesh.cpp',
   'modflow_files.cpp',
+  'parallel.cpp',
   'quality.cpp',
   'refine.cpp',
   'run_triangle.cpp',
   'shapefile.cpp',
   'structured.cpp',
-  dependencies: triangle_dep,
+  dependencies: [triangle_dep, dependency('threads')],
   link_with: shapelib_lib,
 )
 core_dep = declare_dependency(
   include_directories: include_directories('.'),
   link_with: core_lib,
-  dependencies: [triangle_dep, version_dep],
+  dependencies: [triangle_dep, version_dep, dependency('threads')],
 )
 
 # the C API as a shared library that exports only the API; Windows uses

@@ -35,8 +35,8 @@ Cases:
                          area, and reports angles over a maximum angle; -F
                          and -c refine by a field of a value at each vertex,
                          and need each other and one value for each vertex.
-  - test_improve_voronoi : voronoi smoothing reports the mean centroid offset
-                         falling.
+  - test_improve_voronoi : voronoi smoothing on two threads reports the mean
+                         centroid offset falling.
   - test_improve_keeps_points : generate, refine, and improve keep a point
                          feature of the .poly file in place, through the
                          marker each writes.
@@ -535,7 +535,9 @@ def test_improve_voronoi(tmp_path):
     (tmp_path / "box.poly").write_text(BOX_POLY)
     base = str(tmp_path / "box")
     assert run("generate", "-D", "-q", "30", "-a", "0.01", base)[0] == 0
-    status, output, _ = run("improve", "-s", "voronoi", "-F", "-n", "30", f"{base}.1")
+    status, output, _ = run(
+        "improve", "-s", "voronoi", "-F", "-n", "30", "-j", "2", f"{base}.1"
+    )
     assert status == 0
     match = re.search(r"centroid offsets, mean (\S+) to (\S+), largest", output)
     assert match and float(match[2]) < float(match[1])

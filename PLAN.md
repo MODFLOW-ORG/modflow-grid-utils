@@ -50,26 +50,25 @@ to nest or Voronoi grids by overlap), #142 (refinement where a field changes
 quickly), #141 (pass-through cells in layers with their own grids), #143
 (structured grids and merged polygon cells), #144 (grids written as GeoJSON
 and VTK), #146 (the valley refined by the heads of a model of it and its
-land surface). #15 (structured grids, merged cells, field refinement, and
-GeoJSON and VTK) was split into #142, #143, and #144.
+land surface), #137 (the sweeps of Lloyd's algorithm on all cores). #15
+(structured grids, merged cells, field refinement, and GeoJSON and VTK) was
+split into #142, #143, and #144.
 Closed
-without a change: #86 (adding vertices raised the count of obtuse triangles).
+without a change: #86 (adding vertices raised the count of obtuse triangles),
+#112 (a domain meshed basin by basin in parallel; one mesh is faster, #110).
 
-1. #112 a large domain meshed basin by basin in parallel, with joined meshes,
-    later since one mesh of a CONUS subdomain is faster (#110)
-2. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid
-    quality report (#14)
-3. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-4. #106 all C++ and Python code refactored for clarity and duplicate
+1. #151 basin divides derived from the edges basin polygons share
+2. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+3. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-5. #21 user guide, its structure re-evaluated after #93, #94, and #85
-6. #90 the project renamed triangle-mfutils
-7. #82 the repository moved to MODFLOW-ORG
-8. #22 Read the Docs
-9. #24 release notes
-10. #80 a package build portable to a conda-forge feedstock
-11. #10 release and conda-forge package
+4. #21 user guide, its structure re-evaluated after #93, #94, and #85
+5. #90 the project renamed triangle-mfutils
+6. #82 the repository moved to MODFLOW-ORG
+7. #22 Read the Docs
+8. #24 release notes
+9. #80 a package build portable to a conda-forge feedstock
+10. #10 release and conda-forge package
 
 ## Triangle
 
