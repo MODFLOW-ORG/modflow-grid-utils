@@ -94,6 +94,12 @@ so a set number of splits stops it, and
 boundary segments with marker 0 the marker 1, as generating does. Refining
 keeps triangle attributes and per-triangle area limits exact only where
 segments bound them, since Triangle averages them across the edges it flips.
+`triangle_utils_mesh_field_area_limits()`, `field_area_limits()` and
+`refine_by_field()` in Python, and `refine -F` with `-c` limit each triangle
+so a field given at each vertex, such as heads from a model run, changes by
+at most a given amount across it: the area of an equilateral triangle across
+which it changes by that amount, no smaller than a smallest area; a flat
+triangle keeps its own limit, and each call is one pass.
 `triangle_utils_mesh_improve()` moves the vertices that are not fixed and flips
 edges, toward a maximum angle such as 90 degrees, without making the smallest
 angle smaller unless a smaller minimum angle is given; a mesh's fixed vertices,

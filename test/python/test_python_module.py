@@ -21,6 +21,9 @@ Cases:
                          attribute and the well's area limit.
   - test_refine        : refining the mesh by area limits and a maximum angle
                          keeps its area and segments, and counts what is left.
+  - test_refine_by_field : a field steep near one corner refines the mesh
+                         there, its change across each triangle near the
+                         limit, and keeps the mesh's own limits elsewhere.
   - test_improve       : improving toward 90 degrees removes obtuse triangles,
                          keeps the area, and does not move the ring's center.
   - test_voronoi_smoothing : Voronoi smoothing reduces the mean centroid
@@ -160,6 +163,31 @@ def test_generate():
     assert areas[mesh.attributes[:, 0] == 3.0].max() <= 0.01 + 1e-12
     assert set(np.unique(mesh.segment_markers)) >= {1, 2}
     assert mesh.neighbors.shape == mesh.triangles.shape
+
+
+def test_refine_by_field():
+    mesh = tu.generate(square_geometry(), minimum_angle=25)
+
+    def field(points):
+        # a cone of drawdown around the origin, as of a well there
+        return 10.0 + np.log(np.hypot(*points.T) + 0.5)
+
+    limits = tu.field_area_limits(mesh, field(mesh.vertices), 0.1, minimum_area=0.01)
+    assert limits.shape == (len(mesh.triangles),)
+    assert (limits >= 0.01).all()
+    refined = tu.refine_by_field(mesh, field(mesh.vertices), 0.1, minimum_area=0.01)
+    assert len(refined.triangles) > len(mesh.triangles)
+    assert refined.triangle_areas().sum() == pytest.approx(96.0)
+    centers = refined.vertices[refined.triangles].mean(axis=1)
+    near = np.hypot(*centers.T) < 1.0
+    assert (
+        refined.triangle_areas()[near].mean()
+        < 0.25 * refined.triangle_areas()[~near].mean()
+    )
+    flat = tu.field_area_limits(mesh, np.ones(len(mesh.vertices)), 0.1)
+    assert (flat == 0.0).all()
+    with pytest.raises(tu.Error, match="the change is 0"):
+        tu.field_area_limits(mesh, field(mesh.vertices), 0.0)
 
 
 def test_refine():

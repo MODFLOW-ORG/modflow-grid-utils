@@ -137,6 +137,14 @@ Options:
   -n, --angle-splits <n>    the most times triangles are flagged for
                             splitting for the maximum angle (default 100000)
   -D, --conforming-delaunay make every triangle Delaunay
+  -F, --field <file>        a file of a value for each vertex, such as heads
+                            from a model run, numbers separated by white
+                            space with # comments; with -c, each triangle is
+                            limited to the area of an equilateral triangle
+                            across which the field, linear in the triangle,
+                            changes by -c, or its own limit if smaller
+  -c, --change <c>          the most the field may change across a triangle
+  -m, --minimum-area <m>    the smallest area -F sets (default 0, none)
 )";
 
 constexpr const char * IMPROVE_USAGE = R"(usage: triangle-utils improve [options] <base>
@@ -769,6 +777,8 @@ MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vert
     return mesh;
 }
 
+std::vector<double> read_numbers(const std::string & name);
+
 int refine_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
@@ -777,6 +787,9 @@ int refine_command(const std::vector<std::string> & arguments)
     double maximum_angle = 0.0;
     int angle_splits = 100000;
     bool conforming_delaunay = false;
+    std::string field;
+    double change = 0.0;
+    double minimum_area = 0.0;
     std::vector<std::string> bases;
     Options options("refine", arguments);
     while (options.next())
@@ -798,18 +811,42 @@ int refine_command(const std::vector<std::string> & arguments)
             angle_splits = options.integer();
         else if (options.is_flag("-D", "--conforming-delaunay"))
             conforming_delaunay = true;
+        else if (options.is("-F", "--field"))
+            field = options.value();
+        else if (options.is("-c", "--change"))
+            change = options.number();
+        else if (options.is("-m", "--minimum-area"))
+            minimum_area = options.number();
         else if (options.is_option())
             options.unknown();
         else
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("refine: give one <base>");
+    if (field.empty() != (change == 0.0)) throw UsageError("refine: give -F and -c together");
+    if (field.empty() && minimum_area != 0.0)
+        throw UsageError("refine: -m is for refining by a field (-F)");
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = next_base(base);
     check_output("refine", output_base, base);
 
     triangle_utils::VertexFile vertices;
     const MeshHandle mesh = read_mesh(base, vertices);
+    if (!field.empty())
+    {
+        const std::vector<double> values = read_numbers(field);
+        const auto [vertex_count, triangle_count] = mesh_counts(mesh.get());
+        if (values.size() != static_cast<std::size_t>(vertex_count))
+            throw triangle_utils::Error(triangle_utils::message(field, " has ", values.size(),
+                                                                " values, but the mesh has ",
+                                                                vertex_count, " vertices"));
+        std::vector<double> limits(static_cast<std::size_t>(triangle_count));
+        check_status(triangle_utils_mesh_field_area_limits(mesh.get(), vertex_count, values.data(),
+                                                           change, minimum_area, triangle_count,
+                                                           limits.data()));
+        check_status(
+            triangle_utils_mesh_set_area_limits(mesh.get(), triangle_count, limits.data()));
+    }
     TriangleUtilsMesh * refined = nullptr;
     check_status(triangle_utils_mesh_refine(mesh.get(), maximum_area, minimum_angle, maximum_angle,
                                             angle_splits, conforming_delaunay ? 1 : 0, &refined));

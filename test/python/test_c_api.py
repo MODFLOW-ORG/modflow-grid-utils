@@ -14,6 +14,10 @@ Cases:
                          clears the last error of an earlier failure, with
                          no warnings.
   - test_empty_mesh    : a mesh with no vertices or triangles is valid.
+  - test_field_area_limits : a field of 2 x on the unit square limits both
+                         triangles to an equilateral triangle's area across
+                         which it changes by the change; wrong counts and a
+                         change of 0 are invalid arguments or errors.
   - test_mesh_error    : a clockwise triangle, a corner out of range, and a
                          vertex not finite are errors with their reason, and
                          the mesh is null.
@@ -175,6 +179,32 @@ def test_mesh(library):
         )
         assert status == OK
         assert (vertex_count.value, triangle_count.value) == (4, 2)
+    finally:
+        library.triangle_utils_mesh_free(mesh)
+
+
+def test_field_area_limits(library):
+    status, mesh = create_mesh(
+        library, [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], [0, 1, 2, 0, 2, 3]
+    )
+    assert status == OK
+    try:
+        values = (ctypes.c_double * 4)(0.0, 2.0, 2.0, 0.0)
+        limits = (ctypes.c_double * 2)()
+        status = library.triangle_utils_mesh_field_area_limits(
+            mesh, 4, values, 0.5, 0.0, 2, limits
+        )
+        assert status == OK
+        # a gradient of 2, so a side of 0.25
+        assert list(limits) == pytest.approx([math.sqrt(3) / 4 * 0.0625] * 2)
+        status = library.triangle_utils_mesh_field_area_limits(
+            mesh, 3, values, 0.5, 0.0, 2, limits
+        )
+        assert status == INVALID_ARGUMENT
+        status = library.triangle_utils_mesh_field_area_limits(
+            mesh, 4, values, 0.0, 0.0, 2, limits
+        )
+        assert status == ERROR
     finally:
         library.triangle_utils_mesh_free(mesh)
 

@@ -18,7 +18,7 @@ import flopy.plot.styles as styles
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import to_rgba
+from matplotlib.colors import LogNorm, to_rgba
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import FuncFormatter
 
@@ -201,6 +201,7 @@ EXCERPTS = {
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
+    "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
     "basins": ("basins.py", "def join_basins(", "grid = tu.voronoi("),
     "basinfaces": (
         "gallery.py",
@@ -2040,6 +2041,96 @@ def well_flow_errors(results):
     }
 
 
+# the side of the close-ups of refinement by heads, around the well, in
+# meters, and the distance from the well beyond which head errors are
+# compared, which leaves out the cells whose heads depend on how the well is
+# placed in its cell
+FIELD_WINDOW = 400.0
+FIELD_DISTANCE = 50.0
+# the smallest head error shaded, in meters
+FIELD_SMALLEST_ERROR = 1e-4
+FIELD_HEADINGS = {
+    "coarse": "Coarse",
+    "by heads": "Refined where heads change",
+    "uniform": "Refined everywhere",
+}
+
+
+def field_refinement_figure(runs):
+    """The Voronoi grids of the coarse mesh, the mesh refined where the
+    coarse run's heads change fastest, and one refined everywhere to about
+    as many cells, shaded by the head error near the well."""
+    errors = {}
+    for name, (field_grid, (heads, well, edge)) in runs.items():
+        distance, error, inside, outside = well_flow.head_errors(
+            field_grid, heads, well, edge
+        )
+        compared = (inside | outside) & (distance > FIELD_DISTANCE)
+        errors[name] = (field_grid, np.abs(error), compared)
+    limit = max(error[compared].max() for _, error, compared in errors.values())
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B", "C"]], figsize=(7.0, 3.2), layout="constrained"
+        )
+        for letter, (name, (field_grid, error, compared)) in zip(
+            "ABC", errors.items(), strict=True
+        ):
+            ax = axd[letter]
+            shading = PolyCollection(
+                [field_grid.vertices[cell] for cell in field_grid.cells],
+                array=np.where(compared, error, np.nan),
+                cmap="YlOrBr",
+                # logarithmic, so the refined grids' smaller errors show
+                norm=LogNorm(FIELD_SMALLEST_ERROR, limit),
+                edgecolors="0.4",
+                linewidths=0.15,
+            )
+            shading.cmap.set_bad("white")
+            ax.add_collection(shading)
+            ax.plot(0.0, 0.0, marker="o", color="black", ms=3.0, ls="none")
+            zoom(ax, (0.0, 0.0, FIELD_WINDOW))
+            ax.set_aspect("equal")
+            styles.heading(ax=ax, letter=letter, heading=FIELD_HEADINGS[name])
+            styles.xlabel(ax=ax, label="x, in meters")
+            if letter != "A":
+                ax.tick_params(labelleft=False)
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        bar = fig.colorbar(shading, ax=list(axd.values()), location="right", shrink=0.8)
+        bar.set_label("Head error, in meters")
+        save(fig, "field_refinement.pdf")
+        plt.close(fig)
+    rms = {
+        name: np.sqrt(np.mean(error[compared] ** 2))
+        for name, (_, error, compared) in errors.items()
+    }
+    return {
+        "fieldchange": f"{well_flow.HEAD_CHANGE:g}",
+        "fieldsmallest": f"{well_flow.SMALLEST_AREA:g}",
+        "fielddistance": f"{FIELD_DISTANCE:g}",
+        "fieldwindow": f"{0.5 * FIELD_WINDOW:g}",
+        **{
+            f"field{key}cells": f"{len(errors[name][0].cells):,}"
+            for key, name in (
+                ("coarse", "coarse"),
+                ("heads", "by heads"),
+                ("uniform", "uniform"),
+            )
+        },
+        **{
+            f"field{key}largest": up(errors[name][1][errors[name][2]].max(), 4)
+            for key, name in (
+                ("coarse", "coarse"),
+                ("heads", "by heads"),
+                ("uniform", "uniform"),
+            )
+        },
+        **{
+            f"field{key}rms": up(rms[name] * 1000.0, 2)
+            for key, name in (("heads", "by heads"), ("uniform", "uniform"))
+        },
+    }
+
+
 def well_flow_figure(errors):
     """The head error in the cells around the well, in the triangle grid and
     the hybrid grid."""
@@ -2223,9 +2314,22 @@ def main():
             name: well_flow.run(Path(workspace) / name, grid)
             for name, grid in well_flow.grids.items()
         }
+        field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
+        field_runs = {
+            name: (
+                tu.voronoi(field_mesh),
+                well_flow.run(
+                    Path(workspace) / f"field {name}",
+                    tu.voronoi(field_mesh),
+                    field_mesh,
+                ),
+            )
+            for name, field_mesh in field_meshes.items()
+        }
     direction_limit = uniform_flow_figure(flow)
     well_errors = well_flow_errors(wells)
     well_flow_figure(well_errors)
+    field_values = field_refinement_figure(field_runs)
     layers_figure(grid, delaunay, layers)
     cover_figure(refined)
     # the class puts this page in place of the agency logo on the cover
@@ -2235,6 +2339,7 @@ def main():
 
     # the values the text quotes, so they always match the figures
     values = {
+        **field_values,
         "voronoicells": f"{len(grid.cells):,}",
         **{
             f"quality{name.lower()}{key}": value

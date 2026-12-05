@@ -357,6 +357,19 @@ int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double 
                                  double minimum_angle, double merge_distance,
                                  int conforming_delaunay, TriangleUtilsMesh ** mesh);
 
+/* The area limit of each of a mesh's triangle_count triangles that keeps
+   the change of a field, given at each of its vertex_count vertices and
+   linear across each triangle, to at most change: the area of an
+   equilateral triangle across which the field changes by change, no smaller
+   than minimum_area, and no larger than the mesh's own limit; a triangle
+   where the field is flat keeps its own limit, 0 for none. Give the limits
+   to triangle_utils_mesh_set_area_limits() and refine, as for heads from a
+   model run, so the mesh is finer where they change fastest. An error if a
+   value is not finite, change is not over 0, or minimum_area is negative. */
+int triangle_utils_mesh_field_area_limits(const TriangleUtilsMesh * mesh, int vertex_count,
+                                          const double * values, double change, double minimum_area,
+                                          int triangle_count, double * area_limits);
+
 /* Refine a mesh by its area limits, maximum_area, minimum_angle (at most
    34), and maximum_angle (over 60 and under 180), each none if 0, keeping
    its boundary and segments; see README.md for what Triangle can reach and

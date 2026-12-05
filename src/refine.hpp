@@ -5,6 +5,7 @@
 #define TRIANGLE_UTILS_REFINE_HPP
 
 #include <cstddef>
+#include <vector>
 
 #include "mesh.hpp"
 
@@ -33,6 +34,16 @@ struct RefineOptions
 // Error if the options are not valid, the triangles overlap, a segment is not
 // an edge, or Triangle cannot refine the mesh.
 Mesh refine_mesh(const Mesh & mesh, const RefineOptions & options);
+
+// The area limit of each triangle that keeps the change of a field across it,
+// linear between its vertices' values, to at most change: the area of an
+// equilateral triangle across which the field changes by change, no smaller
+// than minimum_area, and no larger than the mesh's own limit. A triangle
+// where the field is flat keeps its own limit, 0 for none. Throws Error if
+// there is not one finite value for each vertex, or change or minimum_area
+// is not valid.
+std::vector<double> field_area_limits(const Mesh & mesh, const std::vector<double> & values,
+                                      double change, double minimum_area);
 
 // The number of triangles with an angle over the limit in degrees.
 std::size_t count_angles_over(const Mesh & mesh, double limit);
