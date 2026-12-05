@@ -1386,8 +1386,9 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
 namespace
 {
 
-// Write a file at a UTF-8 path through path.partial, renamed when written,
-// so an error leaves an existing file as it was.
+// Write a file at a UTF-8 path, as Python's fsencode gives it on Windows,
+// through path.partial, renamed when written, so an error leaves an existing
+// file as it was; a large buffer, since a file can be tens of gigabytes.
 template <typename F> void write_file(const char * path, F && write)
 {
     const std::string_view bytes(path);
@@ -1430,7 +1431,7 @@ triangle_utils::CellValues cell_values(int value_count, const char * const * nam
     triangle_utils::CellValues result;
     if (value_count == 0) return result;
     check_pointer(names, "names");
-    check_pointer(values, "values");
+    if (values_size > 0) check_pointer(values, "values");
     for (int k = 0; k < value_count; k++)
     {
         check_pointer(names[k], "name");
@@ -1515,37 +1516,15 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
                                                             ", but it must be at least 1"));
             const std::size_t cell_count = grid->grid.cells.size();
             const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
-            // the path is UTF-8, as Python's fsencode gives it on Windows
-            const std::string_view bytes(path);
-            const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
-            std::filesystem::path partial = target;
-            partial += ".partial";
-            try
-            {
-                // a large buffer, since the file can be tens of gigabytes
-                std::vector<char> buffer(1 << 20);
-                std::ofstream output;
-                output.rdbuf()->pubsetbuf(buffer.data(),
-                                          static_cast<std::streamsize>(buffer.size()));
-                output.open(partial, std::ios::binary);
-                if (!output)
-                    throw triangle_utils::Error(
-                        triangle_utils::message("the file ", path, ".partial could not be opened"));
-                triangle_utils::write_disv(
-                    output, grid->grid, layer_count, {top, cell_count}, {bottoms, value_count},
-                    idomain ? std::span<const int>(idomain, value_count) : std::span<const int>());
-                output.close();
-                if (!output)
-                    throw triangle_utils::Error(triangle_utils::message(
-                        "the file ", path, ".partial could not be written"));
-                std::filesystem::rename(partial, target);
-            }
-            catch (...)
-            {
-                std::error_code ignored;
-                std::filesystem::remove(partial, ignored);
-                throw;
-            }
+            write_file(path,
+                       [&](std::ostream & output)
+                       {
+                           triangle_utils::write_disv(
+                               output, grid->grid, layer_count, {top, cell_count},
+                               {bottoms, value_count},
+                               idomain ? std::span<const int>(idomain, value_count)
+                                       : std::span<const int>());
+                       });
         });
 }
 

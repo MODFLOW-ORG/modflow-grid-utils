@@ -1232,6 +1232,14 @@ def test_write_geojson_vtk(library, tmp_path):
             grid, path, 1, names, 3, values
         )
         assert status == INVALID_ARGUMENT
+        # a failed write leaves the file as it was, and no partial file
+        taken = (ctypes.c_char_p * 1)(b"x")
+        status = library.triangle_utils_grid_write_geojson(
+            grid, path, 1, taken, 2, values
+        )
+        assert status == ERROR
+        assert b'"head": 2' in (tmp_path / "cells.geojson").read_bytes()
+        assert not (tmp_path / "cells.geojson.partial").exists()
     finally:
         library.triangle_utils_grid_free(grid)
     xy = (ctypes.c_double * 8)(0, 0, 0, 1, 1, 1, 1, 0)
@@ -1239,11 +1247,17 @@ def test_write_geojson_vtk(library, tmp_path):
     corners = (ctypes.c_int * 4)(0, 1, 2, 3)
     top, bottom = (ctypes.c_double * 1)(1.0), (ctypes.c_double * 1)(0.0)
     path = str(tmp_path / "prism.vtu").encode()
+    names = (ctypes.c_char_p * 1)(b"head")
+    head = (ctypes.c_double * 1)(3.5)
     status = library.triangle_utils_write_vtk(
-        path, 4, xy, 1, offsets, 4, corners, top, bottom, 0, None, 0, None
+        path, 4, xy, 1, offsets, 4, corners, top, bottom, 1, names, 1, head
     )
     assert status == OK
-    assert b'NumberOfCells="1"' in (tmp_path / "prism.vtu").read_bytes()
+    text = (tmp_path / "prism.vtu").read_bytes()
+    assert b'NumberOfCells="1"' in text
+    assert b'Name="head" format="ascii">\n3.5\n' in text
+    # two caps and four sides of the unit square's prism
+    assert b"6 4 3 2 1 0 4 4 5 6 7 4 0 1 5 4" in text
 
 
 def test_layers(library):

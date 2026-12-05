@@ -869,6 +869,14 @@ def test_disu_split(tmp_path):
     assert "give -s or -L, not both" in errors
 
 
+def cell_data(path):
+    """The cell data of a .vtu file, by name."""
+    import xml.etree.ElementTree as ElementTree
+
+    data = ElementTree.parse(path).getroot().find(".//CellData")
+    return {array.get("Name"): [float(v) for v in array.text.split()] for array in data}
+
+
 def test_geojson_vtk(tmp_path):
     import json
 
@@ -882,13 +890,19 @@ def test_geojson_vtk(tmp_path):
     assert status == 0, errors
     cells = len(json.loads(Path(f"{base}.geojson").read_text())["features"])
     assert f"{base}.vtu: {2 * cells} active cells as prisms" in output
-    assert Path(f"{base}.vtu").read_text().startswith("<?xml")
+    # each prism's layer and cell, from 1, as the DISU nodes are numbered
+    data = cell_data(f"{base}.vtu")
+    assert data["layer"] == [1.0] * cells + [2.0] * cells
+    assert data["cell"] == list(range(1, cells + 1)) * 2
     options = ["-g", "centroid", "-t", "10", "-b", "5", "-s", "0", "-b", "0", "-s", "1"]
     status, output, errors = run("disu", "-J", "-K", *options, "-o", f"{base}.s", base)
     assert status == 0, errors
     first = len(json.loads(Path(f"{base}.s.1.geojson").read_text())["features"])
     second = len(json.loads(Path(f"{base}.s.2.geojson").read_text())["features"])
     assert second == 4 * first
+    data = cell_data(f"{base}.s.vtu")
+    assert data["layer"] == [1.0] * first + [2.0] * second
+    assert data["cell"] == list(range(1, first + 1)) + list(range(1, second + 1))
 
 
 def test_disu(tmp_path):

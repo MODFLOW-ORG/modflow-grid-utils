@@ -9,21 +9,13 @@
 #include <cstdlib>
 
 #include "error.hpp"
+#include "shortest.hpp"
 
 namespace triangle_utils
 {
 
 namespace
 {
-
-// Apple's library has floating point to_chars only from macOS 13.3, and the
-// wheel is built for older macOS
-#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) &&                                      \
-    __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 130300
-constexpr bool FLOAT_TO_CHARS = false;
-#else
-constexpr bool FLOAT_TO_CHARS = true;
-#endif
 
 // Write a number with the fewest digits that read back to it, or null for
 // JSON if it is not finite.
@@ -34,22 +26,7 @@ template <typename T> void write_number(std::ostream & output, T value, bool jso
         output << (json ? "null" : (std::isnan(value) ? "nan" : (value > 0 ? "inf" : "-inf")));
         return;
     }
-    char text[32];
-    if constexpr (!FLOAT_TO_CHARS)
-    {
-        // the fewest of 15 to 17 significant digits that read back
-        for (const int digits : {15, 16, 17})
-        {
-            std::snprintf(text, sizeof text, "%.*g", digits, value);
-            if (std::strtod(text, nullptr) == value) break;
-        }
-        output << text;
-    }
-    else
-    {
-        const auto result = std::to_chars(text, text + sizeof text, value);
-        output.write(text, result.ptr - text);
-    }
+    write_shortest(output, value);
 }
 
 // Write a string as a JSON string, escaping the characters JSON requires.
@@ -107,6 +84,14 @@ void write_geojson(std::ostream & output, const Grid & grid, const CellValues & 
     check_grid(grid);
     const std::size_t cell_count = grid.cells.size();
     check_values(values, cell_count);
+    // a value of a property's name would be a second key of it
+    for (const std::string & name : values.names)
+    {
+        bool taken = name == "cell" || name == "x" || name == "y";
+        for (int k = 0; k < grid.attribute_count; k++)
+            taken = taken || name == "attribute" + std::to_string(k + 1);
+        if (taken) throw Error(message("a value's name is ", name, ", a property's own name"));
+    }
     output << "{\"type\": \"FeatureCollection\", \"features\": [\n";
     for (std::size_t cell = 0; cell < cell_count; cell++)
     {
@@ -155,6 +140,15 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
         throw Error(message("there are ", cell_count, " prisms but ", prisms.top.size(),
                             " tops and ", prisms.bottom.size(), " bottoms"));
     check_values(values, cell_count);
+    // VTK's ASCII reader does not read nan or inf
+    for (std::size_t k = 0; k < values.values.size(); k++)
+        for (const double value : values.values[k])
+            if (!std::isfinite(value))
+                throw Error(message("the values ", values.names[k],
+                                    " have one that is not finite, which a VTK file cannot hold"));
+    for (std::size_t cell = 0; cell < cell_count; cell++)
+        if (!std::isfinite(prisms.top[cell]) || !std::isfinite(prisms.bottom[cell]))
+            throw Error(message("the top or bottom of prism ", cell, " is not finite"));
     std::size_t point_count = 0;
     for (const auto & polygon : prisms.polygons)
     {

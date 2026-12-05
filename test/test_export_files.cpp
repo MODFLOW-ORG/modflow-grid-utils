@@ -51,6 +51,9 @@ TEST(ExportFiles, GeoJsonPolygonsAreClosedAndCounterclockwise)
     EXPECT_NE(text.find("\"head\": 1.5"), std::string::npos);
     EXPECT_NE(text.find("\"a\\\"b\": null"), std::string::npos);
     EXPECT_THROW(write_geojson(output, square(), {{"head"}, {{1.0, 2.0}}}), Error);
+    // a value named as a property would be a second key of it
+    EXPECT_THROW(write_geojson(output, square(), {{"x"}, {{1.0}}}), Error);
+    EXPECT_THROW(write_geojson(output, square(), {{"attribute1"}, {{1.0}}}), Error);
 }
 
 TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
@@ -69,6 +72,8 @@ TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
     EXPECT_NE(text.find("6 4 3 2 1 0 4 4 5 6 7 4 0 1 5 4 4 1 2 6 5 4 2 3 7 6 4 3 0 4 7"),
               std::string::npos);
     EXPECT_EQ(count(text, "<DataArray"), 7u);
+    // VTK's ASCII reader reads no nan
+    EXPECT_THROW(write_vtu(output, prisms, {{"head"}, {{std::nan("")}}}), Error);
     prisms.top.clear();
     EXPECT_THROW(write_vtu(output, prisms, {}), Error);
 }

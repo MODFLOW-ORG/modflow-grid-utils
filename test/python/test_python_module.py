@@ -824,6 +824,14 @@ def test_geojson_and_vtk(tmp_path):
     volumes, arrays = prism_volumes(tmp_path / "layers.vtu")
     np.testing.assert_allclose(volumes, d.area * (d.top - d.bot))
     np.testing.assert_allclose(arrays["z"], 0.5 * (d.top + d.bot))
+    # a value for each cell of each layer, flat or as rows
+    by_cell = np.arange(2 * count, dtype=float)
+    for given in (by_cell, by_cell.reshape(2, count)):
+        tu.write_vtk(tmp_path / "cells.vtu", layers, {"v": given})
+        _, arrays = prism_volumes(tmp_path / "cells.vtu")
+        np.testing.assert_array_equal(arrays["v"], d.layers * count + d.cells)
+    with pytest.raises(tu.Error, match="not finite"):
+        tu.write_vtk(tmp_path / "nan.vtu", layers, {"v": np.full(len(d.cells), np.nan)})
     # layers with their own grids, with a value for each cell of each layer
     triangles = tu.triangle_grid(mesh, "centroid")
     levels = [np.zeros(len(triangles.cells), int), np.ones(len(triangles.cells), int)]

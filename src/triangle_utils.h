@@ -557,9 +557,9 @@ int triangle_utils_grid_set_attributes(TriangleUtilsGrid * grid, int attribute_c
 
 /* Write a grid's cells to a GeoJSON file of polygons, for a GIS, each with
    its cell number from 1, its center, its attributes, and value_count named
-   values, names[k] taking values[k * cell_count + cell]; a value that is not
-   finite is null. The path is UTF-8, and the file is written as
-   path.partial and renamed. */
+   values, names[k] taking values[k * cell_count + cell], none named cell,
+   x, y, or attribute; a value that is not finite is null. The path is
+   UTF-8, and the file is written as path.partial and renamed. */
 int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char * path,
                                       int value_count, const char * const * names, int values_size,
                                       const double * values);
@@ -568,8 +568,9 @@ int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char
    viewing in 3D: cell_count polygons of the vertices, clockwise, as
    triangle_utils_grid_create() takes cells, each between its top and
    bottom, with value_count named values as for
-   triangle_utils_grid_write_geojson(). The path is UTF-8, and the file is
-   written as path.partial and renamed. */
+   triangle_utils_grid_write_geojson(), each finite, since VTK's ASCII reader
+   reads no nan or inf. The path is UTF-8, and the file is written as
+   path.partial and renamed. */
 int triangle_utils_write_vtk(const char * path, int vertex_count, const double * vertex_xy,
                              int cell_count, const int * corner_offsets, int corner_count,
                              const int * corners, const double * top, const double * bottom,

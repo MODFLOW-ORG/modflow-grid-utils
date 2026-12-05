@@ -22,8 +22,9 @@ struct CellValues
 
 // Write a grid's cells as a GeoJSON FeatureCollection of polygons, each with
 // its cell number from 1, its center, its attributes, and its values; a
-// value that is not finite is null. Throws Error if the grid is not valid or
-// a value array does not have one value for each cell.
+// value that is not finite is null. Throws Error if the grid is not valid, a
+// value array does not have one value for each cell, or a value is named as
+// a property is.
 void write_geojson(std::ostream & output, const Grid & grid, const CellValues & values);
 
 // Prisms, each a polygon of vertices, clockwise, between a top and a bottom.
@@ -36,7 +37,8 @@ struct Prisms
 };
 
 // Write prisms as a VTK unstructured grid (.vtu) of polyhedra, with their
-// values as cell data. Throws Error if the sizes do not match.
+// values as cell data. Throws Error if the sizes do not match or a value is
+// not finite.
 void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & values);
 
 } // namespace triangle_utils

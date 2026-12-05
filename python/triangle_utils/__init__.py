@@ -2513,10 +2513,10 @@ def write_geojson(path, grid, values=None):
 
 def write_vtk(path, layers, values=None):
     """Write layers, of one grid or with their own grids, to a VTK file (.vtu)
-    of a prism for each DISU node, its cell between its top and bottom, for
-    viewing in 3D, as in ParaView; values maps names to a value for each
-    node, or for each cell of each layer as the layers give idomain, such as
-    heads."""
+    of a prism for each DISU node, for viewing in 3D. values maps names to
+    finite values, such as heads: one for each node, or, where their count
+    differs from the nodes', one for each cell of each layer, as an array or
+    a list of an array for each layer."""
     d = layers.disu
     if isinstance(layers, LayerGrids):
         grids = layers.grids
@@ -2533,7 +2533,12 @@ def write_vtk(path, layers, values=None):
     first_cell = np.cumsum([0, *cell_counts])
     node_values = {}
     for name, array in (values or {}).items():
-        if isinstance(array, (list, tuple)) and len(array) == len(grids):
+        # a list of an array for each layer, not a list of numbers
+        if (
+            isinstance(array, (list, tuple))
+            and len(array) == len(grids)
+            and all(np.ndim(a) == 1 for a in array)
+        ):
             array = np.concatenate([np.asarray(a, dtype=np.float64) for a in array])
         array = np.asarray(array, dtype=np.float64).reshape(-1)
         if len(array) == first_cell[-1] and len(array) != len(d.cells):

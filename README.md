@@ -294,7 +294,8 @@ on its boundary, so a Voronoi grid cannot fill such a hole as it is.
 each cell's number, center, attributes, and named values (null where not
 finite); `triangle_utils_write_vtk()`, `write_vtk()`, and `-K` write the
 active cells of layers, of one grid or their own, as prisms in a VTK
-unstructured grid (.vtu) of polyhedra for ParaView, with values for each node.
+unstructured grid (.vtu) of polyhedra for ParaView, with finite values for
+each node, since VTK's ASCII reader reads no nan.
 `Grid.select()` in Python keeps some of a grid's cells, as for the hole, and
 `triangle_utils_grid_set_attributes()` sets a grid's cell attributes, which
 merging keeps.
