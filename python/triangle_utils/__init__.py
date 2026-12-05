@@ -2061,7 +2061,9 @@ class LayerGrids:
     # the top and bottom of each cell of each layer
     top: list
     botm: list
-    # > 0 active, 0 not in the model, for each cell of each layer
+    # > 0 active, 0 not in the model, < 0 vertical pass-through, for each
+    # cell of each layer, with the pass-through cells the minimum thickness
+    # made; the bottoms with those above their tops moved up to them
     idomain: list
     # the DISU data; its layers and cells are each node's layer and its cell
     # in that layer's grid
@@ -2144,7 +2146,7 @@ class LayerGrids:
         }
 
 
-def _split_layers_handle(grid, levels, top, botm, idomain):
+def _split_layers_handle(grid, levels, top, botm, idomain, minimum_thickness):
     """A C API handle of split layers, to free."""
     layer_count, cell_count = levels.shape
     _levels, level_pointer = _ints(levels)
@@ -2169,6 +2171,7 @@ def _split_layers_handle(grid, levels, top, botm, idomain):
                 len(bottoms),
                 bottom_pointer,
                 domain_pointer,
+                float(minimum_thickness),
                 ctypes.byref(handle),
             )
         )
@@ -2217,6 +2220,14 @@ def _layer_grids(grids, top, botm, idomain, make_handle):
         total = sum(counts)
         all_tops, all_top_pointer = _doubles(np.zeros(total))
         _check(api.triangle_utils_layer_grids_top(handle, total, all_top_pointer))
+        all_bottoms, all_bottom_pointer = _doubles(np.zeros(total))
+        _check(
+            api.triangle_utils_layer_grids_bottoms(handle, total, all_bottom_pointer)
+        )
+        all_domains, all_domain_pointer = _ints(np.zeros(total))
+        _check(
+            api.triangle_utils_layer_grids_idomain(handle, total, all_domain_pointer)
+        )
         node_count = ctypes.c_int()
         count = ctypes.c_int()
         _check(
@@ -2278,22 +2289,25 @@ def _layer_grids(grids, top, botm, idomain, make_handle):
     return LayerGrids(
         grids,
         np.split(all_tops, first[1:-1]),
-        bottoms,
-        domains if domains is not None else [np.ones(c, dtype=np.intc) for c in counts],
+        np.split(all_bottoms, first[1:-1]),
+        np.split(all_domains, first[1:-1]),
         disu,
         lambda: make_handle(tops, bottoms, domains),
     )
 
 
-def split_layers(grid, levels, top, botm, idomain=None):
+def split_layers(grid, levels, top, botm, idomain=None, minimum_thickness=0.0):
     """Layers whose grids split a grid's triangles, triangles over
     triangles: levels has, for each layer, a level for each cell of the grid,
     as split_grid() takes, so each layer's grid is split_grid(grid,
     levels[layer]). top is a number or a value for each cell of the first
-    layer's grid; botm and idomain (> 0 active, 0 not in the model) have, for
-    each layer, a number or a value for each cell of its grid. A cell's top is
-    the mean of the bottoms above it, by area. The layers are for DISU only,
-    since their grids differ."""
+    layer's grid; botm and idomain (> 0 active, 0 not in the model, < 0
+    vertical pass-through) have, for each layer, a number or a value for each
+    cell of its grid. A cell's top is the mean of the bottoms above it, by
+    area, and an active cell thinner than minimum_thickness, if positive,
+    becomes a pass-through cell, as in layer_grid(); a cell connects through
+    pass-through cells to the active cells beyond, through the area they all
+    share. The layers are for DISU only, since their grids differ."""
     levels = np.atleast_2d(_integers(levels, "levels")).astype(np.intc)
     cell_count = levels.shape[1]
     if cell_count != len(grid.cells):
@@ -2308,12 +2322,12 @@ def split_layers(grid, levels, top, botm, idomain=None):
         botm,
         idomain,
         lambda tops, bottoms, domains: _split_layers_handle(
-            grid, levels, tops, bottoms, domains
+            grid, levels, tops, bottoms, domains, minimum_thickness
         ),
     )
 
 
-def _voronoi_layers_handle(grids, top, botm, idomain):
+def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness):
     """A C API handle of Voronoi layers, to free."""
     tops, top_pointer = _doubles(top)
     bottoms, bottom_pointer = _doubles(np.concatenate(botm))
@@ -2335,6 +2349,7 @@ def _voronoi_layers_handle(grids, top, botm, idomain):
                 len(bottoms),
                 bottom_pointer,
                 domain_pointer,
+                float(minimum_thickness),
                 ctypes.byref(handle),
             )
         )
@@ -2344,13 +2359,13 @@ def _voronoi_layers_handle(grids, top, botm, idomain):
     return handle
 
 
-def voronoi_layers(grids, top, botm, idomain=None):
+def voronoi_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
     """Layers of Voronoi grids of the same model area, Voronoi over Voronoi,
     grids[layer] the grid of each layer, such as the Voronoi grids of a mesh
     refined near a well in the lower layers; a cell connects to the cells
     above and below whose polygons share area with it, through that area.
-    top, botm, and idomain are as split_layers() takes them, and the layers
-    are for DISU only."""
+    top, botm, idomain, and minimum_thickness are as split_layers() takes
+    them, and the layers are for DISU only."""
     grids = list(grids)
     return _layer_grids(
         grids,
@@ -2358,6 +2373,6 @@ def voronoi_layers(grids, top, botm, idomain=None):
         botm,
         idomain,
         lambda tops, bottoms, domains: _voronoi_layers_handle(
-            grids, tops, bottoms, domains
+            grids, tops, bottoms, domains, minimum_thickness
         ),
     )

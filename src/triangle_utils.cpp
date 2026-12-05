@@ -2108,7 +2108,8 @@ int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, co
 int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
                                      int cell_count, const int * levels, int top_count,
                                      const double * top, int value_count, const double * bottoms,
-                                     const int * idomain, TriangleUtilsLayerGrids ** layers)
+                                     const int * idomain, double minimum_thickness,
+                                     TriangleUtilsLayerGrids ** layers)
 {
     return call(
         [&]
@@ -2137,7 +2138,7 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
             auto stored = std::make_unique<TriangleUtilsLayerGrids>();
             stored->layers = triangle_utils::split_layers(
                 grid->grid, layer_levels, std::vector<double>(top, top + top_count),
-                std::vector<double>(bottoms, bottoms + value_count), domain);
+                std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
             *layers = stored.release();
         });
 }
@@ -2145,7 +2146,7 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
 int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * const * grids,
                                   int top_count, const double * top, int value_count,
                                   const double * bottoms, const int * idomain,
-                                  TriangleUtilsLayerGrids ** layers)
+                                  double minimum_thickness, TriangleUtilsLayerGrids ** layers)
 {
     return call(
         [&]
@@ -2170,7 +2171,7 @@ int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * con
             auto stored = std::make_unique<TriangleUtilsLayerGrids>();
             stored->layers = triangle_utils::voronoi_layers(
                 layer_grids, std::vector<double>(top, top + top_count),
-                std::vector<double>(bottoms, bottoms + value_count), domain);
+                std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
             *layers = stored.release();
         });
 }
@@ -2288,6 +2289,34 @@ int triangle_utils_layer_grids_base_cells(const TriangleUtilsLayerGrids * layers
                 else
                     base_cells =
                         std::copy(split.base_cells.begin(), split.base_cells.end(), base_cells);
+        });
+}
+
+int triangle_utils_layer_grids_idomain(const TriangleUtilsLayerGrids * layers, int value_count,
+                                       int * idomain)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & values = layers->layers.idomain;
+            check_matches(value_count, values.size(), "value", "layers");
+            if (value_count > 0) check_pointer(idomain, "idomain");
+            std::copy(values.begin(), values.end(), idomain);
+        });
+}
+
+int triangle_utils_layer_grids_bottoms(const TriangleUtilsLayerGrids * layers, int value_count,
+                                       double * bottoms)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            const auto & values = layers->layers.bottom;
+            check_matches(value_count, values.size(), "value", "layers");
+            if (value_count > 0) check_pointer(bottoms, "bottom");
+            std::copy(values.begin(), values.end(), bottoms);
         });
 }
 

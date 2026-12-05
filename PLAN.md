@@ -48,13 +48,14 @@ report), #18 (the grids checked in MODFLOW 6, MODFLOW-USG, and
 MODFLOW-USG-Transport), #20 (layers with their own grids, triangles split
 to nest or Voronoi grids by overlap), #142 (refinement where a field changes
 quickly). #15 (structured grids, merged cells, field refinement, and
-GeoJSON and VTK) was split into #142, #143, and #144.
+GeoJSON and VTK) was split into #142, #143, and #144, #141 (pass-through
+cells in layers with their own grids).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
-1. #141 pass-through cells in layers with their own grids
-2. #143 structured grids and merged polygon cells
-3. #144 grids written as GeoJSON and VTK
+1. #143 structured grids and merged polygon cells
+2. #144 grids written as GeoJSON and VTK
+3. #146 the valley refined by the heads of a valley model
 4. #112 a large domain meshed basin by basin in parallel, with joined meshes,
     later since one mesh of a CONUS subdomain is faster (#110)
 5. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid

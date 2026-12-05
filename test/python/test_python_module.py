@@ -93,7 +93,8 @@ Cases:
                          whole in DISU, give flopy's DISU arguments, and have
                          vertical ghost nodes; Voronoi grids of a mesh and
                          its refinement layer by the area they share, with no
-                         ghost node left out; mixing kinds, levels on a
+                         ghost node left out, and through a thin layer that
+                         passes flow through; mixing kinds, levels on a
                          Voronoi cell, and values of the wrong size raise
                          errors.
   - test_layers        : elevations at the mesh's vertices give each cell's
@@ -697,6 +698,13 @@ def test_split_layers():
         2 * 2 * mesh.triangle_areas().sum()
     )
     assert voronoi.ghost_nodes().left_out == 0
+    # the middle layer thin everywhere passes flow through, and the layers
+    # above and below connect across the whole area
+    pinched = tu.voronoi_layers(grids, 10.0, [6.0, 5.99, 0.0], minimum_thickness=0.1)
+    assert (pinched.idomain[1] == -1).all()
+    d = pinched.disu
+    assert set(d.layers) == {0, 2}
+    assert d.hwva[d.ihc == 0].sum() == pytest.approx(2 * mesh.triangle_areas().sum())
     with pytest.raises(tu.Error, match="is not a Voronoi grid"):
         tu.voronoi_layers([grids[0], grid], 1.0, [0.5, 0.0])
     with pytest.raises(tu.Error, match="triangles over triangles"):

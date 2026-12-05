@@ -822,18 +822,22 @@ int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, co
 /* Layers whose grids are a grid's cells split, levels giving each cell's
    level in each layer (layer * cell_count + cell), from the top of each cell
    of the first layer and the bottom of each cell of each layer, and
-   idomain, > 0 active and 0 not in the model, or all 1 if NULL; values of
-   the layers' cells are layer by layer, as
+   idomain, > 0 active, 0 not in the model, and < 0 vertical pass-through,
+   or all 1 if NULL; values of the layers' cells are layer by layer, as
    triangle_utils_layer_grids_cell_counts() gives them. Each layer's grid is
    triangle_utils_grid_split() of the grid with its levels. A cell's top is
-   the mean of the bottoms above it, by area. An error as for
-   triangle_utils_grid_split(), or if a count does not match, a value is not
-   finite, an idomain is negative, or an active cell is not thicker than 0.
+   the mean of the bottoms above it, by area, and an active cell thinner than
+   minimum_thickness, if positive, becomes a pass-through cell, as in
+   triangle_utils_grid_layers(); a cell connects through pass-through cells
+   to the active cells beyond, through the area they all share. An error as
+   for triangle_utils_grid_split() and triangle_utils_grid_layers(), or if a
+   count does not match.
    *layers is NULL after a failure. */
 int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
                                      int cell_count, const int * levels, int top_count,
                                      const double * top, int value_count, const double * bottoms,
-                                     const int * idomain, TriangleUtilsLayerGrids ** layers);
+                                     const int * idomain, double minimum_thickness,
+                                     TriangleUtilsLayerGrids ** layers);
 
 /* Layers of Voronoi grids of the same model area, grids[layer] the grid of
    each layer, as triangle_utils_grid_split_layers() takes their values: a
@@ -844,7 +848,7 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
 int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * const * grids,
                                   int top_count, const double * top, int value_count,
                                   const double * bottoms, const int * idomain,
-                                  TriangleUtilsLayerGrids ** layers);
+                                  double minimum_thickness, TriangleUtilsLayerGrids ** layers);
 
 /* Free layers with their own grids; NULL is ignored. */
 void triangle_utils_layer_grids_free(TriangleUtilsLayerGrids * layers);
@@ -865,6 +869,16 @@ int triangle_utils_layer_grids_grid(const TriangleUtilsLayerGrids * layers, int 
    layer, layer by layer, or -1 for each cell of Voronoi layers. */
 int triangle_utils_layer_grids_base_cells(const TriangleUtilsLayerGrids * layers, int value_count,
                                           int * base_cells);
+
+/* The idomain of each cell of each layer, layer by layer, with the
+   pass-through cells the minimum thickness made. */
+int triangle_utils_layer_grids_idomain(const TriangleUtilsLayerGrids * layers, int value_count,
+                                       int * idomain);
+
+/* The bottom of each cell of each layer, layer by layer, with a bottom the
+   minimum thickness made pass-through moved up to its top if above it. */
+int triangle_utils_layer_grids_bottoms(const TriangleUtilsLayerGrids * layers, int value_count,
+                                       double * bottoms);
 
 /* The top of each cell of each layer, layer by layer. */
 int triangle_utils_layer_grids_top(const TriangleUtilsLayerGrids * layers, int value_count,

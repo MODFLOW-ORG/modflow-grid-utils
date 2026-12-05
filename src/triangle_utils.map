@@ -101,6 +101,8 @@
     triangle_utils_layer_grids_grid;
     triangle_utils_layer_grids_base_cells;
     triangle_utils_layer_grids_top;
+    triangle_utils_layer_grids_idomain;
+    triangle_utils_layer_grids_bottoms;
     triangle_utils_layer_grids_disu_count;
     triangle_utils_layer_grids_disu_nodes;
     triangle_utils_layer_grids_disu_connections;

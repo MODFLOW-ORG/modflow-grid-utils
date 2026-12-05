@@ -219,7 +219,9 @@ and `triangle_utils_voronoi_layers()`, `voronoi_layers()`, and `disu -L`
 layer the Voronoi grids of each layer's own mesh. A node connects to the
 cells above and below through the area their polygons share, the ghost
 nodes include one for each vertical connection whose centers are apart, and
-the layers are for DISU only, without pass-through cells.
+the layers are for DISU only; an active cell thinner than a minimum
+thickness passes flow through, and a cell connects through pass-through
+cells to the active cells beyond, through the area they all share.
 `triangle_utils_shapefile_read()` reads a shapefile's features,
 one for each part of each point, line, polygon, or multipatch ring, with a
 polygon's holes as hole polygons and every polygon counterclockwise, skipping

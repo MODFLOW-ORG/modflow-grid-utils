@@ -265,7 +265,7 @@ GhostNodes layer_grids_ghost_nodes(const LayerGrids & layers,
         std::fill(layer_of.begin() + layers.offsets[layer],
                   layer_of.begin() + layers.offsets[layer + 1], static_cast<int>(layer));
     const auto active = [&](int i) { return layers.idomain[i] > 0; };
-    for (const Overlap & overlap : layers.overlaps)
+    for (const Overlap & overlap : layers.vertical)
     {
         if (!active(overlap.upper) || !active(overlap.lower)) continue;
         const auto local = [&](int i) { return i - layers.offsets[layer_of[i]]; };

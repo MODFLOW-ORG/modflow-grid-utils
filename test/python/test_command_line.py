@@ -65,8 +65,9 @@ Cases:
   - test_disu_split    : -s splits the second layer's triangles; the DISU
                          file has a node for each cell of both layers, the
                          .nodes file each node's layer, cell, and grid cell,
-                         and -n writes vertical ghost nodes; -s for some
-                         layers, with -m, or on a Voronoi grid is an error;
+                         and -n writes vertical ghost nodes; with -m, a thin
+                         layer passes flow through; -s for some layers or on
+                         a Voronoi grid is an error;
                          -L layers the Voronoi grids of meshes, with no ghost
                          nodes for a grid over itself, and only with -g
                          voronoi and without -s.
@@ -796,7 +797,7 @@ def test_disu_split(tmp_path):
     assert output.splitlines()[0] == (
         f"{base}.disu: {nodes} nodes and "
         + output.splitlines()[0].split(" nodes and ")[1].split(" ")[0]
-        + f" connections in 2 layers of {triangles} and {second} cells"
+        + f" connections in 2 layers of {triangles} and {second} cells, 0 pass-through"
     )
     assert read_disv(f"{base}.disu")[0]["NODES"] == nodes
     rows = [line.split() for line in open(f"{base}.nodes")][2:]
@@ -812,9 +813,33 @@ def test_disu_split(tmp_path):
     )
     assert status == 2
     assert "give -s once for each layer, 2, not 1 times" in errors
-    status, _, errors = run("disu", *options, "-m", "0.1", base)
-    assert status == 2
-    assert "-m is not for layers with their own grids" in errors
+    # a second layer thinner than -m everywhere passes flow through
+    status, output, errors = run(
+        "disu",
+        "-g",
+        "centroid",
+        "-t",
+        "10",
+        "-b",
+        "5",
+        "-s",
+        "0",
+        "-b",
+        "4.95",
+        "-s",
+        str(levels),
+        "-b",
+        "0",
+        "-s",
+        "0",
+        "-m",
+        "0.1",
+        "-o",
+        f"{base}.p",
+        base,
+    )
+    assert status == 0, errors
+    assert output.splitlines()[0].endswith(f"cells, {second} pass-through")
     status, _, errors = run("disu", "-b", "0", "-s", "0", base)
     assert status == 2
     assert "-s is for triangles on centroids" in errors

@@ -338,10 +338,11 @@ std::vector<Triangle> triangulate(const Grid & grid, const std::vector<int> & co
     return triangles;
 }
 
-// The area two counterclockwise triangles share.
-double shared_area(const Triangle & a, const Triangle & b)
+// The part of a convex counterclockwise polygon inside a counterclockwise
+// triangle.
+std::vector<Point> clip(std::vector<Point> polygon, const Triangle & b)
 {
-    std::vector<Point> polygon(a.begin(), a.end()), next;
+    std::vector<Point> next;
     for (int side = 0; side < 3 && !polygon.empty(); side++)
     {
         const Point & p = b[side];
@@ -361,6 +362,12 @@ double shared_area(const Triangle & a, const Triangle & b)
         }
         polygon.swap(next);
     }
+    return polygon;
+}
+
+// The area of a counterclockwise polygon, 0 if it is not.
+double area_of(const std::vector<Point> & polygon)
+{
     double twice_area = 0.0;
     for (std::size_t i = 0; i < polygon.size(); i++)
     {
@@ -369,6 +376,12 @@ double shared_area(const Triangle & a, const Triangle & b)
         twice_area += s.x * e.y - e.x * s.y;
     }
     return 0.5 * std::max(twice_area, 0.0);
+}
+
+// The area two counterclockwise triangles share.
+double shared_area(const Triangle & a, const Triangle & b)
+{
+    return area_of(clip({a.begin(), a.end()}, b));
 }
 
 // The overlaps of the cells of adjacent layers whose polygons share area.
@@ -464,11 +477,96 @@ std::vector<Overlap> clipped_overlaps(const LayerGrids & layers)
     return overlaps;
 }
 
+// The vertical connections of active cells: to the cells of the next layer
+// they overlap, and through pass-through cells to the active cells below
+// that, through the area all of them share.
+std::vector<Overlap> vertical_connections(const LayerGrids & layers)
+{
+    const std::size_t total = layers.offsets.back();
+    std::vector<std::vector<std::pair<int, double>>> below(total);
+    for (const Overlap & overlap : layers.overlaps)
+        below[overlap.upper].push_back({overlap.lower, overlap.area});
+    std::vector<int> layer_of(total);
+    for (std::size_t layer = 0; layer + 1 < layers.offsets.size(); layer++)
+        std::fill(layer_of.begin() + layers.offsets[layer],
+                  layer_of.begin() + layers.offsets[layer + 1], static_cast<int>(layer));
+    const auto triangles_of = [&](int i, const Point & origin)
+    {
+        const Grid & grid = layers.grids[layer_of[i]].grid;
+        return triangulate(grid, grid.cells[i - layers.offsets[layer_of[i]]], origin);
+    };
+    std::vector<Overlap> connections;
+    for (std::size_t upper = 0; upper < total; upper++)
+    {
+        if (layers.idomain[upper] <= 0) continue;
+        // the area reached through pass-through cells, by lower cell
+        std::map<int, double> reached;
+        // the cells to go through, with the region of the upper cell over
+        // them, as convex pieces relative to the upper cell's first corner
+        const Grid & grid = layers.grids[layer_of[upper]].grid;
+        const Point origin = grid.vertices[grid.cells[upper - layers.offsets[layer_of[upper]]][0]];
+        std::vector<std::pair<int, std::vector<std::vector<Point>>>> stack;
+        for (const auto & [lower, area] : below[upper])
+        {
+            if (layers.idomain[lower] > 0)
+                connections.push_back({static_cast<int>(upper), lower, area});
+            else if (layers.idomain[lower] < 0)
+            {
+                std::vector<std::vector<Point>> pieces;
+                for (const Triangle & t : triangles_of(static_cast<int>(upper), origin))
+                    for (const Triangle & u : triangles_of(lower, origin))
+                    {
+                        auto piece = clip({t.begin(), t.end()}, u);
+                        if (area_of(piece) > 0.0) pieces.push_back(std::move(piece));
+                    }
+                stack.push_back({lower, std::move(pieces)});
+            }
+        }
+        while (!stack.empty())
+        {
+            auto [through, pieces] = std::move(stack.back());
+            stack.pop_back();
+            for (const auto & [next, unused] : below[through])
+            {
+                (void)unused;
+                if (layers.idomain[next] == 0) continue;
+                std::vector<std::vector<Point>> shared;
+                double area = 0.0;
+                for (const Triangle & u : triangles_of(next, origin))
+                    for (const auto & piece : pieces)
+                    {
+                        auto part = clip(piece, u);
+                        const double part_area = area_of(part);
+                        if (part_area > 0.0)
+                        {
+                            area += part_area;
+                            shared.push_back(std::move(part));
+                        }
+                    }
+                const double smaller = std::min(layers.areas[upper], layers.areas[next]);
+                if (!(area > OVERLAP_FRACTION * smaller)) continue;
+                if (layers.idomain[next] > 0)
+                    reached[next] += area;
+                else
+                    stack.push_back({next, std::move(shared)});
+            }
+        }
+        for (const auto & [lower, area] : reached)
+            connections.push_back({static_cast<int>(upper), lower, area});
+    }
+    std::sort(connections.begin(), connections.end(), [](const Overlap & p, const Overlap & q)
+              { return std::tie(p.upper, p.lower) < std::tie(q.upper, q.lower); });
+    return connections;
+}
+
 // Check the values of layers whose grids, offsets, and areas are set, and
-// set their values, overlaps, and the tops below the first layer.
+// set their values, overlaps, vertical connections, and the tops below the
+// first layer; an active cell thinner than minimum_thickness, if it is
+// positive, becomes a pass-through cell, its bottom moved up to its top if
+// it is above it.
 void finish_layers(LayerGrids & layers, const std::vector<double> & top,
                    const std::vector<double> & bottoms, const std::vector<int> & idomain,
-                   bool nested)
+                   double minimum_thickness, bool nested)
 {
     const std::size_t total = layers.offsets.back();
     const std::size_t first_count = layers.grids[0].grid.cells.size();
@@ -483,41 +581,63 @@ void finish_layers(LayerGrids & layers, const std::vector<double> & top,
             message("the layers have ", total, " cells but ", idomain.size(), " idomain values"));
     check_finite(top, "top");
     check_finite(bottoms, "bottom");
+    if (!(minimum_thickness >= 0.0 && std::isfinite(minimum_thickness)))
+        throw Error(message("the minimum thickness ", minimum_thickness,
+                            " is not a finite number of at least 0"));
     layers.idomain = idomain.empty() ? std::vector<int>(total, 1) : idomain;
-    for (std::size_t i = 0; i < total; i++)
-        if (layers.idomain[i] < 0)
-            throw Error(message("layer cell ", i, " has an idomain of ", layers.idomain[i],
-                                ", but layers with their own grids have no pass-through cells"));
+    layers.given_idomain = layers.idomain;
+    layers.minimum_thickness = minimum_thickness;
     layers.bottom = bottoms;
     layers.top.assign(total, 0.0);
     std::copy(top.begin(), top.end(), layers.top.begin());
     layers.overlaps = nested ? nested_overlaps(layers) : clipped_overlaps(layers);
-    // the top of a cell below the first layer, the bottoms above it by area,
-    // as a difference from the first, so equal bottoms give it exactly
-    std::vector<double> first_bottom(total, std::numeric_limits<double>::quiet_NaN());
-    std::vector<double> weighted(total, 0.0), covered(total, 0.0);
-    for (const Overlap & overlap : layers.overlaps)
-    {
-        double & reference = first_bottom[overlap.lower];
-        if (std::isnan(reference)) reference = layers.bottom[overlap.upper];
-        weighted[overlap.lower] += overlap.area * (layers.bottom[overlap.upper] - reference);
-        covered[overlap.lower] += overlap.area;
-    }
-    for (std::size_t layer = 0; layer + 1 < layers.offsets.size(); layer++)
+    // the overlaps above each layer cell
+    std::vector<std::vector<const Overlap *>> above(total);
+    for (const Overlap & overlap : layers.overlaps) above[overlap.lower].push_back(&overlap);
+    const int layer_count = static_cast<int>(layers.grids.size());
+    for (int layer = 0; layer < layer_count; layer++)
         for (int i = layers.offsets[layer]; i < layers.offsets[layer + 1]; i++)
         {
+            const int cell = i - layers.offsets[layer];
             if (layer > 0)
             {
-                if (!(covered[i] > 0.0))
-                    throw Error(message("cell ", i - layers.offsets[layer], " in layer ", layer,
+                // the bottoms above it by area, as a difference from the
+                // first, so equal bottoms give it exactly
+                double reference = 0.0, weighted = 0.0, covered = 0.0;
+                for (std::size_t k = 0; k < above[i].size(); k++)
+                {
+                    const Overlap & overlap = *above[i][k];
+                    if (k == 0) reference = layers.bottom[overlap.upper];
+                    weighted += overlap.area * (layers.bottom[overlap.upper] - reference);
+                    covered += overlap.area;
+                }
+                if (!(covered > 0.0))
+                    throw Error(message("cell ", cell, " in layer ", layer,
                                         " is under no cell of the layer above"));
-                layers.top[i] = first_bottom[i] + weighted[i] / covered[i];
+                layers.top[i] = reference + weighted / covered;
             }
-            if (layers.idomain[i] > 0 && !(layers.top[i] > layers.bottom[i]))
-                throw Error(message("cell ", i - layers.offsets[layer], " in layer ", layer,
-                                    " has a top of ", layers.top[i], " and a bottom of ",
-                                    layers.bottom[i], ", so it is not thicker than 0"));
+            const double thickness = layers.top[i] - layers.bottom[i];
+            if (layers.idomain[i] <= 0)
+            {
+                // its bottom is the top of the cell below
+                if (thickness < 0.0 && layer + 1 < layer_count)
+                    throw Error(message("cell ", cell, " in layer ", layer,
+                                        " is not active but has a bottom of ", layers.bottom[i],
+                                        " above its top of ", layers.top[i],
+                                        ", so the cells below it would overlap the cells above"));
+                continue;
+            }
+            if (minimum_thickness > 0.0 && thickness < minimum_thickness)
+            {
+                layers.idomain[i] = -1;
+                if (thickness < 0.0) layers.bottom[i] = layers.top[i];
+            }
+            else if (!(thickness > 0.0))
+                throw Error(message("cell ", cell, " in layer ", layer, " has a top of ",
+                                    layers.top[i], " and a bottom of ", layers.bottom[i],
+                                    ", so it is not thicker than 0"));
         }
+    layers.vertical = vertical_connections(layers);
 }
 
 // Set the offsets and areas of layers whose grids are set.
@@ -540,7 +660,7 @@ void count_cells(LayerGrids & layers)
 
 LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> & levels,
                         const std::vector<double> & top, const std::vector<double> & bottoms,
-                        const std::vector<int> & idomain)
+                        const std::vector<int> & idomain, double minimum_thickness)
 {
     if (levels.empty()) throw Error("there are no layers");
     check_grid(base);
@@ -564,12 +684,13 @@ LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> &
     LayerGrids layers;
     for (const auto & layer_levels : levels) layers.grids.push_back(split_grid(base, layer_levels));
     count_cells(layers);
-    finish_layers(layers, top, bottoms, idomain, true);
+    finish_layers(layers, top, bottoms, idomain, minimum_thickness, true);
     return layers;
 }
 
 LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<double> & top,
-                          const std::vector<double> & bottoms, const std::vector<int> & idomain)
+                          const std::vector<double> & bottoms, const std::vector<int> & idomain,
+                          double minimum_thickness)
 {
     if (grids.empty()) throw Error("there are no layers");
     LayerGrids layers;
@@ -590,7 +711,7 @@ LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<dou
         layers.grids.push_back(std::move(split));
     }
     count_cells(layers);
-    finish_layers(layers, top, bottoms, idomain, false);
+    finish_layers(layers, top, bottoms, idomain, minimum_thickness, false);
     return layers;
 }
 
@@ -619,7 +740,7 @@ Disu layer_grids_disu(const LayerGrids & layers, const std::vector<Connections> 
         }
     // the cells overlapping each layer cell above and below it
     std::vector<std::vector<std::pair<int, double>>> above(total), below(total);
-    for (const Overlap & overlap : layers.overlaps)
+    for (const Overlap & overlap : layers.vertical)
     {
         below[overlap.upper].push_back({overlap.lower, overlap.area});
         above[overlap.lower].push_back({overlap.upper, overlap.area});
