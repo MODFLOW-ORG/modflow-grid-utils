@@ -119,3 +119,20 @@ TEST(Structured, UnusedVerticesAreLeftOut)
         for (const int vertex : corners)
             EXPECT_FALSE(merged.vertices[vertex].x == 1.5 && merged.vertices[vertex].y == 1.0);
 }
+
+TEST(Structured, AttributesAreKeptWhereEveryGridHasAsMany)
+{
+    Grid left = structured_grid({1.0}, {1.0}, 0.0, 0.0, RectangleParts::WHOLE);
+    Grid right = structured_grid({1.0}, {1.0}, 1.0, 0.0, RectangleParts::WHOLE);
+    left.attribute_count = right.attribute_count = 2;
+    left.attributes = {1.0, 2.0};
+    right.attributes = {3.0, 4.0};
+    const Grid merged = merge_grids({left, right}, 0.0);
+    EXPECT_EQ(merged.attribute_count, 2);
+    EXPECT_EQ(merged.attributes, (std::vector<double>{1.0, 2.0, 3.0, 4.0}));
+    right.attribute_count = 1;
+    right.attributes = {3.0};
+    const Grid fewer = merge_grids({left, right}, 0.0);
+    EXPECT_EQ(fewer.attribute_count, 0);
+    EXPECT_TRUE(fewer.attributes.empty());
+}

@@ -83,9 +83,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   lines with elevations), `layer_grids.hpp` and `.cpp` (layers with their
   own grids, triangles split or Voronoi grids), `connections.hpp` and `.cpp`
   (the faces cells share, for DISU), `structured.hpp` and `.cpp`
-  (structured grids, and grids merged from pieces), `quality.hpp` and `.cpp` (the quality
-  of a grid's cells and connections), `layers.hpp` and `.cpp` (layers of a grid, their DISU
-  nodes and connections, and values at cell centers), `ghost_nodes.hpp` and
+  (structured grids, and grids merged from pieces), `quality.hpp` and
+  `.cpp` (the quality of a grid's cells and connections), `layers.hpp` and
+  `.cpp` (layers of a grid, their DISU nodes and connections, and values at
+  cell centers), `ghost_nodes.hpp` and
   `.cpp` (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
   Triangle and throws its reason for an error), and `error.hpp` (the one

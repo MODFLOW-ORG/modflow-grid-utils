@@ -212,13 +212,19 @@ vertices, such as elevations, to the cell centers. In Python,
 packages, and the layers' `with_elevations()` gives them with new
 elevations.
 `triangle_utils_grid_structured()`, `structured_grid()` in Python, gives the
-rectangles of DIS row and column widths, numbered from the top row, or each
-rectangle divided into 2 or 4 triangles; `triangle_utils_grids_merge()`,
-`merge_grids()`, joins several grids' cells into one, keeping their centers:
-vertices within a tolerance become one, and a vertex on another cell's side
-becomes its corner, so the cells share faces, as a structured grid with a
-finer grid of triangles in a hole in it does; the rectangles and the finer
-cells need ghost nodes or XT3D. A Voronoi grid's boundary cells are centered
+rectangles of DIS column widths (delr) and row widths (delc), the lower left
+corner at the origin, numbered row by row from the top, each centered on its
+centroid, or each divided into 2 triangles by the diagonal from its upper
+left corner or into 4 around its center (parts 1, 2, or 4), a cell's source
+its rectangle; widths that are not finite and positive are an error.
+`triangle_utils_grids_merge()`, `merge_grids()`, joins several grids' cells
+into one, keeping their centers: vertices within the tolerance of a vertex
+already kept become it, a vertex on another cell's side becomes its
+corner, so the cells share faces, and vertices no cell uses are left out, as
+for a structured grid with a finer grid of triangles in a hole in it; a
+cell's source is its index in the grids' cells in turn, the attributes are
+kept where every grid has as many, and the rectangles and the finer cells
+need ghost nodes or XT3D. A Voronoi grid's boundary cells are centered
 on its boundary, so a Voronoi grid cannot fill such a hole as it is.
 Each layer can have its own grid, triangles over triangles or Voronoi over
 Voronoi: `triangle_utils_grid_split_layers()`, `split_layers()` in Python,

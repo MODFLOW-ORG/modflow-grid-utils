@@ -1193,10 +1193,18 @@ def test_structured_and_merged(library):
         # 2 rectangles and 2 triangles on 6 + 4 vertices, 2 of them shared
         assert [count.value for count in counts][:2] == [8, 4]
         library.triangle_utils_grid_free(merged)
+        merged = GRID_POINTER()
         status = library.triangle_utils_grids_merge(0, grids, 0.0, ctypes.byref(merged))
         assert status == INVALID_ARGUMENT
         assert not merged
+        values = (ctypes.c_double * 2)(1.0, 2.0)
+        assert library.triangle_utils_grid_set_attributes(left, 1, 2, values) == OK
+        assert (
+            library.triangle_utils_grid_set_attributes(left, 1, 3, values)
+            == INVALID_ARGUMENT
+        )
     finally:
+        library.triangle_utils_grid_free(merged)
         library.triangle_utils_grid_free(left)
         library.triangle_utils_grid_free(right)
     status = library.triangle_utils_grid_structured(

@@ -753,6 +753,16 @@ def test_structured_and_merged():
     # 12 faces among the coarse cells, 24 among the fine, and 2 between each
     # of the 8 coarse cells beside the hole and the fine cells
     assert len(connections.cells) // 2 == 12 + 24 + 16
+    # attributes are kept where every grid has as many
+    coarse.attributes = np.ones((16, 1))
+    fine.attributes = np.full((16, 1), 2.0)
+    with_attributes = tu.merge_grids([coarse.select(~inside), fine])
+    np.testing.assert_array_equal(
+        with_attributes.attributes[:, 0], [1.0] * 12 + [2.0] * 16
+    )
+    with pytest.raises(ValueError, match="a mask of cells must have 16 values"):
+        coarse.select(np.ones(3, bool))
+    assert len(coarse.select(0).cells) == 1
 
     mesh = tu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True

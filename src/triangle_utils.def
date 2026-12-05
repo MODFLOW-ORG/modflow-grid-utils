@@ -93,6 +93,7 @@ EXPORTS
   triangle_utils_grid_split
   triangle_utils_grid_split_layers
   triangle_utils_grid_set_around_vertex
+  triangle_utils_grid_set_attributes
   triangle_utils_grid_structured
   triangle_utils_grids_merge
   triangle_utils_voronoi_layers

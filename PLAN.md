@@ -48,9 +48,9 @@ report), #18 (the grids checked in MODFLOW 6, MODFLOW-USG, and
 MODFLOW-USG-Transport), #20 (layers with their own grids, triangles split
 to nest or Voronoi grids by overlap), #142 (refinement where a field changes
 quickly), #141 (pass-through cells in layers with their own grids), #143
-(structured grids and merged polygon cells). #15
-(structured grids, merged cells, field refinement, and GeoJSON and VTK) was
-split into #142, #143, and #144.
+(structured grids and merged polygon cells). #15 (structured grids, merged
+cells, field refinement, and GeoJSON and VTK) was split into #142, #143,
+and #144.
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 

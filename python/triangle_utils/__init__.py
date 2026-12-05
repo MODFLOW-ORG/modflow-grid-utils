@@ -853,7 +853,10 @@ class Grid:
         """The grid of only some of the cells, given by index or as a mask,
         with every vertex, such as a structured grid with a hole for another
         grid to merge into it."""
-        keep = np.arange(len(self.cells))[np.asarray(cells)]
+        cells = np.asarray(cells)
+        if cells.dtype == bool and cells.shape != (len(self.cells),):
+            raise ValueError(f"a mask of cells must have {len(self.cells)} values")
+        keep = np.atleast_1d(np.arange(len(self.cells))[cells])
         return Grid(
             self.vertices,
             [np.asarray(self.cells[i]) for i in keep],
@@ -1014,8 +1017,9 @@ def feature_vertices(mesh, markers, distance=0.0):
 
 
 def _grid_handle(grid):
-    """A grid handle with the grid's vertices, cells, centers, and which
-    cells are around a vertex; free it with triangle_utils_grid_free."""
+    """A grid handle with the grid's vertices, cells, centers, attributes,
+    and which cells are around a vertex; free it with
+    triangle_utils_grid_free."""
     vertices = _rows(grid.vertices, 2, "vertices", np.float64)
     centers = _rows(grid.centers, 2, "centers", np.float64)
     if isinstance(grid.cells, Cells):
@@ -1049,6 +1053,15 @@ def _grid_handle(grid):
         around, around_pointer = _ints(around)
         status = _api().triangle_utils_grid_set_around_vertex(
             handle, len(around), around_pointer
+        )
+        if status != OK:
+            _api().triangle_utils_grid_free(handle)
+            _check(status)
+    attributes = getattr(grid, "attributes", None)
+    if attributes is not None and np.ndim(attributes) == 2 and np.shape(attributes)[1]:
+        values, value_pointer = _doubles(attributes)
+        status = _api().triangle_utils_grid_set_attributes(
+            handle, values.shape[1], values.size, value_pointer
         )
         if status != OK:
             _api().triangle_utils_grid_free(handle)
@@ -2431,8 +2444,10 @@ def merge_grids(grids, tolerance=0.0):
     is its index in the grids' cells one grid after another."""
     grids = list(grids)
     api = _api()
-    handles = [_grid_handle(grid) for grid in grids]
+    handles = []
     try:
+        for grid in grids:
+            handles.append(_grid_handle(grid))
         array = (GRID_POINTER * len(handles))(*handles)
         merged = GRID_POINTER()
         _check(

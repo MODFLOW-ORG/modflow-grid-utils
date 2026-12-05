@@ -53,17 +53,34 @@ class Buckets
 public:
     explicit Buckets(double size) : size_(size) {}
 
-    void add(const Point & p, int index) { buckets_[key(cell(p.x), cell(p.y))].push_back(index); }
+    void add(const Point & p, int index)
+    {
+        auto & bucket = buckets_[key(cell(p.x), cell(p.y))];
+        bucket.i = cell(p.x);
+        bucket.j = cell(p.y);
+        bucket.indices.push_back(index);
+    }
 
     // The indices in the buckets a box touches.
     template <typename F> void near(double x0, double y0, double x1, double y1, F && visit) const
     {
-        for (std::int64_t i = cell(x0); i <= cell(x1); i++)
-            for (std::int64_t j = cell(y0); j <= cell(y1); j++)
+        const std::int64_t i0 = cell(x0), i1 = cell(x1), j0 = cell(y0), j1 = cell(y1);
+        // a box of more buckets than are filled, as a long side among small
+        // cells has, looks through the filled ones instead
+        if (static_cast<double>(i1 - i0 + 1) * static_cast<double>(j1 - j0 + 1) >
+            static_cast<double>(buckets_.size()))
+        {
+            for (const auto & [unused, bucket] : buckets_)
+                if (bucket.i >= i0 && bucket.i <= i1 && bucket.j >= j0 && bucket.j <= j1)
+                    for (const int index : bucket.indices) visit(index);
+            return;
+        }
+        for (std::int64_t i = i0; i <= i1; i++)
+            for (std::int64_t j = j0; j <= j1; j++)
             {
                 const auto found = buckets_.find(key(i, j));
                 if (found == buckets_.end()) continue;
-                for (const int index : found->second) visit(index);
+                for (const int index : found->second.indices) visit(index);
             }
     }
 
@@ -74,8 +91,15 @@ private:
         return (static_cast<std::uint64_t>(i) << 32) ^ static_cast<std::uint64_t>(j & 0xffffffff);
     }
 
+    struct Bucket
+    {
+        std::int64_t i = 0;
+        std::int64_t j = 0;
+        std::vector<int> indices;
+    };
+
     double size_;
-    std::unordered_map<std::uint64_t, std::vector<int>> buckets_;
+    std::unordered_map<std::uint64_t, Bucket> buckets_;
 };
 
 } // namespace
@@ -90,8 +114,10 @@ Grid structured_grid(const std::vector<double> & delr, const std::vector<double>
     const std::size_t columns = delr.size(), rows = delc.size();
     const std::size_t pieces =
         parts == RectangleParts::WHOLE ? 1 : (parts == RectangleParts::TWO ? 2 : 4);
-    if (static_cast<double>(rows) * static_cast<double>(columns) * pieces >
-        static_cast<double>(std::numeric_limits<int>::max()))
+    const double cells = static_cast<double>(rows) * static_cast<double>(columns);
+    const double vertices = static_cast<double>(rows + 1) * static_cast<double>(columns + 1) +
+                            (parts == RectangleParts::FOUR ? cells : 0.0);
+    if (std::max(cells * pieces, vertices) > static_cast<double>(std::numeric_limits<int>::max()))
         throw Error(message(rows, " rows of ", columns, " columns are too many cells"));
     std::vector<double> xs{x_origin}, ys;
     for (const double width : delr) xs.push_back(xs.back() + width);

@@ -2121,6 +2121,29 @@ int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const *
         });
 }
 
+int triangle_utils_grid_set_attributes(TriangleUtilsGrid * grid, int attribute_count,
+                                       int value_count, const double * attributes)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            if (attribute_count < 0)
+                throw ArgumentError(triangle_utils::message("the attribute count is ",
+                                                            attribute_count, ", not at least 0"));
+            check_matches(value_count,
+                          grid->grid.cells.size() * static_cast<std::size_t>(attribute_count),
+                          "attribute value", "grid");
+            if (value_count > 0) check_pointer(attributes, "attribute");
+            std::vector<double> values(attributes, attributes + value_count);
+            for (const double value : values)
+                if (!std::isfinite(value))
+                    throw triangle_utils::Error("an attribute is not finite");
+            grid->grid.attribute_count = attribute_count;
+            grid->grid.attributes = std::move(values);
+        });
+}
+
 int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_count,
                                           const int * around_vertex)
 {
