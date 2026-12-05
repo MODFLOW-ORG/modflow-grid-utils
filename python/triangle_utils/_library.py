@@ -84,6 +84,8 @@ SIGNATURES = {
     "warning_count": (INT, []),
     "warning": (ctypes.c_char_p, [INT]),
     "version": (ctypes.c_char_p, []),
+    "set_threads": (ctypes.c_int, [ctypes.c_int]),
+    "threads": (ctypes.c_int, []),
     "version_numbers": (None, [INT_ARRAY] * 3),
     "triangle_version": (ctypes.c_char_p, []),
     "triangle_release": (ctypes.c_char_p, []),

@@ -33,6 +33,8 @@ Cases:
                          few angles over a maximum angle, and with
                          fix_neighbors does not move the ring center's
                          neighbors.
+  - test_threads       : the threads set are reported, 0 is every core, and a
+                         negative number is an error.
   - test_voronoi       : the Voronoi grid of a conforming Delaunay mesh has a
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
@@ -278,6 +280,15 @@ def test_voronoi_smoothing():
     beside = np.unique(mesh.triangles[(mesh.triangles == center).any(axis=1)])
     np.testing.assert_array_equal(fixed.vertices[beside], mesh.vertices[beside])
     assert not np.array_equal(smoothed.vertices[beside], mesh.vertices[beside])
+
+
+def test_threads():
+    tu.set_threads(2)
+    assert tu.threads() == 2
+    tu.set_threads(0)
+    assert tu.threads() >= 1
+    with pytest.raises(tu.Error, match="the threads are -1"):
+        tu.set_threads(-1)
 
 
 def cell_areas(grid):

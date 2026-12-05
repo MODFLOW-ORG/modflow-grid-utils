@@ -109,7 +109,10 @@ way to its Voronoi cell's centroid in each sweep, 0.2 by default or 1 for the
 full step; no move widens the angle the vertex subtends over a nearby boundary
 edge or segment past 90 degrees. It stops when the mean centroid offset of the
 vertices that move, the distance from a vertex to its cell's centroid over the
-square root of the cell's area, is at most the tolerance.
+square root of the cell's area, is at most the tolerance. Its sweeps run on
+every core, or the number set by `triangle_utils_set_threads()`
+(`set_threads()` in Python, `-j` on the command line), and the mesh does not
+depend on the number.
 Smoothing is for Voronoi grids; it moves a triangle's centroid off the normal
 of the edges it shares, so a triangle or hybrid grid is built from a mesh
 improved toward 90 degrees and not smoothed.

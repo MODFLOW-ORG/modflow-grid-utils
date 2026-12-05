@@ -179,6 +179,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   caller can read. Every allocation it returns has a matching free function,
   and the API carries a version number. Calls must not run concurrently,
   since Triangle keeps global state; say so in the API documentation.
+- **Threads:** work outside Triangle may run on several threads
+  (`src/parallel.hpp`, set by `triangle_utils_set_threads()`), and its
+  result must not depend on their number: split the work so no two threads
+  write what another reads, and sum in chunks of a fixed size.
 - **File formats:** read and write Triangle's formats (`.node`, `.poly`,
   `.ele`, `.neigh`) as Triangle does, so the utilities work with `triangle`
   input and output: numbering from 0 or 1 as the first vertex sets it, and
