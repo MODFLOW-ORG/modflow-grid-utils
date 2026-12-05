@@ -1052,6 +1052,7 @@ GALLERY_PANELS = {
     "G": ("joined_grid", "Basins joined"),
     "H": ("face_joined_grid", "Basins joined, on faces"),
     "I": ("split_cells", "Split around the well"),
+    "J": ("field_grid", "Refined by drawdown"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1081,8 +1082,8 @@ def gallery_figure():
     extent."""
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"]],
-            figsize=(7.0, 7.6),
+            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"], ["J", "key", "key"]],
+            figsize=(7.0, 9.3),
             layout="constrained",
         )
         for letter, (name, heading) in GALLERY_PANELS.items():
@@ -1119,11 +1120,11 @@ def gallery_figure():
             ax.set_xticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
             ax.set_yticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
             # labels on the outer panels only
-            if letter in "ADG":
+            if letter in "ADGJ":
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "GHI":
+            if letter in "HIJ":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
@@ -1146,7 +1147,16 @@ def gallery_figure():
             ),
             well_handle(),
         ]
-        explanation(fig, handles, columns=4)
+        axd["key"].set_axis_off()
+        legend = axd["key"].legend(
+            handles=handles,
+            labels=[h.get_label() for h in handles],
+            loc="center",
+            ncols=2,
+            title="EXPLANATION",
+            frameon=False,
+        )
+        legend.get_title().set_fontweight("bold")
         save(fig, "gallery.pdf")
         plt.close(fig)
     return {

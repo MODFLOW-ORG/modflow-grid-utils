@@ -36,6 +36,11 @@ LLOYD_SWEEPS = 30
 # the distance from the stream and well within which a hybrid grid has
 # Voronoi cells, in meters
 HYBRID_DISTANCE = 20.0
+# the most the well's drawdown, in units of the Thiem equation's log of
+# distance, changes across a triangle refined by it, and the smallest
+# triangle that refining makes, in square meters
+DRAWDOWN_CHANGE = 0.15
+FIELD_SMALLEST_AREA = 10.0
 # the distances from the well within which the lowest of three layers is
 # split twice and once, and the top and the bottom of each layer, in meters
 SPLIT_INNER = 40.0
@@ -291,3 +296,17 @@ voronoi_layers = tu.voronoi_layers(
     [voronoi_grid, ring_grid, ring_grid], LAYER_TOP, list(LAYER_BOTTOMS)
 )
 voronoi_ghost_nodes = voronoi_layers.ghost_nodes()
+
+# the mesh of B refined where the drawdown of the well, here from the Thiem
+# equation in place of heads from a model run, changes by more than
+# DRAWDOWN_CHANGE across a triangle
+drawdown = np.log(np.hypot(*(mesh.vertices - WELL).T) + 1.0)
+field_mesh = tu.refine_by_field(
+    mesh,
+    drawdown,
+    DRAWDOWN_CHANGE,
+    minimum_area=FIELD_SMALLEST_AREA,
+    minimum_angle=MINIMUM_ANGLE,
+    conforming_delaunay=True,
+)
+field_grid = tu.voronoi(field_mesh)
