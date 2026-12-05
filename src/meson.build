@@ -43,6 +43,7 @@ core_lib = static_library(
   'grid.cpp',
   'improve.cpp',
   'join.cpp',
+  'layer_grids.cpp',
   'layers.cpp',
   'mesh.cpp',
   'modflow_files.cpp',

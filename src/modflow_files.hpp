@@ -42,8 +42,12 @@ struct DisuFile
 {
     GridCells grid;
     int layer_count = 1;
-    // the cell of each node in the layers (layer * cell_count + cell)
+    // the cell of each node in the layers (layer * cell_count + cell), or,
+    // where layer_offsets is given, its cell in grid
     std::vector<int> node_cells;
+    // where each layer has its own cells, layer count + 1 values: the first
+    // cell of each layer in grid
+    std::vector<int> layer_offsets;
     std::vector<double> top;
     std::vector<double> bottom;
     std::vector<double> area;

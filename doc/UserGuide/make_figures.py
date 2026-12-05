@@ -181,6 +181,7 @@ EXCERPTS = {
     "voronoi": ("valley.py", "grid = tu.voronoi(", "disv_cell2d ="),
     "lloyd": ("valley.py", "smoothed = tu.improve(", "smoothed_grid ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
+    "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),
     "hybridghostnodes": (
@@ -1049,6 +1050,7 @@ GALLERY_PANELS = {
     "F": ("face_grid", "Fault and divides on faces"),
     "G": ("joined_grid", "Basins joined"),
     "H": ("face_joined_grid", "Basins joined, on faces"),
+    "I": ("split_cells", "Split around the well"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1078,8 +1080,8 @@ def gallery_figure():
     extent."""
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "key"]],
-            figsize=(7.0, 7.2),
+            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"]],
+            figsize=(7.0, 7.6),
             layout="constrained",
         )
         for letter, (name, heading) in GALLERY_PANELS.items():
@@ -1120,12 +1122,11 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "FGH":
+            if letter in "GHI":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
             styles.heading(ax=ax, letter=letter, heading=heading)
-        axd["key"].set_axis_off()
         handles = [
             Patch(
                 facecolor=color,
@@ -1144,15 +1145,7 @@ def gallery_figure():
             ),
             well_handle(),
         ]
-        # the explanation in the last cell
-        legend = axd["key"].legend(
-            handles=handles,
-            labels=[h.get_label() for h in handles],
-            loc="center left",
-            title="EXPLANATION",
-            frameon=False,
-        )
-        legend.get_title().set_fontweight("bold")
+        explanation(fig, handles, columns=4)
         save(fig, "gallery.pdf")
         plt.close(fig)
     return {
@@ -1160,7 +1153,92 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
+        "splitinner": f"{gallery.SPLIT_INNER:g}",
+        "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }
+
+
+# the side of the close-ups of the split layers, centered on the well, in
+# meters
+SPLIT_WINDOW = 240.0
+
+
+def split_layers_figure():
+    """Three layers of the gallery's square with their own grids near the
+    well, triangles split over triangles and Voronoi over Voronoi, with the
+    centers each vertical ghost node is placed over or under."""
+    rows = (
+        (gallery.split_layers, gallery.split_ghost_nodes, "ABC", "Triangles"),
+        (gallery.voronoi_layers, gallery.voronoi_ghost_nodes, "DEF", "Voronoi"),
+    )
+    headings = ("upper layer", "middle layer", "lower layer")
+    values = {}
+    with styles.USGSMap():
+        fig, axs = plt.subplots(2, 3, figsize=(7.0, 5.3), layout="constrained")
+        for row, (layers, ghost_nodes, letters, kind) in enumerate(rows):
+            vertical = ghost_nodes.layers[:, 0] != ghost_nodes.layers[:, 1]
+            for layer, grid in enumerate(layers.grids):
+                ax = axs[row, layer]
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[cell] for cell in grid.cells],
+                        facecolors="none",
+                        edgecolors="0.35",
+                        linewidths=0.3,
+                    )
+                )
+                # the centers a ghost node in the layer above or below is
+                # placed over or under
+                placed = ghost_nodes.cells[
+                    vertical & (ghost_nodes.layers[:, 1] == layer), 1
+                ]
+                ax.plot(
+                    *grid.centers[placed].T,
+                    marker=".",
+                    color="#e31a1c",
+                    ms=2.0,
+                    ls="none",
+                )
+                ax.plot(*gallery.WELL, marker="o", color="black", ms=3.0, ls="none")
+                zoom(ax, (*gallery.WELL, SPLIT_WINDOW))
+                ax.set_aspect("equal")
+                styles.heading(
+                    ax=ax, letter=letters[layer], heading=f"{kind}, {headings[layer]}"
+                )
+                if row == 1:
+                    styles.xlabel(ax=ax, label="x, in meters")
+                else:
+                    ax.tick_params(labelbottom=False)
+                if layer:
+                    ax.tick_params(labelleft=False)
+            styles.ylabel(ax=axs[row, 0], label="y, in meters")
+            name = {"Triangles": "triangle", "Voronoi": "voronoi"}[kind]
+            counts = [len(grid.cells) for grid in layers.grids]
+            values |= {
+                f"{name}uppercells": f"{counts[0]:,}",
+                f"{name}middlecells": f"{counts[1]:,}",
+                f"{name}lowercells": f"{counts[2]:,}",
+                f"{name}nodes": f"{len(layers.disu.cells):,}",
+                f"{name}vertical": f"{int(vertical.sum()):,}",
+                f"{name}horizontal": f"{int((~vertical).sum()):,}",
+                f"{name}leftout": ghost_nodes.left_out,
+            }
+        handles = [
+            plt.Line2D(
+                [],
+                [],
+                color="#e31a1c",
+                marker=".",
+                ms=4,
+                ls="none",
+                label="Cell center a vertical ghost node is over or under",
+            ),
+            well_handle(),
+        ]
+        explanation(fig, handles)
+        save(fig, "split_layers.pdf")
+        plt.close(fig)
+    return values
 
 
 # a fault digitized with a short jog, in a square, and the spacing of its
@@ -2132,6 +2210,7 @@ def main():
     junction = junction_figure()
     joined = join_figure()
     galleried = gallery_figure()
+    split_values = split_layers_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     quality_figure(windows)
@@ -2338,6 +2417,7 @@ def main():
         **junction,
         **joined,
         **galleried,
+        **split_values,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",

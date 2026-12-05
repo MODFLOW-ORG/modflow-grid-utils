@@ -60,6 +60,10 @@ typedef struct TriangleUtilsConnections TriangleUtilsConnections;
    them with triangle_utils_layers_free(). */
 typedef struct TriangleUtilsLayers TriangleUtilsLayers;
 
+/* Layers with their own grids, triangles split to nest or Voronoi grids;
+   free with triangle_utils_layer_grids_free(). */
+typedef struct TriangleUtilsLayerGrids TriangleUtilsLayerGrids;
+
 /* Features read from a GIS file, one for each part of each shape; free them
    with triangle_utils_features_free(). */
 typedef struct TriangleUtilsFeatures TriangleUtilsFeatures;
@@ -513,6 +517,12 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
                                const int * corner_offsets, int corner_count, const int * corners,
                                const double * center_xy, TriangleUtilsGrid ** grid);
 
+/* Set whether each cell is around a mesh vertex, 1, as a Voronoi grid's
+   cells are, or from a triangle, 0, as triangle_utils_grid_around_vertex()
+   gives them; values are 0 or 1. */
+int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_count,
+                                          const int * around_vertex);
+
 /* Write the grid and its layers to a MODFLOW 6 DISV file: top has a value
    for each cell, and bottoms and idomain one for each cell of each layer,
    layer by layer; a NULL idomain is all active. The path is UTF-8. The file
@@ -785,6 +795,104 @@ int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
    for each ghost node, ordered by layer. */
 int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
                                       int * cells, double * weights);
+
+/* A grid's cells with each triangle split levels[cell] times, into four
+   at its edges' midpoints each time, so every part lies inside one cell of
+   a grid split fewer times; a cell beside a split one takes the midpoints
+   on its sides as corners. A part is centered on its centroid; a cell not
+   split keeps its center. An error if a level is negative or over 16, the
+   grid would have over 1e7 cells, or a cell with a level above 0 is not a
+   triangle. *result is NULL after a failure. */
+int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, const int * levels,
+                              TriangleUtilsGrid ** result);
+
+/* Layers whose grids are a grid's cells split, levels giving each cell's
+   level in each layer (layer * cell_count + cell), from the top of each cell
+   of the first layer and the bottom of each cell of each layer, and
+   idomain, > 0 active and 0 not in the model, or all 1 if NULL; values of
+   the layers' cells are layer by layer, as
+   triangle_utils_layer_grids_cell_counts() gives them. Each layer's grid is
+   triangle_utils_grid_split() of the grid with its levels. A cell's top is
+   the mean of the bottoms above it, by area. An error as for
+   triangle_utils_grid_split(), or if a count does not match, a value is not
+   finite, an idomain is negative, or an active cell is not thicker than 0.
+   *layers is NULL after a failure. */
+int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
+                                     int cell_count, const int * levels, int top_count,
+                                     const double * top, int value_count, const double * bottoms,
+                                     const int * idomain, TriangleUtilsLayerGrids ** layers);
+
+/* Layers of Voronoi grids of the same model area, grids[layer] the grid of
+   each layer, as triangle_utils_grid_split_layers() takes their values: a
+   cell connects to the cells above and below whose polygons share area with
+   it, through that area. An error if a grid is not a Voronoi grid, a cell
+   is under no cell of the layer above, or as for
+   triangle_utils_grid_split_layers(). *layers is NULL after a failure. */
+int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * const * grids,
+                                  int top_count, const double * top, int value_count,
+                                  const double * bottoms, const int * idomain,
+                                  TriangleUtilsLayerGrids ** layers);
+
+/* Free layers with their own grids; NULL is ignored. */
+void triangle_utils_layer_grids_free(TriangleUtilsLayerGrids * layers);
+
+/* The number of layers and of cells in all of them. */
+int triangle_utils_layer_grids_count(const TriangleUtilsLayerGrids * layers, int * layer_count,
+                                     int * value_count);
+
+/* The number of cells in each layer. */
+int triangle_utils_layer_grids_cell_counts(const TriangleUtilsLayerGrids * layers, int layer_count,
+                                           int * cell_counts);
+
+/* The grid of a layer, numbered from 0. *grid is NULL after a failure. */
+int triangle_utils_layer_grids_grid(const TriangleUtilsLayerGrids * layers, int layer,
+                                    TriangleUtilsGrid ** grid);
+
+/* The cell of the grid the layers split that holds each cell of each
+   layer, layer by layer, or -1 for each cell of Voronoi layers. */
+int triangle_utils_layer_grids_base_cells(const TriangleUtilsLayerGrids * layers, int value_count,
+                                          int * base_cells);
+
+/* The top of each cell of each layer, layer by layer. */
+int triangle_utils_layer_grids_top(const TriangleUtilsLayerGrids * layers, int value_count,
+                                   double * top);
+
+/* The number of DISU nodes, one for each active cell, and of DISU
+   connections (NJA), each node's connection to itself included. The first
+   DISU or ghost node call connects each layer's cells, an error if they
+   cannot be connected. */
+int triangle_utils_layer_grids_disu_count(const TriangleUtilsLayerGrids * layers, int * node_count,
+                                          int * connection_count);
+
+/* For each DISU node, numbered layer by layer: its cell in the layers,
+   counted layer by layer, top, bottom, and area. */
+int triangle_utils_layer_grids_disu_nodes(const TriangleUtilsLayerGrids * layers, int node_count,
+                                          int * cells, double * top, double * bottom,
+                                          double * area);
+
+/* The DISU connections, as triangle_utils_layers_disu_connections() gives
+   them; a node connects to the active cells beside it and to the active
+   cells above and below that overlap it, with the area they share, a split
+   cell's whole area, as HWVA and half the node's thickness as CL12. */
+int triangle_utils_layer_grids_disu_connections(const TriangleUtilsLayerGrids * layers,
+                                                int node_count, int * offsets, int connection_count,
+                                                int * nodes, int * directions, double * distances,
+                                                double * widths, double * angles);
+
+/* The number of ghost nodes for the GNC package, and of those left out: one
+   for each horizontal connection, as triangle_utils_layers_ghost_node_count()
+   finds them in each layer, and one for each vertical connection between
+   active cells whose centers are apart, in the larger cell below or above
+   the smaller cell's center, its head interpolated from the larger cell's
+   and two active cells near it in its layer, or the other way where the
+   larger cell cannot interpolate it. */
+int triangle_utils_layer_grids_ghost_node_count(const TriangleUtilsLayerGrids * layers,
+                                                int * ghost_node_count, int * left_out);
+
+/* For each ghost node, four cells in the layers, counted layer by layer,
+   and two weights, as triangle_utils_layers_ghost_nodes() gives them. */
+int triangle_utils_layer_grids_ghost_nodes(const TriangleUtilsLayerGrids * layers,
+                                           int ghost_node_count, int * cells, double * weights);
 
 #ifdef __cplusplus
 }

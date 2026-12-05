@@ -9,6 +9,7 @@
 #include "connections.hpp"
 #include "grid.hpp"
 #include "layers.hpp"
+#include "layer_grids.hpp"
 
 namespace triangle_utils
 {
@@ -39,6 +40,12 @@ struct GhostNodes
 // if the connections or layers do not match the grid.
 GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                              const Layers & layers);
+
+// The ghost nodes of layers with their own grids, horizontal and vertical.
+// A vertical one is in the larger cell at the other's center, or the other
+// way where the larger cannot interpolate it.
+GhostNodes layer_grids_ghost_nodes(const LayerGrids & layers,
+                                   const std::vector<Connections> & connections);
 
 } // namespace triangle_utils
 

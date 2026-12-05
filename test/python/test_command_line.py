@@ -60,6 +60,14 @@ Cases:
   - test_quality       : the quality of the box's Voronoi grid is perpendicular
                          and a triangle grid's on centroids is not; -o writes
                          a row for each cell, and a bad grid is a usage error.
+  - test_disu_split    : -s splits the second layer's triangles; the DISU
+                         file has a node for each cell of both layers, the
+                         .nodes file each node's layer, cell, and grid cell,
+                         and -n writes vertical ghost nodes; -s for some
+                         layers, with -m, or on a Voronoi grid is an error;
+                         -L layers the Voronoi grids of meshes, with no ghost
+                         nodes for a grid over itself, and only with -g
+                         voronoi and without -s.
   - test_disu          : the same layers write a MODFLOW 6 DISU file with a
                          node for each active cell, each row starting with the
                          node, a .nodes file of each node's layer and cell,
@@ -728,6 +736,71 @@ def test_quality(tmp_path):
     status, _, errors = run("quality", "-g", "square", base)
     assert status == 2
     assert "the grid must be" in errors
+
+
+def test_disu_split(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.05", "-q", "28", "-D", base)[0] == 0
+    base += ".1"
+    triangles = int(open(f"{base}.ele").readline().split()[0])
+    # the first half of the triangles split once, the rest not
+    levels = tmp_path / "levels.txt"
+    levels.write_text(
+        "\n".join("1" if t < triangles // 2 else "0" for t in range(triangles))
+    )
+    options = ["-g", "centroid", "-t", "10", "-b", "5", "-s", "0", "-b", "0"]
+    options += ["-s", str(levels), "-n"]
+    status, output, errors = run("disu", *options, base)
+    assert status == 0, errors
+    second = triangles + 3 * (triangles // 2)
+    nodes = triangles + second
+    assert output.splitlines()[0] == (
+        f"{base}.disu: {nodes} nodes and "
+        + output.splitlines()[0].split(" nodes and ")[1].split(" ")[0]
+        + f" connections in 2 layers of {triangles} and {second} cells"
+    )
+    assert read_disv(f"{base}.disu")[0]["NODES"] == nodes
+    rows = [line.split() for line in open(f"{base}.nodes")][2:]
+    assert len(rows) == nodes and all(len(row) == 4 for row in rows)
+    assert {row[1] for row in rows} == {"1", "2"}
+    assert output.splitlines()[1].startswith(f"{base}.gnc: ")
+    status, _, errors = run("disu", *options, "-f", "usg", "-o", f"{base}.usg", base)
+    assert status == 0, errors
+    assert Path(f"{base}.usg.gnc").exists()
+
+    status, _, errors = run(
+        "disu", "-g", "centroid", "-b", "5", "-s", "1", "-b", "0", base
+    )
+    assert status == 2
+    assert "give -s once for each layer, 2, not 1 times" in errors
+    status, _, errors = run("disu", *options, "-m", "0.1", base)
+    assert status == 2
+    assert "-m is not for layers with their own grids" in errors
+    status, _, errors = run("disu", "-b", "0", "-s", "0", base)
+    assert status == 2
+    assert "-s is for triangles on centroids" in errors
+
+    # Voronoi over Voronoi: the mesh's Voronoi grid over itself
+    options = ["-t", "10", "-b", "5", "-L", base, "-b", "0", "-L", base, "-n"]
+    status, output, errors = run("disu", *options, "-o", f"{base}.v", base)
+    assert status == 0, errors
+    assert " in 2 layers of " in output.splitlines()[0]
+    rows = [line.split() for line in open(f"{base}.v.nodes")][2:]
+    assert all(len(row) == 3 for row in rows)
+    # the same cells one over the other need no ghost nodes
+    assert (
+        output.splitlines()[1]
+        == f"{base}.v.gnc: not written, no ghost nodes, 0 left out"
+    )
+    status, _, errors = run("disu", "-g", "centroid", *options, base)
+    assert status == 2
+    assert "-L is for Voronoi layers" in errors
+    status, _, errors = run(
+        "disu", "-g", "voronoi", "-b", "0", "-L", base, "-s", "0", base
+    )
+    assert status == 2
+    assert "give -s or -L, not both" in errors
 
 
 def test_disu(tmp_path):

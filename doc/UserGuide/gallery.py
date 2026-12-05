@@ -2,7 +2,8 @@
 
 A square is divided into three basins by divides that meet at a junction,
 with a pumping well in the northwest basin, a fault in the southwest basin,
-and a stream in the east basin.
+and a stream in the east basin; three layers of it are split, or refined as
+Voronoi grids, around the well.
 """
 
 import numpy as np
@@ -35,6 +36,12 @@ LLOYD_SWEEPS = 30
 # the distance from the stream and well within which a hybrid grid has
 # Voronoi cells, in meters
 HYBRID_DISTANCE = 20.0
+# the distances from the well within which the lowest of three layers is
+# split twice and once, and the top and the bottom of each layer, in meters
+SPLIT_INNER = 40.0
+SPLIT_OUTER = 90.0
+LAYER_TOP = 30.0
+LAYER_BOTTOMS = (20.0, 10.0, 0.0)
 # the well's ring: its radius (m), its points, and its largest triangle area
 # (m2)
 WELL_RADIUS = 40.0
@@ -261,3 +268,26 @@ face_joined_grid = tu.voronoi(face_joined)
 # finer cells around the well, in a ring of smaller triangles
 ring_mesh = delaunay(square_geometry(ring=True))
 ring_grid = tu.voronoi(ring_mesh)
+
+# three layers of the triangles of A, the lower two split around the well,
+# where the head changes fastest: the second once and the third twice near
+# the well, and once farther out
+distance = np.hypot(*(triangle_cells.centers - WELL).T)
+split_levels = np.where(
+    distance < SPLIT_INNER, 2, np.where(distance < SPLIT_OUTER, 1, 0)
+)
+split_layers = tu.split_layers(
+    triangle_cells,
+    [np.zeros_like(split_levels), np.minimum(split_levels, 1), split_levels],
+    LAYER_TOP,
+    list(LAYER_BOTTOMS),
+)
+split_cells = split_layers.grids[-1]
+split_ghost_nodes = split_layers.ghost_nodes()
+
+# three layers of Voronoi grids, Voronoi over Voronoi: the grid of B over
+# the grid of D, refined around the well, twice
+voronoi_layers = tu.voronoi_layers(
+    [voronoi_grid, ring_grid, ring_grid], LAYER_TOP, list(LAYER_BOTTOMS)
+)
+voronoi_ghost_nodes = voronoi_layers.ghost_nodes()
