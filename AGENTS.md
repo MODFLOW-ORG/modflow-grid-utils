@@ -84,7 +84,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   own grids, triangles split or Voronoi grids), `connections.hpp` and `.cpp`
   (the faces cells share, for DISU), `structured.hpp` and `.cpp`
   (structured grids, and grids merged from pieces), `export_files.hpp` and
-  `.cpp` (GeoJSON and VTK files), `quality.hpp` and
+  `.cpp` (GeoJSON and VTK files), `shortest.hpp` (numbers in the fewest
+  digits that read back, for every file written), `quality.hpp` and
   `.cpp` (the quality of a grid's cells and connections), `layers.hpp` and
   `.cpp` (layers of a grid, their DISU nodes and connections, and values at
   cell centers), `ghost_nodes.hpp` and

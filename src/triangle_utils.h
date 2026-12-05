@@ -565,8 +565,8 @@ int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char
                                       const double * values);
 
 /* Write prisms to a VTK unstructured grid file (.vtu) of polyhedra, for
-   viewing in 3D: cell_count polygons of the vertices, clockwise, as
-   triangle_utils_grid_create() takes cells, each between its top and
+   viewing in 3D: cell_count polygons of the vertices, in either direction,
+   as triangle_utils_grid_create() takes cells, each between its top and
    bottom, with value_count named values as for
    triangle_utils_grid_write_geojson(), each finite, since VTK's ASCII reader
    reads no nan or inf. The path is UTF-8, and the file is written as

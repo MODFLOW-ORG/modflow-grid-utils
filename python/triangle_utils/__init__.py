@@ -2543,6 +2543,11 @@ def write_vtk(path, layers, values=None):
         array = np.asarray(array, dtype=np.float64).reshape(-1)
         if len(array) == first_cell[-1] and len(array) != len(d.cells):
             array = array[first_cell[d.layers] + d.cells]
+        elif len(array) != len(d.cells):
+            raise ValueError(
+                f"values {name!r} must have a value for each of {len(d.cells)} nodes "
+                f"or each of {first_cell[-1]} cells of the layers, not {len(array)}"
+            )
         node_values[name] = array
     count, names, size, _flat, flat_pointer = _named_values(node_values, len(d.cells))
     offsets = np.concatenate([[0], np.cumsum([len(p) for p in polygons])])

@@ -54,6 +54,8 @@ TEST(ExportFiles, GeoJsonPolygonsAreClosedAndCounterclockwise)
     // a value named as a property would be a second key of it
     EXPECT_THROW(write_geojson(output, square(), {{"x"}, {{1.0}}}), Error);
     EXPECT_THROW(write_geojson(output, square(), {{"attribute1"}, {{1.0}}}), Error);
+    EXPECT_THROW(write_geojson(output, square(), {{"h", "h"}, {{1.0}, {2.0}}}), Error);
+    EXPECT_THROW(write_geojson(output, square(), {{""}, {{1.0}}}), Error);
 }
 
 TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
@@ -72,6 +74,14 @@ TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
     EXPECT_NE(text.find("6 4 3 2 1 0 4 4 5 6 7 4 0 1 5 4 4 1 2 6 5 4 2 3 7 6 4 3 0 4 7"),
               std::string::npos);
     EXPECT_EQ(count(text, "<DataArray"), 7u);
+    // a counterclockwise polygon gives the same faces, and a name's control
+    // character is escaped
+    Prisms counterclockwise = prisms;
+    counterclockwise.polygons = {{3, 2, 1, 0}};
+    std::ostringstream other;
+    write_vtu(other, counterclockwise, {{"a\tb"}, {{3.0}}});
+    EXPECT_NE(other.str().find("6 4 3 2 1 0 4 4 5 6 7"), std::string::npos);
+    EXPECT_NE(other.str().find("Name=\"a&#9;b\""), std::string::npos);
     // VTK's ASCII reader reads no nan
     EXPECT_THROW(write_vtu(output, prisms, {{"head"}, {{std::nan("")}}}), Error);
     prisms.top.clear();

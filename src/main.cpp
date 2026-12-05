@@ -1736,17 +1736,17 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
                                grids[layer].get());
     if (vtk)
     {
-        std::vector<int> layers, cells;
+        std::vector<int> node_layers, node_cells;
         for (const int cell : disu.node_cells)
         {
             const auto layer = static_cast<int>(
                 std::upper_bound(disu.layer_offsets.begin(), disu.layer_offsets.end(), cell) -
                 disu.layer_offsets.begin() - 1);
-            layers.push_back(layer);
-            cells.push_back(cell - disu.layer_offsets[layer]);
+            node_layers.push_back(layer);
+            node_cells.push_back(cell - disu.layer_offsets[layer]);
         }
         write_vtk_file(output_base + ".vtu", disu.grid, disu.node_cells, disu.top, disu.bottom,
-                       layers, cells);
+                       node_layers, node_cells);
     }
     if (!ghost_nodes) return;
 

@@ -2,6 +2,7 @@
 
 #include "export_files.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -60,6 +61,8 @@ std::string xml_attribute(const std::string & text)
             escaped += "&lt;";
         else if (c == '"')
             escaped += "&quot;";
+        else if (static_cast<unsigned char>(c) < 0x20)
+            escaped += "&#" + std::to_string(static_cast<int>(c)) + ";";
         else
             escaped += c;
     }
@@ -71,6 +74,13 @@ void check_values(const CellValues & values, std::size_t cell_count)
     if (values.names.size() != values.values.size())
         throw Error(message("there are ", values.names.size(), " value names but ",
                             values.values.size(), " value arrays"));
+    for (std::size_t k = 0; k < values.names.size(); k++)
+    {
+        if (values.names[k].empty()) throw Error("a value's name is empty");
+        for (std::size_t j = 0; j < k; j++)
+            if (values.names[j] == values.names[k])
+                throw Error(message("two values are named ", values.names[k]));
+    }
     for (std::size_t k = 0; k < values.values.size(); k++)
         if (values.values[k].size() != cell_count)
             throw Error(message("the values ", values.names[k], " have ", values.values[k].size(),
@@ -84,6 +94,9 @@ void write_geojson(std::ostream & output, const Grid & grid, const CellValues & 
     check_grid(grid);
     const std::size_t cell_count = grid.cells.size();
     check_values(values, cell_count);
+    if (grid.attributes.size() != cell_count * static_cast<std::size_t>(grid.attribute_count))
+        throw Error(message("the grid has ", grid.attributes.size(), " attributes, not ",
+                            grid.attribute_count, " for each of ", cell_count, " cells"));
     // a value of a property's name would be a second key of it
     for (const std::string & name : values.names)
     {
@@ -159,6 +172,19 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
                                     prisms.vertices.size()));
         point_count += 2 * polygon.size();
     }
+    // each polygon clockwise, as DISV lists cells, so the faces point out
+    std::vector<std::vector<int>> polygons = prisms.polygons;
+    for (auto & polygon : polygons)
+    {
+        double twice_area = 0.0;
+        for (std::size_t i = 0; i < polygon.size(); i++)
+        {
+            const Point & a = prisms.vertices[polygon[i]];
+            const Point & b = prisms.vertices[polygon[(i + 1) % polygon.size()]];
+            twice_area += a.x * b.y - b.x * a.y;
+        }
+        if (twice_area > 0.0) std::reverse(polygon.begin(), polygon.end());
+    }
 
     output << "<?xml version=\"1.0\"?>\n"
            << "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\" "
@@ -170,7 +196,7 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     // each prism's own points, its top corners and then its bottom corners
     for (std::size_t cell = 0; cell < cell_count; cell++)
         for (const double z : {prisms.top[cell], prisms.bottom[cell]})
-            for (const int vertex : prisms.polygons[cell])
+            for (const int vertex : polygons[cell])
             {
                 write_number(output, prisms.vertices[vertex].x);
                 output << " ";
@@ -182,7 +208,7 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     output << "</DataArray>\n</Points>\n<Cells>\n"
            << "<DataArray type=\"Int64\" Name=\"connectivity\" format=\"ascii\">\n";
     std::size_t first = 0;
-    for (const auto & polygon : prisms.polygons)
+    for (const auto & polygon : polygons)
     {
         for (std::size_t i = 0; i < 2 * polygon.size(); i++)
             output << (i == 0 ? "" : " ") << first + i;
@@ -191,7 +217,7 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     }
     output << "</DataArray>\n<DataArray type=\"Int64\" Name=\"offsets\" format=\"ascii\">\n";
     first = 0;
-    for (const auto & polygon : prisms.polygons)
+    for (const auto & polygon : polygons)
     {
         first += 2 * polygon.size();
         output << first << "\n";
@@ -204,7 +230,7 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     std::vector<std::size_t> face_offsets;
     std::size_t face_values = 0;
     first = 0;
-    for (const auto & polygon : prisms.polygons)
+    for (const auto & polygon : polygons)
     {
         const std::size_t n = polygon.size();
         output << n + 2;

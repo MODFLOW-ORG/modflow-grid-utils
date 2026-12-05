@@ -27,7 +27,7 @@ struct CellValues
 // a property is.
 void write_geojson(std::ostream & output, const Grid & grid, const CellValues & values);
 
-// Prisms, each a polygon of vertices, clockwise, between a top and a bottom.
+// Prisms, each a polygon of vertices between a top and a bottom.
 struct Prisms
 {
     std::vector<Point> vertices;
