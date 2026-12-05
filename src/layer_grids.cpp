@@ -543,16 +543,18 @@ std::vector<Overlap> vertical_connections(const LayerGrids & layers)
                             shared.push_back(std::move(part));
                         }
                     }
-                const double smaller = std::min(layers.areas[upper], layers.areas[next]);
-                if (!(area > OVERLAP_FRACTION * smaller)) continue;
+                if (!(area > 0.0)) continue;
                 if (layers.idomain[next] > 0)
                     reached[next] += area;
                 else
                     stack.push_back({next, std::move(shared)});
             }
         }
+        // the slivers dropped by the total over all paths, as for direct
+        // overlaps
         for (const auto & [lower, area] : reached)
-            connections.push_back({static_cast<int>(upper), lower, area});
+            if (area > OVERLAP_FRACTION * std::min(layers.areas[upper], layers.areas[lower]))
+                connections.push_back({static_cast<int>(upper), lower, area});
     }
     std::sort(connections.begin(), connections.end(), [](const Overlap & p, const Overlap & q)
               { return std::tie(p.upper, p.lower) < std::tie(q.upper, q.lower); });

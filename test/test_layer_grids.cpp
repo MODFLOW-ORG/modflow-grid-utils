@@ -359,7 +359,15 @@ TEST(LayerGrids, PassThroughStopsAtACellOutsideTheModel)
         split_layers(square_grid(), {{0, 0}, {0, 0}, {0, 0}}, {10.0, 10.0},
                      {6.0, 6.0, 5.999, 3.0, 0.0, 0.0}, {1, 1, 1, 1, 0, 1}, 0.01);
     EXPECT_EQ(layers.idomain[2], -1);
-    for (const Overlap & overlap : layers.vertical) EXPECT_NE(overlap.upper, 0);
+    // the first triangle connects to nothing below, and the second still
+    // connects to the cell below it
+    bool second = false;
+    for (const Overlap & overlap : layers.vertical)
+    {
+        EXPECT_NE(overlap.upper, 0);
+        second = second || (overlap.upper == 1 && overlap.lower == 3);
+    }
+    EXPECT_TRUE(second);
 }
 
 TEST(LayerGrids, ThinCellBottomMovesUpToItsTop)

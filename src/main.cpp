@@ -266,8 +266,8 @@ is the mean of the bottoms above it, by area, and a node connects through
 pass-through cells, as -m and -i make them, to the active cells beyond,
 through the area they all share. Each node's layer, its cell in the layer,
 and the grid's cell that holds it are written to <output>.nodes, and no
-.cells file. With -L, once
-for each layer and -g voronoi, each layer's grid is the Voronoi grid of its
+.cells file. With -L, once for each layer and -g voronoi, each layer's
+grid is the Voronoi grid of its
 own mesh, such as the mesh refined near a well, Voronoi over Voronoi: a node
 connects to the cells above and below whose polygons share area with it,
 through that area, and a bottom file of one value for each vertex is of
