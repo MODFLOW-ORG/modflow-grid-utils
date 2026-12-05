@@ -758,7 +758,7 @@ def test_disu_split(tmp_path):
     assert output.splitlines()[0] == (
         f"{base}.disu: {nodes} nodes and "
         + output.splitlines()[0].split(" nodes and ")[1].split(" ")[0]
-        + f" connections in 2 layers of {triangles}, and {second} cells"
+        + f" connections in 2 layers of {triangles} and {second} cells"
     )
     assert read_disv(f"{base}.disu")[0]["NODES"] == nodes
     rows = [line.split() for line in open(f"{base}.nodes")][2:]
@@ -778,8 +778,8 @@ def test_disu_split(tmp_path):
     assert status == 2
     assert "-m is not for layers with their own grids" in errors
     status, _, errors = run("disu", "-b", "0", "-s", "0", base)
-    assert status == 1
-    assert "layers split from a grid are triangles over triangles" in errors
+    assert status == 2
+    assert "-s is for triangles on centroids" in errors
 
     # Voronoi over Voronoi: the mesh's Voronoi grid over itself
     options = ["-t", "10", "-b", "5", "-L", base, "-b", "0", "-L", base, "-n"]
@@ -796,7 +796,9 @@ def test_disu_split(tmp_path):
     status, _, errors = run("disu", "-g", "centroid", *options, base)
     assert status == 2
     assert "-L is for Voronoi layers" in errors
-    status, _, errors = run("disu", "-b", "0", "-L", base, "-s", "0", base)
+    status, _, errors = run(
+        "disu", "-g", "voronoi", "-b", "0", "-L", base, "-s", "0", base
+    )
     assert status == 2
     assert "give -s or -L, not both" in errors
 

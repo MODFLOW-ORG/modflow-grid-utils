@@ -143,7 +143,7 @@ SplitGrid split_grid(const Grid & base, const std::vector<int> & levels)
                                 " corners, but only a triangle can be split"));
         part_count += std::pow(4.0, level);
     }
-    if (part_count > std::numeric_limits<int>::max())
+    if (part_count > MAXIMUM_SPLIT_CELLS)
         throw Error(message("splitting the cells would make ", part_count, " cells, too many"));
 
     SplitGrid split;

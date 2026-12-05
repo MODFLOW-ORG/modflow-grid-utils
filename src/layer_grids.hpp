@@ -15,6 +15,8 @@ namespace triangle_utils
 
 // the most times a cell can be split
 constexpr int MAXIMUM_SPLIT_LEVEL = 16;
+// the most cells a split grid can have, about 2 GB of cells
+constexpr double MAXIMUM_SPLIT_CELLS = 1e7;
 
 // A grid whose cells are a base grid's cells, the triangles split into four
 // at their edges' midpoints a number of times, so every cell lies inside one

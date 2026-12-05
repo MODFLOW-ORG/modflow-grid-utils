@@ -43,6 +43,7 @@ core_lib = static_library(
   'grid.cpp',
   'improve.cpp',
   'join.cpp',
+  'layer_grids.cpp',
   'layers.cpp',
   'mesh.cpp',
   'modflow_files.cpp',
@@ -50,7 +51,6 @@ core_lib = static_library(
   'refine.cpp',
   'run_triangle.cpp',
   'shapefile.cpp',
-  'layer_grids.cpp',
   dependencies: triangle_dep,
   link_with: shapelib_lib,
 )

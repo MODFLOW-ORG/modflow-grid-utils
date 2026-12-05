@@ -284,8 +284,8 @@ Options:
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
-  -s, --split <s>         the times a layer's triangles are split (default
-                          none; give it for every layer or none)
+  -s, --split <s>         the times a layer's triangles are split (with -g
+                          centroid; give it for every layer or none)
   -L, --layer-mesh <base> the mesh in <base>.node and .ele whose Voronoi grid
                           is a layer's grid (with -g voronoi; give it for
                           every layer or none)
@@ -1601,9 +1601,10 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
               << " connections in " << layer_count << (layer_count == 1 ? " layer" : " layers")
               << " of ";
     for (int layer = 0; layer < layer_count; layer++)
-        std::cout << (layer == 0                 ? ""
-                      : layer + 1 == layer_count ? ", and "
-                                                 : ", ")
+        std::cout << (layer == 0                ? ""
+                      : layer + 1 < layer_count ? ", "
+                      : layer_count == 2        ? " and "
+                                                : ", and ")
                   << counts[layer];
     std::cout << " cells\n";
     if (!ghost_nodes) return;
@@ -1696,6 +1697,9 @@ int disu_command(const std::vector<std::string> & arguments)
     }
     if (!split.empty())
     {
+        if (grid_options.name != "centroid")
+            throw UsageError("disu: -s is for triangles on centroids (-g centroid), triangles over "
+                             "triangles");
         if (split.size() != layer_options.bottoms.size())
             throw UsageError(triangle_utils::message("disu: give -s once for each layer, ",
                                                      layer_options.bottoms.size(), ", not ",
