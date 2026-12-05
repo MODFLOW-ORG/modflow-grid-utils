@@ -51,9 +51,8 @@ check-models = { cmd = "python test/python/model_checks.py", env = { PYTHONPATH 
 # documentation recommends
 sanitize = { cmd = "rm -rf builddir-sanitize && meson setup -Db_sanitize=address,undefined -Db_lundef=false -Ddebug=true -Doptimization=1 \"-Dc_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-Dcpp_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" builddir-sanitize && meson compile -C builddir-sanitize && meson test -C builddir-sanitize --print-errorlogs", env = { ASAN_OPTIONS = "halt_on_error=1", UBSAN_OPTIONS = "print_stacktrace=1:halt_on_error=1" } }
 # the improve tests built with the thread sanitizer, which fail on a data race
-# between the threads of a sweep, given ten times the usual time, since the
-# sanitizer slows them about tenfold
-sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thread -Db_lundef=false -Ddebug=true -Doptimization=1 builddir-tsan && meson compile -C builddir-tsan && meson test -C builddir-tsan improve --timeout-multiplier 10 --print-errorlogs", env = { TSAN_OPTIONS = "halt_on_error=1" } }
+# between the threads of a sweep
+sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thread -Db_lundef=false -Ddebug=true -Doptimization=1 builddir-tsan && meson compile -C builddir-tsan && meson test -C builddir-tsan improve --print-errorlogs", env = { TSAN_OPTIONS = "halt_on_error=1" } }
 
 # style (ruff.toml, .codespellrc, .clang-format)
 check-format = { cmd = "ruff format --check . && ruff check . && codespell && python scripts/clang_format.py" }

@@ -6,6 +6,9 @@ foreach name : ['basins', 'connections', 'export_files', 'features', 'geometry',
       'test_' + name + '.cpp',
       dependencies: [core_dep, gtest_dep],
     ),
+    # the threads test smooths 150,000 vertices, which the sanitizers slow
+    # past the default 30 s
+    timeout: name == 'improve' ? 300 : 30,
   )
 endforeach
 
