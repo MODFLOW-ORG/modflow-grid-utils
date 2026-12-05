@@ -719,8 +719,6 @@ void write_mesh(const TriangleUtilsMesh * mesh, const std::string & base, int fi
     triangle_utils::write_poly(poly_file, poly, first_number);
 }
 
-// Read the mesh in <base>.node and <base>.ele, with the segments of
-// <base>.poly and the area limits of <base>.area if they exist.
 // The mesh in <base>.node and <base>.ele, with the segments of <base>.poly
 // and the area limits of <base>.area if they exist and are asked for.
 MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vertices,

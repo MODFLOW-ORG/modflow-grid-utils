@@ -83,8 +83,8 @@ std::vector<int> layer_cells_at_points(const Grid & grid, const Layers & layers,
 // dimensions. A line crosses into the next layer at a bottom, and a vertical
 // part on a face or corner is in the cell there with the closest center, the
 // lowest-numbered on a tie; otherwise as cells_along_line(). Parts outside the
-// grid or the layers are left out. Throws Error if the layers are not of the
-// grid, or the line has fewer than 2 points or a point not finite.
+// grid or the layers are left out; a warning if the line meets no cell.
+// Throws Error if the layers are not of the grid, or the line has fewer than 2 points or a point not finite.
 std::vector<CellLength> layer_cells_along_line(const Grid & grid, const Layers & layers,
                                                const std::vector<Point3> & line);
 
@@ -105,7 +105,7 @@ struct CellPair
 // if the line meets no cell. Throws Error if the line has fewer than 2 points
 // or a point not finite, runs along a connection or through the center of a
 // cell with a connection it meets, as a line through the cells' centers in a
-// Voronoi grid does, or the grid's cells cannot be connected.
+// Voronoi grid does, or the connections are not of the grid.
 std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & connections,
                                     const std::vector<Point> & line);
 

@@ -32,7 +32,8 @@ struct ImproveOptions
     // the most sweeps over the vertices
     int iterations = 100;
     // the sweeps stop when no vertex moves farther than this fraction of
-    // the mean edge length
+    // the mean edge length, or for Voronoi smoothing when the mean centroid
+    // offset of the vertices that move is at most this
     double tolerance = 1e-4;
     // the fraction of the way to its Voronoi cell's centroid a vertex moves
     // in a sweep: 0.2 as in VOROGRIDGEN, or 1 as in Lloyd's algorithm

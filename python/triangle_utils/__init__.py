@@ -2364,7 +2364,8 @@ def split_layers(grid, levels, top, botm, idomain=None, minimum_thickness=0.0):
     area, and an active cell thinner than minimum_thickness, if positive,
     becomes a pass-through cell, as in layer_grid(); a cell connects through
     pass-through cells to the active cells beyond, through the area they all
-    share. The layers are for DISU only, since their grids differ."""
+    share. The layers are for DISU only, since their grids differ. Every
+    cell of the grid must be a triangle centered on its centroid."""
     levels = np.atleast_2d(_integers(levels, "levels")).astype(np.intc)
     cell_count = levels.shape[1]
     if cell_count != len(grid.cells):

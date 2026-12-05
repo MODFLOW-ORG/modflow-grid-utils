@@ -59,6 +59,8 @@ without a change: #86 (adding vertices raised the count of obtuse triangles),
 #112 (a domain meshed basin by basin in parallel; one mesh is faster, #110).
 
 1. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+    (reviewed; its findings are #154 to #161, fixed in the order #161, #158,
+    #159, #160, #157, #154, #155, #156)
 2. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105

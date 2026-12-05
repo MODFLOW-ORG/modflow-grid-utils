@@ -85,9 +85,9 @@ not change the line's direction there; a line that ends on the middle of
 another is not treated as a junction.
 `triangle_utils_mesh_refine()` refines a
 mesh by its area limits, a maximum area, and a minimum and maximum angle,
-keeping the segments, triangle attributes, and area limits set by
-`triangle_utils_mesh_set_segments()`, `_set_triangle_attributes()`, and
-`_set_area_limits()`; its triangles must not overlap, and each segment must be
+keeping the segments and triangle attributes set by
+`triangle_utils_mesh_set_segments()` and `_set_triangle_attributes()`; the
+area limits of `_set_area_limits()` are used but not kept. Its triangles must not overlap, and each segment must be
 an edge. Triangle can reach a maximum angle of about 95 to 100 degrees, not 90,
 so a set number of splits stops it, and
 `triangle_utils_mesh_count_angles_over()` tells what is left. Refining gives
