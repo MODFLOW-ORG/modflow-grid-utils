@@ -144,6 +144,13 @@ TEST(LayerGrids, InvalidLayersAreErrors)
     EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 0.0}, {1, -1}), Error);
     EXPECT_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 2.0}, {}), Error);
     EXPECT_NO_THROW(split_layers(base, {{0, 0}}, {1.0, 1.0}, {0.0, 2.0}, {1, 0}));
+    // triangles centered on their circumcenters, which split parts are not
+    Mesh mesh;
+    mesh.vertices = {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}};
+    mesh.triangles = {{0, 1, 2}, {0, 2, 3}};
+    EXPECT_THROW(split_layers(triangle_grid(mesh, TriangleCenter::CIRCUMCENTER), {{0, 0}},
+                              {1.0, 1.0}, {0.0, 0.0}, {}),
+                 Error);
 }
 
 TEST(LayerGrids, DisuConnectionsAreSymmetric)

@@ -125,6 +125,9 @@ SplitGrid split_grid(const Grid & base, const std::vector<int> & levels)
 {
     check_grid(base);
     const std::size_t cell_count = base.cells.size();
+    if (base.attributes.size() != cell_count * static_cast<std::size_t>(base.attribute_count))
+        throw Error(message("the grid has ", base.attributes.size(), " attributes, not ",
+                            base.attribute_count, " for each of ", cell_count, " cells"));
     if (levels.size() != cell_count)
         throw Error(
             message("the grid has ", cell_count, " cells but ", levels.size(), " split levels"));
@@ -317,7 +320,11 @@ std::vector<Triangle> triangulate(const Grid & grid, const std::vector<int> & co
             {
                 if (j == i || j == (i + 1) % n || j == (i + n - 1) % n) continue;
                 const Point & p = points[left[j]];
-                empty = !(cross(a, b, p) > 0.0 && cross(b, c, p) > 0.0 && cross(c, a, p) > 0.0);
+                // a point on a side blocks it too, unless it is a corner
+                const bool corner = (p.x == a.x && p.y == a.y) || (p.x == b.x && p.y == b.y) ||
+                                    (p.x == c.x && p.y == c.y);
+                empty = corner ||
+                        !(cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0);
             }
             if (!empty) continue;
             triangles.push_back({a, b, c});
@@ -400,9 +407,14 @@ std::vector<Overlap> clipped_overlaps(const LayerGrids & layers)
                    std::max(all.y1, b.y1)};
             total_area += layers.areas[layers.offsets[layer + 1] + cell];
         }
-        const double size =
+        double size =
             std::max(2.0 * std::sqrt(total_area / static_cast<double>(lower.cells.size())),
                      1e-12 * std::max(all.x1 - all.x0, all.y1 - all.y0));
+        // at most about four buckets a cell, where the cells are spread out
+        const double most = 4.0 * static_cast<double>(lower.cells.size()) + 16.0;
+        const double needed =
+            std::ceil((all.x1 - all.x0) / size + 1.0) * std::ceil((all.y1 - all.y0) / size + 1.0);
+        if (needed > most) size *= std::sqrt(needed / most);
         const int columns = std::max(1, static_cast<int>(std::ceil((all.x1 - all.x0) / size)));
         const int rows = std::max(1, static_cast<int>(std::ceil((all.y1 - all.y0) / size)));
         const auto column = [&](double x)
@@ -533,11 +545,22 @@ LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> &
     if (levels.empty()) throw Error("there are no layers");
     check_grid(base);
     for (std::size_t cell = 0; cell < base.cells.size(); cell++)
-        if (base.cells[cell].size() != 3 ||
-            (!base.around_vertex.empty() && base.around_vertex[cell] != 0))
+    {
+        const auto & corners = base.cells[cell];
+        if (corners.size() != 3 || (!base.around_vertex.empty() && base.around_vertex[cell] != 0))
             throw Error(message("cell ", cell,
                                 " is not a triangle, but layers split from a "
                                 "grid are triangles over triangles"));
+        // the parts are centered on their centroids, so the cells are too
+        const Point & a = base.vertices[corners[0]];
+        const Point & b = base.vertices[corners[1]];
+        const Point & c = base.vertices[corners[2]];
+        const double x = (a.x + b.x + c.x) / 3.0, y = (a.y + b.y + c.y) / 3.0;
+        const double side = std::hypot(b.x - a.x, b.y - a.y);
+        if (std::hypot(base.centers[cell].x - x, base.centers[cell].y - y) > 1e-9 * side)
+            throw Error(message("cell ", cell,
+                                " is not centered on its centroid, but split triangles are"));
+    }
     LayerGrids layers;
     for (const auto & layer_levels : levels) layers.grids.push_back(split_grid(base, layer_levels));
     count_cells(layers);

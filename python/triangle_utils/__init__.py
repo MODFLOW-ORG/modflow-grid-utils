@@ -2079,7 +2079,7 @@ class LayerGrids:
         cell2d = []
         for node, (layer, cell) in enumerate(zip(d.layers, d.cells, strict=True)):
             grid = self.grids[layer]
-            corners = (grid.cells[cell][::-1] + first[layer]).tolist()
+            corners = (grid.cells[cell] + first[layer]).tolist()
             x, y = grid.centers[cell]
             cell2d.append([node, float(x), float(y), len(corners), *corners])
         return {
