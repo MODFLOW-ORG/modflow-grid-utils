@@ -3,11 +3,8 @@
 #include "export_files.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 
 #include "error.hpp"
 #include "shortest.hpp"
@@ -61,12 +58,30 @@ std::string xml_attribute(const std::string & text)
             escaped += "&lt;";
         else if (c == '"')
             escaped += "&quot;";
-        else if (static_cast<unsigned char>(c) < 0x20)
+        else if (c == '\t' || c == '\n' || c == '\r')
             escaped += "&#" + std::to_string(static_cast<int>(c)) + ";";
+        else if (static_cast<unsigned char>(c) < 0x20)
+            // XML 1.0 has no other control character, even as a reference
+            throw Error(message("a value's name has control character ", static_cast<int>(c)));
         else
             escaped += c;
     }
     return escaped;
+}
+
+// Twice a polygon's signed area, positive when counterclockwise.
+double twice_area(const std::vector<Point> & vertices, const std::vector<int> & polygon)
+{
+    // from the first corner, so large coordinates do not round the sign away
+    const Point & o = vertices[polygon[0]];
+    double sum = 0.0;
+    for (std::size_t i = 1; i + 1 < polygon.size(); i++)
+    {
+        const Point & a = vertices[polygon[i]];
+        const Point & b = vertices[polygon[i + 1]];
+        sum += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
+    }
+    return sum;
 }
 
 void check_values(const CellValues & values, std::size_t cell_count)
@@ -113,9 +128,12 @@ void write_geojson(std::ostream & output, const Grid & grid, const CellValues & 
                   "\"coordinates\": [[";
         // counterclockwise, as GeoJSON's exterior rings are, and closed
         const auto & corners = grid.cells[cell];
+        const bool reverse = twice_area(grid.vertices, corners) < 0.0;
         for (std::size_t i = 0; i <= corners.size(); i++)
         {
-            const Point & p = grid.vertices[corners[(corners.size() - i) % corners.size()]];
+            const std::size_t corner =
+                reverse ? (corners.size() - i) % corners.size() : i % corners.size();
+            const Point & p = grid.vertices[corners[corner]];
             output << (i == 0 ? "[" : ", [");
             write_number(output, p.x, true);
             output << ", ";
@@ -175,16 +193,8 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     // each polygon clockwise, as DISV lists cells, so the faces point out
     std::vector<std::vector<int>> polygons = prisms.polygons;
     for (auto & polygon : polygons)
-    {
-        double twice_area = 0.0;
-        for (std::size_t i = 0; i < polygon.size(); i++)
-        {
-            const Point & a = prisms.vertices[polygon[i]];
-            const Point & b = prisms.vertices[polygon[(i + 1) % polygon.size()]];
-            twice_area += a.x * b.y - b.x * a.y;
-        }
-        if (twice_area > 0.0) std::reverse(polygon.begin(), polygon.end());
-    }
+        if (twice_area(prisms.vertices, polygon) > 0.0)
+            std::reverse(polygon.begin(), polygon.end());
 
     output << "<?xml version=\"1.0\"?>\n"
            << "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\" "

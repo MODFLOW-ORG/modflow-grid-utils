@@ -56,6 +56,13 @@ TEST(ExportFiles, GeoJsonPolygonsAreClosedAndCounterclockwise)
     EXPECT_THROW(write_geojson(output, square(), {{"attribute1"}, {{1.0}}}), Error);
     EXPECT_THROW(write_geojson(output, square(), {{"h", "h"}, {{1.0}, {2.0}}}), Error);
     EXPECT_THROW(write_geojson(output, square(), {{""}, {{1.0}}}), Error);
+    // the same cell listed counterclockwise writes the same ring
+    Grid counterclockwise = square();
+    counterclockwise.cells = {{0, 3, 2, 1}};
+    std::ostringstream reversed, given;
+    write_geojson(reversed, counterclockwise, {});
+    write_geojson(given, square(), {});
+    EXPECT_EQ(reversed.str(), given.str());
 }
 
 TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
@@ -82,6 +89,7 @@ TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
     write_vtu(other, counterclockwise, {{"a\tb"}, {{3.0}}});
     EXPECT_NE(other.str().find("6 4 3 2 1 0 4 4 5 6 7"), std::string::npos);
     EXPECT_NE(other.str().find("Name=\"a&#9;b\""), std::string::npos);
+    EXPECT_THROW(write_vtu(output, prisms, {{"a\x01b"}, {{3.0}}}), Error);
     // VTK's ASCII reader reads no nan
     EXPECT_THROW(write_vtu(output, prisms, {{"head"}, {{std::nan("")}}}), Error);
     prisms.top.clear();

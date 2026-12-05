@@ -1351,8 +1351,7 @@ void write_geojson_file(const std::string & name, const TriangleUtilsGrid * grid
     std::cout << name << ": the grid's cells for a GIS\n";
 }
 
-// Write DISU nodes as prisms to a VTK file, with each node's layer and cell
-// from 1, and say so; polygon_of gives each node's cell in cells.
+// Write DISU nodes as prisms to a VTK file, with each node's layer and cell.
 void write_vtk_file(const std::string & name, const triangle_utils::GridCells & cells,
                     const std::vector<int> & polygon_of, const std::vector<double> & top,
                     const std::vector<double> & bottom, const std::vector<int> & layers,

@@ -2493,11 +2493,8 @@ def _named_values(values, count):
 
 
 def write_geojson(path, grid, values=None):
-    """Write a grid's cells to a GeoJSON file of polygons, for a GIS, each
-    with its cell number from 1, its center, its attributes, and values, a
-    mapping of names to a value for each cell; a value that is not finite is
-    null. The coordinates are the grid's, with no coordinate reference
-    system written."""
+    """Write a grid's cells to a GeoJSON file of polygons, for a GIS, with
+    values, a mapping of names to a value for each cell."""
     count, names, size, _flat, flat_pointer = _named_values(values, len(grid.cells))
     api = _api()
     handle = _grid_handle(grid, with_attributes=True)
@@ -2512,11 +2509,9 @@ def write_geojson(path, grid, values=None):
 
 
 def write_vtk(path, layers, values=None):
-    """Write layers, of one grid or with their own grids, to a VTK file (.vtu)
-    of a prism for each DISU node, for viewing in 3D. values maps names to
-    finite values, such as heads: one for each node, or, where their count
-    differs from the nodes', one for each cell of each layer, as an array or
-    a list of an array for each layer."""
+    """Write the active cells of layers to a VTK file (.vtu) of prisms, for
+    viewing in 3D, with values, a mapping of names to a value for each active
+    cell or for each cell of each layer."""
     d = layers.disu
     if isinstance(layers, LayerGrids):
         grids = layers.grids

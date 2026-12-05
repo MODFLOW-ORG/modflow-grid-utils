@@ -1386,17 +1386,17 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
 namespace
 {
 
-// Write a file at a UTF-8 path, as Python's fsencode gives it on Windows,
-// through path.partial, renamed when written, so an error leaves an existing
-// file as it was; a large buffer, since a file can be tens of gigabytes.
+// Write a file at a UTF-8 path through path.partial, then rename it.
 template <typename F> void write_file(const char * path, F && write)
 {
+    // UTF-8, as Python's fsencode gives it on Windows
     const std::string_view bytes(path);
     const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
     std::filesystem::path partial = target;
     partial += ".partial";
     try
     {
+        // a large buffer, since a file can be tens of gigabytes
         std::vector<char> buffer(1 << 20);
         std::ofstream output;
         output.rdbuf()->pubsetbuf(buffer.data(), static_cast<std::streamsize>(buffer.size()));
