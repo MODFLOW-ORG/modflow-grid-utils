@@ -19,8 +19,9 @@ Cases:
                          second layer pinched out to pass flow through, in
                          MODFLOW 6; and rectangles merged with finer triangles
                          give it with ghost nodes, in MODFLOW 6.
-  - test_xt3d          : with XT3D, the triangles on centroids are closer to
-                         the exact head than without correction, in DISV and
+  - test_xt3d          : with XT3D, the triangles on centroids, and the
+                         rectangles merged with triangles, are closer to the
+                         exact head than without correction, in DISV and
                          DISU.
 """
 
@@ -43,12 +44,15 @@ def test_case(case, tmp_path):
 
 
 @pytest.mark.parametrize("discretization", ["disv", "disu"])
-@pytest.mark.parametrize("geometry", mc.GEOMETRIES)
-def test_xt3d(geometry, discretization, tmp_path):
+@pytest.mark.parametrize(
+    ("kind", "geometry"),
+    [("centroid", geometry) for geometry in mc.GEOMETRIES] + [("merged", "plain")],
+)
+def test_xt3d(kind, geometry, discretization, tmp_path):
     if shutil.which("mf6") is None:
         pytest.skip("mf6 is not installed")
     cases = {
-        correction: mc.Case("centroid", geometry, correction, "mf6", discretization)
+        correction: mc.Case(kind, geometry, correction, "mf6", discretization)
         for correction in ("none", "xt3d")
     }
     results = {

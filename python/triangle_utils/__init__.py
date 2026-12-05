@@ -854,7 +854,9 @@ class Grid:
         with every vertex, such as a structured grid with a hole for another
         grid to merge into it."""
         cells = np.asarray(cells)
-        if cells.dtype == bool and cells.shape != (len(self.cells),):
+        if cells.dtype != bool:
+            cells = cells.astype(np.intp)
+        elif cells.shape != (len(self.cells),):
             raise ValueError(f"a mask of cells must have {len(self.cells)} values")
         keep = np.atleast_1d(np.arange(len(self.cells))[cells])
         return Grid(

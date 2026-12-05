@@ -20,6 +20,14 @@ namespace triangle_utils
 namespace
 {
 
+// the distance within which points are one, as a fraction of the largest
+// coordinate, so rounding between grids does not split a vertex
+constexpr double ROUNDING_FRACTION = 1e-12;
+// the side of the buckets vertices are merged in, in merge distances
+constexpr double MERGE_BUCKETS = 4.0;
+// 2^64 over the golden ratio, which spreads one index's bits over the hash
+constexpr std::uint64_t GOLDEN_RATIO_BITS = 0x9e3779b97f4a7c15ULL;
+
 // The centroid of a polygon of a grid's vertices.
 Point centroid(const std::vector<Point> & vertices, const std::vector<int> & corners)
 {
@@ -48,7 +56,7 @@ void check_widths(const std::vector<double> & widths, const char * name)
                                 ", but it must be finite and over 0"));
 }
 
-// Points in square buckets, to find those near a point or a segment.
+// Points in square buckets, to find those merge_distance a point or a segment.
 class Buckets
 {
 public:
@@ -57,7 +65,7 @@ public:
     void add(const Point & p, int index) { buckets_[{cell(p.x), cell(p.y)}].push_back(index); }
 
     // The indices in the buckets a box touches.
-    template <typename F> void near(double x0, double y0, double x1, double y1, F && visit) const
+    template <typename F> void in_box(double x0, double y0, double x1, double y1, F && visit) const
     {
         const std::int64_t i0 = cell(x0), i1 = cell(x1), j0 = cell(y0), j1 = cell(y1);
         // a box of more buckets than are filled, as a long side among small
@@ -85,9 +93,10 @@ private:
     {
         std::size_t operator()(const Key & key) const
         {
-            // the two indices mixed, so no two buckets share an entry
+            // the two indices mixed; the map compares keys, so a clash only
+            // shares a slot
             return std::hash<std::int64_t>()(key.first) ^
-                   (std::hash<std::int64_t>()(key.second) * 0x9e3779b97f4a7c15ULL);
+                   (std::hash<std::int64_t>()(key.second) * GOLDEN_RATIO_BITS);
         }
     };
     std::int64_t cell(double v) const { return static_cast<std::int64_t>(std::floor(v / size_)); }
@@ -179,11 +188,11 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
         throw Error("the grids have more cells than an int holds");
     // points this close are one, so rounding between grids does not split
     // a vertex in two
-    const double near = std::max(tolerance, 1e-12 * extent);
+    const double merge_distance = std::max(tolerance, ROUNDING_FRACTION * extent);
 
     // each grid's vertices as merged vertices
     Grid merged;
-    Buckets points(near > 0.0 ? 4.0 * near : 1.0);
+    Buckets points(merge_distance > 0.0 ? MERGE_BUCKETS * merge_distance : 1.0);
     // only the vertices some cell has, so one a grid left without its cell,
     // as inside a hole for another grid, does not become a corner
     std::vector<std::vector<int>> index(grids.size());
@@ -198,18 +207,19 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
             if (!used[vertex]) continue;
             const Point & p = grids[g].vertices[vertex];
             int found = -1;
-            double nearest = near;
-            points.near(p.x - near, p.y - near, p.x + near, p.y + near,
-                        [&](int other)
-                        {
-                            const Point & q = merged.vertices[other];
-                            const double d = std::hypot(q.x - p.x, q.y - p.y);
-                            if (d <= nearest && (found < 0 || d < nearest))
-                            {
-                                found = other;
-                                nearest = d;
-                            }
-                        });
+            double nearest = merge_distance;
+            points.in_box(p.x - merge_distance, p.y - merge_distance, p.x + merge_distance,
+                          p.y + merge_distance,
+                          [&](int other)
+                          {
+                              const Point & q = merged.vertices[other];
+                              const double d = std::hypot(q.x - p.x, q.y - p.y);
+                              if (d <= nearest && (found < 0 || d < nearest))
+                              {
+                                  found = other;
+                                  nearest = d;
+                              }
+                          });
             if (found < 0)
             {
                 found = static_cast<int>(merged.vertices.size());
@@ -267,18 +277,19 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
                 const double dx = q.x - p.x, dy = q.y - p.y;
                 const double length = std::hypot(dx, dy);
                 std::vector<std::pair<double, int>> on;
-                all.near(std::min(p.x, q.x) - near, std::min(p.y, q.y) - near,
-                         std::max(p.x, q.x) + near, std::max(p.y, q.y) + near,
-                         [&](int other)
-                         {
-                             if (other == a || other == b || length == 0.0) return;
-                             const Point & r = merged.vertices[other];
-                             const double t =
-                                 ((r.x - p.x) * dx + (r.y - p.y) * dy) / (length * length);
-                             const double off =
-                                 std::abs((r.x - p.x) * dy - (r.y - p.y) * dx) / length;
-                             if (t > 0.0 && t < 1.0 && off <= near) on.push_back({t, other});
-                         });
+                all.in_box(std::min(p.x, q.x) - merge_distance, std::min(p.y, q.y) - merge_distance,
+                           std::max(p.x, q.x) + merge_distance, std::max(p.y, q.y) + merge_distance,
+                           [&](int other)
+                           {
+                               if (other == a || other == b || length == 0.0) return;
+                               const Point & r = merged.vertices[other];
+                               const double t =
+                                   ((r.x - p.x) * dx + (r.y - p.y) * dy) / (length * length);
+                               const double off =
+                                   std::abs((r.x - p.x) * dy - (r.y - p.y) * dx) / length;
+                               if (t > 0.0 && t < 1.0 && off <= merge_distance)
+                                   on.push_back({t, other});
+                           });
                 std::sort(on.begin(), on.end());
                 sides.push_back(a);
                 for (const auto & [t, other] : on) sides.push_back(other);

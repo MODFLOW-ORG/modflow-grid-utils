@@ -695,8 +695,8 @@ def main():
                 continue
             result = run_case(case, Path(directory) / case.name)
             ran += 1
-            key = (case.geometry, case.program, case.discretization)
-            if case.kind == "centroid" and case.correction == "none":
+            key = (case.kind, case.geometry, case.program, case.discretization)
+            if case.correction == "none":
                 uncorrected[key] = result.head_error
             reason = failure(case, result, uncorrected.get(key))
             failed += reason is not None
