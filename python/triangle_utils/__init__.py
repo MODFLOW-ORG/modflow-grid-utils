@@ -7,13 +7,12 @@ given in the form FloPy's DISV package takes.
 """
 
 import ctypes
-import dataclasses
 import itertools
 import os
 import sys
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -669,7 +668,7 @@ def refine_by_field(mesh, values, change, minimum_area=0.0, **options):
     limits of field_area_limits() and the options of refine(). The field at
     the new vertices is not known, so a further pass needs the field again,
     from another run."""
-    limited = dataclasses.replace(
+    limited = replace(
         mesh, area_limits=field_area_limits(mesh, values, change, minimum_area)
     )
     return refine(limited, **options)

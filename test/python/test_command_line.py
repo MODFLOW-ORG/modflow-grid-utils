@@ -477,6 +477,16 @@ def test_refine(tmp_path):
     status, _, errors = run("refine", *field_options[:2], "-c", "0", f"{base}.1")
     assert status == 2
     assert "the change (0) must be over 0" in errors
+    # a smallest area keeps the triangles at the steep end from being split
+    # as far
+    status, _, errors = run(
+        "refine", *field_options, "-m", "0.05", "-o", f"{base}.m", f"{base}.1"
+    )
+    assert status == 0, errors
+    assert len(read_triangles(f"{base}.m")) < len(refined)
+    status, _, errors = run("refine", "-m", "0.05", f"{base}.1")
+    assert status == 2
+    assert "-m is for refining by a field (-F)" in errors
     (tmp_path / "short.txt").write_text("1 2")
     status, _, errors = run(
         "refine", "-F", str(tmp_path / "short.txt"), "-c", "1", f"{base}.1"
