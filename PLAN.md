@@ -49,27 +49,26 @@ MODFLOW-USG-Transport), #20 (layers with their own grids, triangles split
 to nest or Voronoi grids by overlap), #142 (refinement where a field changes
 quickly), #141 (pass-through cells in layers with their own grids), #143
 (structured grids and merged polygon cells), #144 (grids written as GeoJSON
-and VTK). #15 (structured grids, merged cells, field refinement, and GeoJSON
+and VTK), #146 (the valley refined by the heads of a model of it). #15 (structured grids, merged cells, field refinement, and GeoJSON
 and VTK) was split into #142, #143, and #144.
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
-1. #146 the valley refined by the heads of a valley model
-2. #112 a large domain meshed basin by basin in parallel, with joined meshes,
+1. #112 a large domain meshed basin by basin in parallel, with joined meshes,
     later since one mesh of a CONUS subdomain is faster (#110)
-3. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid
+2. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid
     quality report (#14)
-4. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-5. #106 all C++ and Python code refactored for clarity and duplicate
+3. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+4. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-6. #21 user guide, its structure re-evaluated after #93, #94, and #85
-7. #90 the project renamed triangle-mfutils
-8. #82 the repository moved to MODFLOW-ORG
-9. #22 Read the Docs
-10. #24 release notes
-11. #80 a package build portable to a conda-forge feedstock
-12. #10 release and conda-forge package
+5. #21 user guide, its structure re-evaluated after #93, #94, and #85
+6. #90 the project renamed triangle-mfutils
+7. #82 the repository moved to MODFLOW-ORG
+8. #22 Read the Docs
+9. #24 release notes
+10. #80 a package build portable to a conda-forge feedstock
+11. #10 release and conda-forge package
 
 ## Triangle
 

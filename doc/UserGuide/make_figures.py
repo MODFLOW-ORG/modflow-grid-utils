@@ -30,6 +30,7 @@ import gallery  # noqa: E402
 import triangle_utils as tu  # noqa: E402
 import uniform_flow  # noqa: E402
 import valley  # noqa: E402
+import valley_model  # noqa: E402
 import well_flow  # noqa: E402
 from valley import (  # noqa: E402
     AQUIFER,
@@ -57,6 +58,7 @@ from valley import (  # noqa: E402
     MINIMUM_ANGLE,
     MINIMUM_THICKNESS,
     RIDGE_HEIGHT,
+    RIDGE_Y,
     RIVER_MARKER,
     RIVER_MOUTH_ELEVATION,
     RIVER_SPACING,
@@ -205,6 +207,8 @@ EXCERPTS = {
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
     "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
+    "vmrun": ("valley_model.py", "def run(", "def run("),
+    "vmrefine": ("valley_model.py", "def refine_by_heads(", "def refine_by_heads("),
     "basins": ("basins.py", "def join_basins(", "grid = tu.voronoi("),
     "basinfaces": (
         "gallery.py",
@@ -2200,6 +2204,112 @@ FIELD_HEADINGS = {
 }
 
 
+# the interval of the head contours of the valley's model, in meters, and
+# the distance from the river or a well within which a new vertex counts as
+# near it, in meters
+VALLEY_HEAD_INTERVAL = 0.5
+VALLEY_NEAR = 300.0
+
+
+def valley_model_figure(runs):
+    """The heads of the upper aquifer of the valley's model, the grid of its
+    mesh refined by them, and how the heads changed when the refined grid
+    was run."""
+    mesh, grid, heads = runs["valley"]
+    refined, refined_grid, _ = runs["refined"]
+    change = valley_model.head_changes(runs)
+    limit = np.abs(change).max()
+    wells = np.array(valley.WELLS)
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B", "C"]], figsize=(7.0, 4.4), layout="constrained"
+        )
+        ax = axd["A"]
+        shade_cells(
+            ax,
+            grid,
+            heads[0],
+            "viridis",
+            (heads[0].min(), heads[0].max()),
+            "Head, in meters",
+            fig,
+        )
+        levels = (
+            np.arange(
+                np.floor(heads[0].min() / VALLEY_HEAD_INTERVAL),
+                np.ceil(heads[0].max() / VALLEY_HEAD_INTERVAL) + 1,
+            )
+            * VALLEY_HEAD_INTERVAL
+        )
+        ax.tricontour(
+            *grid.centers.T, heads[0], levels=levels, colors="white", linewidths=0.4
+        )
+        ax = axd["B"]
+        ax.add_collection(
+            PolyCollection(
+                [refined_grid.vertices[cell] for cell in refined_grid.cells],
+                facecolors="none",
+                edgecolors="0.35",
+                linewidths=0.1,
+            )
+        )
+        ax.set_aspect("equal")
+        ax.set_xlim(*X_LIMITS)
+        ax.set_ylim(*Y_LIMITS)
+        ax.xaxis.set_major_formatter(THOUSANDS)
+        ax.yaxis.set_major_formatter(THOUSANDS)
+        shade_cells(
+            axd["C"],
+            grid,
+            change,
+            "RdBu",
+            (-limit, limit),
+            "Change in head, in meters",
+            fig,
+        )
+        for letter, heading in zip(
+            "ABC",
+            ("Heads of the first run", "Grid refined by the heads", "Change in head"),
+            strict=True,
+        ):
+            ax = axd[letter]
+            draw_streams_and_lake(ax, mesh)
+            ax.plot(*wells.T, marker="o", color="black", ms=2.5, ls="none")
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+            if letter != "A":
+                ax.tick_params(labelleft=False)
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        save(fig, "valley_model.pdf")
+        plt.close(fig)
+    # where the new vertices are, and the largest changes, as the guide says
+    old = {tuple(xy) for xy in mesh.vertices}
+    new = np.array([xy for xy in refined.vertices if tuple(xy) not in old])
+    river = valley.distance_to_lines(new, [valley.RIVER]) < VALLEY_NEAR
+    south = river & (new[:, 1] < RIDGE_Y)
+    near_wells = np.hypot(*(new[:, np.newaxis] - wells).T).min(axis=0) < VALLEY_NEAR
+    largest = np.abs(change) > 0.5 * limit
+    beside = valley.distance_to_lines(grid.centers[largest], [valley.RIVER])
+    if not (
+        south.mean() > 0.5 and near_wells.mean() < 0.1 and (beside < VALLEY_NEAR).all()
+    ):
+        raise ValueError("the valley's refinement no longer compares as the guide says")
+    return {
+        "vmnear": f"{VALLEY_NEAR:g}",
+        "vmsouthpercent": f"{100 * south.mean():.0f}",
+        "vmwellpercent": f"{100 * near_wells.mean():.0f}",
+        "vmcells": f"{len(grid.cells):,}",
+        "vmrefinedcells": f"{len(refined_grid.cells):,}",
+        "vmchange": f"{valley_model.HEAD_CHANGE:g}",
+        "vmsmallest": f"{valley_model.SMALLEST_AREA:g}",
+        "vmlargest": up(limit, 2),
+        "vminterval": f"{VALLEY_HEAD_INTERVAL:g}",
+        "vmrecharge": f"{valley_model.RECHARGE:g}",
+        "vmrate": f"{valley_model.PUMPING_RATE:,.0f}",
+        "vmstage": f"{valley_model.LAKE_STAGE:g}",
+    }
+
+
 def field_refinement_figure(runs):
     """The Voronoi grids of the coarse mesh, the mesh refined where the
     coarse run's heads change fastest, and one refined everywhere to about
@@ -2470,6 +2580,7 @@ def main():
             name: well_flow.run(Path(workspace) / name, grid)
             for name, grid in well_flow.grids.items()
         }
+        valley_runs = valley_model.refine_by_heads(Path(workspace) / "valley")
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
         field_runs = {
             name: (
@@ -2486,6 +2597,7 @@ def main():
     well_errors = well_flow_errors(wells)
     well_flow_figure(well_errors)
     field_values = field_refinement_figure(field_runs)
+    valley_model_values = valley_model_figure(valley_runs)
     layers_figure(grid, delaunay, layers)
     with tempfile.TemporaryDirectory() as workspace:
         valley.write_for_gis_and_3d(Path(workspace))
@@ -2499,6 +2611,7 @@ def main():
     # the values the text quotes, so they always match the figures
     values = {
         **vtk_values,
+        **valley_model_values,
         **merged_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",

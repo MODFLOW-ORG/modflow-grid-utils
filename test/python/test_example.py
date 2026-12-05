@@ -1,6 +1,6 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
-basins.py, gallery.py, uniform_flow.py, and well_flow.py.
+basins.py, gallery.py, uniform_flow.py, well_flow.py, and valley_model.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -45,6 +45,11 @@ Cases:
                    Voronoi cell and misses them by less than a quarter of
                    that inside the ring and half beyond it (skipped
                    without mf6).
+  - test_valley_model : the valley's mesh refined by its model's heads has
+                   more cells, its new vertices nearer the streams and
+                   wells than the first mesh's, and changes no head by as
+                   much as the refinement's head change (skipped without
+                   mf6).
 """
 
 import runpy
@@ -299,3 +304,29 @@ def test_gallery():
             assert np.hypot(*(b - a)[on].T).sum() == pytest.approx(length(line))
             for point in (start, end):
                 assert np.hypot(*(grid.vertices - point).T).min() < 1e-9
+
+
+def test_valley_model(tmp_path, monkeypatch):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    monkeypatch.syspath_prepend(str(GUIDE))
+    example = runpy.run_path(str(GUIDE / "valley_model.py"))
+    runs = example["refine_by_heads"](tmp_path)
+    mesh, grid, heads = runs["valley"]
+    refined, refined_grid, refined_heads = runs["refined"]
+    assert len(refined_grid.cells) > len(grid.cells)
+    assert np.isfinite(heads).all() and np.isfinite(refined_heads).all()
+    # the new vertices are nearer the streams and wells than the first ones
+    valley = example["valley"]
+
+    def distance(points):
+        wells = np.hypot(*(points[:, np.newaxis] - np.array(valley.WELLS)).T)
+        return np.minimum(
+            valley.distance_to_lines(points, valley.STREAMS), wells.min(0)
+        )
+
+    old = {tuple(xy) for xy in mesh.vertices}
+    new = np.array([xy for xy in refined.vertices if tuple(xy) not in old])
+    assert np.median(distance(new)) < np.median(distance(mesh.vertices))
+    change = example["head_changes"](runs)
+    assert np.abs(change).max() < example["HEAD_CHANGE"]
