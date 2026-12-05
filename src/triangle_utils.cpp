@@ -24,6 +24,7 @@
 #include "basins.hpp"
 #include "connections.hpp"
 #include "error.hpp"
+#include "export_files.hpp"
 #include "features.hpp"
 #include "geometry.hpp"
 #include "ghost_nodes.hpp"
@@ -1379,6 +1380,122 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
             created->grid.sources.assign(static_cast<std::size_t>(cell_count), -1);
             triangle_utils::check_grid(created->grid);
             *grid = created.release();
+        });
+}
+
+namespace
+{
+
+// Write a file at a UTF-8 path through path.partial, renamed when written,
+// so an error leaves an existing file as it was.
+template <typename F> void write_file(const char * path, F && write)
+{
+    const std::string_view bytes(path);
+    const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
+    std::filesystem::path partial = target;
+    partial += ".partial";
+    try
+    {
+        std::vector<char> buffer(1 << 20);
+        std::ofstream output;
+        output.rdbuf()->pubsetbuf(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        output.open(partial, std::ios::binary);
+        if (!output)
+            throw triangle_utils::Error(
+                triangle_utils::message("the file ", path, ".partial could not be opened"));
+        write(output);
+        output.close();
+        if (!output)
+            throw triangle_utils::Error(
+                triangle_utils::message("the file ", path, ".partial could not be written"));
+        std::filesystem::rename(partial, target);
+    }
+    catch (...)
+    {
+        std::error_code ignored;
+        std::filesystem::remove(partial, ignored);
+        throw;
+    }
+}
+
+// Named values for each of cell_count cells.
+triangle_utils::CellValues cell_values(int value_count, const char * const * names, int values_size,
+                                       const double * values, std::size_t cell_count)
+{
+    if (value_count < 0)
+        throw ArgumentError(
+            triangle_utils::message("the value count is ", value_count, ", not at least 0"));
+    check_matches(values_size, static_cast<std::size_t>(value_count) * cell_count, "value",
+                  "cells");
+    triangle_utils::CellValues result;
+    if (value_count == 0) return result;
+    check_pointer(names, "names");
+    check_pointer(values, "values");
+    for (int k = 0; k < value_count; k++)
+    {
+        check_pointer(names[k], "name");
+        result.names.emplace_back(names[k]);
+        result.values.emplace_back(values + k * cell_count, values + (k + 1) * cell_count);
+    }
+    return result;
+}
+
+} // namespace
+
+int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char * path,
+                                      int value_count, const char * const * names, int values_size,
+                                      const double * values)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            check_pointer(path, "path");
+            const auto named =
+                cell_values(value_count, names, values_size, values, grid->grid.cells.size());
+            write_file(path, [&](std::ostream & output)
+                       { triangle_utils::write_geojson(output, grid->grid, named); });
+        });
+}
+
+int triangle_utils_write_vtk(const char * path, int vertex_count, const double * vertex_xy,
+                             int cell_count, const int * corner_offsets, int corner_count,
+                             const int * corners, const double * top, const double * bottom,
+                             int value_count, const char * const * names, int values_size,
+                             const double * values)
+{
+    return call(
+        [&]
+        {
+            check_pointer(path, "path");
+            if (vertex_count < 0 || cell_count < 0 || corner_count < 0)
+                throw ArgumentError("a count is negative");
+            if (vertex_count > 0) check_pointer(vertex_xy, "vertex");
+            check_pointer(corner_offsets, "corner offset");
+            if (corner_count > 0) check_pointer(corners, "corner");
+            if (cell_count > 0)
+            {
+                check_pointer(top, "top");
+                check_pointer(bottom, "bottom");
+            }
+            triangle_utils::Prisms prisms;
+            for (int v = 0; v < vertex_count; v++)
+                prisms.vertices.push_back({vertex_xy[2 * v], vertex_xy[2 * v + 1]});
+            if (corner_offsets[0] != 0 || corner_offsets[cell_count] != corner_count)
+                throw ArgumentError("the corner offsets do not span the corners");
+            for (int cell = 0; cell < cell_count; cell++)
+            {
+                if (corner_offsets[cell + 1] < corner_offsets[cell])
+                    throw ArgumentError("the corner offsets decrease");
+                prisms.polygons.emplace_back(corners + corner_offsets[cell],
+                                             corners + corner_offsets[cell + 1]);
+            }
+            prisms.top.assign(top, top + cell_count);
+            prisms.bottom.assign(bottom, bottom + cell_count);
+            const auto named = cell_values(value_count, names, values_size, values,
+                                           static_cast<std::size_t>(cell_count));
+            write_file(path, [&](std::ostream & output)
+                       { triangle_utils::write_vtu(output, prisms, named); });
         });
 }
 

@@ -102,6 +102,12 @@ Cases:
                          out of it, filled with a finer grid and merged, gives
                          connected cells, the rectangles taking the finer
                          grid's corners on their sides.
+  - test_geojson_and_vtk : a grid's GeoJSON has a closed counterclockwise
+                         polygon for each cell with its properties and
+                         values; the VTK file of layers, of one grid or their
+                         own, has a prism for each DISU node whose faces
+                         enclose its area times its thickness, with values
+                         given for each node or each layer cell.
   - test_layers        : elevations at the mesh's vertices give each cell's
                          value; top, botm, and idomain are taken as numbers,
                          values for each layer, or values for each cell, and
@@ -765,6 +771,69 @@ def test_structured_and_merged():
     with pytest.raises(ValueError, match="a mask of cells must have 16 values"):
         coarse.select(np.ones(3, bool))
     assert len(coarse.select(0).cells) == 1
+
+
+def prism_volumes(path):
+    """The volume each polyhedron of a .vtu file's faces enclose, positive
+    where the faces point out."""
+    import xml.etree.ElementTree as ElementTree
+
+    arrays = {}
+    for array in ElementTree.parse(path).iter("DataArray"):
+        arrays[array.get("Name") or "points"] = np.array(
+            array.text.split(), dtype=float
+        )
+    points = arrays["points"].reshape(-1, 3)
+    faces = arrays["faces"].astype(int)
+    volumes, at = [], 0
+    for end in arrays["faceoffsets"].astype(int):
+        count, at, volume = faces[at], at + 1, 0.0
+        for _ in range(count):
+            n = faces[at]
+            ring = points[faces[at + 1 : at + 1 + n]]
+            at += 1 + n
+            for i in range(1, n - 1):
+                volume += np.dot(ring[0], np.cross(ring[i], ring[i + 1])) / 6.0
+        assert at == end
+        volumes.append(volume)
+    return np.array(volumes), arrays
+
+
+def test_geojson_and_vtk(tmp_path):
+    import json
+
+    mesh = tu.generate(square_geometry(), maximum_area=2.0, conforming_delaunay=True)
+    grid = tu.voronoi(mesh)
+    count = len(grid.cells)
+    tu.write_geojson(tmp_path / "grid.geojson", grid, {"head": grid.centers[:, 0]})
+    features = json.loads((tmp_path / "grid.geojson").read_text())["features"]
+    assert len(features) == count
+    for cell, feature in enumerate(features):
+        ring = np.array(feature["geometry"]["coordinates"][0])
+        np.testing.assert_array_equal(ring[0], ring[-1])
+        x, y = ring.T
+        assert np.dot(x[:-1], y[1:]) - np.dot(x[1:], y[:-1]) > 0.0
+        assert feature["properties"]["cell"] == cell + 1
+        assert feature["properties"]["head"] == pytest.approx(grid.centers[cell, 0])
+    with pytest.raises(ValueError, match="must have"):
+        tu.write_geojson(tmp_path / "bad.geojson", grid, {"head": [1.0]})
+
+    layers = tu.layer_grid(grid, 10.0, [6.0, 0.0])
+    d = layers.disu
+    tu.write_vtk(tmp_path / "layers.vtu", layers, {"z": 0.5 * (d.top + d.bot)})
+    volumes, arrays = prism_volumes(tmp_path / "layers.vtu")
+    np.testing.assert_allclose(volumes, d.area * (d.top - d.bot))
+    np.testing.assert_allclose(arrays["z"], 0.5 * (d.top + d.bot))
+    # layers with their own grids, with a value for each cell of each layer
+    triangles = tu.triangle_grid(mesh, "centroid")
+    levels = [np.zeros(len(triangles.cells), int), np.ones(len(triangles.cells), int)]
+    split = tu.split_layers(triangles, levels, 10.0, [6.0, 0.0])
+    cell_values = [np.arange(len(g.cells), dtype=float) for g in split.grids]
+    tu.write_vtk(tmp_path / "split.vtu", split, {"cell": cell_values})
+    volumes, arrays = prism_volumes(tmp_path / "split.vtu")
+    s = split.disu
+    np.testing.assert_allclose(volumes, s.area * (s.top - s.bot))
+    np.testing.assert_array_equal(arrays["cell"], s.cells)
 
 
 def test_layers():

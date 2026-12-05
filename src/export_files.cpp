@@ -1,0 +1,227 @@
+// Writing grids for GIS (GeoJSON) and for viewing in 3D (VTK).
+
+#include "export_files.hpp"
+
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+
+#include "error.hpp"
+
+namespace triangle_utils
+{
+
+namespace
+{
+
+// Write a number with the fewest digits that read back to it, or null for
+// JSON if it is not finite.
+void write_number(std::ostream & output, double value, bool json = false)
+{
+    if (!std::isfinite(value))
+    {
+        output << (json ? "null" : (std::isnan(value) ? "nan" : (value > 0 ? "inf" : "-inf")));
+        return;
+    }
+    char text[32];
+    const auto result = std::to_chars(text, text + sizeof text, value);
+    output.write(text, result.ptr - text);
+}
+
+// Write a string as a JSON string, escaping the characters JSON requires.
+void write_string(std::ostream & output, const std::string & text)
+{
+    output << '"';
+    for (const char c : text)
+    {
+        if (c == '"' || c == '\\')
+            output << '\\' << c;
+        else if (static_cast<unsigned char>(c) < 0x20)
+        {
+            const char * hex = "0123456789abcdef";
+            output << "\\u00" << hex[(c >> 4) & 0xf] << hex[c & 0xf];
+        }
+        else
+            output << c;
+    }
+    output << '"';
+}
+
+// Escape a name for an XML attribute.
+std::string xml_attribute(const std::string & text)
+{
+    std::string escaped;
+    for (const char c : text)
+    {
+        if (c == '&')
+            escaped += "&amp;";
+        else if (c == '<')
+            escaped += "&lt;";
+        else if (c == '"')
+            escaped += "&quot;";
+        else
+            escaped += c;
+    }
+    return escaped;
+}
+
+void check_values(const CellValues & values, std::size_t cell_count)
+{
+    if (values.names.size() != values.values.size())
+        throw Error(message("there are ", values.names.size(), " value names but ",
+                            values.values.size(), " value arrays"));
+    for (std::size_t k = 0; k < values.values.size(); k++)
+        if (values.values[k].size() != cell_count)
+            throw Error(message("the values ", values.names[k], " have ", values.values[k].size(),
+                                " values, but there are ", cell_count, " cells"));
+}
+
+} // namespace
+
+void write_geojson(std::ostream & output, const Grid & grid, const CellValues & values)
+{
+    check_grid(grid);
+    const std::size_t cell_count = grid.cells.size();
+    check_values(values, cell_count);
+    output << "{\"type\": \"FeatureCollection\", \"features\": [\n";
+    for (std::size_t cell = 0; cell < cell_count; cell++)
+    {
+        output << (cell == 0 ? "" : ",\n")
+               << "{\"type\": \"Feature\", \"geometry\": {\"type\": \"Polygon\", "
+                  "\"coordinates\": [[";
+        // counterclockwise, as GeoJSON's exterior rings are, and closed
+        const auto & corners = grid.cells[cell];
+        for (std::size_t i = 0; i <= corners.size(); i++)
+        {
+            const Point & p = grid.vertices[corners[(corners.size() - i) % corners.size()]];
+            output << (i == 0 ? "[" : ", [");
+            write_number(output, p.x, true);
+            output << ", ";
+            write_number(output, p.y, true);
+            output << "]";
+        }
+        output << "]]}, \"properties\": {\"cell\": " << cell + 1 << ", \"x\": ";
+        write_number(output, grid.centers[cell].x, true);
+        output << ", \"y\": ";
+        write_number(output, grid.centers[cell].y, true);
+        for (int k = 0; k < grid.attribute_count; k++)
+        {
+            output << ", \"attribute" << k + 1 << "\": ";
+            write_number(output,
+                         grid.attributes[cell * static_cast<std::size_t>(grid.attribute_count) + k],
+                         true);
+        }
+        for (std::size_t k = 0; k < values.names.size(); k++)
+        {
+            output << ", ";
+            write_string(output, values.names[k]);
+            output << ": ";
+            write_number(output, values.values[k][cell], true);
+        }
+        output << "}}";
+    }
+    output << "\n]}\n";
+    if (!output) throw Error("the GeoJSON file could not be written");
+}
+
+void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & values)
+{
+    const std::size_t cell_count = prisms.polygons.size();
+    if (prisms.top.size() != cell_count || prisms.bottom.size() != cell_count)
+        throw Error(message("there are ", cell_count, " prisms but ", prisms.top.size(),
+                            " tops and ", prisms.bottom.size(), " bottoms"));
+    check_values(values, cell_count);
+    std::size_t point_count = 0;
+    for (const auto & polygon : prisms.polygons)
+    {
+        if (polygon.size() < 3) throw Error("a prism's polygon has fewer than 3 corners");
+        for (const int vertex : polygon)
+            if (vertex < 0 || static_cast<std::size_t>(vertex) >= prisms.vertices.size())
+                throw Error(message("a prism refers to vertex ", vertex, ", but there are ",
+                                    prisms.vertices.size()));
+        point_count += 2 * polygon.size();
+    }
+
+    output << "<?xml version=\"1.0\"?>\n"
+           << "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\" "
+              "header_type=\"UInt64\">\n"
+           << "<UnstructuredGrid>\n<Piece NumberOfPoints=\"" << point_count << "\" NumberOfCells=\""
+           << cell_count << "\">\n"
+           << "<Points>\n<DataArray type=\"Float64\" NumberOfComponents=\"3\" "
+              "format=\"ascii\">\n";
+    // each prism's own points, its top corners and then its bottom corners
+    for (std::size_t cell = 0; cell < cell_count; cell++)
+        for (const double z : {prisms.top[cell], prisms.bottom[cell]})
+            for (const int vertex : prisms.polygons[cell])
+            {
+                write_number(output, prisms.vertices[vertex].x);
+                output << " ";
+                write_number(output, prisms.vertices[vertex].y);
+                output << " ";
+                write_number(output, z);
+                output << "\n";
+            }
+    output << "</DataArray>\n</Points>\n<Cells>\n"
+           << "<DataArray type=\"Int64\" Name=\"connectivity\" format=\"ascii\">\n";
+    std::size_t first = 0;
+    for (const auto & polygon : prisms.polygons)
+    {
+        for (std::size_t i = 0; i < 2 * polygon.size(); i++)
+            output << (i == 0 ? "" : " ") << first + i;
+        output << "\n";
+        first += 2 * polygon.size();
+    }
+    output << "</DataArray>\n<DataArray type=\"Int64\" Name=\"offsets\" format=\"ascii\">\n";
+    first = 0;
+    for (const auto & polygon : prisms.polygons)
+    {
+        first += 2 * polygon.size();
+        output << first << "\n";
+    }
+    // VTK_POLYHEDRON
+    output << "</DataArray>\n<DataArray type=\"UInt8\" Name=\"types\" format=\"ascii\">\n";
+    for (std::size_t cell = 0; cell < cell_count; cell++) output << "42\n";
+    // each face's points, ordered so its normal points out of the prism
+    output << "</DataArray>\n<DataArray type=\"Int64\" Name=\"faces\" format=\"ascii\">\n";
+    std::vector<std::size_t> face_offsets;
+    std::size_t face_values = 0;
+    first = 0;
+    for (const auto & polygon : prisms.polygons)
+    {
+        const std::size_t n = polygon.size();
+        output << n + 2;
+        // the top, counterclockwise from above, then the bottom, clockwise
+        output << " " << n;
+        for (std::size_t i = 0; i < n; i++) output << " " << first + (n - 1 - i);
+        output << " " << n;
+        for (std::size_t i = 0; i < n; i++) output << " " << first + n + i;
+        for (std::size_t i = 0; i < n; i++)
+        {
+            const std::size_t a = i, b = (i + 1) % n;
+            output << " 4 " << first + a << " " << first + b << " " << first + n + b << " "
+                   << first + n + a;
+        }
+        output << "\n";
+        face_values += 1 + 2 * (1 + n) + 5 * n;
+        face_offsets.push_back(face_values);
+        first += 2 * n;
+    }
+    output << "</DataArray>\n<DataArray type=\"Int64\" Name=\"faceoffsets\" format=\"ascii\">\n";
+    for (const std::size_t offset : face_offsets) output << offset << "\n";
+    output << "</DataArray>\n</Cells>\n<CellData>\n";
+    for (std::size_t k = 0; k < values.names.size(); k++)
+    {
+        output << "<DataArray type=\"Float64\" Name=\"" << xml_attribute(values.names[k])
+               << "\" format=\"ascii\">\n";
+        for (const double value : values.values[k])
+        {
+            write_number(output, value);
+            output << "\n";
+        }
+        output << "</DataArray>\n";
+    }
+    output << "</CellData>\n</Piece>\n</UnstructuredGrid>\n</VTKFile>\n";
+    if (!output) throw Error("the VTK file could not be written");
+}
+
+} // namespace triangle_utils

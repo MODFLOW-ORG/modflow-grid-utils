@@ -289,6 +289,12 @@ cell's source is its index in the grids' cells in turn, the attributes are
 kept where every grid has as many, and the rectangles and the finer cells
 need ghost nodes or XT3D. A Voronoi grid's boundary cells are centered
 on its boundary, so a Voronoi grid cannot fill such a hole as it is.
+`triangle_utils_grid_write_geojson()`, `write_geojson()` in Python, and
+`disv`/`disu -J` write a grid's cells as GeoJSON polygons for a GIS, with
+each cell's number, center, attributes, and named values (null where not
+finite); `triangle_utils_write_vtk()`, `write_vtk()`, and `-K` write the
+active cells of layers, of one grid or their own, as prisms in a VTK
+unstructured grid (.vtu) of polyhedra for ParaView, with values for each node.
 `Grid.select()` in Python keeps some of a grid's cells, as for the hole, and
 `triangle_utils_grid_set_attributes()` sets a grid's cell attributes, which
 merging keeps.

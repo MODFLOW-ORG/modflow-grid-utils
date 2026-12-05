@@ -71,6 +71,9 @@ Cases:
                          -L layers the Voronoi grids of meshes, with no ghost
                          nodes for a grid over itself, and only with -g
                          voronoi and without -s.
+  - test_geojson_vtk   : -J and -K write the grid's cells as GeoJSON and the
+                         active cells as VTK prisms, and with -s one GeoJSON
+                         file for each layer.
   - test_disu          : the same layers write a MODFLOW 6 DISU file with a
                          node for each active cell, each row starting with the
                          node, a .nodes file of each node's layer and cell,
@@ -864,6 +867,28 @@ def test_disu_split(tmp_path):
     )
     assert status == 2
     assert "give -s or -L, not both" in errors
+
+
+def test_geojson_vtk(tmp_path):
+    import json
+
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.1", "-q", "28", "-D", base)[0] == 0
+    base += ".1"
+    status, output, errors = run(
+        "disv", "-J", "-K", "-t", "10", "-b", "5", "-b", "0", base
+    )
+    assert status == 0, errors
+    cells = len(json.loads(Path(f"{base}.geojson").read_text())["features"])
+    assert f"{base}.vtu: {2 * cells} active cells as prisms" in output
+    assert Path(f"{base}.vtu").read_text().startswith("<?xml")
+    options = ["-g", "centroid", "-t", "10", "-b", "5", "-s", "0", "-b", "0", "-s", "1"]
+    status, output, errors = run("disu", "-J", "-K", *options, "-o", f"{base}.s", base)
+    assert status == 0, errors
+    first = len(json.loads(Path(f"{base}.s.1.geojson").read_text())["features"])
+    second = len(json.loads(Path(f"{base}.s.2.geojson").read_text())["features"])
+    assert second == 4 * first
 
 
 def test_disu(tmp_path):

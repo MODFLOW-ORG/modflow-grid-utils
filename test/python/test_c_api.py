@@ -57,6 +57,9 @@ Cases:
   - test_structured_and_merged : a structured grid of 2 by 1 rectangles and a
                          grid beside it merge into one; wrong counts and
                          parts are invalid arguments.
+  - test_write_geojson_vtk : two cells write as GeoJSON with a named value
+                         and as VTK prisms; a wrong value count is an invalid
+                         argument.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1212,6 +1215,35 @@ def test_structured_and_merged(library):
     )
     assert status == INVALID_ARGUMENT
     assert not left
+
+
+def test_write_geojson_vtk(library, tmp_path):
+    grid = two_cells(library)
+    try:
+        names = (ctypes.c_char_p * 1)(b"head")
+        values = (ctypes.c_double * 2)(1.0, 2.0)
+        path = str(tmp_path / "cells.geojson").encode()
+        status = library.triangle_utils_grid_write_geojson(
+            grid, path, 1, names, 2, values
+        )
+        assert status == OK
+        assert b'"head": 2' in (tmp_path / "cells.geojson").read_bytes()
+        status = library.triangle_utils_grid_write_geojson(
+            grid, path, 1, names, 3, values
+        )
+        assert status == INVALID_ARGUMENT
+    finally:
+        library.triangle_utils_grid_free(grid)
+    xy = (ctypes.c_double * 8)(0, 0, 0, 1, 1, 1, 1, 0)
+    offsets = (ctypes.c_int * 2)(0, 4)
+    corners = (ctypes.c_int * 4)(0, 1, 2, 3)
+    top, bottom = (ctypes.c_double * 1)(1.0), (ctypes.c_double * 1)(0.0)
+    path = str(tmp_path / "prism.vtu").encode()
+    status = library.triangle_utils_write_vtk(
+        path, 4, xy, 1, offsets, 4, corners, top, bottom, 0, None, 0, None
+    )
+    assert status == OK
+    assert b'NumberOfCells="1"' in (tmp_path / "prism.vtu").read_bytes()
 
 
 def test_layers(library):

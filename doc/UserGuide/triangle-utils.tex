@@ -478,6 +478,19 @@ Three layers of the triangles of gallery panel~\textit{A} are split around the w
   \label{fig:splitlayers}
 \end{figure}
 
+\subsection*{Grids in a GIS and in 3D}
+
+A grid is checked most easily where its cells can be seen with the other data of a model. \texttt{tu.write\_geojson} writes a grid's cells as polygons to a GeoJSON file, which a GIS reads, each with its cell number, its center, its attributes, and any values given for each cell, in the grid's coordinates. \texttt{tu.write\_vtk} writes the active cells of layers, of one grid or with their own grids, as prisms between their tops and bottoms to a VTK file, which ParaView reads, with values given for each DISU node or each cell of each layer, such as heads. The commands \texttt{disv} and \texttt{disu} write the same files with \texttt{-J} and \texttt{-K}. The valley's grid and its layers, with each cell's thickness (\excerptlines{gisvtk} of valley.py), give \vtknodes\ prisms (fig.~\ref{fig:valleyvtk}):
+
+\excerpt{gisvtk}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{valley_vtk.pdf}
+  \caption{The prisms of the valley's three layers in a block \vtkwindow~m on a side at the confluence (fig.~\ref{fig:voronoi}\textit{C}), read back from the VTK file, with depths drawn \vtkexaggeration\ times; a pass-through cell of the clay is not a prism. A GIS and ParaView draw the same files}
+  \label{fig:valleyvtk}
+\end{figure}
+
 \section{Example: Uniform Flow Through Triangles}
 Uniform flow has an exact solution, so any difference in the simulated heads or flow directions comes from the grid and shows what the ghost-node correction changes. An aquifer \uflength~m long, \ufwidth~m wide, and \ufthickness~m thick has a hydraulic conductivity of \ufconductivity~meters per day (m/d). The aquifer is held at heads of \ufwesthead~m at its west end and \ufeasthead~m at its east end. The exact heads fall linearly from west to east, the flow is everywhere parallel to the x axis, and \ufexactinflow~cubic meters per day (m$^3$/d) enter at the west end. Its mesh, with triangles of no more than \ufarea~m$^2$, is refined to a maximum angle of \ufrefineangle\ degrees and improved toward \ufimproveangle\ degrees, and its \uftriangles\ triangles, centered on their centroids, are the cells of a MODFLOW 6 model; the triangles with a side on either end are held at the exact head at their centers. The script uniform\_flow.py (appendix~\ref{appendix:listings}) builds the grid and its ghost nodes:
 
@@ -562,6 +575,8 @@ triangle-utils is used from Python, from the command line, and from C, C++, and 
     Layers & \texttt{tu.layer\_grid} & \texttt{triangle\_utils\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
     Refine by a field & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
     Structured grid & \texttt{tu.structured\_grid} & \texttt{triangle\_utils\_grid\_structured} & --- \\
+    Grid for a GIS & \texttt{tu.write\_geojson} & \texttt{triangle\_utils\_grid\_write\_geojson} & \texttt{disv -J}, \texttt{disu -J} \\
+    Layers in 3D & \texttt{tu.write\_vtk} & \texttt{triangle\_utils\_write\_vtk} & \texttt{disv -K}, \texttt{disu -K} \\
     Merged grids & \texttt{tu.merge\_grids} & \texttt{triangle\_utils\_grids\_merge} & --- \\
     Triangles split & \texttt{tu.split\_grid} & \texttt{triangle\_utils\_grid\_split} & --- \\
     Layers of split triangles & \texttt{tu.split\_layers} & \texttt{triangle\_utils\_grid\_split\_layers} & \texttt{disu -s} \\

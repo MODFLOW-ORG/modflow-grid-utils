@@ -1,0 +1,73 @@
+// Tests writing grids for a GIS and for viewing in 3D: a GeoJSON polygon is
+// closed and counterclockwise with its cell's properties and values, a VTK
+// polyhedron has its two caps and a side for each edge, and values of the
+// wrong size are errors.
+
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "error.hpp"
+#include "export_files.hpp"
+
+using namespace triangle_utils;
+
+namespace
+{
+
+// A unit square cell, clockwise, with one attribute.
+Grid square()
+{
+    Grid grid;
+    grid.vertices = {{0.0, 0.0}, {0.0, 1.0}, {1.0, 1.0}, {1.0, 0.0}};
+    grid.cells = {{0, 1, 2, 3}};
+    grid.centers = {{0.5, 0.5}};
+    grid.sources = {-1};
+    grid.attribute_count = 1;
+    grid.attributes = {7.0};
+    return grid;
+}
+
+std::size_t count(const std::string & text, const std::string & part)
+{
+    std::size_t found = 0;
+    for (auto at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) found++;
+    return found;
+}
+
+} // namespace
+
+TEST(ExportFiles, GeoJsonPolygonsAreClosedAndCounterclockwise)
+{
+    std::ostringstream output;
+    write_geojson(output, square(), {{"head", "a\"b"}, {{1.5}, {std::nan("")}}});
+    const std::string text = output.str();
+    EXPECT_NE(text.find("[[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]"), std::string::npos);
+    EXPECT_NE(text.find("\"cell\": 1, \"x\": 0.5, \"y\": 0.5, \"attribute1\": 7"),
+              std::string::npos);
+    EXPECT_NE(text.find("\"head\": 1.5"), std::string::npos);
+    EXPECT_NE(text.find("\"a\\\"b\": null"), std::string::npos);
+    EXPECT_THROW(write_geojson(output, square(), {{"head"}, {{1.0, 2.0}}}), Error);
+}
+
+TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
+{
+    const Grid grid = square();
+    Prisms prisms;
+    prisms.vertices = grid.vertices;
+    prisms.polygons = grid.cells;
+    prisms.top = {10.0};
+    prisms.bottom = {4.0};
+    std::ostringstream output;
+    write_vtu(output, prisms, {{"head"}, {{3.0}}});
+    const std::string text = output.str();
+    EXPECT_NE(text.find("NumberOfPoints=\"8\" NumberOfCells=\"1\""), std::string::npos);
+    // two caps of 4 and 4 sides of 4
+    EXPECT_NE(text.find("6 4 3 2 1 0 4 4 5 6 7 4 0 1 5 4 4 1 2 6 5 4 2 3 7 6 4 3 0 4 7"),
+              std::string::npos);
+    EXPECT_EQ(count(text, "<DataArray"), 7u);
+    prisms.top.clear();
+    EXPECT_THROW(write_vtu(output, prisms, {}), Error);
+}
