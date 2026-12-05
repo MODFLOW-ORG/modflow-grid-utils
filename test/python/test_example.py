@@ -1,6 +1,6 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
-basins.py, gallery.py, uniform_flow.py, and well_flow.py.
+basins.py, gallery.py, uniform_flow.py, well_flow.py, and valley_model.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -45,6 +45,12 @@ Cases:
                    Voronoi cell and misses them by less than a quarter of
                    that inside the ring and half beyond it (skipped
                    without mf6).
+  - test_valley_model : the water table of the valley's model is below the
+                   land surface away from the lake; its mesh refined by its
+                   heads and land surface has more cells, each field limits
+                   triangles the other does not, and no head changes by as
+                   much as the refinement's head change (skipped without
+                   mf6).
 """
 
 import runpy
@@ -299,3 +305,34 @@ def test_gallery():
             assert np.hypot(*(b - a)[on].T).sum() == pytest.approx(length(line))
             for point in (start, end):
                 assert np.hypot(*(grid.vertices - point).T).min() < 1e-9
+
+
+def test_valley_model(tmp_path, monkeypatch):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    monkeypatch.syspath_prepend(str(GUIDE))
+    example = runpy.run_path(str(GUIDE / "valley_model.py"))
+    runs = example["refine_by_heads"](tmp_path)
+    mesh, grid, heads = runs["valley"]
+    _refined, refined_grid, refined_heads = runs["refined"]
+    assert len(refined_grid.cells) > len(grid.cells)
+    # the water table is below the land surface away from the lake, in both
+    # runs, and no upper cell is dry or inactive
+    for run_grid, run_heads, run_mesh in (
+        (grid, heads, mesh),
+        (refined_grid, refined_heads, _refined),
+    ):
+        _, layers, _, lake, _ = example["build"](run_mesh)
+        top = layers.disv_arguments()["top"]
+        away = np.ones(len(run_grid.cells), dtype=bool)
+        away[lake] = False
+        assert (run_heads[0][away] < top[away]).all()
+    # each field limits triangles the other does not
+    corners = mesh.vertices[mesh.triangles]
+    u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area = 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+    heads_over = area > runs["limits"]["heads"]
+    land_over = area > runs["limits"]["land"]
+    assert (heads_over & ~land_over).any() and (land_over & ~heads_over).any()
+    change = example["head_changes"](runs)
+    assert np.abs(change).max() < example["HEAD_CHANGE"]

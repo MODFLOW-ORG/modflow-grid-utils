@@ -542,6 +542,21 @@ A mesh can also be refined where the heads of a model run change fastest. Given 
   \label{fig:fieldrefinement}
 \end{figure}
 
+\section{Example: Refining the Valley by Its Heads and Land Surface}
+
+A model of the whole valley shows where its heads change fastest, which is where its cells should be smallest. The valley's Voronoi grid of \vmcells\ cells and its three layers, from the section on layers, are run as a steady MODFLOW~6 model. The streams are rivers (RIV) with their stage \vmstagedepth~m below the land surface, the lake's cells in the upper aquifer are held at a stage of \vmstage~m, each of the three wells pumps \vmrate~m$^3$/d from the cells of its screen, in proportion to the length of screen in each, and \vmrecharge~m/d of recharge falls on the valley (\excerptlines{vmrun} of valley\_model.py). The cells of the clay thinner than the minimum thickness pass water between the aquifers. The heads and the land surface change fastest in different places, so the mesh is refined by both: each triangle's area is limited, as for the pumping well, so the head of the upper aquifer changes by about \vmchange~m, or less, across it, and again so the land surface changes by about \vmlandchange~m, or less, with no triangle smaller than \vmsmallest~m$^2$; the smaller of the two limits is kept, and the refined grid is run again:
+
+\excerpt{vmrefine}{valley_model.py}
+
+\noindent The heads exceed their limit in \vmheadspercent~percent of the first mesh's triangles and the land surface in \vmlandpercent~percent, both in only \vmbothpercent~percent. Of the triangles the heads limit, \vmheadsshore~percent are within \vmnear~m of the lake's shore, where the water table falls into the lake, against \vmallshore~percent of all triangles. The land surface refines the ridge, where \vmridgepercent~percent of the added vertices are, within \vmridgewidth~m of its crest, and the lake's basin. Only \vmwellpercent~percent of the added vertices are within \vmnear~m of a well, whose ring already has small triangles. The refined grid has \vmrefinedcells\ cells (fig.~\ref{fig:valleymodel}). There is no exact solution to compare with, so the runs are compared with each other: refining changes the head of the upper aquifer at the first run's cells by at most \vmlargest~m, and \vmlargestshore~percent of the cells that change by more than half that are within \vmnear~m of the lake's shore. Another pass, from the refined run's heads, would refine the mesh further only where they still change by more than \vmchange~m across a triangle; the land surface, known everywhere, needs no further run.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{valley_model.pdf}
+  \caption{The upper aquifer of a steady model of the example valley, with the streams, the lake's shore, and the wells. \textit{A}, the heads of the Voronoi grid of the valley's mesh, with contours every \vminterval~m. \textit{B}, the Voronoi grid of the mesh refined so those heads change by about \vmchange~m, or less, and the land surface by about \vmlandchange~m, or less, across a triangle. \textit{C}, the head of the refined grid's run minus the first run's, at the first run's cells}
+  \label{fig:valleymodel}
+\end{figure}
+
 \section{Using triangle-utils}
 
 triangle-utils is used from Python, from the command line, and from C, C++, and Fortran programs through its C interface, declared in triangle\_utils.h. Until its first release, it is built from its repository with pixi: \texttt{pixi run setup} and \texttt{pixi run build} build the program, the library, and its header, the Python module in the repository's python folder uses that library, and \texttt{pixi run wheel} builds a wheel of the module with the library inside it, which \texttt{pip install} installs. From the first release, the module will be installed with \texttt{pip install triangle-utils}, or \texttt{pip install triangle-utils[gis]} to read features from a GIS with geopandas. Table~\ref{tab:reference} lists each capability of this guide with its Python function, its C function, and its command.
@@ -651,6 +666,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{well\_flow.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{well_flow.py}
+
+\subsection*{valley\_model.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_model.py}
 \end{appendix}
 
 \end{document}
