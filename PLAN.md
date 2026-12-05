@@ -50,8 +50,9 @@ to nest or Voronoi grids by overlap), #142 (refinement where a field changes
 quickly), #141 (pass-through cells in layers with their own grids), #143
 (structured grids and merged polygon cells), #144 (grids written as GeoJSON
 and VTK), #146 (the valley refined by the heads of a model of it and its
-land surface), #137 (the sweeps of Lloyd's algorithm on all cores). #15 (structured grids, merged cells, field refinement, and
-GeoJSON and VTK) was split into #142, #143, and #144.
+land surface), #137 (the sweeps of Lloyd's algorithm on all cores). #15
+(structured grids, merged cells, field refinement, and GeoJSON and VTK) was
+split into #142, #143, and #144.
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles),
 #112 (a domain meshed basin by basin in parallel; one mesh is faster, #110).

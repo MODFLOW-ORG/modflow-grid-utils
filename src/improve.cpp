@@ -695,15 +695,14 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             // vertices move at once with the same result in any order
             for (const auto & group : colors_of(result, fixed, around))
             {
-                std::vector<double> largest(thread_count(), 0.0);
+                std::vector<double> moves(group.size(), 0.0);
                 parallel_ranges(group.size(), ITEMS_PER_THREAD,
-                                [&](int thread, std::size_t first, std::size_t last)
+                                [&](int, std::size_t first, std::size_t last)
                                 {
                                     for (std::size_t i = first; i < last; i++)
-                                        largest[thread] =
-                                            std::max(largest[thread], move_vertex(group[i]));
+                                        moves[i] = move_vertex(group[i]);
                                 });
-                for (const double move : largest) largest_move = std::max(largest_move, move);
+                for (const double move : moves) largest_move = std::max(largest_move, move);
             }
         }
         else

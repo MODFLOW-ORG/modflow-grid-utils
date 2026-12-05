@@ -98,11 +98,11 @@ const char * triangle_utils_version(void);
    TRIANGLE_UTILS_VERSION macros of the header a caller was built with. */
 void triangle_utils_version_numbers(int * major, int * minor, int * patch);
 
-/* Set the threads that Voronoi smoothing uses, 0 for every core (the
+/* Set the threads that improving a mesh uses, 0 for every core (the
    default); the result does not depend on the number. */
 int triangle_utils_set_threads(int threads);
 
-/* The threads that Voronoi smoothing uses. */
+/* The threads that improving a mesh uses. */
 int triangle_utils_threads(void);
 
 /* Triangle's version, "1.6". */

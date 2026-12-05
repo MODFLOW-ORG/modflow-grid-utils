@@ -707,13 +707,13 @@ def version():
 
 
 def set_threads(threads):
-    """Set the threads that Voronoi smoothing uses, 0 for every core (the
+    """Set the threads that improving a mesh uses, 0 for every core (the
     default); the result does not depend on the number."""
     _check(_api().triangle_utils_set_threads(_int(threads, "threads")))
 
 
 def threads():
-    """The threads that Voronoi smoothing uses."""
+    """The threads that improving a mesh uses."""
     return _api().triangle_utils_threads()
 
 

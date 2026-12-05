@@ -61,7 +61,16 @@ void parallel_ranges(std::size_t count, std::size_t minimum_size,
             if (!failure) failure = std::current_exception();
         }
     };
-    for (int thread = 1; thread < threads; thread++) running.emplace_back(run, thread);
+    try
+    {
+        for (int thread = 1; thread < threads; thread++) running.emplace_back(run, thread);
+    }
+    catch (...)
+    {
+        // a thread that cannot start: join those that did before stopping
+        for (auto & thread : running) thread.join();
+        throw;
+    }
     run(0);
     for (auto & thread : running) thread.join();
     if (failure) std::rethrow_exception(failure);

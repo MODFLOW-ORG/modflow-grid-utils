@@ -428,14 +428,18 @@ TEST(Improve, VoronoiSmoothingMovesVerticesTowardTheirCellsCentroids)
 
 TEST(Improve, VoronoiSmoothingDoesNotDependOnTheThreads)
 {
-    // enough vertices that each color is split among the threads
+    // enough vertices that each color is split among the threads, with a
+    // well's ring and a segment across the domain
     Geometry geometry = polygon_geometry();
+    geometry.rings.push_back({{4.0, 4.0}, 0.5, 8, 2.0, 0.0, 3});
+    geometry.lines.push_back({{{1.0, 3.0}, {9.0, 2.5}}, 0.1, 5});
     MeshOptions mesh_options;
     mesh_options.maximum_area = 0.002;
     mesh_options.minimum_angle = 25.0;
     mesh_options.conforming_delaunay = true;
     const Mesh mesh = generate_mesh(geometry, mesh_options);
     ASSERT_GT(mesh.vertices.size(), 20000u);
+    ASSERT_EQ(mesh.fixed_vertices.size(), 1u);
 
     ImproveOptions options;
     options.smoothing = Smoothing::VORONOI;
@@ -454,6 +458,18 @@ TEST(Improve, VoronoiSmoothingDoesNotDependOnTheThreads)
         EXPECT_EQ(one.vertices[vertex].y, four.vertices[vertex].y);
     }
     EXPECT_EQ(one.triangles, four.triangles);
+    // and with the well's neighbors fixed too
+    options.fix_beside_fixed = true;
+    set_thread_count(1);
+    const Mesh kept_one = improve_mesh(mesh, options);
+    set_thread_count(4);
+    const Mesh kept_four = improve_mesh(mesh, options);
+    set_thread_count(0);
+    for (std::size_t vertex = 0; vertex < kept_one.vertices.size(); vertex++)
+    {
+        EXPECT_EQ(kept_one.vertices[vertex].x, kept_four.vertices[vertex].x);
+        EXPECT_EQ(kept_one.vertices[vertex].y, kept_four.vertices[vertex].y);
+    }
     EXPECT_LT(centroid_offsets(four).mean, centroid_offsets(mesh).mean);
     EXPECT_THROW(set_thread_count(-1), Error);
 }
