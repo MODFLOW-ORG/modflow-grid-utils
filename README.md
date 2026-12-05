@@ -137,9 +137,10 @@ edges, and the spacing of the divides' pieces, and gives each basin's
 geometry. `triangle_utils_basin_geometries_shared()`, or `None` for the
 divides in Python, takes the divides to be the runs of edges two basins
 share, from each junction or the outer boundary to the next. Each divide is
-placed as vertex pairs, as for a face line, and the cells along it, whose faces are the divide, are built in the lowest-numbered
-basin beside it: that basin's boundary runs along the pairs on
-the other basin's side, and the pairs on its own side are points inside it.
+placed as vertex pairs, as for a face line, and the cells along it, whose
+faces are the divide, are built in the lowest-numbered basin beside it: that
+basin's boundary runs along the pairs on the other basin's side, and the
+pairs on its own side are points inside it.
 `triangle_utils_geometry_add_geometry()` adds a basin's geometry to another
 geometry, and in Python each basin's features are added to its geometry
 directly. Each basin meshed without boundary points and conforming Delaunay,
