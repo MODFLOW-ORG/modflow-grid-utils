@@ -36,6 +36,7 @@
 #include "quality.hpp"
 #include "refine.hpp"
 #include "shapefile.hpp"
+#include "structured.hpp"
 #include "layer_grids.hpp"
 
 struct TriangleUtilsMesh
@@ -2064,6 +2065,59 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
                 weights[2 * i] = node.weights[0];
                 weights[2 * i + 1] = node.weights[1];
             }
+        });
+}
+
+int triangle_utils_grid_structured(int column_count, const double * delr, int row_count,
+                                   const double * delc, double x_origin, double y_origin, int parts,
+                                   TriangleUtilsGrid ** grid)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            *grid = nullptr;
+            if (column_count < 1 || row_count < 1)
+                throw ArgumentError(triangle_utils::message("the column and row counts are ",
+                                                            column_count, " and ", row_count,
+                                                            ", but each must be at least 1"));
+            check_pointer(delr, "column width");
+            check_pointer(delc, "row width");
+            if (parts != 1 && parts != 2 && parts != 4)
+                throw ArgumentError(
+                    triangle_utils::message("parts is ", parts, ", but it must be 1, 2, or 4"));
+            auto stored = std::make_unique<TriangleUtilsGrid>();
+            stored->grid = triangle_utils::structured_grid(
+                std::vector<double>(delr, delr + column_count),
+                std::vector<double>(delc, delc + row_count), x_origin, y_origin,
+                parts == 1   ? triangle_utils::RectangleParts::WHOLE
+                : parts == 2 ? triangle_utils::RectangleParts::TWO
+                             : triangle_utils::RectangleParts::FOUR);
+            *grid = stored.release();
+        });
+}
+
+int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const * grids,
+                               double tolerance, TriangleUtilsGrid ** merged)
+{
+    return call(
+        [&]
+        {
+            check_pointer(merged, "merged grid");
+            *merged = nullptr;
+            if (grid_count < 1)
+                throw ArgumentError(
+                    triangle_utils::message("the grid count is ", grid_count, ", not positive"));
+            check_pointer(grids, "grids");
+            std::vector<triangle_utils::Grid> pieces;
+            for (int i = 0; i < grid_count; i++)
+            {
+                check_pointer(grids[i], "grid");
+                pieces.push_back(grids[i]->grid);
+            }
+            auto stored = std::make_unique<TriangleUtilsGrid>();
+            stored->grid = triangle_utils::merge_grids(pieces, tolerance);
+            *merged = stored.release();
         });
 }
 

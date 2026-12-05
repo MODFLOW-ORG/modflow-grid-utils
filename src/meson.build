@@ -51,6 +51,7 @@ core_lib = static_library(
   'refine.cpp',
   'run_triangle.cpp',
   'shapefile.cpp',
+  'structured.cpp',
   dependencies: triangle_dep,
   link_with: shapelib_lib,
 )

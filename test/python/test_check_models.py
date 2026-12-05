@@ -17,7 +17,8 @@ Cases:
                          middle, or of Voronoi grids, with a head linear in z
                          too, in DISU, with vertical ghost nodes, and with the
                          second layer pinched out to pass flow through, in
-                         MODFLOW 6.
+                         MODFLOW 6; and rectangles merged with finer triangles
+                         give it with ghost nodes, in MODFLOW 6.
   - test_xt3d          : with XT3D, the triangles on centroids are closer to
                          the exact head than without correction, in DISV and
                          DISU.

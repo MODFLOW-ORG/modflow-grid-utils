@@ -211,6 +211,15 @@ vertices, such as elevations, to the cell centers. In Python,
 `layer_grid()` returns them with the arguments of FloPy's DISV and DISU
 packages, and the layers' `with_elevations()` gives them with new
 elevations.
+`triangle_utils_grid_structured()`, `structured_grid()` in Python, gives the
+rectangles of DIS row and column widths, numbered from the top row, or each
+rectangle divided into 2 or 4 triangles; `triangle_utils_grids_merge()`,
+`merge_grids()`, joins several grids' cells into one, keeping their centers:
+vertices within a tolerance become one, and a vertex on another cell's side
+becomes its corner, so the cells share faces, as a structured grid with a
+finer grid of triangles in a hole in it does; the rectangles and the finer
+cells need ghost nodes or XT3D. A Voronoi grid's boundary cells are centered
+on its boundary, so a Voronoi grid cannot fill such a hole as it is.
 Each layer can have its own grid, triangles over triangles or Voronoi over
 Voronoi: `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
 and `disu -s` split the grid's triangles into four at their edges' midpoints

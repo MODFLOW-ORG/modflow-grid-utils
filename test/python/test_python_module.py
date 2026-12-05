@@ -97,6 +97,11 @@ Cases:
                          passes flow through; mixing kinds, levels on a
                          Voronoi cell, and values of the wrong size raise
                          errors.
+  - test_structured_and_merged : a structured grid's rectangles and triangles
+                         tile it, numbered from the top row; a hole selected
+                         out of it, filled with a finer grid and merged, gives
+                         connected cells, the rectangles taking the finer
+                         grid's corners on their sides.
   - test_layers        : elevations at the mesh's vertices give each cell's
                          value; top, botm, and idomain are taken as numbers,
                          values for each layer, or values for each cell, and
@@ -719,7 +724,36 @@ def test_split_layers():
         tu.split_layers(grid, [levels, levels], 1.0, [0.5, np.zeros(count)])
 
 
-def test_layers():
+def test_structured_and_merged():
+    grid = tu.structured_grid([1.0, 2.0, 1.0], [2.0, 1.0], x_origin=5.0, y_origin=1.0)
+    assert len(grid.cells) == 6
+    np.testing.assert_allclose(grid.centers[0], [5.5, 3.0])
+    np.testing.assert_array_equal(grid.sources, np.arange(6))
+    for parts in (2, 4):
+        triangles = tu.structured_grid([1.0, 2.0, 1.0], [2.0, 1.0], parts=parts)
+        assert len(triangles.cells) == 6 * parts
+        np.testing.assert_array_equal(triangles.sources, np.repeat(np.arange(6), parts))
+    with pytest.raises(tu.Error, match="parts is 3"):
+        tu.structured_grid([1.0], [1.0], parts=3)
+    with pytest.raises(tu.Error, match="width"):
+        tu.structured_grid([1.0, -1.0], [1.0])
+
+    # a 4 by 4 grid with its middle 2 by 2 filled by 4 by 4 finer squares
+    coarse = tu.structured_grid([1.0] * 4, [1.0] * 4)
+    inside = np.all((coarse.centers > 1.0) & (coarse.centers < 3.0), axis=1)
+    fine = tu.structured_grid([0.5] * 4, [0.5] * 4, x_origin=1.0, y_origin=1.0)
+    merged = tu.merge_grids([coarse.select(~inside), fine])
+    assert len(merged.cells) == 12 + 16
+    np.testing.assert_array_equal(
+        merged.sources, np.r_[np.arange(12), 12 + np.arange(16)]
+    )
+    # each coarse cell beside the hole takes the fine corner on its side
+    assert sorted({len(cell) for cell in merged.cells}) == [4, 5]
+    connections = tu.connect_cells(merged)
+    # 12 faces among the coarse cells, 24 among the fine, and 2 between each
+    # of the 8 coarse cells beside the hole and the fine cells
+    assert len(connections.cells) // 2 == 12 + 24 + 16
+
     mesh = tu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )

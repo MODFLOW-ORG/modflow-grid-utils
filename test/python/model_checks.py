@@ -336,7 +336,7 @@ class Case:
     def expected(self):
         """Whether the case gives the "exact" head, "misses" it, or is
         "approximate", as XT3D is next to the fixed heads."""
-        if self.kind in ("centroid", "split", "voronoi-layers") and (
+        if self.kind in ("centroid", "split", "voronoi-layers", "merged") and (
             self.correction == "none"
         ):
             return "misses"
@@ -348,23 +348,34 @@ class Case:
 def cases():
     """Every case; XT3D is MODFLOW 6's, layers with their own grids are DISU
     only, and a layer pinched out everywhere runs in MODFLOW 6 only."""
-    return [
-        Case(kind, geometry, correction, program, discretization)
-        for kind, corrections in GRIDS.items()
-        for geometry in GEOMETRIES
-        for correction in corrections
-        for program, discretization in PROGRAMS
-        if not (correction == "xt3d" and program != "mf6")
-    ] + [
-        Case(kind, geometry, correction, program, "disu")
-        for kind in ("split", "voronoi-layers")
-        for geometry in ("plain", "pinched")
-        for correction in ("none", "gnc")
-        for program, discretization in PROGRAMS
-        # MODFLOW-USG needs an active cell in every layer, which a layer
-        # pinched out everywhere has not
-        if discretization == "disu" and not (geometry == "pinched" and program != "mf6")
-    ]
+    return (
+        [
+            Case(kind, geometry, correction, program, discretization)
+            for kind, corrections in GRIDS.items()
+            for geometry in GEOMETRIES
+            for correction in corrections
+            for program, discretization in PROGRAMS
+            if not (correction == "xt3d" and program != "mf6")
+        ]
+        + [
+            # rectangles merged with finer triangles, in MODFLOW 6 from the
+            # Python module's arrays
+            Case("merged", "plain", correction, "mf6", discretization)
+            for correction in ("none", "gnc", "xt3d")
+            for discretization in ("disv", "disu")
+        ]
+        + [
+            Case(kind, geometry, correction, program, "disu")
+            for kind in ("split", "voronoi-layers")
+            for geometry in ("plain", "pinched")
+            for correction in ("none", "gnc")
+            for program, discretization in PROGRAMS
+            # MODFLOW-USG needs an active cell in every layer, which a layer
+            # pinched out everywhere has not
+            if discretization == "disu"
+            and not (geometry == "pinched" and program != "mf6")
+        ]
+    )
 
 
 # the bottoms of the split layers' four layers, the top of the first, and
@@ -597,10 +608,47 @@ def run_split(case, workspace):
     return Result(np.abs(head[free] - exact[free]).max(), np.nan, seconds, node_count)
 
 
+def merged_case_grid():
+    """The square as rectangles of side 1, with the triangles of a finer mesh
+    centered on their centroids in a hole in its middle, merged."""
+    columns = round(SIDE)
+    structured = tu.structured_grid([1.0] * columns, [1.0] * columns)
+    inside = np.all((structured.centers > 3.0) & (structured.centers < 7.0), axis=1)
+    geometry = tu.Geometry()
+    geometry.add_polygon([(3, 3), (7, 3), (7, 7), (3, 7)], spacing=0.5, marker=OUTER)
+    patch = tu.generate(geometry, maximum_area=0.1, minimum_angle=28)
+    return tu.merge_grids(
+        [structured.select(~inside), tu.triangle_grid(patch, "centroid")]
+    )
+
+
+def side_cells(grid):
+    """The cells with a side on the square's sides."""
+    return np.array(
+        [
+            cell
+            for cell, corners in enumerate(grid.cells)
+            if any(
+                np.count_nonzero(grid.vertices[corners][:, i] == side) >= 2
+                for i in (0, 1)
+                for side in (0.0, SIDE)
+            )
+        ]
+    )
+
+
 def run_case(case, workspace):
     """The result of a case, run in workspace."""
     if case.kind in ("split", "voronoi-layers"):
         return run_split(case, workspace)
+    if case.kind == "merged":
+        grid = merged_case_grid()
+        layers = tu.layer_grid(grid, 1.0, [0.0])
+        result = run_mf6(
+            workspace, layers, side_cells(grid), case.discretization, case.correction
+        )
+        result.cell_count = len(grid.cells)
+        return result
     geometry = "" if case.geometry == "plain" else case.geometry
     mesh, grid = build_grid(case.kind, geometry)
     layers = tu.layer_grid(grid, 1.0, [0.0])

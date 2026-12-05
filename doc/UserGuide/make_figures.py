@@ -182,6 +182,7 @@ EXCERPTS = {
     "lloyd": ("valley.py", "smoothed = tu.improve(", "smoothed_grid ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
+    "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),
     "hybridghostnodes": (
@@ -1053,6 +1054,7 @@ GALLERY_PANELS = {
     "H": ("face_joined_grid", "Basins joined, on faces"),
     "I": ("split_cells", "Split around the well"),
     "J": ("field_grid", "Refined by drawdown"),
+    "K": ("merged_grid", "Structured, merged"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1082,7 +1084,7 @@ def gallery_figure():
     extent."""
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"], ["J", "key", "key"]],
+            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"], ["J", "K", "key"]],
             figsize=(7.0, 9.3),
             layout="constrained",
         )
@@ -1124,7 +1126,7 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "HIJ":
+            if letter in "IJK":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
@@ -1152,7 +1154,7 @@ def gallery_figure():
             handles=handles,
             labels=[h.get_label() for h in handles],
             loc="center",
-            ncols=2,
+            ncols=1,
             title="EXPLANATION",
             frameon=False,
         )
@@ -1172,6 +1174,66 @@ def gallery_figure():
 # the side of the close-ups of the split layers, centered on the well, in
 # meters
 SPLIT_WINDOW = 240.0
+
+
+# the side of the close-up of the merged grid, centered on the well, in
+# meters, and the colors of its rectangles and triangles
+MERGED_WINDOW = 160.0
+MERGED_COLORS = ("#c6dbef", "#fdd0a2")
+
+
+def merged_figure():
+    """The gallery's structured rectangles merged with the triangles of a
+    finer mesh around the well, near the well, and the ghost nodes the
+    merged grid needs."""
+    grid = gallery.merged_grid
+    rectangles = int(np.count_nonzero(~gallery.in_patch))
+    is_triangle = grid.sources >= rectangles
+    layers = tu.layer_grid(grid, 1.0, [0.0])
+    ghost_nodes = layers.ghost_nodes()
+    with styles.USGSMap():
+        fig, ax = plt.subplots(figsize=(4.0, 4.2), layout="constrained")
+        ax.add_collection(
+            PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                facecolors=[MERGED_COLORS[int(t)] for t in is_triangle],
+                edgecolors="0.35",
+                linewidths=0.4,
+            )
+        )
+        corners = np.unique(np.concatenate(grid.cells[:rectangles]))
+        ax.plot(*grid.vertices[corners].T, marker=".", color="0.2", ms=1.5, ls="none")
+        ax.plot(*gallery.WELL, marker="o", color="black", ms=3.0, ls="none")
+        zoom(ax, (*gallery.WELL, MERGED_WINDOW))
+        ax.set_aspect("equal")
+        styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=ax, label="y, in meters")
+        handles = [
+            Patch(facecolor=MERGED_COLORS[0], edgecolor="0.35", label="Rectangle"),
+            Patch(facecolor=MERGED_COLORS[1], edgecolor="0.35", label="Triangle"),
+            plt.Line2D(
+                [],
+                [],
+                color="0.2",
+                marker=".",
+                ms=3,
+                ls="none",
+                label="Rectangle corner",
+            ),
+            well_handle(),
+        ]
+        explanation(fig, handles, columns=2)
+        save(fig, "merged_grid.pdf")
+        plt.close(fig)
+    return {
+        "mergedrectangles": f"{rectangles:,}",
+        "mergedtriangles": f"{int(is_triangle.sum()):,}",
+        "mergedspacing": f"{gallery.STRUCTURED_SPACING:g}",
+        "mergedpatchspacing": f"{gallery.PATCH_SPACING:g}",
+        "mergedlargest": max(len(cell) for cell in grid.cells),
+        "mergedghostnodes": f"{len(ghost_nodes.weights):,}",
+        "mergedwindow": f"{0.5 * MERGED_WINDOW:g}",
+    }
 
 
 def split_layers_figure():
@@ -2323,6 +2385,7 @@ def main():
     joined = join_figure()
     galleried = gallery_figure()
     split_values = split_layers_figure()
+    merged_values = merged_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     quality_figure(windows)
@@ -2360,6 +2423,7 @@ def main():
 
     # the values the text quotes, so they always match the figures
     values = {
+        **merged_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",
         **{

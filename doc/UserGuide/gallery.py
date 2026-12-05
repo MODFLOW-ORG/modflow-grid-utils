@@ -3,7 +3,8 @@
 A square is divided into three basins by divides that meet at a junction,
 with a pumping well in the northwest basin, a fault in the southwest basin,
 and a stream in the east basin; three layers of it are split, or refined as
-Voronoi grids, around the well.
+Voronoi grids, around the well, and its structured rectangles are merged with
+a finer grid around the well.
 """
 
 import numpy as np
@@ -41,6 +42,14 @@ HYBRID_DISTANCE = 20.0
 # triangle that refining makes, in square meters
 DRAWDOWN_CHANGE = 0.15
 FIELD_SMALLEST_AREA = 10.0
+# the side of the structured rectangles, in meters, the patch around the well
+# a finer grid fills, its lower left and upper right corners on the
+# rectangles' lines, in meters, the spacing of points on its sides, in
+# meters, and its largest triangle, in square meters
+STRUCTURED_SPACING = 20.0
+PATCH = ((40.0, 260.0), (120.0, 340.0))
+PATCH_SPACING = 10.0
+PATCH_AREA = 30.0
 # the distances from the well within which the lowest of three layers is
 # split twice and once, and the top and the bottom of each layer, in meters
 SPLIT_INNER = 40.0
@@ -310,3 +319,31 @@ field_mesh = tu.refine_by_field(
     conforming_delaunay=True,
 )
 field_grid = tu.voronoi(field_mesh)
+
+# the square as structured rectangles, with a hole around the well that the
+# triangles of a finer mesh fill, centered on their centroids, merged into
+# one grid
+columns = round(SIDE / STRUCTURED_SPACING)
+structured = tu.structured_grid(
+    [STRUCTURED_SPACING] * columns, [STRUCTURED_SPACING] * columns
+)
+(x0, y0), (x1, y1) = PATCH
+in_patch = np.all(
+    (structured.centers > (x0, y0)) & (structured.centers < (x1, y1)), axis=1
+)
+patch_geometry = tu.Geometry()
+patch_geometry.add_polygon(
+    [(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+    spacing=PATCH_SPACING,
+    marker=BOUNDARY_MARKER,
+)
+patch_geometry.add_points([WELL])
+patch_mesh = tu.generate(
+    patch_geometry,
+    maximum_area=PATCH_AREA,
+    minimum_angle=MINIMUM_ANGLE,
+    conforming_delaunay=True,
+)
+merged_grid = tu.merge_grids(
+    [structured.select(~in_patch), tu.triangle_grid(patch_mesh, "centroid")]
+)
