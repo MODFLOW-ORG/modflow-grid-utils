@@ -667,6 +667,24 @@ std::vector<triangle_utils::Chain> copy_chains(int count, const int * offsets,
 
 } // namespace
 
+namespace
+{
+
+// Hand each basin's geometry to the caller.
+void return_geometries(std::vector<triangle_utils::Geometry> results,
+                       TriangleUtilsGeometry ** geometries)
+{
+    std::vector<std::unique_ptr<TriangleUtilsGeometry>> handles;
+    for (auto & result : results)
+    {
+        handles.push_back(std::make_unique<TriangleUtilsGeometry>());
+        handles.back()->geometry = std::move(result);
+    }
+    for (std::size_t i = 0; i < handles.size(); i++) geometries[i] = handles[i].release();
+}
+
+} // namespace
+
 int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
                                     const double * basin_xy, const int * basin_markers,
                                     int divide_count, const int * divide_offsets,
@@ -690,14 +708,30 @@ int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
             if (divide_count > 0) check_pointer(divide_spacings, "divide spacing");
             for (int i = 0; i < divide_count; i++)
                 divides[static_cast<std::size_t>(i)].spacing = divide_spacings[i];
-            auto results = triangle_utils::basin_geometries(basins, divides);
-            std::vector<std::unique_ptr<TriangleUtilsGeometry>> handles;
-            for (auto & result : results)
+            return_geometries(triangle_utils::basin_geometries(basins, divides), geometries);
+        });
+}
+
+int triangle_utils_basin_geometries_shared(int basin_count, const int * basin_offsets,
+                                           const double * basin_xy, const int * basin_markers,
+                                           double spacing, TriangleUtilsGeometry ** geometries)
+{
+    return call(
+        [&]
+        {
+            check_count(basin_count, "basin");
+            if (basin_count > 0)
             {
-                handles.push_back(std::make_unique<TriangleUtilsGeometry>());
-                handles.back()->geometry = std::move(result);
+                check_pointer(geometries, "geometries");
+                std::fill(geometries, geometries + basin_count, nullptr);
             }
-            for (std::size_t i = 0; i < handles.size(); i++) geometries[i] = handles[i].release();
+            auto basins = copy_chains(basin_count, basin_offsets, basin_xy, "basin");
+            if (basin_count > 0) check_pointer(basin_markers, "basin marker");
+            for (int i = 0; i < basin_count; i++)
+                basins[static_cast<std::size_t>(i)].marker = basin_markers[i];
+            return_geometries(triangle_utils::basin_geometries(
+                                  basins, triangle_utils::shared_divides(basins, spacing)),
+                              geometries);
         });
 }
 

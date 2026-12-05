@@ -255,12 +255,12 @@ basin_meshes, joined, settled, rounds = join_basins(divides)
 joined_grid = tu.voronoi(joined)
 
 # the basins joined with the divides on cell faces: each basin's geometry
-# from the basins, which share the divides' points, meshed without adding
-# points on its boundary
+# from the basins, which share the divides' points, with the divides the
+# edges they share (None), meshed without adding points on its boundary
 basin_rings = rings([densify(*divide) for divide in DIVIDES])
 face_basins = tu.basin_geometries(
     basin_rings,
-    DIVIDES,
+    None,
     SPACING,
     markers=[BOUNDARY_MARKER] * len(basin_rings),
 )

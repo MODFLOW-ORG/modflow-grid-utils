@@ -76,7 +76,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   to and from Triangle's `triangulateio`, `TriangleOutput`, which frees
   Triangle's output, and the property checks), `geometry.hpp` and `.cpp`
   (meshes polygons, holes, regions, points, lines, and rings), `basins.hpp`
-  and `.cpp` (the geometry of basins joined with their divides on cell faces),
+  and `.cpp` (the geometry of basins joined with their divides on cell faces,
+  and the divides from the edges basins share),
   `refine.hpp` and `.cpp` (refines by area and angle), `improve.hpp` and
   `.cpp` (moves vertices and flips edges), `grid.hpp` and `.cpp` (Voronoi,
   triangle, and hybrid grids for DISV), `features.hpp` and `.cpp` (the cells

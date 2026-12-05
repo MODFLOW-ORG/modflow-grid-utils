@@ -94,7 +94,9 @@ Cases:
                          themselves; a null or negative argument, or offsets
                          that decrease or start above 0, is an invalid
                          argument, and no divide or one that does not split
-                         the basins an error, with every handle NULL.
+                         the basins an error, with every handle NULL; the
+                         divide derived from the shared edge gives two
+                         handles, and a spacing of 0 is an error.
   - test_mesh_generate_flags : meshing flags 3 are accepted, and 4 and -1 are
                          invalid arguments with the mesh NULL.
   - test_join          : two triangles sharing an edge join into a mesh of
@@ -1828,6 +1830,22 @@ def test_basin_geometries(library):
         assert not any(handles)
     status = library.triangle_utils_basin_geometries(
         2, offsets, points, markers, 1, divide_offsets, divide_points, spacings, None
+    )
+    assert status == INVALID_ARGUMENT
+    # the divide derived from the edge the squares share
+    for spacing, expected in ((2.0, OK), (0.0, ERROR)):
+        handles = (GEOMETRY_POINTER * 2)()
+        status = library.triangle_utils_basin_geometries_shared(
+            2, offsets, points, markers, spacing, handles
+        )
+        try:
+            assert status == expected
+            assert all(handles) == (expected == OK)
+        finally:
+            for handle in handles:
+                library.triangle_utils_geometry_free(handle)
+    status = library.triangle_utils_basin_geometries_shared(
+        2, None, points, markers, 2.0, (GEOMETRY_POINTER * 2)()
     )
     assert status == INVALID_ARGUMENT
 

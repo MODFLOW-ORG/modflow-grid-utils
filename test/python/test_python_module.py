@@ -9,7 +9,9 @@ Cases:
                          a square's split boundary, and with them it does.
   - test_basin_geometries : three basins of a square, meshed from their
                          geometries without boundary points and joined, have
-                         the junction and the divides' ends as cell corners;
+                         the junction and the divides' ends as cell corners,
+                         and the divides derived from the shared edges give
+                         the same vertices;
                          a basin a divide does not bound is an error.
   - test_join          : two boxes meshed with the same seam vertices join
                          into one mesh with each seam vertex once and a
@@ -1245,9 +1247,26 @@ def test_basin_geometries():
         )
         for geometry in geometries
     ]
-    corners = tu.voronoi(tu.join(meshes)).vertices
+    joined = tu.join(meshes)
+    corners = tu.voronoi(joined).vertices
     for point in [(150, 150), (150, 300), (0, 150), (150, 0)]:
         assert np.hypot(*(corners - point).T).min() < 1e-9
+    # the divides derived from the edges the basins share give the same vertices
+    derived = tu.join(
+        [
+            tu.generate(
+                geometry,
+                maximum_area=0.64 * spacing**2,
+                minimum_angle=28.0,
+                conforming_delaunay=True,
+                boundary_points=False,
+            )
+            for geometry in tu.basin_geometries(
+                basins, None, spacing, markers=[1, 2, 3]
+            )
+        ]
+    )
+    assert sorted(map(tuple, derived.vertices)) == sorted(map(tuple, joined.vertices))
     with pytest.raises(tu.Error, match="basin 1 has no part"):
         tu.basin_geometries(
             [
