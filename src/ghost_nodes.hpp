@@ -41,12 +41,9 @@ struct GhostNodes
 GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                              const Layers & layers);
 
-// The ghost nodes of layers with their own grids, cells numbered as layer
-// cells: those of each layer's horizontal connections, and for each vertical
-// connection between active cells whose centers are apart, one in the larger
-// cell below or above the smaller cell's center, its head interpolated from the larger
-// cell's and two active cells sharing a corner with it in its layer. Throws
-// Error if the connections do not match the layers.
+// The ghost nodes of layers with their own grids, horizontal and vertical.
+// A vertical one is in the larger cell at the other's center, or the other
+// way where the larger cannot interpolate it.
 GhostNodes layer_grids_ghost_nodes(const LayerGrids & layers,
                                    const std::vector<Connections> & connections);
 

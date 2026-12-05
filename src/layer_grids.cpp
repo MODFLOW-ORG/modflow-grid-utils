@@ -418,9 +418,9 @@ std::vector<Overlap> clipped_overlaps(const LayerGrids & layers)
         const int columns = std::max(1, static_cast<int>(std::ceil((all.x1 - all.x0) / size)));
         const int rows = std::max(1, static_cast<int>(std::ceil((all.y1 - all.y0) / size)));
         const auto column = [&](double x)
-        { return std::clamp(static_cast<int>((x - all.x0) / size), 0, columns - 1); };
+        { return static_cast<int>(std::clamp((x - all.x0) / size, 0.0, columns - 1.0)); };
         const auto row = [&](double y)
-        { return std::clamp(static_cast<int>((y - all.y0) / size), 0, rows - 1); };
+        { return static_cast<int>(std::clamp((y - all.y0) / size, 0.0, rows - 1.0)); };
         std::vector<std::vector<int>> buckets(static_cast<std::size_t>(columns) * rows);
         for (std::size_t cell = 0; cell < boxes.size(); cell++)
             for (int j = row(boxes[cell].y0); j <= row(boxes[cell].y1); j++)

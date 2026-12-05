@@ -1983,8 +1983,9 @@ def split_grid(grid, levels):
     at its edges' midpoints each time, so every part lies inside one cell of
     a grid split fewer times; a cell beside a split one takes the midpoints
     on its sides as corners, and a part is centered on its centroid. An
-    error if a level is negative or over 16, or a cell with a level above 0
-    is not a triangle. levels is a number for every cell or one for each."""
+    error if a level is negative or over 16, the grid would have over 1e7
+    cells, or a cell with a level above 0 is not a triangle. levels is a
+    number for every cell or one for each."""
     levels = _integers(levels, "levels")
     if levels.ndim == 0:
         levels = np.full(len(grid.cells), levels)

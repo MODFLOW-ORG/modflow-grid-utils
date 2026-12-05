@@ -264,7 +264,7 @@ through that area, and a bottom file of one value for each vertex is of
 that layer's mesh; <base> names the output. With -n, the
 ghost nodes include one for each vertical connection between cells whose
 centers are apart, in the larger cell above or below the smaller one's
-center.
+center, or the other way where the larger cannot interpolate it.
 
 The MODFLOW 6 file has each node's cell in its VERTICES and CELL2D blocks.
 The MODFLOW-USG file, which MODFLOW-USG-Transport also reads, has one

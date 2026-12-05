@@ -89,10 +89,8 @@ LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<dou
 // The overlaps of layers, as LayerGrids holds them.
 std::vector<Overlap> layer_overlaps(const LayerGrids & layers);
 
-// The DISU data of layers with their own grids, with the connections of each layer's grid:
-// a node connects to the active cells beside it and to the active cells of
-// the layers above and below that overlap it, with the overlap's area as
-// HWVA and half of each node's thickness as CL12.
+// The DISU data of layers with their own grids, with each layer's
+// connections; a vertical one's HWVA is the area its cells share.
 Disu layer_grids_disu(const LayerGrids & layers, const std::vector<Connections> & connections);
 
 } // namespace triangle_utils

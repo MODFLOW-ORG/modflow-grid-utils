@@ -800,9 +800,9 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
    at its edges' midpoints each time, so every part lies inside one cell of
    a grid split fewer times; a cell beside a split one takes the midpoints
    on its sides as corners. A part is centered on its centroid; a cell not
-   split keeps its center. An error if a level is negative or over 16, or a
-   cell with a level above 0 is not a triangle. *result is NULL after a
-   failure. */
+   split keeps its center. An error if a level is negative or over 16, the
+   grid would have over 1e7 cells, or a cell with a level above 0 is not a
+   triangle. *result is NULL after a failure. */
 int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, const int * levels,
                               TriangleUtilsGrid ** result);
 
@@ -884,7 +884,8 @@ int triangle_utils_layer_grids_disu_connections(const TriangleUtilsLayerGrids * 
    finds them in each layer, and one for each vertical connection between
    active cells whose centers are apart, in the larger cell below or above
    the smaller cell's center, its head interpolated from the larger cell's
-   and two active cells sharing a corner with it in its layer. */
+   and two active cells near it in its layer, or the other way where the
+   larger cell cannot interpolate it. */
 int triangle_utils_layer_grids_ghost_node_count(const TriangleUtilsLayerGrids * layers,
                                                 int * ghost_node_count, int * left_out);
 
