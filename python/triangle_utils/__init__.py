@@ -1016,10 +1016,10 @@ def feature_vertices(mesh, markers, distance=0.0):
     return np.flatnonzero(found).astype(np.intc)
 
 
-def _grid_handle(grid):
-    """A grid handle with the grid's vertices, cells, centers, attributes,
-    and which cells are around a vertex; free it with
-    triangle_utils_grid_free."""
+def _grid_handle(grid, with_attributes=False):
+    """A grid handle with the grid's vertices, cells, centers, and which
+    cells are around a vertex, and its attributes if with_attributes, as
+    merging keeps them; free it with triangle_utils_grid_free."""
     vertices = _rows(grid.vertices, 2, "vertices", np.float64)
     centers = _rows(grid.centers, 2, "centers", np.float64)
     if isinstance(grid.cells, Cells):
@@ -1057,7 +1057,7 @@ def _grid_handle(grid):
         if status != OK:
             _api().triangle_utils_grid_free(handle)
             _check(status)
-    attributes = getattr(grid, "attributes", None)
+    attributes = getattr(grid, "attributes", None) if with_attributes else None
     if attributes is not None and np.ndim(attributes) == 2 and np.shape(attributes)[1]:
         values, value_pointer = _doubles(attributes)
         status = _api().triangle_utils_grid_set_attributes(
@@ -2414,8 +2414,12 @@ def structured_grid(delr, delc, x_origin=0.0, y_origin=0.0, parts=1):
     for each rectangle as a cell, or 2 or 4 for its triangles, split by the
     diagonal from its upper left corner or around its center. A cell's
     source is its rectangle."""
-    delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
-    delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))
+    delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
+    delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
+    if delr.ndim != 1 or delc.ndim != 1:
+        raise ValueError("delr and delc must each be a number or one value for each")
+    delr, delr_pointer = _doubles(delr)
+    delc, delc_pointer = _doubles(delc)
     api = _api()
     handle = GRID_POINTER()
     _check(
@@ -2447,7 +2451,7 @@ def merge_grids(grids, tolerance=0.0):
     handles = []
     try:
         for grid in grids:
-            handles.append(_grid_handle(grid))
+            handles.append(_grid_handle(grid, with_attributes=True))
         array = (GRID_POINTER * len(handles))(*handles)
         merged = GRID_POINTER()
         _check(

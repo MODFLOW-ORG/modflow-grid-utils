@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <unordered_map>
 #include <utility>
@@ -53,13 +54,7 @@ class Buckets
 public:
     explicit Buckets(double size) : size_(size) {}
 
-    void add(const Point & p, int index)
-    {
-        auto & bucket = buckets_[key(cell(p.x), cell(p.y))];
-        bucket.i = cell(p.x);
-        bucket.j = cell(p.y);
-        bucket.indices.push_back(index);
-    }
+    void add(const Point & p, int index) { buckets_[{cell(p.x), cell(p.y)}].push_back(index); }
 
     // The indices in the buckets a box touches.
     template <typename F> void near(double x0, double y0, double x1, double y1, F && visit) const
@@ -70,36 +65,35 @@ public:
         if (static_cast<double>(i1 - i0 + 1) * static_cast<double>(j1 - j0 + 1) >
             static_cast<double>(buckets_.size()))
         {
-            for (const auto & [unused, bucket] : buckets_)
-                if (bucket.i >= i0 && bucket.i <= i1 && bucket.j >= j0 && bucket.j <= j1)
-                    for (const int index : bucket.indices) visit(index);
+            for (const auto & [key, indices] : buckets_)
+                if (key.first >= i0 && key.first <= i1 && key.second >= j0 && key.second <= j1)
+                    for (const int index : indices) visit(index);
             return;
         }
         for (std::int64_t i = i0; i <= i1; i++)
             for (std::int64_t j = j0; j <= j1; j++)
             {
-                const auto found = buckets_.find(key(i, j));
+                const auto found = buckets_.find({i, j});
                 if (found == buckets_.end()) continue;
-                for (const int index : found->second.indices) visit(index);
+                for (const int index : found->second) visit(index);
             }
     }
 
 private:
-    std::int64_t cell(double v) const { return static_cast<std::int64_t>(std::floor(v / size_)); }
-    static std::uint64_t key(std::int64_t i, std::int64_t j)
+    using Key = std::pair<std::int64_t, std::int64_t>;
+    struct Hash
     {
-        return (static_cast<std::uint64_t>(i) << 32) ^ static_cast<std::uint64_t>(j & 0xffffffff);
-    }
-
-    struct Bucket
-    {
-        std::int64_t i = 0;
-        std::int64_t j = 0;
-        std::vector<int> indices;
+        std::size_t operator()(const Key & key) const
+        {
+            // the two indices mixed, so no two buckets share an entry
+            return std::hash<std::int64_t>()(key.first) ^
+                   (std::hash<std::int64_t>()(key.second) * 0x9e3779b97f4a7c15ULL);
+        }
     };
+    std::int64_t cell(double v) const { return static_cast<std::int64_t>(std::floor(v / size_)); }
 
     double size_;
-    std::unordered_map<std::uint64_t, Bucket> buckets_;
+    std::unordered_map<Key, std::vector<int>, Hash> buckets_;
 };
 
 } // namespace
@@ -172,6 +166,11 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
     for (const Grid & grid : grids)
     {
         check_grid(grid);
+        if (grid.attributes.size() !=
+            grid.cells.size() * static_cast<std::size_t>(std::max(grid.attribute_count, 0)))
+            throw Error(message("a grid has ", grid.attributes.size(), " attributes, not ",
+                                grid.attribute_count, " for each of ", grid.cells.size(),
+                                " cells"));
         cell_count += grid.cells.size();
         for (const Point & p : grid.vertices)
             extent = std::max({extent, std::abs(p.x), std::abs(p.y)});

@@ -737,6 +737,8 @@ def test_structured_and_merged():
         tu.structured_grid([1.0], [1.0], parts=3)
     with pytest.raises(tu.Error, match="width"):
         tu.structured_grid([1.0, -1.0], [1.0])
+    with pytest.raises(ValueError, match="delr and delc"):
+        tu.structured_grid([[1.0, 2.0]], [1.0])
 
     # a 4 by 4 grid with its middle 2 by 2 filled by 4 by 4 finer squares
     coarse = tu.structured_grid([1.0] * 4, [1.0] * 4)
@@ -764,6 +766,8 @@ def test_structured_and_merged():
         coarse.select(np.ones(3, bool))
     assert len(coarse.select(0).cells) == 1
 
+
+def test_layers():
     mesh = tu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )

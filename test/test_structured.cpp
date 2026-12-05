@@ -135,4 +135,7 @@ TEST(Structured, AttributesAreKeptWhereEveryGridHasAsMany)
     const Grid fewer = merge_grids({left, right}, 0.0);
     EXPECT_EQ(fewer.attribute_count, 0);
     EXPECT_TRUE(fewer.attributes.empty());
+    // a count its attributes do not fill is an error
+    right.attribute_count = 2;
+    EXPECT_THROW(merge_grids({left, right}, 0.0), Error);
 }
