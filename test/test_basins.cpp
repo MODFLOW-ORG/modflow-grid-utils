@@ -7,7 +7,8 @@
 // that does not split the basins, a basin without a part of its own, a basin
 // one spacing wide, basins that overlap, and too few basins are errors. The
 // divides derived from the edges basins share run from the junction to the
-// boundary; an edge in three basins and a basin inside another are errors.
+// boundary, in either direction of a ring, and split where the basins beside
+// them change; an edge in three basins and a basin inside another are errors.
 
 #include <algorithm>
 #include <cmath>
@@ -228,8 +229,8 @@ TEST(Basins, Errors)
 
 TEST(Basins, SharedDivides)
 {
-    // the three basins of ThreeBasinsMeetAtAJunction, one closed and one with
-    // with a point on the left divide, given twice in the other
+    // the three basins of ThreeBasinsMeetAtAJunction, the first closed and
+    // with a point on the left divide, which the second gives twice
     const std::vector<Chain> basins = {
         {{{0, 150}, {75, 150}, {150, 150}, {150, 300}, {0, 300}, {0, 150}}, 0.0, 1},
         {{{0, 0}, {150, 0}, {150, 150}, {75, 150}, {75, 150}, {0, 150}}, 0.0, 2},
@@ -263,6 +264,19 @@ TEST(Basins, SharedDivides)
     const auto split = shared_divides(halves, 5.0);
     ASSERT_EQ(split.size(), 1u);
     EXPECT_EQ(split[0].points.size(), 3u);
+    // the same with the second basin clockwise
+    auto clockwise = halves;
+    std::reverse(clockwise[1].points.begin(), clockwise[1].points.end());
+    EXPECT_EQ(shared_divides(clockwise, 5.0).size(), 1u);
+
+    // two basins on a third that touch only where the boundary pinches
+    // between them: the third's edges with each are two divides
+    const std::vector<Chain> pinched = {
+        {{{0, 0}, {200, 0}, {200, 50}, {100, 50}, {0, 50}}, 0.0, 1},
+        {{{0, 50}, {100, 50}, {50, 100}}, 0.0, 2},
+        {{{100, 50}, {200, 50}, {150, 100}}, 0.0, 3},
+    };
+    EXPECT_EQ(shared_divides(pinched, 5.0).size(), 2u);
 
     const auto error = [](const std::vector<Chain> & given)
     {

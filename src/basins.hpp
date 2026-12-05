@@ -28,7 +28,8 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
 // The divides of basins that share their common edges point for point: the
 // runs of edges two basins share, each from a junction where three or more
 // basins meet, or the outer boundary, to the next, with the spacing. Throws
-// Error if an edge is in more than two basins or a basin is inside another.
+// Error if the spacing is not positive, an edge is in more than two basins,
+// or a basin is inside another.
 std::vector<Chain> shared_divides(const std::vector<Chain> & basins, double spacing);
 
 } // namespace triangle_utils
