@@ -147,6 +147,10 @@ jobs:
       - name: Show the MODFLOW 6 version
         run: pixi run -e ${{ matrix.pixi-environment }} mf6 --version
 
+      # the model checks skip a program that is not installed
+      - name: Check that MODFLOW-USG and MODFLOW-USG-Transport are installed
+        run: pixi run -e ${{ matrix.pixi-environment }} python -c "import shutil, sys; sys.exit(' '.join(p + ' is not installed' for p in ('mfusg', 'mfusgt') if not shutil.which(p)) or None)"
+
       - name: Test triangle-utils
         run: pixi run -e ${{ matrix.pixi-environment }} test
 

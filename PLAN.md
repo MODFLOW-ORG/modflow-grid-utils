@@ -44,28 +44,28 @@ grid of 121 million cells over the CONUS outlines, each step about n log n),
 (meshes of separate basins joined into one), #130 (a gallery of grid options
 in the user guide), #131 (a face line ending on the boundary at any length),
 #128 (meshes joined with the basin divides on cell faces), #14 (grid quality
-report).
+report), #18 (the grids checked in MODFLOW 6, MODFLOW-USG, and
+MODFLOW-USG-Transport).
 Closed
 without a change: #86 (adding vertices raised the count of obtuse triangles).
 
-1. #18 model checks with MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport
-2. #20 different refinement by layer
-3. #15 structured grids, merging cells, and refinement by a field
-4. #112 a large domain meshed basin by basin in parallel, with joined meshes,
+1. #20 different refinement by layer
+2. #15 structured grids, merging cells, and refinement by a field
+3. #112 a large domain meshed basin by basin in parallel, with joined meshes,
     later since one mesh of a CONUS subdomain is faster (#110)
-5. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid
+4. #137 the sweeps of Lloyd's algorithm in parallel, checked with the grid
     quality report (#14)
-6. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-7. #106 all C++ and Python code refactored for clarity and duplicate
+5. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
+6. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-8. #21 user guide, its structure re-evaluated after #93, #94, and #85
-9. #90 the project renamed triangle-mfutils
-10. #82 the repository moved to MODFLOW-ORG
-11. #22 Read the Docs
-12. #24 release notes
-13. #80 a package build portable to a conda-forge feedstock
-14. #10 release and conda-forge package
+7. #21 user guide, its structure re-evaluated after #93, #94, and #85
+8. #90 the project renamed triangle-mfutils
+9. #82 the repository moved to MODFLOW-ORG
+10. #22 Read the Docs
+11. #24 release notes
+12. #80 a package build portable to a conda-forge feedstock
+13. #10 release and conda-forge package
 
 ## Triangle
 
