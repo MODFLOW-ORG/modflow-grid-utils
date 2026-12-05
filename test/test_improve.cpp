@@ -428,7 +428,7 @@ TEST(Improve, VoronoiSmoothingMovesVerticesTowardTheirCellsCentroids)
 
 TEST(Improve, VoronoiSmoothingDoesNotDependOnTheThreads)
 {
-    // enough vertices that each color is split among the threads, with a
+    // enough vertices that the larger colors are split between threads, with a
     // well's ring and a segment across the domain
     Geometry geometry = polygon_geometry();
     geometry.rings.push_back({{4.0, 4.0}, 0.5, 8, 2.0, 0.0, 3});
