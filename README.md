@@ -294,9 +294,9 @@ triangles, so a grid passed back from Python to be split or layered keeps
 them and its attributes. `triangle_utils_grid_write_disv()`, `write_disv()`
 in Python, writes a grid and its layers to a MODFLOW 6 DISV file from the
 library, without building FloPy's arrays; each number has the fewest digits
-that read back to its value. The API also returns the versions of triangle-utils and
-Triangle, the license, and Triangle's copyright notice. Calls must not run
-concurrently, since Triangle keeps global state.
+that read back to its value. The API also returns the versions of
+triangle-utils and Triangle, the license, and Triangle's copyright notice.
+Calls must not run concurrently, since Triangle keeps global state.
 
 `triangle_utils_grid_structured()`, `structured_grid()` in Python, gives the
 rectangles of DIS column widths (delr) and row widths (delc), the lower left

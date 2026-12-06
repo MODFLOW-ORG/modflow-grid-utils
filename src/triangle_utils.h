@@ -556,7 +556,8 @@ int triangle_utils_grid_attributes(const TriangleUtilsGrid * grid, int value_cou
 /* A grid from its vertices, x and y of each in turn, its cells' corners
    (those of cell i are corners[corner_offsets[i]] up to
    corners[corner_offsets[i + 1]]), and its centers, such as a grid read back
-   from a caller's arrays; it has no sources or attributes. Cells may be in
+   from a caller's arrays; its sources are -1 and it has no attributes until
+   set (triangle_utils_grid_set_sources()). Cells may be in
    either direction, and are kept clockwise. *grid is NULL after a
    failure. */
 int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
