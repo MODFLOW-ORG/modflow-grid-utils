@@ -408,6 +408,16 @@ int triangle_utils_mesh_fixed_vertex_count(const TriangleUtilsMesh * mesh, int *
 int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed_count,
                                        int * fixed_vertices);
 
+/* Set how many of the mesh's first vertices were given, numbered in the
+   order they were digitized, as triangle_utils_mesh_generate() records it;
+   Triangle numbers its added vertices after them. The direction of a chain
+   of marked segments follows its given vertices; 0, as a mesh is created,
+   is not known, and every vertex counts. */
+int triangle_utils_mesh_set_given_vertex_count(TriangleUtilsMesh * mesh, int given_count);
+
+/* How many of the mesh's first vertices were given, or 0 if not known. */
+int triangle_utils_mesh_given_vertex_count(const TriangleUtilsMesh * mesh, int * given_count);
+
 /* Join mesh_count meshes into one, a vertex of one within merge_distance of
    a vertex of another becoming one vertex; a seam's segment is kept once.
    The meshes must have the same number of triangle attributes, a seam the

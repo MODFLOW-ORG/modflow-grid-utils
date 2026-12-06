@@ -132,6 +132,8 @@ Mesh refine_mesh(const Mesh & mesh, const RefineOptions & options)
     // Triangle numbers the input vertices first, in order, so they keep their
     // indices
     refined.fixed_vertices = mesh.fixed_vertices;
+    // Triangle keeps the vertices' numbers and adds its own after them
+    refined.given_vertex_count = mesh.given_vertex_count;
     return refined;
 }
 

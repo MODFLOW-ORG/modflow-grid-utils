@@ -1074,6 +1074,30 @@ int triangle_utils_mesh_set_fixed_vertices(TriangleUtilsMesh * mesh, int fixed_c
         });
 }
 
+int triangle_utils_mesh_set_given_vertex_count(TriangleUtilsMesh * mesh, int given_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            triangle_utils::Mesh checked = mesh->mesh;
+            checked.given_vertex_count = given_count;
+            triangle_utils::check_sizes(checked);
+            mesh->mesh = std::move(checked);
+        });
+}
+
+int triangle_utils_mesh_given_vertex_count(const TriangleUtilsMesh * mesh, int * given_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            check_pointer(given_count, "given vertex count");
+            *given_count = mesh->mesh.given_vertex_count;
+        });
+}
+
 int triangle_utils_mesh_fixed_vertex_count(const TriangleUtilsMesh * mesh, int * fixed_count)
 {
     return call(

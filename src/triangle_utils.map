@@ -46,6 +46,8 @@
     triangle_utils_mesh_set_fixed_vertices;
     triangle_utils_mesh_fixed_vertex_count;
     triangle_utils_mesh_fixed_vertices;
+    triangle_utils_mesh_set_given_vertex_count;
+    triangle_utils_mesh_given_vertex_count;
     triangle_utils_mesh_centroid_offsets;
     triangle_utils_mesh_improve;
     triangle_utils_mesh_move_to_boundary;

@@ -41,6 +41,8 @@ Cases:
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
                          raises Error.
+  - test_given_vertex_count : a generated mesh records its given vertices,
+                         and refining and a round trip keep the count.
   - test_move_to_boundary : free vertices opposite obtuse boundary triangles
                          move straight onto the boundary, keeping their
                          numbers and the area, and the Voronoi grid is
@@ -341,6 +343,14 @@ def test_voronoi():
     )
     with pytest.raises(tu.Error, match="over 90"):
         tu.voronoi(obtuse)
+
+
+def test_given_vertex_count():
+    mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
+    assert 0 < mesh.given_vertex_count < len(mesh.vertices)
+    refined = tu.refine(mesh, maximum_area=0.1)
+    assert refined.given_vertex_count == mesh.given_vertex_count
+    assert tu.improve(mesh).given_vertex_count == mesh.given_vertex_count
 
 
 def test_move_to_boundary():

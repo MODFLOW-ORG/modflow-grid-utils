@@ -534,11 +534,12 @@ namespace
 {
 
 // The segments with a marker, joined end to end into chains of vertices,
-// each run the way most of its consecutive vertex numbers rise, from an end,
-// or from its lowest vertex if closed, in the order of the chains' lowest
-// vertices. triangle-utils numbers a feature's points in the order they were
-// digitized, and Triangle's added vertices after them, so this is the
-// digitized order and direction.
+// each run the way its given vertices numbered one apart rise, or else most
+// of its consecutive vertex numbers, from an end, or from its lowest vertex
+// if closed, in the order of the chains' lowest vertices. triangle-utils
+// numbers a feature's points in the order they were digitized, and
+// Triangle's added vertices after them, so this is the digitized order and
+// direction.
 std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
 {
     std::vector<std::array<int, 2>> segments;
@@ -616,11 +617,22 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                                             { return other_end(a, start) < other_end(b, start); });
         auto [vertices, taken] = walk(start, first);
         for (const int segment : taken) used[segment] = true;
-        // the way most consecutive vertex numbers rise, which a shared end
-        // or Triangle's added vertices change by little
+        // the way the feature's own given points run, numbered one apart, so
+        // neither an end shared with an earlier feature nor Triangle's added
+        // vertices, numbered as it inserts them, count
         int rises = 0;
-        for (std::size_t i = 0; i + 1 < vertices.size(); i++)
-            rises += vertices[i + 1] > vertices[i] ? 1 : -1;
+        int previous = -1;
+        for (const int vertex : vertices)
+        {
+            if (vertex >= mesh.given_vertex_count) continue;
+            if (previous >= 0 && std::abs(vertex - previous) == 1)
+                rises += vertex > previous ? 1 : -1;
+            previous = vertex;
+        }
+        // otherwise, the way most consecutive vertex numbers rise
+        if (rises == 0)
+            for (std::size_t i = 0; i + 1 < vertices.size(); i++)
+                rises += vertices[i + 1] > vertices[i] ? 1 : -1;
         if (rises < 0) std::reverse(vertices.begin(), vertices.end());
         if (vertices.front() == vertices.back() && rises < 0)
         {
