@@ -4,7 +4,8 @@
 // one with thickness where one without it shares their elevation, and one
 // without only where none with thickness holds it. The cell pairs a barrier
 // line separates are on its two sides, their faces form one wall along it,
-// and in layers only active cells are paired.
+// and in layers only active cells are paired. A line mostly of vertices
+// Triangle added keeps its digitized direction.
 
 #include <algorithm>
 #include <array>
@@ -547,6 +548,31 @@ TEST(Features, LineDigitizedTowardAnEarlierFeatureKeepsItsDirection)
         segments_mesh({{0.0, 0.0}, {3.5, 3.5}, {2.5, 2.5}, {1.5, 1.5}}, {{1, 2}, {2, 3}, {3, 0}});
     EXPECT_EQ(cells_of(cells_on_segments(grid, mesh, 1)),
               cells_of(cells_along_line(grid, {{3.5, 3.5}, {0.0, 0.0}})));
+}
+
+TEST(Features, ALineMostlyOfTriangleAddedVerticesKeepsItsDirection)
+{
+    // with no spacing, nearly every vertex of the river is one Triangle
+    // added, numbered as it inserted them
+    const std::vector<Point> river = {
+        {100.1, 50.3}, {433.7, 287.9}, {611.3, 255.1}, {905.9, 571.7}};
+    Geometry geometry;
+    geometry.polygons.push_back(
+        {{{0.0, 0.0}, {1000.3, 3.1}, {1010.7, 611.9}, {-7.3, 600.1}}, 0.0, 1});
+    geometry.lines.push_back({river, 0.0, 5});
+    MeshOptions options;
+    options.maximum_area = 300.0;
+    options.minimum_angle = 28.0;
+    options.conforming_delaunay = true;
+    const Mesh mesh = generate_mesh(geometry, options);
+    EXPECT_EQ(mesh.given_vertex_count, 8);
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const auto cells = cells_on_segments(grid, mesh, 5);
+    ASSERT_FALSE(cells.empty());
+    // the first cell is at the river's first point, not its last
+    const Point & first = grid.centers[cells.front().cell];
+    EXPECT_LT(std::hypot(first.x - river.front().x, first.y - river.front().y), 50.0);
+    EXPECT_EQ(cells.front().start, 0.0);
 }
 
 TEST(Features, MarkedSegmentsJoinIntoChains)

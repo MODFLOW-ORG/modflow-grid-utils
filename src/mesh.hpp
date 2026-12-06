@@ -45,6 +45,9 @@ struct Mesh
     // vertices that must not move when the mesh is improved, besides those on
     // segments and the boundary, such as wells
     std::vector<int> fixed_vertices;
+    // the vertices numbered below this were given, in the order they were
+    // digitized, and the rest added by Triangle; 0 if not known
+    int given_vertex_count = 0;
 };
 
 // A triangulateio for Triangle's output, or its Voronoi output, whose arrays

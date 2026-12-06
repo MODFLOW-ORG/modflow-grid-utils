@@ -250,6 +250,10 @@ void check_sizes(const Mesh & mesh)
         if (vertex < 0 || static_cast<std::size_t>(vertex) >= mesh.vertices.size())
             throw Error(message("fixed vertex ", vertex, " is not a vertex of the mesh, which has ",
                                 mesh.vertices.size()));
+    if (mesh.given_vertex_count < 0 ||
+        static_cast<std::size_t>(mesh.given_vertex_count) > mesh.vertices.size())
+        throw Error(message("the mesh has ", mesh.given_vertex_count,
+                            " given vertices, but it must be 0 to its ", mesh.vertices.size()));
 }
 
 double signed_area(const Mesh & mesh, std::size_t triangle)

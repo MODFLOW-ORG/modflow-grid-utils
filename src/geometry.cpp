@@ -306,6 +306,21 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
     Mesh kept;
     kept.triangle_attribute_count = mesh.triangle_attribute_count;
     const std::size_t attribute_count = static_cast<std::size_t>(mesh.triangle_attribute_count);
+    // the vertices kept keep their order, so the given ones stay first and
+    // in the order they were digitized
+    std::vector<bool> used(mesh.vertices.size(), false);
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        if (keep[triangle])
+            for (const int vertex : mesh.triangles[triangle]) used[vertex] = true;
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+    {
+        if (!used[vertex]) continue;
+        new_vertex[vertex] = static_cast<int>(kept.vertices.size());
+        kept.vertices.push_back(mesh.vertices[vertex]);
+        if (!mesh.vertex_markers.empty())
+            kept.vertex_markers.push_back(mesh.vertex_markers[vertex]);
+        if (static_cast<int>(vertex) < mesh.given_vertex_count) kept.given_vertex_count++;
+    }
     // the number of kept triangles on each edge, by its new vertices
     std::map<std::pair<int, int>, int> edges;
     for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
@@ -314,17 +329,7 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
         new_triangle[triangle] = static_cast<int>(kept.triangles.size());
         std::array<int, 3> corners{};
         for (std::size_t corner = 0; corner < 3; corner++)
-        {
-            const int vertex = mesh.triangles[triangle][corner];
-            if (new_vertex[vertex] < 0)
-            {
-                new_vertex[vertex] = static_cast<int>(kept.vertices.size());
-                kept.vertices.push_back(mesh.vertices[vertex]);
-                if (!mesh.vertex_markers.empty())
-                    kept.vertex_markers.push_back(mesh.vertex_markers[vertex]);
-            }
-            corners[corner] = new_vertex[vertex];
-        }
+            corners[corner] = new_vertex[mesh.triangles[triangle][corner]];
         for (std::size_t corner = 0; corner < 3; corner++)
             edges[std::minmax(corners[corner], corners[(corner + 1) % 3])]++;
         kept.triangles.push_back(corners);
@@ -1643,6 +1648,8 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
     TriangleOutput output;
     run_triangle(switches, input, output);
     Mesh mesh = from_triangulateio(output.get());
+    // Triangle numbers the given vertices first, in their order, then its own
+    mesh.given_vertex_count = input.numberofpoints;
     std::sort(fixed.begin(), fixed.end());
     fixed.erase(std::unique(fixed.begin(), fixed.end()), fixed.end());
     mesh.fixed_vertices = fixed;
@@ -1729,7 +1736,10 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         if (!options.boundary_points) plain += "Y";
         TriangleOutput second;
         run_triangle(plain, again, second);
+        const int given = mesh.given_vertex_count;
         mesh = from_triangulateio(second.get());
+        for (int vertex = 0; vertex < given; vertex++)
+            if (kept[vertex]) mesh.given_vertex_count++;
         std::vector<int> moved;
         for (const int vertex : fixed) moved.push_back(renumbered[vertex]);
         mesh.fixed_vertices = moved;
