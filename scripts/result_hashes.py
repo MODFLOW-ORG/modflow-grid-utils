@@ -3,10 +3,13 @@ Hash the results of the user guide's examples, to show a refactoring leaves
 them bit-for-bit identical.
 
 Runs each guide script and hashes every array, mesh, grid, and value it
-makes, runs the command-line example and hashes every file and output it
-writes, and hashes the guide's values.tex. Hashes depend on the compiler and
-platform, so a baseline is compared only on the machine that wrote it; run
-`pixi run build` and `pixi run -e doc build-guide` first.
+makes, and what its functions return as make_figures.py calls them (the
+models' heads and the GIS files, but not the MODFLOW input files), runs the
+command-line example and hashes every file and output it writes, and hashes
+the guide's values.tex. Exits 1 if results differ and 2 if a run fails.
+Hashes depend on the compiler and platform, so a baseline is compared only
+on the machine that wrote it; run `pixi run build` and `pixi run -e doc
+build-guide` first.
 """
 
 import argparse
@@ -186,7 +189,8 @@ def command_hashes(workspace):
             arguments, capture_output=True, check=False, cwd=workspace, env=environment
         )
         if result.returncode != 0:
-            sys.exit(f"{line} failed:\n{result.stderr.decode(errors='replace')}")
+            print(f"{line} failed:\n{result.stderr.decode(errors='replace')}")
+            sys.exit(2)
         hashes[f"$ {line}"] = hashlib.sha256(result.stdout).hexdigest()
     for path in sorted(Path(workspace).rglob("*")):
         if path.is_file():
@@ -205,17 +209,21 @@ def main():
     )
     arguments = parser.parse_args()
 
+    # a values.tex older than the library the package loads would hide a
+    # change, so it is checked before the runs
+    from triangle_utils._library import library_path
+
+    values = GUIDE / "values.tex"
+    library = library_path()
+    if values.exists() and values.stat().st_mtime < library.stat().st_mtime:
+        print(f"values.tex is older than {library}; run pixi run -e doc build-guide")
+        return 2
+
     hashes = {}
     with tempfile.TemporaryDirectory() as workspace:
         hashes.update(script_hashes(workspace))
     with tempfile.TemporaryDirectory() as workspace:
         hashes.update(command_hashes(workspace))
-    values = GUIDE / "values.tex"
-    library = next((REPOSITORY / "lib").glob("libtriangle_utils.*"), None)
-    if values.exists() and library and values.stat().st_mtime < library.stat().st_mtime:
-        sys.exit(
-            "values.tex is older than the library; run pixi run -e doc build-guide"
-        )
     if values.exists():
         hashes["values.tex"] = hashlib.sha256(values.read_bytes()).hexdigest()
     print(f"{len(hashes)} results hashed")
@@ -239,4 +247,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as error:
+        # a failed run, told apart from results that differ
+        print(f"failed: {error!r}")
+        sys.exit(2)
