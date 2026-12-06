@@ -1526,8 +1526,8 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         bool on_boundary = false;
         for (const auto * chains : {&geometry.polygons, &geometry.hole_polygons})
             for (const Chain & chain : *chains)
-                on_boundary = on_boundary ||
-                              distance_to(item.center, chain.points, true) <= 1e-9 * item.radius;
+                on_boundary = on_boundary || distance_to(item.center, chain.points, true) <=
+                                                 std::max(tolerance, 1e-9 * item.radius);
         for (int point = 0; on_boundary && point < item.point_count; point++)
         {
             const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
