@@ -602,6 +602,17 @@ TEST(MoveToBoundary, RandomMeshesOfASquareAnLAndAHoleGiveVoronoiGrids)
             options.boundary_points = false;
             Mesh mesh = generate_mesh(geometry, options);
             mesh.fixed_vertices.clear();
+            // every other mesh has an area limit below most of its triangles,
+            // which must not keep an edge from flipping to Delaunay
+            if (trial % 2 == 1)
+            {
+                std::vector<double> areas;
+                for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+                    areas.push_back(signed_area(mesh, triangle));
+                std::sort(areas.begin(), areas.end());
+                mesh.triangle_area_limits.assign(mesh.triangles.size(),
+                                                 0.7 * areas[areas.size() / 2]);
+            }
             const Mesh moved = move_to_boundary(mesh);
             EXPECT_NEAR(total_area(moved), total_area(mesh), 1e-12) << shape << " " << trial;
             const Grid grid = voronoi_grid(moved);
@@ -609,4 +620,30 @@ TEST(MoveToBoundary, RandomMeshesOfASquareAnLAndAHoleGiveVoronoiGrids)
             moved_meshes += moved.triangles.size() != mesh.triangles.size();
         }
     EXPECT_GT(moved_meshes, 60);
+}
+
+TEST(MoveToBoundary, AttributesAreaLimitsAndMarkersAreKept)
+{
+    Mesh mesh = obtuse_boundary_mesh();
+    // an attribute and an area limit below most triangles, which flips to
+    // Delaunay must still pass
+    mesh.triangle_attribute_count = 1;
+    mesh.triangle_attributes.assign(mesh.triangles.size(), 3.0);
+    std::vector<double> areas;
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        areas.push_back(signed_area(mesh, triangle));
+    std::sort(areas.begin(), areas.end());
+    mesh.triangle_area_limits.assign(mesh.triangles.size(), 0.7 * areas[areas.size() / 2]);
+    mesh.vertex_markers.assign(mesh.vertices.size(), 0);
+    for (const auto & segment : mesh.segments)
+        mesh.vertex_markers[segment[0]] = mesh.vertex_markers[segment[1]] = 1;
+    const Mesh moved = move_to_boundary(mesh);
+    ASSERT_EQ(moved.triangle_attributes.size(), moved.triangles.size());
+    for (const double attribute : moved.triangle_attributes) EXPECT_EQ(attribute, 3.0);
+    EXPECT_EQ(moved.triangle_area_limits.size(), moved.triangles.size());
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+        if (moved.vertices[vertex].y != mesh.vertices[vertex].y)
+            EXPECT_EQ(moved.vertex_markers[vertex], 1) << "vertex " << vertex;
+    const Grid grid = voronoi_grid(moved);
+    EXPECT_EQ(grid.cells.size(), moved.vertices.size());
 }

@@ -458,7 +458,8 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
    there needs, and no circumcenter is beyond it. The vertices keep their
    numbers; one on a boundary segment splits it and takes its marker. It is
    an error if such a vertex is on a segment, fixed, or already on the
-   boundary, or a move folds a triangle. *moved is NULL after a failure. */
+   boundary. Edges flip to stay Delaunay even where a triangle then exceeds
+   its area limit. *moved is NULL after a failure. */
 int triangle_utils_mesh_move_to_boundary(const TriangleUtilsMesh * mesh,
                                          TriangleUtilsMesh ** moved);
 

@@ -396,9 +396,10 @@ read is kept in place; no vertex attributes are written. The program exits
 with 0 on success, 1 on an error, and 2 on a usage error.
 
 `disv` writes the Voronoi grid of the mesh in `<base>.node` and `.ele`, which
-must be conforming Delaunay (`-D`), or, with `-B`, may have triangles on the
-boundary that are obtuse opposite it, whose vertices are moved onto it, or
-its triangles (`-g centroid` or
+must be conforming Delaunay (`-D`; with `-B`, a vertex opposite a boundary
+edge at over 90 degrees is first moved onto it, reading `<base>.poly` so the
+vertices of its segments stay, and a vertex with a nonzero marker in
+`<base>.node` stays too), or its triangles (`-g centroid` or
 `-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
 vertices of the segments of `<base>.poly` with each marker `-V`, and those
 within `-d` of them; an error if no segment has a marker `-V`), with its

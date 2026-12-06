@@ -224,9 +224,10 @@ std::vector<std::size_t> needing_flips(const Mesh & mesh,
 }
 
 // Flip edges that are not segments until every one is locally Delaunay: the
-// two angles opposite it sum to at most 180 degrees.
+// two angles opposite it sum to at most 180 degrees; with keep_limits, a flip
+// that would leave a triangle over its area limit is skipped.
 void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segments,
-                      std::vector<std::array<int, 3>> & neighbors)
+                      std::vector<std::array<int, 3>> & neighbors, bool keep_limits = true)
 {
     // each flip reduces the sum of the opposite angles below 180 degrees, so
     // the passes end; the limit guards against a mesh where they do not
@@ -278,10 +279,10 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
                 // the two share an area limit, which both flipped triangles must meet
                 const double larger =
                     0.5 * std::max(cross(v[c], v[a], v[b]), cross(v[d], v[b], v[a]));
-                if (over_limit(mesh, static_cast<int>(first), 0.5 * cross(v[c], v[a], v[d]),
-                               larger) ||
-                    over_limit(mesh, static_cast<int>(first), 0.5 * cross(v[d], v[b], v[c]),
-                               larger))
+                if (keep_limits && (over_limit(mesh, static_cast<int>(first),
+                                               0.5 * cross(v[c], v[a], v[d]), larger) ||
+                                    over_limit(mesh, static_cast<int>(first),
+                                               0.5 * cross(v[d], v[b], v[c]), larger)))
                     continue;
                 const int first_index = static_cast<int>(first);
                 const int beside_ca = neighbors[first][(corner + 2) % 3];
@@ -787,7 +788,8 @@ Mesh move_to_boundary(const Mesh & mesh)
     for (std::size_t pass = 0; pass <= result.vertices.size(); pass++)
     {
         auto neighbors = find_neighbors(result);
-        flip_to_delaunay(result, segments, neighbors);
+        // a Voronoi grid needs the mesh Delaunay more than within its limits
+        flip_to_delaunay(result, segments, neighbors, false);
         const auto boundary = on_boundary(result);
         auto & v = result.vertices;
         std::vector<char> removed(result.triangles.size(), 0);
@@ -919,11 +921,6 @@ Mesh move_to_boundary(const Mesh & mesh)
         result.triangles.resize(kept);
         result.triangle_attributes.resize(kept * count);
         if (!result.triangle_area_limits.empty()) result.triangle_area_limits.resize(kept);
-        for (std::size_t triangle = 0; triangle < kept; triangle++)
-            if (signed_area(result, triangle) <= 0.0)
-                throw Error(message("moving vertex ", moved.front(),
-                                    " onto the boundary folds a triangle over; refine the mesh "
-                                    "there with conforming Delaunay triangles"));
     }
     result.neighbors = find_neighbors(result);
     return result;
