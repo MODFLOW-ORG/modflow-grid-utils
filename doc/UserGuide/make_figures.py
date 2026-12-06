@@ -902,6 +902,161 @@ def boundary_end_figure():
     }
 
 
+# the small mesh of the clipping figure: a rectangle, in meters, with a point
+# every CLIP_SPACING m on its sides and points inside, two of them near the
+# south side, so the triangles there are obtuse opposite it
+CLIP_RECTANGLE = [(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]
+CLIP_SPACING = 30.0
+CLIP_POINTS = [(15.0, 11.0), (44.0, 9.0), (30.0, 18.0), (15.0, 24.0), (45.0, 24.0)]
+CLIP_OUTSIDE_COLOR = "#e31a1c"
+CLIP_INNER_COLOR = "#a6cee3"
+
+
+def circumcenters(mesh):
+    """The center of the circle through each triangle's corners."""
+    a, b, c = (mesh.vertices[mesh.triangles[:, k]] for k in range(3))
+    d = 2.0 * (
+        a[:, 0] * (b[:, 1] - c[:, 1])
+        + b[:, 0] * (c[:, 1] - a[:, 1])
+        + c[:, 0] * (a[:, 1] - b[:, 1])
+    )
+    aa, bb, cc = ((p * p).sum(axis=1) for p in (a, b, c))
+    x = (
+        aa * (b[:, 1] - c[:, 1]) + bb * (c[:, 1] - a[:, 1]) + cc * (a[:, 1] - b[:, 1])
+    ) / d
+    y = (
+        aa * (c[:, 0] - b[:, 0]) + bb * (a[:, 0] - c[:, 0]) + cc * (b[:, 0] - a[:, 0])
+    ) / d
+    return np.column_stack([x, y])
+
+
+def clipping_figure():
+    """A small mesh with obtuse triangles on its south side: its Voronoi
+    faces, some meeting beyond the boundary, and its grid clipped there;
+    returns the values the text quotes."""
+    geometry = tu.Geometry()
+    geometry.add_polygon(CLIP_RECTANGLE, spacing=CLIP_SPACING)
+    geometry.add_points(CLIP_POINTS)
+    mesh = tu.generate(geometry, boundary_points=False)
+    grid = tu.voronoi(mesh, clip_boundary=True)
+    centers = circumcenters(mesh)
+    # each mesh edge's triangles, for the faces between their circumcenters
+    sides = {}
+    for triangle, corners in enumerate(mesh.triangles):
+        for k in range(3):
+            edge = tuple(sorted((corners[(k + 1) % 3], corners[(k + 2) % 3])))
+            sides.setdefault(edge, []).append(triangle)
+    outside = centers[:, 1] < 0.0
+    # the cells centered inside the rectangle with a face on its south side
+    on_side = np.isclose(grid.centers[:, 1], 0.0)
+    inner = [
+        cell
+        for cell, corners in enumerate(grid.cells)
+        if not on_side[cell]
+        and np.isclose(grid.vertices[corners][:, 1], 0.0).sum() >= 2
+    ]
+    crossings = grid.vertices[
+        np.isclose(grid.vertices[:, 1], 0.0)
+        & ~np.isin(grid.vertices[:, 0], mesh.vertices[mesh.vertices[:, 1] == 0.0][:, 0])
+    ]
+    with styles.USGSMap():
+        fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.2), layout="constrained")
+        for ax, letter in zip(axes, "AB", strict=True):
+            ax.triplot(*mesh.vertices.T, mesh.triangles, color="0.75", lw=0.5)
+            if letter == "A":
+                for edge, triangles in sides.items():
+                    start = centers[triangles[0]]
+                    end = (
+                        centers[triangles[1]]
+                        if len(triangles) == 2
+                        else mesh.vertices[list(edge)].mean(axis=0)
+                    )
+                    beyond = outside[triangles].any()
+                    ax.plot(
+                        *np.array([start, end]).T,
+                        color=CLIP_OUTSIDE_COLOR if beyond else "0.2",
+                        lw=0.9,
+                        ls="--" if beyond else "-",
+                    )
+                ax.plot(
+                    *centers[outside].T,
+                    marker="x",
+                    color=CLIP_OUTSIDE_COLOR,
+                    ms=4,
+                    ls="none",
+                )
+                heading = "Voronoi faces, not clipped"
+            else:
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[grid.cells[cell]] for cell in inner],
+                        facecolors=CLIP_INNER_COLOR,
+                        edgecolors="none",
+                    )
+                )
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[cell] for cell in grid.cells],
+                        facecolors="none",
+                        edgecolors="0.2",
+                        linewidths=0.9,
+                    )
+                )
+                ax.plot(
+                    *crossings.T, marker="s", color="0.2", ms=3, mfc="white", ls="none"
+                )
+                heading = "Clipped at the boundary"
+            ax.plot(
+                *np.array(CLIP_RECTANGLE + CLIP_RECTANGLE[:1]).T, color="black", lw=1.0
+            )
+            ax.plot(*mesh.vertices.T, marker=".", color="black", ms=4, ls="none")
+            ax.set_aspect("equal")
+            ax.set_xlim(-3.0, 63.0)
+            ax.set_ylim(-12.0, 43.0)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+            if letter == "A":
+                styles.ylabel(ax=ax, label="y, in meters")
+            else:
+                ax.tick_params(labelleft=False)
+        handles = [
+            plt.Line2D([], [], color="0.75", lw=0.5, label="Mesh triangle"),
+            plt.Line2D(
+                [], [], color="black", marker=".", ms=4, ls="none", label="Cell center"
+            ),
+            plt.Line2D([], [], color="0.2", lw=0.9, label="Cell face"),
+            plt.Line2D(
+                [],
+                [],
+                color=CLIP_OUTSIDE_COLOR,
+                lw=0.9,
+                ls="--",
+                marker="x",
+                ms=4,
+                label="Face to a corner outside",
+            ),
+            plt.Line2D(
+                [],
+                [],
+                color="0.2",
+                marker="s",
+                ms=3,
+                mfc="white",
+                ls="none",
+                label="Corner on the boundary",
+            ),
+            Patch(facecolor=CLIP_INNER_COLOR, label="Inner cell on the boundary"),
+        ]
+        explanation(fig, handles, columns=3)
+        save(fig, "clipping.pdf")
+        plt.close(fig)
+    return {
+        "clipspacing": f"{CLIP_SPACING:g}",
+        "clipinnercells": f"{len(inner)}",
+        "clipcrossings": f"{len(crossings)}",
+    }
+
+
 # the face lines of the junction figure: three zone boundaries meeting at
 # the middle of a square, and four lines, two of them 60 degrees apart, each
 # angle in degrees from the x axis, with their spacing in meters
@@ -2614,6 +2769,7 @@ def main():
     faces_figure()
     jogged = simplify_figure()
     slanted = boundary_end_figure()
+    clipped = clipping_figure()
     junction = junction_figure()
     joined = join_figure()
     galleried = gallery_figure()
@@ -2844,6 +3000,7 @@ def main():
         ),
         **jogged,
         **slanted,
+        **clipped,
         **junction,
         **joined,
         **galleried,
