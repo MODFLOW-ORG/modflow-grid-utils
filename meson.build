@@ -7,6 +7,7 @@ project(
   default_options: [
     'cpp_std=c++20',
     'buildtype=release',
+    'warning_level=3',
   ],
 )
 
@@ -32,10 +33,11 @@ endif
 add_global_arguments(cpp.get_supported_arguments(compile_args), language: 'cpp')
 
 # Triangle from MODFLOW-ORG/triangle (subprojects/triangle.wrap), linked
-# statically
+# statically, without the warnings of its source, which is kept as
+# distributed
 triangle_dep = dependency(
   'triangle',
-  default_options: ['default_library=static'],
+  default_options: ['default_library=static', 'warning_level=0'],
 )
 
 python_package = get_option('python')
