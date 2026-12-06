@@ -1124,6 +1124,7 @@ def _grid_handle(grid, with_attributes=False):
     try:
         sources = getattr(grid, "sources", None)
         if sources is not None and len(sources):
+            _check_length(sources, len(offsets) - 1, "sources", "cells")
             sources, source_pointer = _ints(sources)
             _check(
                 _api().triangle_utils_grid_set_sources(

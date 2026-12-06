@@ -288,13 +288,13 @@ separates them, so a fault on the model boundary has a pair there.
 `triangle_utils_layers_barrier_pairs()` gives those of active cells, layer by
 layer; in Python, the layers' `barrier_pairs()` gives them, and its
 `hfbdata()` gives the rows of FloPy's HFB package.
-`triangle_utils_grid_create()` makes a grid from a caller's
-arrays, and `triangle_utils_grid_set_sources()` gives its cells their mesh
-vertices or triangles, so a grid passed back from Python to be split or
-layered keeps them and its attributes. `triangle_utils_grid_write_disv()`, `write_disv()` in Python, writes a
-grid and its layers to a MODFLOW 6 DISV file from the library, without
-building FloPy's arrays; each number has the fewest digits that read back to
-its value. The API also returns the versions of triangle-utils and
+`triangle_utils_grid_create()` makes a grid from a caller's arrays, and
+`triangle_utils_grid_set_sources()` gives its cells their mesh vertices or
+triangles, so a grid passed back from Python to be split or layered keeps
+them and its attributes. `triangle_utils_grid_write_disv()`, `write_disv()`
+in Python, writes a grid and its layers to a MODFLOW 6 DISV file from the
+library, without building FloPy's arrays; each number has the fewest digits
+that read back to its value. The API also returns the versions of triangle-utils and
 Triangle, the license, and Triangle's copyright notice. Calls must not run
 concurrently, since Triangle keeps global state.
 

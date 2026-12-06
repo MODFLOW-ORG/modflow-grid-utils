@@ -100,8 +100,9 @@ Cases:
                          their tops from the bottoms above, connect part to
                          whole in DISU, give flopy's DISU arguments, and have
                          vertical ghost nodes; split and layered cells keep
-                         their triangle or vertex and attributes; Voronoi
-                         grids of a mesh and
+                         their triangle or vertex and attributes, a grid
+                         with no sources splits, and sources of the wrong
+                         length raise ValueError; Voronoi grids of a mesh and
                          its refinement layer by the area they share, with no
                          ghost node left out, and through a thin layer that
                          passes flow through; mixing kinds, levels on a
@@ -718,6 +719,10 @@ def test_split_layers():
         np.bincount(split.sources, minlength=count), np.where(near, 4, 1)
     )
     np.testing.assert_array_equal(split.attributes, grid.attributes[split.sources])
+    unsourced = dataclasses.replace(grid, sources=None)
+    assert len(tu.split_grid(unsourced, levels).cells) == len(split.cells)
+    with pytest.raises(ValueError, match="sources has 2 rows"):
+        tu.split_grid(dataclasses.replace(grid, sources=grid.sources[:2]), levels)
 
     layers = tu.split_layers(
         grid, [np.zeros(count, int), levels, 2 * levels], 10.0, [6.0, 3.0, 0.0]

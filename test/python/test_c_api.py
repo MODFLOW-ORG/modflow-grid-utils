@@ -1185,6 +1185,10 @@ def test_split_layers(library):
         )
         assert status == INVALID_ARGUMENT
         assert b"cell 1 has a source of -2" in library.triangle_utils_last_error()
+        status = library.triangle_utils_grid_set_sources(
+            grid, 3, (ctypes.c_int * 3)(0, 1, 2)
+        )
+        assert status == INVALID_ARGUMENT
     finally:
         library.triangle_utils_grid_free(grid)
 
