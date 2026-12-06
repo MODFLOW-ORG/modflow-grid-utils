@@ -2,6 +2,7 @@
 
 #include "triangle_files.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdint>
@@ -61,11 +62,7 @@ public:
 
     std::size_t size() const { return m_fields.size(); }
 
-    // An optional number, which Triangle reads as 0 when it is missing.
-    double optional_real(std::size_t field, const char * what) const
-    {
-        return field < m_fields.size() ? real(field, what) : 0.0;
-    }
+    const std::string & name() const { return m_name; }
 
     int optional_integer(std::size_t field, const char * what) const
     {
@@ -131,6 +128,32 @@ private:
     std::vector<std::string> m_fields;
 };
 
+// The attributes of each line, those a line leaves out 0 as Triangle reads
+// them, from the values the lines give, the first of each line's at starts.
+// Throws Error if no line gives as many as the header's count, which would
+// otherwise set the memory used.
+std::vector<double> pad_attributes(const std::vector<double> & given,
+                                   const std::vector<std::size_t> & starts,
+                                   std::size_t attribute_count, const std::string & name,
+                                   const char * what)
+{
+    std::size_t most = 0;
+    for (std::size_t line = 0; line < starts.size(); line++)
+        most = std::max(most, (line + 1 < starts.size() ? starts[line + 1] : given.size()) -
+                                  starts[line]);
+    if (!starts.empty() && most < attribute_count)
+        throw Error(message(name, ": the ", what, " attribute count is ", attribute_count,
+                            ", but no ", what, " has more than ", most, " attributes"));
+    std::vector<double> attributes;
+    for (std::size_t line = 0; line < starts.size(); line++)
+    {
+        const std::size_t end = line + 1 < starts.size() ? starts[line + 1] : given.size();
+        attributes.insert(attributes.end(), given.begin() + starts[line], given.begin() + end);
+        attributes.resize(attributes.size() + attribute_count - (end - starts[line]), 0.0);
+    }
+    return attributes;
+}
+
 // Read a vertex section: its header and its vertices.
 VertexFile read_vertices(LineReader & reader)
 {
@@ -144,6 +167,8 @@ VertexFile read_vertices(LineReader & reader)
     if (reader.size() > 2)
         result.attribute_count = static_cast<int>(reader.count(2, "the vertex attribute count"));
     const int marker_count = reader.optional_integer(3, "the vertex marker count") != 0 ? 1 : 0;
+    std::vector<double> given;
+    std::vector<std::size_t> starts;
 
     for (std::size_t vertex = 0; vertex < count; vertex++)
     {
@@ -156,14 +181,16 @@ VertexFile read_vertices(LineReader & reader)
         }
         result.vertices.push_back(
             {reader.real(1, "the x coordinate"), reader.real(2, "the y coordinate")});
-        for (int attribute = 0; attribute < result.attribute_count; attribute++)
-        {
-            result.attributes.push_back(reader.optional_real(3 + attribute, "a vertex attribute"));
-        }
+        starts.push_back(given.size());
+        for (int attribute = 0;
+             attribute < result.attribute_count && 3u + attribute < reader.size(); attribute++)
+            given.push_back(reader.real(3 + attribute, "a vertex attribute"));
         if (marker_count == 1)
             result.markers.push_back(
                 reader.optional_integer(3 + result.attribute_count, "the vertex marker"));
     }
+    result.attributes =
+        pad_attributes(given, starts, result.attribute_count, reader.name(), "vertex");
     return result;
 }
 
@@ -256,6 +283,8 @@ TriangleFile read_ele(std::istream & input, const std::string & name, const Vert
     }
     if (reader.size() > 2)
         result.attribute_count = static_cast<int>(reader.count(2, "the triangle attribute count"));
+    std::vector<double> given;
+    std::vector<std::size_t> starts;
 
     for (std::size_t triangle = 0; triangle < count; triangle++)
     {
@@ -267,12 +296,14 @@ TriangleFile read_ele(std::istream & input, const std::string & name, const Vert
                                             vertices.vertices.size(), "a triangle corner");
         }
         result.triangles.push_back(corners);
-        for (int attribute = 0; attribute < result.attribute_count; attribute++)
-        {
-            result.attributes.push_back(
-                reader.optional_real(1 + corner_count + attribute, "a triangle attribute"));
-        }
+        starts.push_back(given.size());
+        for (int attribute = 0;
+             attribute < result.attribute_count && 1 + corner_count + attribute < reader.size();
+             attribute++)
+            given.push_back(reader.real(1 + corner_count + attribute, "a triangle attribute"));
     }
+    result.attributes =
+        pad_attributes(given, starts, result.attribute_count, reader.name(), "triangle");
     return result;
 }
 

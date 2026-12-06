@@ -37,8 +37,8 @@ struct Prisms
 };
 
 // Write prisms as a VTK unstructured grid (.vtu) of polyhedra, with their
-// values as cell data. Throws Error if the sizes do not match or a value is
-// not finite.
+// values as cell data. Throws Error if the sizes do not match or a value or
+// vertex is not finite.
 void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & values);
 
 } // namespace triangle_utils

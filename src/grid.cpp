@@ -589,7 +589,7 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
 {
     if (!std::isfinite(distance) || distance < 0.0)
         throw Error(message("the distance ", distance, " is not a finite number of at least 0"));
-    if (mesh.segment_markers.size() != mesh.segments.size())
+    if (!mesh.segment_markers.empty() && mesh.segment_markers.size() != mesh.segments.size())
         throw Error(message("the mesh has ", mesh.segments.size(), " segments but ",
                             mesh.segment_markers.size(), " segment markers"));
     const auto & v = mesh.vertices;
@@ -600,9 +600,9 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
     std::vector<char> found(v.size(), 0);
     for (std::size_t segment = 0; segment < mesh.segments.size(); segment++)
     {
-        if (std::find(markers.begin(), markers.end(), mesh.segment_markers[segment]) ==
-            markers.end())
-            continue;
+        // a mesh without segment markers has marker 0 on every segment
+        const int marker = mesh.segment_markers.empty() ? 0 : mesh.segment_markers[segment];
+        if (std::find(markers.begin(), markers.end(), marker) == markers.end()) continue;
         const auto & s = mesh.segments[segment];
         for (const int vertex : s)
             if (vertex < 0 || static_cast<std::size_t>(vertex) >= v.size())

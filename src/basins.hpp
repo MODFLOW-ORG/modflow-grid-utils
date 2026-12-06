@@ -20,8 +20,8 @@ namespace triangle_utils
 // divide are built in the lowest-numbered basin beside it. The outer
 // boundary is split at the smallest divide spacing and nowhere else, so the
 // basins are meshed with a maximum area and minimum angle triangles of that
-// spacing can meet. Throws Error if the divides do not split the domain into
-// the basins.
+// spacing can meet. Throws Error if a divide leaves the edges two basins
+// share or the divides do not split the domain into the basins.
 std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
                                        const std::vector<Chain> & divides);
 

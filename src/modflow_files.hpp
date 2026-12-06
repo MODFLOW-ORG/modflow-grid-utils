@@ -75,7 +75,7 @@ struct GncFile
 };
 
 // Write a MODFLOW 6 DISV file. Throws Error if a cell refers to a vertex
-// that does not exist or the counts do not match.
+// that does not exist, the counts do not match, or a value is not finite.
 void write_disv(std::ostream & output, const DisvFile & disv);
 
 // Write a DISV file of a grid's cells and their layers, with values of each
@@ -85,11 +85,12 @@ void write_disv(std::ostream & output, const Grid & grid, int layer_count,
                 std::span<const int> idomain);
 
 // Write a MODFLOW 6 DISU file, with each node's cell in VERTICES and CELL2D.
-// Throws Error if the counts do not match.
+// Throws Error if the counts do not match or a value is not finite.
 void write_disu(std::ostream & output, const DisuFile & disu);
 
 // Write a MODFLOW-USG DISU file, with one steady-state stress period.
-// Throws Error if the counts do not match or a layer has no nodes.
+// Throws Error if the counts do not match, a value is not finite, or a
+// layer has no nodes.
 void write_usg_disu(std::ostream & output, const DisuFile & disu);
 
 // Write a MODFLOW 6 GNC file, implicit. Throws Error if the counts do not

@@ -58,7 +58,8 @@ warns of a hole polygon that crosses the model boundary, whose marker then
 marks that part of it, and of hole polygons that cross or lie inside one
 another within the domain. A
 region's attribute and limit spread only up to segments, so a line across a
-polygon, or a ring, needs a region on each side. Where segments repeat, the
+polygon, or a ring, needs a region on each side; a ring centered on the
+boundary still gets its own. Where segments repeat, the
 first one's marker is kept, and segments with marker 0 on the mesh's boundary
 get marker 1, as Triangle gives them.
 `triangle_utils_geometry_add_face_line()` and `_add_face_polygon()` add a
@@ -156,7 +157,10 @@ the flags of `triangle_utils_mesh_generate()`, beside
 `generate`), Triangle adds no point on the boundary, which must then be split
 as finely as the triangles need. `triangle_utils_mesh_generate()`'s
 `conforming_delaunay` argument now takes only 0 to 3, the two flags, so
-another nonzero value, which used to mean conforming Delaunay, is an error.
+another nonzero value, which used to mean conforming Delaunay, is an error;
+`triangle_utils_mesh_refine()`'s takes only 0 or
+`TRIANGLE_UTILS_CONFORMING_DELAUNAY`, so a refined mesh cannot be asked to
+leave out boundary points.
 Divides must be at least two spacings
 apart, so a basin between two divides is at least two spacings wide.
 `triangle_utils_mesh_voronoi()` builds the Voronoi grid of a conforming
@@ -234,7 +238,9 @@ one for each part of each point, line, polygon, or multipatch ring, with a
 polygon's holes as hole polygons and every polygon counterclockwise, skipping
 null shapes; each feature's marker, spacing, region attribute, and area limit
 is a number or comes from a field of the `.dbf` file, which may hold integers,
-decimals, or text. `triangle_utils_geometry_add_features()` adds them to
+decimals, or text; a value that is not wholly a number, such as `12.5xyz`
+or `1,5`, is an error, and multipatch rings that follow no first ring are
+polygons. `triangle_utils_geometry_add_features()` adds them to
 geometry, with points as vertices, regions, or holes, and
 `triangle_utils_features()` gives their points for the mapping functions.
 A shapefile whose `.prj` file gives a geographic coordinate system, in

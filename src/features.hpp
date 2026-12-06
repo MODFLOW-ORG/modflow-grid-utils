@@ -56,8 +56,8 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
 // generates is the order and direction they were digitized. A segment along a
 // face two cells share, as inside a triangle grid, is in only one of them, or
 // with both_sides in both, marked shared; a cell then appears once for its
-// shared length and once for the rest. Throws Error if no segment has the
-// marker.
+// shared length and once for the rest. Segments without markers have marker
+// 0. Throws Error if no segment has the marker.
 std::vector<CellLength> cells_on_segments(const Grid & grid, const Mesh & mesh, int marker,
                                           bool both_sides = false);
 

@@ -158,6 +158,9 @@ std::vector<Chain> shared_divides(const std::vector<Chain> & basins, double spac
     for (std::size_t basin = 0; basin < basins.size(); basin++)
     {
         auto ring = basins[basin].points;
+        for (const Point & point : ring)
+            if (!std::isfinite(point.x) || !std::isfinite(point.y))
+                throw Error(message("basin ", basin, " has a coordinate that is not finite"));
         if (ring.size() > 1 && key(ring.front()) == key(ring.back())) ring.pop_back();
         for (std::size_t i = 0; i < ring.size(); i++)
         {
@@ -245,11 +248,50 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
                                 ", but it must be positive"));
         spacing = std::min(spacing, divides[divide].spacing);
     }
-
     // one mesh of the domain with the divides as face lines places their
     // vertex pairs, and, with no refinement, has no other vertices near them
     Geometry whole;
     whole.polygons.push_back({outer_ring(outlines), spacing, 0});
+    // the divides follow edges two basins share
+    std::map<std::pair<Key, Key>, int> edge_uses;
+    for (const auto & points : outlines)
+        for (std::size_t k = 0; k < points.size(); k++)
+            edge_uses[std::minmax(key(points[k]), key(points[(k + 1) % points.size()]))]++;
+    std::vector<std::array<Point, 2>> shared;
+    std::set<Key> shared_points;
+    for (const auto & [edge, uses] : edge_uses)
+        if (uses == 2)
+        {
+            shared.push_back({Point{edge.first.first, edge.first.second},
+                              Point{edge.second.first, edge.second.second}});
+            shared_points.insert(edge.first);
+            shared_points.insert(edge.second);
+        }
+    const auto on_shared = [&](const Point & point)
+    {
+        if (shared_points.contains(key(point))) return true;
+        for (const auto & edge : shared)
+            if (distance_to(point, {edge[0], edge[1]}) <= CORNER_TOLERANCE * spacing) return true;
+        return false;
+    };
+    for (std::size_t divide = 0; divide < divides.size(); divide++)
+    {
+        const auto & points = divides[divide].points;
+        for (std::size_t k = 0; k < points.size(); k++)
+        {
+            const Point & point = points[k];
+            bool on = on_shared(point);
+            // and between its points, unless they are a shared edge's ends
+            if (on && k + 1 < points.size() &&
+                !(edge_uses.contains(std::minmax(key(point), key(points[k + 1]))) &&
+                  edge_uses.at(std::minmax(key(point), key(points[k + 1]))) == 2))
+                on = on_shared(
+                    {0.5 * (point.x + points[k + 1].x), 0.5 * (point.y + points[k + 1].y)});
+            if (!on)
+                throw Error(message("divide ", divide, " near (", point.x, ", ", point.y,
+                                    ") is not on an edge two basins share"));
+        }
+    }
     whole.face_lines = divides;
     std::vector<PlacedFaceLine> placed;
     const Mesh mesh = generate_mesh(whole, MeshOptions{}, placed);

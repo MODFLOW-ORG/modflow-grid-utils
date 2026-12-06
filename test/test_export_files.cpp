@@ -1,7 +1,8 @@
 // Tests writing grids for a GIS and for viewing in 3D: a GeoJSON polygon is
 // closed and counterclockwise with its cell's properties and values, a VTK
 // polyhedron has its two caps and a side for each edge, and values of the
-// wrong size are errors.
+// wrong size, and values or vertices that are not finite in VTK, DISV, or
+// DISU files, are errors.
 
 #include <cmath>
 #include <sstream>
@@ -12,6 +13,7 @@
 
 #include "error.hpp"
 #include "export_files.hpp"
+#include "modflow_files.hpp"
 
 using namespace triangle_utils;
 
@@ -92,6 +94,34 @@ TEST(ExportFiles, VtkPolyhedraHaveCapsAndSides)
     EXPECT_THROW(write_vtu(output, prisms, {{"a\x01b"}, {{3.0}}}), Error);
     // VTK's ASCII reader reads no nan
     EXPECT_THROW(write_vtu(output, prisms, {{"head"}, {{std::nan("")}}}), Error);
+    Prisms bad_vertex = prisms;
+    bad_vertex.vertices[1].y = std::nan("");
+    EXPECT_THROW(write_vtu(output, bad_vertex, {}), Error);
     prisms.top.clear();
     EXPECT_THROW(write_vtu(output, prisms, {}), Error);
+}
+
+TEST(ExportFiles, ModflowFilesHoldOnlyFiniteValues)
+{
+    // MODFLOW reads no nan or inf in DISV or DISU
+    const Grid grid = square();
+    const GridCells cells{grid.vertices, grid.cells, grid.centers};
+    std::ostringstream output;
+    const std::vector<double> top{std::nan("")}, bottom{0.0};
+    EXPECT_THROW(write_disv(output, DisvFile{cells, 1, top, bottom, {}}), Error);
+    DisuFile disu;
+    disu.grid = cells;
+    disu.node_cells = {0};
+    disu.top = {1.0};
+    disu.bottom = {0.0};
+    disu.area = {HUGE_VAL};
+    disu.offsets = {0, 1};
+    disu.nodes = {0};
+    disu.directions = {0};
+    disu.distances = {0.0};
+    disu.widths = {0.0};
+    disu.angles = {0.0};
+    EXPECT_THROW(write_disu(output, disu), Error);
+    disu.area = {1.0};
+    EXPECT_NO_THROW(write_disu(output, disu));
 }

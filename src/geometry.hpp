@@ -34,7 +34,8 @@ struct Chain
 };
 
 // A ring of finer triangles around a point, such as a well: a vertex at the
-// center, a polygon of point_count points at the radius, and a region inside.
+// center, a polygon of point_count points at the radius, and a region inside
+// it and the domain, even with the center on the boundary.
 struct Ring
 {
     Point center;

@@ -188,6 +188,14 @@ TEST(TriangleFiles, TriangleNumberingAndMissingValues)
     EXPECT_EQ(vertices.first_number, 1);
     EXPECT_EQ(vertices.attributes, (std::vector<double>{0.0, 2.5, 1.0}));
     EXPECT_EQ(vertices.markers, (std::vector<int>{0, 0, 9}));
+    // but a header's attribute count no line holds is an error, not memory
+    EXPECT_EQ(error_message([] { read_node_text("1 2 700000000 0\n1 0 0\n"); }),
+              "test.node: the vertex attribute count is 700000000, but no vertex has more than "
+              "0 attributes");
+    std::istringstream many("1 3 700000000\n1 1 2 3\n");
+    EXPECT_EQ(error_message([&] { read_ele(many, "test.ele", vertices); }),
+              "test.ele: the triangle attribute count is 700000000, but no triangle has more "
+              "than 0 attributes");
 
     // a missing maximum area takes the attribute's value
     std::istringstream poly("3 2 0 0\n0 0 0\n1 1 0\n2 0 1\n0 0\n0\n1\n0 0.2 0.2 4\n");

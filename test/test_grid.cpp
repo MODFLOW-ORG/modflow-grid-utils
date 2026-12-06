@@ -1043,3 +1043,14 @@ TEST(Grid, FaceLinesMeetingAtAJunctionAreOnVoronoiFaces)
     options.conforming_delaunay = true;
     EXPECT_THROW(generate_mesh(stub, options), Error);
 }
+
+TEST(Grid, SegmentsWithoutMarkersHaveMarkerZero)
+{
+    Mesh mesh = valley_mesh();
+    Mesh zeros = mesh;
+    zeros.segment_markers.assign(mesh.segments.size(), 0);
+    mesh.segment_markers.clear();
+    const auto features = feature_vertices(mesh, {0}, 0.5);
+    EXPECT_FALSE(features.empty());
+    EXPECT_EQ(features, feature_vertices(zeros, {0}, 0.5));
+}

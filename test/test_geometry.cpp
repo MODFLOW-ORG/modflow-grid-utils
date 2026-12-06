@@ -797,3 +797,46 @@ TEST(Geometry, ErrorsGiveTheReason)
               "Triangle could not mesh the input: Input must have at least three input "
               "vertices.");
 }
+
+TEST(Geometry, RingsCenteredOnTheBoundaryKeepTheirRegion)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.rings.push_back({{0.0, 5.0}, 1.0, 8, 7.0, 0.01, 0});
+    const Mesh mesh = generate_mesh(geometry, {});
+    check_mesh(mesh, 100.0);
+    int ring_triangles = 0;
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+    {
+        const Point c = centroid(mesh, triangle);
+        if (std::hypot(c.x, c.y - 5.0) >= 0.9) continue;
+        EXPECT_EQ(mesh.triangle_attributes[triangle], 7.0);
+        EXPECT_LE(signed_area(mesh, triangle), 0.01 + TOLERANCE);
+        ring_triangles++;
+    }
+    EXPECT_GT(ring_triangles, 50);
+}
+
+TEST(Geometry, RingValuesAndRepeatedFacePointsNameTheirItem)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.regions.push_back({{1.0, 1.0}, 1.0, 0.0});
+    geometry.rings.push_back({{5.0, 5.0}, 1.0, 8, NAN, 0.0, 0});
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }),
+              "ring 0 has an attribute or area that is not finite");
+    geometry.rings.clear();
+    geometry.face_lines.push_back({{{5.0, 5.0}, {5.0, 5.0}}, 0.5});
+    EXPECT_EQ(error_message([&] { generate_mesh(geometry, {}); }), "face line 0 repeats a point");
+}
+
+TEST(Geometry, FaceLineEndsAtTheClosingPointOfAPolygon)
+{
+    // a polygon closed by repeating its first point, mid-edge, as shapely gives
+    Geometry geometry;
+    geometry.polygons.push_back({{{5, 0}, {10, 0}, {10, 10}, {0, 10}, {0, 0}, {5, 0}}});
+    geometry.face_lines.push_back({{{5.0, 0.0}, {5.0, 5.0}}, 0.5});
+    MeshOptions options;
+    options.conforming_delaunay = true;
+    check_mesh(generate_mesh(geometry, options), 100.0);
+}

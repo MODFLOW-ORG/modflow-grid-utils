@@ -180,6 +180,9 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     for (std::size_t cell = 0; cell < cell_count; cell++)
         if (!std::isfinite(prisms.top[cell]) || !std::isfinite(prisms.bottom[cell]))
             throw Error(message("the top or bottom of prism ", cell, " is not finite"));
+    for (std::size_t vertex = 0; vertex < prisms.vertices.size(); vertex++)
+        if (!std::isfinite(prisms.vertices[vertex].x) || !std::isfinite(prisms.vertices[vertex].y))
+            throw Error(message("vertex ", vertex, " has a coordinate that is not finite"));
     std::size_t point_count = 0;
     for (const auto & polygon : prisms.polygons)
     {

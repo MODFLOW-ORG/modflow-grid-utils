@@ -4,11 +4,12 @@
 // below; their DISU connections are symmetric; the vertical ghost nodes are
 // in the larger cell, none where the centers are one above the other; and
 // Voronoi layers overlap by the area their polygons share, cover each cell
-// once, and reject a grid that is not Voronoi.
+// once, and reject a grid that is not Voronoi or covers a different area.
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -301,6 +302,33 @@ TEST(LayerGrids, VoronoiLayersAreVoronoiGrids)
     EXPECT_THROW(voronoi_layers({voronoi, shifted}, std::vector<double>(count, 1.0),
                                 std::vector<double>(2 * count, 0.0), {}),
                  Error);
+}
+
+TEST(LayerGrids, VoronoiLayersCoverTheSameArea)
+{
+    // a grid 3 percent wider than the other, below it and above it
+    const Grid voronoi = square_voronoi(false);
+    Grid wider = voronoi;
+    for (Point & vertex : wider.vertices) vertex.x *= 1.03;
+    for (Point & center : wider.centers) center.x *= 1.03;
+    const std::size_t count = voronoi.cells.size();
+    for (const auto & grids :
+         {std::vector<Grid>{voronoi, wider}, std::vector<Grid>{wider, voronoi}})
+    {
+        std::vector<double> bottoms(2 * count, 0.0);
+        std::fill(bottoms.begin(), bottoms.begin() + count, 5.0);
+        try
+        {
+            voronoi_layers(grids, std::vector<double>(count, 10.0), bottoms, {});
+            ADD_FAILURE();
+        }
+        catch (const Error & error)
+        {
+            EXPECT_NE(std::string(error.what()).find("Voronoi layers must cover the same area"),
+                      std::string::npos)
+                << error.what();
+        }
+    }
 }
 
 TEST(LayerGrids, PassThroughConnectsTheLayersAround)

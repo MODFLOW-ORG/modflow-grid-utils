@@ -89,7 +89,8 @@ LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> &
 // Layers of Voronoi grids of the same model area, one for each layer, as
 // split_layers() takes their values; a cell overlaps the cells of the next
 // layer its polygon shares area with. Throws Error if a grid is not valid
-// or not a Voronoi grid, or as split_layers() does.
+// or not a Voronoi grid, if a cell is not wholly over the layer below and
+// under the layer above, or as split_layers() does.
 LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<double> & top,
                           const std::vector<double> & bottoms, const std::vector<int> & idomain,
                           double minimum_thickness = 0.0);

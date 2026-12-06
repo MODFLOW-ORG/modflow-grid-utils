@@ -36,7 +36,8 @@ struct FeatureValues
 // as given without a .prj file. Warns if the .prj file gives a projected unit
 // other than feet or meters. Throws Error if the .prj file gives a
 // geographic coordinate system, a file cannot be read, a field is not found
-// or not a number, a value is missing, a marker is not a whole number, or a
+// or not a number, a value is not wholly a number, is missing, or is a
+// marker that is not a whole number or not in the range of int, or a
 // multipatch has triangles.
 std::vector<Feature> read_shapefile(const std::string & name, const FeatureValues & values);
 

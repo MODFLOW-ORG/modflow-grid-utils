@@ -545,7 +545,9 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
     std::set<std::pair<int, int>> seen;
     for (std::size_t segment = 0; segment < mesh.segments.size(); segment++)
     {
-        if (mesh.segment_markers.empty() || mesh.segment_markers[segment] != marker) continue;
+        // a mesh without segment markers has marker 0 on every segment
+        const int segment_marker = mesh.segment_markers.empty() ? 0 : mesh.segment_markers[segment];
+        if (segment_marker != marker) continue;
         for (const int end : mesh.segments[segment])
             if (end < 0 || static_cast<std::size_t>(end) >= mesh.vertices.size())
                 throw Error(message("segment ", segment, " refers to vertex ", end,
