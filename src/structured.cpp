@@ -277,19 +277,20 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
                 const double dx = q.x - p.x, dy = q.y - p.y;
                 const double length = std::hypot(dx, dy);
                 std::vector<std::pair<double, int>> on;
-                all.in_box(std::min(p.x, q.x) - merge_distance, std::min(p.y, q.y) - merge_distance,
-                           std::max(p.x, q.x) + merge_distance, std::max(p.y, q.y) + merge_distance,
-                           [&](int other)
-                           {
-                               if (other == a || other == b || length == 0.0) return;
-                               const Point & r = merged.vertices[other];
-                               const double t =
-                                   ((r.x - p.x) * dx + (r.y - p.y) * dy) / (length * length);
-                               const double off =
-                                   std::abs((r.x - p.x) * dy - (r.y - p.y) * dx) / length;
-                               if (t > 0.0 && t < 1.0 && off <= merge_distance)
-                                   on.push_back({t, other});
-                           });
+                all.in_box(
+                    std::min(p.x, q.x) - merge_distance, std::min(p.y, q.y) - merge_distance,
+                    std::max(p.x, q.x) + merge_distance, std::max(p.y, q.y) + merge_distance,
+                    [&](int other)
+                    {
+                        // a cell's own corner is never on its side
+                        if (length == 0.0 ||
+                            std::find(corners.begin(), corners.end(), other) != corners.end())
+                            return;
+                        const Point & r = merged.vertices[other];
+                        const double t = ((r.x - p.x) * dx + (r.y - p.y) * dy) / (length * length);
+                        const double off = std::abs((r.x - p.x) * dy - (r.y - p.y) * dx) / length;
+                        if (t > 0.0 && t < 1.0 && off <= merge_distance) on.push_back({t, other});
+                    });
                 std::sort(on.begin(), on.end());
                 sides.push_back(a);
                 for (const auto & [t, other] : on) sides.push_back(other);

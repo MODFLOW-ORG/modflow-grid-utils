@@ -33,6 +33,9 @@ constexpr double SIDE_SHRINK = 1e-3;
 // breakpoints along a line segment closer than this fraction of its length
 // are one
 constexpr double SAME_FRACTION = 1e-12;
+// points closer than this fraction of their largest coordinate are the same,
+// the round-off of a vertex Triangle adds on a line
+constexpr double COORDINATE_FRACTION = 1e-13;
 // a center closer to a barrier line than this fraction of the largest
 // coordinate or length is on it
 constexpr double ON_LINE_FRACTION = 1e-9;
@@ -178,9 +181,14 @@ public:
             }
         }
         std::sort(at.begin(), at.end());
+        const double same =
+            std::max(SAME_FRACTION,
+                     COORDINATE_FRACTION *
+                         std::max({std::abs(p.x), std::abs(p.y), std::abs(q.x), std::abs(q.y)}) /
+                         std::sqrt(length2));
         std::vector<double> unique{at.front()};
         for (const double t : at)
-            if (t - unique.back() > SAME_FRACTION) unique.push_back(t);
+            if (t - unique.back() > same) unique.push_back(t);
         if (unique.back() < 1.0) unique.back() = 1.0;
         return unique;
     }
@@ -251,8 +259,12 @@ private:
             const double ex = b.x - a.x, ey = b.y - a.y;
             const double px = point.x - a.x, py = point.y - a.y;
             const double length = std::hypot(ex, ey);
-            if (std::abs(cross(ex, ey, px, py)) <= SAME_FRACTION * length * length &&
-                px * ex + py * ey >= 0.0 && px * ex + py * ey <= length * length)
+            const double off =
+                std::max(SAME_FRACTION * length,
+                         COORDINATE_FRACTION * std::max({std::abs(a.x), std::abs(a.y),
+                                                         std::abs(b.x), std::abs(b.y)}));
+            if (std::abs(cross(ex, ey, px, py)) <= off * length && px * ex + py * ey >= 0.0 &&
+                px * ex + py * ey <= length * length)
                 return true;
         }
         return false;

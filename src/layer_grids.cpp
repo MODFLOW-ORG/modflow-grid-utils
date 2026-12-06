@@ -289,7 +289,8 @@ std::vector<Triangle> triangulate(const Grid & grid, const std::vector<int> & co
     {
         const Point & a = points[i];
         const Point & b = points[(i + 1) % points.size()];
-        twice_area += a.x * b.y - b.x * a.y;
+        const Point & o = points[0];
+        twice_area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
         scale = std::max({scale, std::abs(a.x - points[0].x), std::abs(a.y - points[0].y)});
     }
     if (twice_area < 0.0) std::reverse(points.begin(), points.end());
@@ -373,7 +374,8 @@ double area_of(const std::vector<Point> & polygon)
     {
         const Point & s = polygon[i];
         const Point & e = polygon[(i + 1) % polygon.size()];
-        twice_area += s.x * e.y - e.x * s.y;
+        const Point & o = polygon[0];
+        twice_area += (s.x - o.x) * (e.y - o.y) - (e.x - o.x) * (s.y - o.y);
     }
     return 0.5 * std::max(twice_area, 0.0);
 }
@@ -676,8 +678,10 @@ LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> &
         const Point & b = base.vertices[corners[1]];
         const Point & c = base.vertices[corners[2]];
         const double x = (a.x + b.x + c.x) / 3.0, y = (a.y + b.y + c.y) / 3.0;
-        const double side = std::hypot(b.x - a.x, b.y - a.y);
-        if (std::hypot(base.centers[cell].x - x, base.centers[cell].y - y) > 1e-9 * side)
+        // within the side's length or the round-off of the coordinates
+        const double near = std::max(1e-9 * std::hypot(b.x - a.x, b.y - a.y),
+                                     1e-13 * std::max({std::abs(x), std::abs(y)}));
+        if (std::hypot(base.centers[cell].x - x, base.centers[cell].y - y) > near)
             throw Error(message("cell ", cell,
                                 " is not centered on its centroid, but split triangles are"));
     }

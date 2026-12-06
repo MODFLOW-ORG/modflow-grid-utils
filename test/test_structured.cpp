@@ -102,6 +102,18 @@ TEST(Structured, VerticesWithinTheToleranceAreOne)
     EXPECT_THROW(merge_grids({}, 0.0), Error);
 }
 
+TEST(Structured, ThinCellKeepsItsCornersOffItsSides)
+{
+    // vertex 2 is 0.3 from side 0-1 of the cell it is a corner of
+    Grid grid;
+    grid.vertices = {{0.0, 0.0}, {10.0, 0.0}, {5.0, 0.3}, {5.0, 5.0}};
+    grid.cells = {{0, 2, 1}, {2, 0, 3}};
+    grid.centers = {{5.0, 0.1}, {3.3, 1.8}};
+    const Grid merged = merge_grids({grid}, 0.5);
+    EXPECT_EQ(merged.cells[0].size(), 3u);
+    EXPECT_NO_THROW(check_grid(merged));
+}
+
 TEST(Structured, UnusedVerticesAreLeftOut)
 {
     // a 3 by 1 row with its middle cell taken out, and two fine cells in the

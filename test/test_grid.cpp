@@ -723,9 +723,43 @@ TEST(Grid, FeatureVerticesNearALongSegmentAreFound)
     // a segment a million times longer than the distance
     Mesh mesh;
     mesh.vertices = {{0.0, 0.0}, {1000.0, 1000.0}, {500.0, 500.0005}, {500.0, 501.0}};
+    mesh.triangles = {{0, 1, 3}, {0, 2, 1}};
     mesh.segments = {{0, 1}};
     mesh.segment_markers = {2};
     EXPECT_EQ(feature_vertices(mesh, {2}, 0.001), (std::vector<int>{0, 1, 2}));
+}
+
+TEST(Grid, FeatureVerticesLeaveOutVerticesInNoTriangle)
+{
+    // vertex 4, as in a hole of a mesh Triangle wrote without -j, has no cell
+    Mesh mesh;
+    mesh.vertices = {{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {0.0, 2.0}, {1.0, 0.1}};
+    mesh.triangles = {{0, 1, 2}, {0, 2, 3}};
+    mesh.segments = {{0, 1}};
+    mesh.segment_markers = {5};
+    EXPECT_EQ(feature_vertices(mesh, {5}, 0.5), (std::vector<int>{0, 1}));
+}
+
+TEST(Grid, HybridAtProjectedCoordinatesHasNoFalseOverlap)
+{
+    // an equilateral lattice with 1 m sides at UTM coordinates, Voronoi on its
+    // left half
+    Mesh mesh;
+    for (int row = 0; row <= 10; row++)
+        for (int column = 0; column <= 10; column++)
+            mesh.vertices.push_back(
+                {512345.678 + column + 0.5 * row, 4123456.789 + 0.8660254037844386 * row});
+    for (int row = 0; row < 10; row++)
+        for (int column = 0; column < 10; column++)
+        {
+            const int a = row * 11 + column;
+            mesh.triangles.push_back({a, a + 1, a + 11});
+            mesh.triangles.push_back({a + 1, a + 12, a + 11});
+        }
+    std::vector<int> left;
+    for (int vertex = 0; vertex < 121; vertex++)
+        if (vertex % 11 < 5) left.push_back(vertex);
+    EXPECT_NO_THROW(hybrid_grid(mesh, left, TriangleCenter::CENTROID));
 }
 
 TEST(Grid, HybridErrorsGiveTheReason)

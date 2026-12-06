@@ -48,7 +48,8 @@ GridQuality grid_quality(const Grid & grid)
         {
             const Point & a = corners[i];
             const Point & b = corners[(i + 1) % corners.size()];
-            twice_area += a.x * b.y - b.x * a.y;
+            const Point & o = corners[0];
+            twice_area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
         }
         const double sign = twice_area > 0.0 ? 1.0 : -1.0;
         quality.areas[cell] = 0.5 * std::abs(twice_area);

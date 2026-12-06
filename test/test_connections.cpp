@@ -311,6 +311,25 @@ TEST(Connections, CircumcenterOutsideItsTriangleIsAnError)
     EXPECT_EQ(reason(triangle_grid(two_triangles(3.0), TriangleCenter::CIRCUMCENTER)), "");
 }
 
+TEST(Connections, SmallCellsAtProjectedCoordinatesDoNotOverlap)
+{
+    // triangles with 0.01 sides at UTM coordinates
+    Mesh mesh;
+    for (int row = 0; row <= 6; row++)
+        for (int column = 0; column <= 6; column++)
+            mesh.vertices.push_back(
+                {512345.678 + 0.01 * (column + 0.5 * row), 4123456.789 + 0.01 * 0.8660254 * row});
+    for (int row = 0; row < 6; row++)
+        for (int column = 0; column < 6; column++)
+        {
+            const int a = row * 7 + column;
+            mesh.triangles.push_back({a, a + 1, a + 7});
+            mesh.triangles.push_back({a + 1, a + 8, a + 7});
+        }
+    EXPECT_NO_THROW(connect_cells(triangle_grid(mesh, TriangleCenter::CENTROID)));
+    EXPECT_NO_THROW(connect_cells(voronoi_grid(mesh)));
+}
+
 TEST(Connections, ErrorsGiveTheReason)
 {
     Grid three = split_face_grid();

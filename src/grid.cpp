@@ -60,11 +60,12 @@ Point circumcenter(const Point & a, const Point & b, const Point & c)
 double twice_area(const std::vector<Point> & polygon)
 {
     double sum = 0.0;
-    for (std::size_t i = 0; i < polygon.size(); i++)
+    // relative to the first corner, so large coordinates keep their digits
+    for (std::size_t i = 1; i + 1 < polygon.size(); i++)
     {
-        const Point & a = polygon[i];
-        const Point & b = polygon[(i + 1) % polygon.size()];
-        sum += a.x * b.y - b.x * a.y;
+        const double ax = polygon[i].x - polygon[0].x, ay = polygon[i].y - polygon[0].y;
+        const double bx = polygon[i + 1].x - polygon[0].x, by = polygon[i + 1].y - polygon[0].y;
+        sum += ax * by - bx * ay;
     }
     return sum;
 }
@@ -671,9 +672,14 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
                 }
         }
     }
+    // a vertex in no triangle has no cell
+    std::vector<char> used(v.size(), 0);
+    for (const auto & t : mesh.triangles)
+        for (const int vertex : t)
+            if (vertex >= 0 && static_cast<std::size_t>(vertex) < v.size()) used[vertex] = 1;
     std::vector<int> vertices;
     for (std::size_t vertex = 0; vertex < v.size(); vertex++)
-        if (found[vertex]) vertices.push_back(static_cast<int>(vertex));
+        if (found[vertex] && used[vertex]) vertices.push_back(static_cast<int>(vertex));
     return vertices;
 }
 
