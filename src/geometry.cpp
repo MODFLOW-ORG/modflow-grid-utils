@@ -143,7 +143,8 @@ public:
         m_markers.push_back(marker);
     }
 
-    void add_chain(const std::vector<Point> & points, bool closed, int marker)
+    // Add a chain's segments; its points as merged.
+    std::vector<Point> add_chain(const std::vector<Point> & points, bool closed, int marker)
     {
         std::vector<int> indices;
         for (const Point & point : points) indices.push_back(add_vertex(point));
@@ -152,6 +153,9 @@ public:
             add_segment(indices[index], indices[index + 1], marker);
         }
         if (closed) add_segment(indices.back(), indices.front(), marker);
+        std::vector<Point> merged;
+        for (const int index : indices) merged.push_back(m_vertices[index]);
+        return merged;
     }
 
     // Split each segment at the vertices that lie on it, within tolerance and
@@ -1430,6 +1434,9 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                          {},
                          {}});
     }
+    // the polygons and holes as meshed, their points merged, which the
+    // patches of triangles are tested against
+    std::vector<std::vector<Point>> meshed_polygons, meshed_holes;
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
     {
         const Chain & chain = geometry.polygons[polygon];
@@ -1469,13 +1476,13 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                 std::erase_if(points, [&](const Point & point)
                               { return std::hypot(point.x - end.x, point.y - end.y) < clear; });
             }
-        builder.add_chain(points, true, chain.marker);
+        meshed_polygons.push_back(builder.add_chain(points, true, chain.marker));
     }
     for (std::size_t polygon = 0; polygon < geometry.hole_polygons.size(); polygon++)
     {
         const Chain & chain = geometry.hole_polygons[polygon];
         check_chain(chain, 3, "hole polygon", polygon);
-        builder.add_chain(densify(chain, true), true, chain.marker);
+        meshed_holes.push_back(builder.add_chain(densify(chain, true), true, chain.marker));
         try
         {
             holes.push_back(point_inside(chain.points));
@@ -1754,11 +1761,10 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
             center.y += mesh.vertices[corner].y / 3.0;
         }
         // the polygons are the domain; without them, what the segments enclose
-        bool in_domain = geometry.polygons.empty();
-        for (const Chain & polygon : geometry.polygons)
-            in_domain = in_domain || inside(center, polygon.points);
-        for (const Chain & hole : geometry.hole_polygons)
-            in_domain = in_domain && !inside(center, hole.points);
+        bool in_domain = meshed_polygons.empty();
+        for (const auto & polygon : meshed_polygons)
+            in_domain = in_domain || inside(center, polygon);
+        for (const auto & hole : meshed_holes) in_domain = in_domain && !inside(center, hole);
         removes = removes || !in_domain;
         visited[first] = true;
         stack.push_back(first);
