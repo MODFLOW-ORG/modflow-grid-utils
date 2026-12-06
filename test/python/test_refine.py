@@ -8,12 +8,15 @@ Cases:
                          segments, and attributes.
   - test_maximum_angle : the count of angles over a limit falls to 0 when a
                          mesh is refined to it.
+  - test_comma_locale  : under a locale with a decimal comma, an area limit of
+                         0.5 refines the mesh as it does in the C locale.
   - test_refine_errors : setters with a wrong count or vertex are invalid or
                          errors, leave the mesh unchanged, and a bad maximum
                          angle gives no mesh.
 """
 
 import ctypes
+import locale
 
 import pytest
 from triangle_utils._library import ERROR, INVALID_ARGUMENT, MESH_POINTER, OK, doubles
@@ -133,6 +136,44 @@ def test_maximum_angle(library, square):
         assert over.value == 0
     finally:
         library.triangle_utils_mesh_free(refined)
+
+
+def refined_count(library, mesh, maximum_area):
+    """The number of triangles after refining to an area limit."""
+    refined = MESH_POINTER()
+    status = library.triangle_utils_mesh_refine(
+        mesh, maximum_area, 0.0, 0.0, 0, 0, ctypes.byref(refined)
+    )
+    assert status == OK
+    try:
+        vertex_count = ctypes.c_int()
+        triangle_count = ctypes.c_int()
+        library.triangle_utils_mesh_counts(
+            refined, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
+        )
+        return triangle_count.value
+    finally:
+        library.triangle_utils_mesh_free(refined)
+
+
+def test_comma_locale(library, square):
+    expected = refined_count(library, square, 0.5)
+    previous = locale.setlocale(locale.LC_ALL)
+    for name in ("de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "German_Germany.1252"):
+        try:
+            locale.setlocale(locale.LC_ALL, name)
+        except locale.Error:
+            continue
+        if locale.localeconv()["decimal_point"] == ",":
+            break
+    else:
+        locale.setlocale(locale.LC_ALL, previous)
+        pytest.skip("the system has no locale with a decimal comma")
+    try:
+        assert refined_count(library, square, 0.5) == expected
+        assert locale.localeconv()["decimal_point"] == ","
+    finally:
+        locale.setlocale(locale.LC_ALL, previous)
 
 
 def test_refine_errors(library, square):

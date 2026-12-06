@@ -1,14 +1,17 @@
 // Tests refining a mesh: area limits are met, the area, boundary, segments,
-// and attributes are kept, and the maximum angle is reached or reported; and
-// a field's area limits keep its change across each triangle to at most the
-// change, where it is not flat, and refine the mesh to meet them.
+// and attributes are kept, the maximum angle is reached or reported, and a
+// decimal-comma locale does not change the result; and a field's area limits
+// keep its change across each triangle to at most the change, where it is not
+// flat, and refine the mesh to meet them.
 
+#include <clocale>
 #include <cmath>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "comma_locale.hpp"
 #include "error.hpp"
 #include "geometry.hpp"
 #include "refine.hpp"
@@ -162,6 +165,24 @@ TEST(Refine, WithoutSegmentsTheBoundaryIsKept)
     // Triangle makes the boundary segments, with marker 1
     EXPECT_NEAR(length_on(refined, {0.0, 0.0}, {1.0, 0.0}), 1.0, TOLERANCE);
     for (const int marker : refined.segment_markers) EXPECT_EQ(marker, 1);
+}
+
+TEST(Refine, DecimalCommaLocaleKeepsFractions)
+{
+    Mesh square;
+    square.vertices = {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}};
+    square.triangles = {{0, 1, 2}, {0, 2, 3}};
+    RefineOptions options;
+    options.maximum_area = 0.05;
+    options.minimum_angle = 20.5;
+    const Mesh expected = refine_mesh(square, options);
+    const CommaLocale comma;
+    if (!comma.set()) GTEST_SKIP() << "the system has no locale with a decimal comma";
+    const Mesh refined = refine_mesh(square, options);
+    EXPECT_EQ(refined.triangles.size(), expected.triangles.size());
+    EXPECT_EQ(refined.vertices.size(), expected.vertices.size());
+    // the program's locale is restored
+    EXPECT_STREQ(std::localeconv()->decimal_point, ",");
 }
 
 TEST(Refine, MaximumAngleIsReachedOrReported)

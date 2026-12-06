@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "classic_numbers.hpp"
 #include "error.hpp"
 
 namespace triangle_utils
@@ -237,12 +238,14 @@ void check_written(std::ostream & output)
 
 VertexFile read_node(std::istream & input, const std::string & name)
 {
+    const ClassicNumbers classic;
     LineReader reader(input, name);
     return read_vertices(reader);
 }
 
 TriangleFile read_ele(std::istream & input, const std::string & name, const VertexFile & vertices)
 {
+    const ClassicNumbers classic;
     LineReader reader(input, name);
     TriangleFile result;
     // as Triangle does, a header without a corner count or attribute count
@@ -281,6 +284,7 @@ TriangleFile read_ele(std::istream & input, const std::string & name, const Vert
 PolyFile read_poly(std::istream & input, const std::string & name,
                    const VertexFile * separate_vertices)
 {
+    const ClassicNumbers classic;
     LineReader reader(input, name);
     PolyFile result;
     result.vertices = read_vertices(reader);
@@ -369,6 +373,7 @@ std::vector<std::array<int, 3>> read_neigh(std::istream & input, const std::stri
 std::vector<double> read_area(std::istream & input, const std::string & name,
                               std::size_t triangle_count)
 {
+    const ClassicNumbers classic;
     LineReader reader(input, name);
     reader.require(1, "the area header");
     const std::size_t count = reader.count(0, "the triangle count");
