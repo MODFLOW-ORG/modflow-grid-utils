@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <filesystem>
@@ -113,8 +114,7 @@ public:
 
 void set_last_error(const char * reason)
 {
-    std::strncpy(last_error, reason, LAST_ERROR_SIZE - 1);
-    last_error[LAST_ERROR_SIZE - 1] = '\0';
+    std::snprintf(last_error, LAST_ERROR_SIZE, "%s", reason);
 }
 
 // Run an action and return its status, keeping the reason for an error.

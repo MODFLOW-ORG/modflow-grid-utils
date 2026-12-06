@@ -643,7 +643,9 @@ TEST(MoveToBoundary, AttributesAreaLimitsAndMarkersAreKept)
     EXPECT_EQ(moved.triangle_area_limits.size(), moved.triangles.size());
     for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
         if (moved.vertices[vertex].y != mesh.vertices[vertex].y)
+        {
             EXPECT_EQ(moved.vertex_markers[vertex], 1) << "vertex " << vertex;
+        }
     const Grid grid = voronoi_grid(moved);
     EXPECT_EQ(grid.cells.size(), moved.vertices.size());
 }

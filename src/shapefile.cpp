@@ -453,9 +453,9 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
                     after_first = true;
                 else if (part_type != SHPP_RING)
                     after_first = false;
-                const bool polygon = part_type == SHPP_OUTERRING || part_type == SHPP_FIRSTRING ||
-                                     (part_type == SHPP_RING && !after_first);
-                const FeatureKind kind = polygon ? FeatureKind::POLYGON : FeatureKind::HOLE_POLYGON;
+                const bool outer = part_type == SHPP_OUTERRING || part_type == SHPP_FIRSTRING ||
+                                   (part_type == SHPP_RING && !after_first);
+                const FeatureKind kind = outer ? FeatureKind::POLYGON : FeatureKind::HOLE_POLYGON;
                 Part ring = part_points(kind, part);
                 make_counterclockwise(ring);
                 parts.push_back(std::move(ring));

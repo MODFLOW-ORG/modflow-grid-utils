@@ -665,7 +665,9 @@ TEST(Features, APieceBetweenTwoCrossingsKeepsItsDirection)
             // consecutive cells of the middle piece
             if (a.x > 32.0 && a.x < 58.0 && b.x > 32.0 && b.x < 58.0 &&
                 std::abs(a.y - 50.0) < 5.0 && std::abs(b.y - 50.0) < 5.0)
+            {
                 EXPECT_GT(b.x, a.x) << "order " << order[0] << order[1] << order[2];
+            }
         }
     } while (std::next_permutation(order.begin(), order.end()));
 }
@@ -1018,7 +1020,9 @@ TEST(Features, FaceLineEndsOnTheBoundaryWithAPairThere)
         const bool slanted = line[0].x != line[1].x;
         ASSERT_EQ(warnings().size(), slanted ? 1u : 0u);
         if (slanted)
+        {
             EXPECT_EQ(warnings()[0].rfind("face line 0 turns to meet the boundary", 0), 0u);
+        }
         const Grid grid = voronoi_grid(mesh);
         const auto pairs = barrier_pairs(grid, connect_cells(grid), line);
         // the cells either side of the end, both centered on the bottom edge

@@ -175,7 +175,10 @@ TEST(LayerGrids, DisuConnectionsAreSymmetric)
         EXPECT_EQ(disu.nodes[disu.offsets[node]], static_cast<int>(node));
         for (int k = disu.offsets[node] + 1; k < disu.offsets[node + 1]; k++)
         {
-            if (k > disu.offsets[node] + 1) EXPECT_LT(disu.nodes[k - 1], disu.nodes[k]);
+            if (k > disu.offsets[node] + 1)
+            {
+                EXPECT_LT(disu.nodes[k - 1], disu.nodes[k]);
+            }
             const int other = disu.nodes[k];
             const auto begin = disu.nodes.begin() + disu.offsets[other];
             const auto end = disu.nodes.begin() + disu.offsets[other + 1];

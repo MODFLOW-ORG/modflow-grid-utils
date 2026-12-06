@@ -410,12 +410,18 @@ TEST(Geometry, OnlyUsedVerticesAndBoundaryMarkers)
     {
         const Point & first = mesh.vertices[mesh.segments[segment][0]];
         const Point & second = mesh.vertices[mesh.segments[segment][1]];
-        if (first.y == 10.0 && second.y == 10.0) EXPECT_EQ(mesh.segment_markers[segment], 1);
+        if (first.y == 10.0 && second.y == 10.0)
+        {
+            EXPECT_EQ(mesh.segment_markers[segment], 1);
+        }
     }
     for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
     {
         // where the river crosses, a vertex has the river's marker
-        if (mesh.vertices[vertex].y == 10.0) EXPECT_NE(mesh.vertex_markers[vertex], 0);
+        if (mesh.vertices[vertex].y == 10.0)
+        {
+            EXPECT_NE(mesh.vertex_markers[vertex], 0);
+        }
     }
 }
 
@@ -486,7 +492,10 @@ TEST(Geometry, PointsARoundingErrorOffAreMergedOrSplit)
         {
             const Point & first = mesh.vertices[mesh.segments[segment][0]];
             const Point & second = mesh.vertices[mesh.segments[segment][1]];
-            if (first.y == 0.0 && second.y == 0.0) EXPECT_EQ(mesh.segment_markers[segment], 1);
+            if (first.y == 0.0 && second.y == 0.0)
+            {
+                EXPECT_EQ(mesh.segment_markers[segment], 1);
+            }
         }
     }
 
