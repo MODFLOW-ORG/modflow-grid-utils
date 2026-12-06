@@ -33,7 +33,9 @@ error.
 The utilities are a C++20 library with a C API, so they can be called in
 memory from C, C++, Python (`ctypes`), and Fortran (`iso_c_binding`). A
 command-line program reads Triangle's file formats (`.node`, `.poly`, `.ele`,
-`.neigh`) and shapefiles and calls the same API. The library reads shapefiles
+`.neigh`) and shapefiles and calls the same API; unlike Triangle, it refuses
+a file whose header gives more attributes than most lines hold, rather than
+reading them as 0. The library reads shapefiles
 itself, with shapelib (`src/shapelib/`), so a model area drawn in a GIS needs
 no other library or Python.
 

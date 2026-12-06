@@ -1519,10 +1519,16 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         builder.add_chain(circle, true, item.marker);
         circles.push_back(circle);
         fixed.push_back(builder.add_vertex(item.center));
-        // the region's point is inside the ring and the domain, since
-        // Triangle spreads no region from a center on the boundary
+        // the region's point is the center, or, since Triangle spreads no
+        // region from a center on the boundary, a point inside the ring and
+        // the domain
         Point seed = item.center;
-        for (int point = 0; point < item.point_count; point++)
+        bool on_boundary = false;
+        for (const auto * chains : {&geometry.polygons, &geometry.hole_polygons})
+            for (const Chain & chain : *chains)
+                on_boundary = on_boundary ||
+                              distance_to(item.center, chain.points, true) <= 1e-9 * item.radius;
+        for (int point = 0; on_boundary && point < item.point_count; point++)
         {
             const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
             const Point at{item.center.x + 0.5 * item.radius * std::cos(angle),
