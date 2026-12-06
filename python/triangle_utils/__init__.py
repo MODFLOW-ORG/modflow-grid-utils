@@ -273,7 +273,7 @@ def _float(value, name):
     """A float for a double argument; ValueError if it is not a number."""
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"{name} must be a number, not {value!r}") from None
 
 

@@ -1297,6 +1297,8 @@ def test_geometry_values():
     geometry = tu.Geometry()
     with pytest.raises(ValueError, match="y must be a number"):
         geometry.add_hole("5", "a")
+    with pytest.raises(ValueError, match="x must be a number"):
+        geometry.add_hole(10**400, 0)
     with pytest.raises(ValueError, match="area_limit must be a number"):
         geometry.add_region(1, 1, area_limit=None)
     with pytest.raises(ValueError, match="point_count must be"):
