@@ -1434,8 +1434,8 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                          {},
                          {}});
     }
-    // the polygons and holes as meshed, their points merged, which the
-    // patches of triangles are tested against
+    // the polygons and holes with their points merged, which the patches of
+    // triangles are tested against
     std::vector<std::vector<Point>> meshed_polygons, meshed_holes;
     for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
     {
@@ -1750,29 +1750,18 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
     if (mesh.neighbors.size() != mesh.triangles.size()) found = find_neighbors(mesh);
     const auto & neighbors = found.empty() ? mesh.neighbors : found;
     std::vector<bool> visited(mesh.triangles.size(), false);
-    std::vector<std::size_t> stack;
+    std::vector<std::size_t> stack, patch;
     for (std::size_t first = 0; first < mesh.triangles.size(); first++)
     {
         if (visited[first]) continue;
-        Point center;
-        for (const int corner : mesh.triangles[first])
-        {
-            center.x += mesh.vertices[corner].x / 3.0;
-            center.y += mesh.vertices[corner].y / 3.0;
-        }
-        // the polygons are the domain; without them, what the segments enclose
-        bool in_domain = meshed_polygons.empty();
-        for (const auto & polygon : meshed_polygons)
-            in_domain = in_domain || inside(center, polygon);
-        for (const auto & hole : meshed_holes) in_domain = in_domain && !inside(center, hole);
-        removes = removes || !in_domain;
         visited[first] = true;
         stack.push_back(first);
+        patch.clear();
         while (!stack.empty())
         {
             const std::size_t triangle = stack.back();
             stack.pop_back();
-            keep[triangle] = in_domain;
+            patch.push_back(triangle);
             const auto & corners = mesh.triangles[triangle];
             for (int k = 0; k < 3; k++)
             {
@@ -1784,6 +1773,25 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                 stack.push_back(static_cast<std::size_t>(neighbor));
             }
         }
+        // the patch's largest triangle, whose centroid is farthest from the
+        // strips a merged or split boundary leaves between the polygons as
+        // given and as meshed
+        const std::size_t largest =
+            *std::max_element(patch.begin(), patch.end(), [&](std::size_t a, std::size_t b)
+                              { return signed_area(mesh, a) < signed_area(mesh, b); });
+        Point center;
+        for (const int corner : mesh.triangles[largest])
+        {
+            center.x += mesh.vertices[corner].x / 3.0;
+            center.y += mesh.vertices[corner].y / 3.0;
+        }
+        // the polygons are the domain; without them, what the segments enclose
+        bool in_domain = meshed_polygons.empty();
+        for (const auto & polygon : meshed_polygons)
+            in_domain = in_domain || inside(center, polygon);
+        for (const auto & hole : meshed_holes) in_domain = in_domain && !inside(center, hole);
+        removes = removes || !in_domain;
+        for (const std::size_t triangle : patch) keep[triangle] = in_domain;
     }
     // also drop vertices no triangle uses, such as points outside the domain
     std::vector<bool> used(mesh.vertices.size(), false);
