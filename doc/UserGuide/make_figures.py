@@ -1061,6 +1061,7 @@ GALLERY_PANELS = {
     "I": ("split_cells", "Split around the well"),
     "J": ("field_grid", "Refined by drawdown"),
     "K": ("merged_grid", "Structured, merged"),
+    "L": ("clipped_grid", "Clipped at the boundary"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1085,13 +1086,38 @@ GALLERY_BASIN_COLORS = ("#1b9e77", "#d95f02", "#7570b3")
 GALLERY_BASIN_ALPHA = 0.15
 
 
+def clipped_inside_cells():
+    """The cells of panel L centered inside the square with a corner on its
+    edge."""
+    grid = gallery.clipped_grid
+    side = gallery.SIDE
+
+    def on_edge(points):
+        return np.isclose(points, 0.0).any(axis=-1) | np.isclose(points, side).any(
+            axis=-1
+        )
+
+    return sum(
+        1
+        for center, cell in zip(grid.centers, grid.cells, strict=True)
+        if not on_edge(center) and on_edge(grid.vertices[cell]).any()
+    )
+
+
 def gallery_figure():
     """One example's grid for each option, in square panels of the same
     extent."""
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"], ["J", "K", "key"]],
-            figsize=(7.0, 9.3),
+            [
+                ["A", "B", "C"],
+                ["D", "E", "F"],
+                ["G", "H", "I"],
+                ["J", "K", "L"],
+                ["key", "key", "key"],
+            ],
+            height_ratios=[1, 1, 1, 1, 0.35],
+            figsize=(7.0, 9.9),
             layout="constrained",
         )
         for letter, (name, heading) in GALLERY_PANELS.items():
@@ -1132,7 +1158,7 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "IJK":
+            if letter in "JKL":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
@@ -1160,7 +1186,7 @@ def gallery_figure():
             handles=handles,
             labels=[h.get_label() for h in handles],
             loc="center",
-            ncols=1,
+            ncols=3,
             title="EXPLANATION",
             frameon=False,
         )
@@ -1172,6 +1198,7 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
+        "galleryclippedcells": f"{clipped_inside_cells():,}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }

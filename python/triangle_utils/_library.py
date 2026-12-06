@@ -139,6 +139,7 @@ SIGNATURES = {
     ),
     "mesh_centroid_offsets": (INT, [MESH_POINTER, DOUBLE_ARRAY, DOUBLE_ARRAY]),
     "mesh_voronoi": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
+    "mesh_voronoi_clipped": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
     "mesh_triangle_grid": (INT, [MESH_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
     "mesh_hybrid_grid": (
         INT,

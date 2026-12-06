@@ -6,7 +6,8 @@
 // meet; its cells are simple, with their centers inside. Face lines and
 // polygons lie on Voronoi faces for their whole length, corners and ends
 // included, in either direction, and the faces of the cell pairs they
-// separate, for HFB, are those faces.
+// separate, for HFB, are those faces. Clipped cells end at the boundary
+// where a triangle on it is obtuse.
 
 #include <algorithm>
 #include <cmath>
@@ -418,6 +419,58 @@ Mesh lattice(int n, double jitter)
             mesh.triangles.push_back({a, c, d});
         }
     return mesh;
+}
+
+TEST(Grid, ClippedCellsEndAtTheBoundaryWhereTrianglesAreObtuse)
+{
+    // the triangles on the south and north edges have angles of about 152
+    // and 106 degrees at the vertex inside, opposite those edges
+    Mesh mesh;
+    mesh.vertices = {{0.0, 0.0}, {4.0, 0.0}, {2.0, 0.5}, {4.0, 2.0}, {0.0, 2.0}};
+    mesh.triangles = {{0, 1, 2}, {1, 3, 2}, {3, 4, 2}, {4, 0, 2}};
+    EXPECT_THROW(voronoi_grid(mesh), Error);
+    const Grid grid = voronoi_grid(mesh, true);
+    ASSERT_EQ(grid.cells.size(), mesh.vertices.size());
+    const auto shared = check_tiling(grid, mesh);
+    for (const Point & corner : grid.vertices)
+    {
+        EXPECT_GE(corner.x, -TOLERANCE);
+        EXPECT_LE(corner.x, 4.0 + TOLERANCE);
+        EXPECT_GE(corner.y, -TOLERANCE);
+        EXPECT_LE(corner.y, 2.0 + TOLERANCE);
+    }
+    for (const auto & [first, second, start, end] : shared)
+    {
+        const Point & a = grid.centers[first];
+        const Point & b = grid.centers[second];
+        const Point & p = grid.vertices[start];
+        const Point & q = grid.vertices[end];
+        const double dx = b.x - a.x, dy = b.y - a.y, fx = q.x - p.x, fy = q.y - p.y;
+        EXPECT_LE(std::abs(dx * fx + dy * fy), 1e-9 * std::hypot(dx, dy) * std::hypot(fx, fy));
+    }
+    // the inside vertex's cell reaches the south and north edges
+    std::size_t inside = 0;
+    while (grid.sources[inside] != 2) inside++;
+    int south = 0, north = 0;
+    for (const int corner : grid.cells[inside])
+    {
+        south += std::abs(grid.vertices[corner].y) <= TOLERANCE;
+        north += std::abs(grid.vertices[corner].y - 2.0) <= TOLERANCE;
+    }
+    EXPECT_EQ(south, 2);
+    EXPECT_EQ(north, 2);
+
+    // a mesh with no such triangle is not changed
+    const Mesh valley = valley_mesh();
+    const Grid plain = voronoi_grid(valley);
+    const Grid clipped = voronoi_grid(valley, true);
+    EXPECT_EQ(clipped.cells, plain.cells);
+    ASSERT_EQ(clipped.vertices.size(), plain.vertices.size());
+    for (std::size_t i = 0; i < plain.vertices.size(); i++)
+    {
+        EXPECT_EQ(clipped.vertices[i].x, plain.vertices[i].x);
+        EXPECT_EQ(clipped.vertices[i].y, plain.vertices[i].y);
+    }
 }
 
 TEST(Grid, NearlyCocircularCircumcentersAreOneVertex)

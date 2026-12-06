@@ -995,10 +995,17 @@ def _grid(mesh, build):
         api.triangle_utils_grid_free(grid)
 
 
-def voronoi(mesh):
+def voronoi(mesh, clip_boundary=False):
     """The Voronoi grid of a conforming Delaunay mesh: a cell around each
-    vertex, centered on it."""
-    return _grid(mesh, _api().triangle_utils_mesh_voronoi)
+    vertex, centered on it; with clip_boundary, a corner beyond the outer
+    boundary, where a triangle there is obtuse, is put on it."""
+    api = _api()
+    return _grid(
+        mesh,
+        api.triangle_utils_mesh_voronoi_clipped
+        if clip_boundary
+        else api.triangle_utils_mesh_voronoi,
+    )
 
 
 def _center(center):

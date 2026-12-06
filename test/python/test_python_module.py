@@ -40,7 +40,8 @@ Cases:
   - test_voronoi       : the Voronoi grid of a conforming Delaunay mesh has a
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
-                         raises Error.
+                         raises Error unless clipped at the boundary, where
+                         the cells then end.
   - test_write_disv    : a grid written with two layers has its dimensions,
                          vertices, and cells, with top, botm, and idomain as
                          given, every cell active without idomain, from a
@@ -333,6 +334,11 @@ def test_voronoi():
     )
     with pytest.raises(tu.Error, match="over 90"):
         tu.voronoi(obtuse)
+    # clipped at the boundary, the cells end on the obtuse triangle's long edge
+    clipped = tu.voronoi(obtuse, clip_boundary=True)
+    assert cell_areas(clipped).sum() == pytest.approx(0.2)
+    assert (clipped.vertices[:, 1] >= -1e-12).all()
+    np.testing.assert_array_equal(clipped.centers, obtuse.vertices)
 
 
 def test_write_disv(tmp_path):

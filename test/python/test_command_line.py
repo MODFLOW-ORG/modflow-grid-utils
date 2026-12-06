@@ -47,6 +47,9 @@ Cases:
                          Voronoi DISV grid with a cell per vertex covering
                          the box, and a .cells file; the triangle grids have
                          a cell per triangle.
+  - test_disv_clip_boundary : a mesh with obtuse triangles on the boundary is
+                         an error for disv, and with -B writes DISV and DISU
+                         grids whose cells cover it and end at its edge.
   - test_disv_cells    : a mesh numbered from 0 with triangle attributes writes
                          each cell's vertex or triangle from 0 and its
                          attributes to the .cells file.
@@ -241,6 +244,10 @@ def test_license():
             "disv: the minimum thickness (-1) must not be negative",
         ),
         (("disv",), "disv: give one <base>"),
+        (
+            ("disv", "-g", "centroid", "-B", "box"),
+            "disv: -B is for a Voronoi grid (-g voronoi)",
+        ),
         (
             ("disu", "-f", "mf2005", "box"),
             "disu: the format must be mf6 or usg, not mf2005",
@@ -637,6 +644,27 @@ def test_disv(tmp_path):
         assert sum(clockwise_area(vertices, cell[3]) for cell in cells) == (
             pytest.approx(8.0)
         )
+
+
+def test_disv_clip_boundary(tmp_path):
+    # the triangles on the south and north edges are obtuse opposite them
+    base = write_mesh(
+        tmp_path,
+        node="5 2 0 0\n1 0 0\n2 4 0\n3 2 0.5\n4 4 2\n5 0 2\n",
+        ele="4 3 0\n1 1 2 3\n2 2 4 3\n3 4 5 3\n4 5 1 3\n",
+    )
+    status, _, error = run("disv", base)
+    assert status == 1
+    assert "over 90" in error
+    for command in ("disv", "disu"):
+        status, _, _ = run(command, "-B", "-o", f"{base}.{command}", base)
+        assert status == 0
+    dimensions, vertices, cells = read_disv(f"{base}.disv.disv")
+    assert dimensions["NCPL"] == 5
+    assert sum(clockwise_area(vertices, cell[3]) for cell in cells) == pytest.approx(
+        8.0
+    )
+    assert all(0.0 <= y <= 2.0 for _, y in vertices.values())
 
 
 def test_disv_cells(tmp_path):

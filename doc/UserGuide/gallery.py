@@ -347,3 +347,12 @@ patch_mesh = tu.generate(
 merged_grid = tu.merge_grids(
     [structured.select(~in_patch), tu.triangle_grid(patch_mesh, "centroid")]
 )
+
+# a mesh that is not conforming Delaunay, whose triangles on the boundary
+# can have an angle over 90 degrees opposite it, as from another program;
+# its Voronoi grid is clipped at the boundary, so the cells end there and the
+# cells of the boundary's vertices stay centered on it
+clipped_mesh = tu.generate(
+    square_geometry(), maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE
+)
+clipped_grid = tu.voronoi(clipped_mesh, clip_boundary=True)

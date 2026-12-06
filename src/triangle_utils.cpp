@@ -1188,6 +1188,20 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
         });
 }
 
+int triangle_utils_mesh_voronoi_clipped(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            *grid = nullptr;
+            check_pointer(mesh, "mesh");
+            auto result = std::make_unique<TriangleUtilsGrid>();
+            result->grid = triangle_utils::voronoi_grid(mesh->mesh, true);
+            *grid = result.release();
+        });
+}
+
 namespace
 {
 

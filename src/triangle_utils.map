@@ -50,6 +50,7 @@
     triangle_utils_mesh_improve;
     triangle_utils_mesh_join;
     triangle_utils_mesh_voronoi;
+    triangle_utils_mesh_voronoi_clipped;
     triangle_utils_mesh_triangle_grid;
     triangle_utils_mesh_hybrid_grid;
     triangle_utils_mesh_feature_vertices;

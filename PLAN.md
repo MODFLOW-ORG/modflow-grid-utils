@@ -56,7 +56,9 @@ share), #161 (comments and README matched to the code), #158 (tolerances
 scaled to the coordinates), #159 (input and output values checked), #160
 (command-line and Python error handling), #157 (overlapping triangles
 refused by improve), #154 (polygons kept when the merge distance moves
-their boundaries), #155 (numbers read with a decimal point in any locale). #15 (structured grids, merged
+their boundaries), #155 (numbers read with a decimal point in any locale),
+#170 (Voronoi grids clipped at the boundary where its triangles are
+obtuse). #15 (structured grids, merged
 cells, field refinement, and GeoJSON and VTK) was split into #142, #143, and
 #144.
 Closed without a change: #86 (adding vertices raised the count of obtuse

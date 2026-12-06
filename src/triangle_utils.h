@@ -467,6 +467,16 @@ int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double 
    mesh. *grid is NULL after a failure. */
 int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid);
 
+/* The Voronoi grid of a mesh, as triangle_utils_mesh_voronoi() makes it,
+   but a triangle on the boundary may have an angle over 90 degrees opposite
+   its boundary edge: its circumcenter, beyond the edge, is replaced by the
+   two points where the faces of the opposite vertex's cell cross the edge,
+   so the cells end at the boundary, that vertex's cell has a face on it,
+   and each face stays perpendicular to the line between its cells'
+   centers. Edges inside the mesh must still be Delaunay. *grid is NULL
+   after a failure. */
+int triangle_utils_mesh_voronoi_clipped(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid);
+
 /* Centers for triangle_utils_mesh_triangle_grid(): each triangle's centroid,
    or its circumcenter, which joins neighbors perpendicular to their shared
    edge but lies outside an obtuse triangle. */

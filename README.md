@@ -170,6 +170,13 @@ two cells' centers is perpendicular to their shared face; a cell on the
 boundary is centered on its edge, and is not convex where the boundary turns
 inward; a cell on a segment inside the mesh, such as a lake's shore, spans both
 sides and takes the attributes of the side with most of its area.
+`triangle_utils_mesh_voronoi_clipped()` (`voronoi(mesh, clip_boundary=True)`
+in Python, `-B` for `disv` and `disu`) also takes a mesh whose triangles on
+the outer boundary have an angle over 90 degrees opposite it: such a
+triangle's circumcenter is replaced by the points where the faces of its
+inner vertex's cell cross the boundary, so the cells end there, the faces
+stay perpendicular to the lines between centers, and the boundary's cells
+stay centered on it; edges inside the mesh must still be Delaunay.
 `triangle_utils_mesh_triangle_grid()` makes the triangles the cells, centered
 on their centroids or circumcenters. `triangle_utils_mesh_hybrid_grid()`
 keeps Voronoi cells only for the vertices given, such as those
@@ -387,7 +394,9 @@ read is kept in place; no vertex attributes are written. The program exits
 with 0 on success, 1 on an error, and 2 on a usage error.
 
 `disv` writes the Voronoi grid of the mesh in `<base>.node` and `.ele`, which
-must be conforming Delaunay (`-D`), or its triangles (`-g centroid` or
+must be conforming Delaunay (`-D`), or, with `-B`, may have triangles on the
+outer boundary that are obtuse opposite it, whose cells are clipped there, or
+its triangles (`-g centroid` or
 `-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
 vertices of the segments of `<base>.poly` with each marker `-V`, and those
 within `-d` of them; an error if no segment has a marker `-V`), with its
