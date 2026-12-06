@@ -2353,6 +2353,23 @@ int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_cou
         });
 }
 
+int triangle_utils_grid_set_sources(TriangleUtilsGrid * grid, int cell_count, const int * sources)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
+            if (cell_count > 0) check_pointer(sources, "source");
+            std::vector<int> values(sources, sources + cell_count);
+            for (int cell = 0; cell < cell_count; cell++)
+                if (values[cell] < -1)
+                    throw ArgumentError(triangle_utils::message("cell ", cell, " has a source of ",
+                                                                values[cell], ", not -1 or more"));
+            grid->grid.sources = std::move(values);
+        });
+}
+
 int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, const int * levels,
                               TriangleUtilsGrid ** result)
 {

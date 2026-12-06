@@ -99,7 +99,9 @@ Cases:
                          that tile it, layers split to different levels get
                          their tops from the bottoms above, connect part to
                          whole in DISU, give flopy's DISU arguments, and have
-                         vertical ghost nodes; Voronoi grids of a mesh and
+                         vertical ghost nodes; split and layered cells keep
+                         their triangle or vertex and attributes; Voronoi
+                         grids of a mesh and
                          its refinement layer by the area they share, with no
                          ghost node left out, and through a thin layer that
                          passes flow through; mixing kinds, levels on a
@@ -711,6 +713,11 @@ def test_split_layers():
         for c in split.cells
     )
     assert area == pytest.approx(mesh.triangle_areas().sum())
+    # each part keeps its cell's triangle and attributes
+    np.testing.assert_array_equal(
+        np.bincount(split.sources, minlength=count), np.where(near, 4, 1)
+    )
+    np.testing.assert_array_equal(split.attributes, grid.attributes[split.sources])
 
     layers = tu.split_layers(
         grid, [np.zeros(count, int), levels, 2 * levels], 10.0, [6.0, 3.0, 0.0]
@@ -720,6 +727,8 @@ def test_split_layers():
         count + 3 * near.sum(),
         count + 15 * near.sum(),
     ]
+    for layer in layers.grids:
+        np.testing.assert_array_equal(layer.attributes, grid.attributes[layer.sources])
     np.testing.assert_allclose(layers.top[1], 6.0)
     np.testing.assert_allclose(layers.top[2], 3.0)
     d = layers.disu
@@ -747,6 +756,9 @@ def test_split_layers():
     fine = tu.refine(coarse, maximum_area=0.1, conforming_delaunay=True)
     grids = [tu.voronoi(coarse), tu.voronoi(fine), tu.voronoi(coarse)]
     voronoi = tu.voronoi_layers(grids, 10.0, [6.0, 3.0, 0.0])
+    for layer, given in zip(voronoi.grids, grids, strict=True):
+        np.testing.assert_array_equal(layer.sources, given.sources)
+        np.testing.assert_array_equal(layer.attributes, given.attributes)
     d = voronoi.disu
     assert len(d.cells) == sum(len(g.cells) for g in grids)
     # each interface is crossed by the domain's area once

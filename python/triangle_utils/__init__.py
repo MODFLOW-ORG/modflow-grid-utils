@@ -1089,9 +1089,10 @@ def feature_vertices(mesh, markers, distance=0.0):
 
 
 def _grid_handle(grid, with_attributes=False):
-    """A grid handle with the grid's vertices, cells, centers, and which
-    cells are around a vertex, and its attributes if with_attributes, as
-    merging keeps them; free it with triangle_utils_grid_free."""
+    """A grid handle with the grid's vertices, cells, centers, sources, and
+    which cells are around a vertex, and its attributes if with_attributes,
+    as merging and splitting keep them; free it with
+    triangle_utils_grid_free."""
     vertices = _rows(grid.vertices, 2, "vertices", np.float64)
     centers = _rows(grid.centers, 2, "centers", np.float64)
     if isinstance(grid.cells, Cells):
@@ -1121,6 +1122,14 @@ def _grid_handle(grid, with_attributes=False):
         )
     )
     try:
+        sources = getattr(grid, "sources", None)
+        if sources is not None and len(sources):
+            sources, source_pointer = _ints(sources)
+            _check(
+                _api().triangle_utils_grid_set_sources(
+                    handle, len(sources), source_pointer
+                )
+            )
         around = getattr(grid, "around_vertex", None)
         if around is not None and len(around):
             around, around_pointer = _ints(around)
@@ -2141,7 +2150,7 @@ def split_grid(grid, levels):
         levels = np.full(len(grid.cells), levels)
     levels, level_pointer = _ints(levels)
     api = _api()
-    grid_handle = _grid_handle(grid)
+    grid_handle = _grid_handle(grid, with_attributes=True)
     try:
         result = GRID_POINTER()
         _check(
@@ -2264,7 +2273,7 @@ def _split_layers_handle(grid, levels, top, botm, idomain, minimum_thickness):
     if idomain is not None:
         _domain, domain_pointer = _ints(np.concatenate(idomain))
     api = _api()
-    grid_handle = _grid_handle(grid)
+    grid_handle = _grid_handle(grid, with_attributes=True)
     try:
         handle = LAYER_GRIDS_POINTER()
         _check(
@@ -2449,7 +2458,7 @@ def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness):
     grid_handles = []
     try:
         for grid in grids:
-            grid_handles.append(_grid_handle(grid))
+            grid_handles.append(_grid_handle(grid, with_attributes=True))
         handles = (GRID_POINTER * len(grids))(*grid_handles)
         handle = LAYER_GRIDS_POINTER()
         _check(

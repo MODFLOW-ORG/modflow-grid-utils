@@ -1170,6 +1170,21 @@ def test_split_layers(library):
             grid, 2, (ctypes.c_int * 2)(1, 2)
         )
         assert status == INVALID_ARGUMENT
+        # a created grid's cells have no source until set
+        sources = (ctypes.c_int * 2)()
+        assert library.triangle_utils_grid_sources(grid, 2, sources) == OK
+        assert list(sources) == [-1, -1]
+        assert (
+            library.triangle_utils_grid_set_sources(grid, 2, (ctypes.c_int * 2)(4, 7))
+            == OK
+        )
+        assert library.triangle_utils_grid_sources(grid, 2, sources) == OK
+        assert list(sources) == [4, 7]
+        status = library.triangle_utils_grid_set_sources(
+            grid, 2, (ctypes.c_int * 2)(0, -2)
+        )
+        assert status == INVALID_ARGUMENT
+        assert b"cell 1 has a source of -2" in library.triangle_utils_last_error()
     finally:
         library.triangle_utils_grid_free(grid)
 

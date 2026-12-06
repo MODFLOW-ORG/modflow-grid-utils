@@ -582,6 +582,11 @@ int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const *
 int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_count,
                                           const int * around_vertex);
 
+/* Set the mesh vertex or triangle of each cell, as
+   triangle_utils_grid_sources() gives them, or -1 for none; a grid made by
+   triangle_utils_grid_create() has -1 for every cell. */
+int triangle_utils_grid_set_sources(TriangleUtilsGrid * grid, int cell_count, const int * sources);
+
 /* Set attribute_count attributes of each cell, as
    triangle_utils_grid_attributes() gives them; value_count is the attribute
    count times the cell count. */
