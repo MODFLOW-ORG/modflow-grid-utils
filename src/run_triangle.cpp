@@ -11,6 +11,7 @@
 #include <new>
 #include <string_view>
 
+#include "classic_numbers.hpp"
 #include "error.hpp"
 
 namespace triangle_utils
@@ -65,6 +66,8 @@ void run_triangle(const std::string & switches, triangulateio & input, TriangleO
     const std::string quiet_switches = switches + "Q";
     // the reason is returned in the exception instead
     triangle_set_print(0);
+    // Triangle reads the switches' numbers with strtod
+    const ClassicNumbers classic;
     const int status = triangulate_status(quiet_switches.c_str(), &input, &output.get(),
                                           voronoi != nullptr ? &voronoi->get() : nullptr);
     if (status == 0) return;

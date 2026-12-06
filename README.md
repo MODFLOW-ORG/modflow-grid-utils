@@ -43,8 +43,9 @@ no other library or Python.
 that can fail returns a status code, and `triangle_utils_last_error()` gives
 the reason, which includes Triangle's own when it cannot mesh the input;
 `triangle_utils_warning_count()` and `triangle_utils_warning()` give the
-warnings of the last call, such as a feature outside the domain. A mesh
-is an opaque handle with create and free functions, and getters for its arrays.
+warnings of the last call, such as a feature outside the domain. Numbers
+are read and written with a decimal point whatever locale the program has set.
+A mesh is an opaque handle with create and free functions, and getters for its arrays.
 Geometry is a handle that polygons, hole polygons, holes, regions, points,
 lines, and rings are added to, each with its own spacing and marker where it
 has segments; `triangle_utils_mesh_generate()` meshes it with a maximum area, a

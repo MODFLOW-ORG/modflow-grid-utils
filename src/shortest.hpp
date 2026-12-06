@@ -9,6 +9,8 @@
 #include <ostream>
 #include <type_traits>
 
+#include "classic_numbers.hpp"
+
 namespace triangle_utils
 {
 
@@ -27,6 +29,7 @@ template <typename T> std::ostream & write_shortest(std::ostream & output, T val
     char text[32];
     if constexpr (std::is_floating_point_v<T> && !FLOAT_TO_CHARS)
     {
+        const ClassicNumbers classic;
         // the fewest of 15 to 17 significant digits that read back
         for (const int digits : {15, 16, 17})
         {

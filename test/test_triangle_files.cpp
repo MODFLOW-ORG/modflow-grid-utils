@@ -1,5 +1,6 @@
 // Tests reading and writing Triangle's files: round trips, Triangle's rules
-// for numbering and missing values, and errors that name the file and line.
+// for numbering and missing values, errors that name the file and line, and
+// reading under a decimal-comma locale.
 
 #include <limits>
 #include <sstream>
@@ -7,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include "comma_locale.hpp"
 #include "error.hpp"
 #include "triangle_files.hpp"
 
@@ -313,4 +315,16 @@ TEST(TriangleFiles, ErrorsNameTheFileAndLine)
     std::istringstream wrong_count("2 3\n");
     EXPECT_EQ(error_message([&] { read_neigh(wrong_count, "test.neigh", 1, 1); }),
               "test.neigh line 1: the file has 2 triangles, but the mesh has 1");
+}
+
+TEST(TriangleFiles, DecimalCommaLocaleReadsPoints)
+{
+    const CommaLocale comma;
+    if (!comma.set()) GTEST_SKIP() << "the system has no locale with a decimal comma";
+    std::istringstream input("1 2 1 0\n1 0.5 1.25 2.75\n");
+    const VertexFile read = read_node(input, "test.node");
+    ASSERT_EQ(read.vertices.size(), 1u);
+    EXPECT_EQ(read.vertices[0].x, 0.5);
+    EXPECT_EQ(read.vertices[0].y, 1.25);
+    EXPECT_EQ(read.attributes[0], 2.75);
 }
