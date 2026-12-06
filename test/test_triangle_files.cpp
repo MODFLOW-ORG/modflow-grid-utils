@@ -192,6 +192,9 @@ TEST(TriangleFiles, TriangleNumberingAndMissingValues)
     EXPECT_EQ(error_message([] { read_node_text("1 2 700000000 0\n1 0 0\n"); }),
               "test.node: the vertex attribute count is 700000000, but no vertex has more than "
               "0 attributes");
+    // as is one most lines leave out
+    EXPECT_EQ(error_message([] { read_node_text("4 2 2 0\n1 0 0 1 2\n2 1 0\n3 0 1\n4 1 1\n"); }),
+              "test.node: the vertex attribute count is 2, but most lines leave attributes out");
     std::istringstream many("1 3 700000000\n1 1 2 3\n");
     EXPECT_EQ(error_message([&] { read_ele(many, "test.ele", vertices); }),
               "test.ele: the triangle attribute count is 700000000, but no triangle has more "

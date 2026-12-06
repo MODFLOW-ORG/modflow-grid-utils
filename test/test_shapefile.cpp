@@ -1,12 +1,11 @@
-// Tests reading features from shapefiles, which the tests write with
-// shapelib: polygons with several outer rings and holes, made
-// counterclockwise; multi-part lines and points; null shapes skipped; values
-// from integer, double, and text fields or numbers, and numeric fields that
-// are not wholly numbers an error; multipatch rings, without a first ring
-// polygons, and
-// multipatch triangles an error; z kept with its points, and none from a
-// shape without it; the errors of fields and files; and adding
-// the features to geometry, which meshes as the same coordinates do.
+// Tests reading features from shapefiles, which the tests write with shapelib:
+// polygons with several outer rings and holes, made counterclockwise;
+// multi-part lines and points; null shapes skipped; values from integer,
+// double, and text fields or numbers, and numeric fields that are not wholly
+// numbers an error; multipatch rings, without a first ring polygons, and
+// multipatch triangles an error; z kept with its points, and none from a shape
+// without it; the errors of fields and files; and adding the features to
+// geometry, which meshes as the same coordinates do.
 
 #include <cstdio>
 #include <filesystem>

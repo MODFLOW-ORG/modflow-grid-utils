@@ -269,12 +269,12 @@ int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
 /* The geometry of each basin, to mesh with TRIANGLE_UTILS_NO_BOUNDARY_POINTS
    and join so the divides lie on the faces of a Voronoi grid. Basin i is the
    polygon of points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy,
-   with basin_markers[i]; divide j is the open line of points
-   divide_offsets[j] up to divide_offsets[j + 1] of divide_xy, with the
-   spacing of its vertex pairs. The basins cover one polygon without holes
-   and share their common edges point for point, and the divides run along
-   the edges two basins share, or it is an error. The cells along a divide are built in the
-   lowest-numbered basin beside it. The outer boundary has points only at the
+   with basin_markers[i]; divide j is the open line of points divide_offsets[j]
+   up to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex
+   pairs. The basins cover one polygon without holes and share their common
+   edges point for point, and the divides run along the edges two basins share,
+   or it is an error. The cells along a divide are built in the lowest-numbered
+   basin beside it. The outer boundary has points only at the
    smallest divide spacing, so the basins are meshed with a maximum area and
    minimum angle triangles of that spacing can meet; finer triangles leave
    those along the boundary larger than the maximum area and those beside

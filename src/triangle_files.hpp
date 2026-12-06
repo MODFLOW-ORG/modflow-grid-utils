@@ -58,7 +58,8 @@ struct PolyFile
 
 // The readers read a file as Triangle does, and take its name for error
 // messages; they throw Error if the file is not valid, or if its header gives
-// more attributes than any line has, which Triangle reads as 0. They read
+// more attributes than any line has, or than half the lines' attributes are
+// given, where Triangle reads those left out as 0. They read
 // numbers in the C library's locale, which is "C" unless the program sets
 // another. The writers throw Error if an array does not match its counts, a
 // value is not finite, the first number is not 0 or 1, or the file cannot be

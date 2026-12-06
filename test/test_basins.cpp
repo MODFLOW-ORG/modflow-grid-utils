@@ -4,12 +4,12 @@
 // a basin two spacings wide between two others are meshed on their own,
 // joined, and every cell corner on a divide (the piece ends, the divides'
 // ends, and the junction) is a corner of the joined Voronoi grid; a divide
-// that does not split the basins or leaves their shared edges, a basin without a part of its own, a basin
-// one spacing wide, basins that overlap, and too few basins are errors. The
-// divides derived from the edges basins share run from the junction to the
-// boundary, in either direction of a ring, and split where the basins beside
-// them change; an edge in three basins, a basin inside another, and a
-// coordinate that is not finite are errors.
+// that does not split the basins or leaves their shared edges, a basin without
+// a part of its own, a basin one spacing wide, basins that overlap, and too
+// few basins are errors. The divides derived from the edges basins share run
+// from the junction to the boundary, in either direction of a ring, and split
+// where the basins beside them change; an edge in three basins, a basin inside
+// another, and a coordinate that is not finite are errors.
 
 #include <algorithm>
 #include <cmath>

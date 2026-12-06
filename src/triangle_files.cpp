@@ -130,8 +130,9 @@ private:
 
 // The attributes of each line, those a line leaves out 0 as Triangle reads
 // them, from the values the lines give, the first of each line's at starts.
-// Throws Error if no line gives as many as the header's count, which would
-// otherwise set the memory used.
+// Throws Error if no line gives as many as the header's count, or the zeros
+// would outnumber the values given, either of which would otherwise set the
+// memory used.
 std::vector<double> pad_attributes(const std::vector<double> & given,
                                    const std::vector<std::size_t> & starts,
                                    std::size_t attribute_count, const std::string & name,
@@ -144,6 +145,12 @@ std::vector<double> pad_attributes(const std::vector<double> & given,
     if (!starts.empty() && most < attribute_count)
         throw Error(message(name, ": the ", what, " attribute count is ", attribute_count,
                             ", but no ", what, " has more than ", most, " attributes"));
+    // the zeros to add, kept to the values the file gives
+    const double zeros = static_cast<double>(starts.size()) * static_cast<double>(attribute_count) -
+                         static_cast<double>(given.size());
+    if (zeros > static_cast<double>(given.size()))
+        throw Error(message(name, ": the ", what, " attribute count is ", attribute_count,
+                            ", but most lines leave attributes out"));
     std::vector<double> attributes;
     for (std::size_t line = 0; line < starts.size(); line++)
     {
