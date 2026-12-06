@@ -147,6 +147,14 @@ Cases:
   - test_version       : the versions of triangle-utils, Triangle, and its
                          release are returned.
   - test_error         : the library's reason is raised as Error.
+  - test_geometry_identity : geometries compare by identity and hash, so
+                         they can be dictionary keys.
+  - test_geometry_values : a hole, region, or ring value that is not a
+                         number, and an infinite count, raise ValueError when
+                         added.
+  - test_grid_handles_freed : a grid whose around_vertex cannot be converted,
+                         and a bad grid after a good one in voronoi_layers,
+                         raise ValueError and free the grids made.
 """
 
 import itertools
@@ -1277,3 +1285,53 @@ def test_basin_geometries():
             [[(100, 0), (100, 100)]],
             spacing,
         )
+
+
+def test_geometry_identity():
+    a, b = square_geometry(), square_geometry()
+    assert a == a and a != b
+    assert {a: "basin"}[a] == "basin"
+
+
+def test_geometry_values():
+    geometry = tu.Geometry()
+    with pytest.raises(ValueError, match="y must be a number"):
+        geometry.add_hole("5", "a")
+    with pytest.raises(ValueError, match="area_limit must be a number"):
+        geometry.add_region(1, 1, area_limit=None)
+    with pytest.raises(ValueError, match="point_count must be"):
+        geometry.add_ring(5, 5, 1, float("inf"))
+    with pytest.raises(ValueError, match="threads must be"):
+        tu.set_threads(float("inf"))
+
+
+def test_grid_handles_freed(monkeypatch):
+    mesh = tu.generate(square_geometry(), conforming_delaunay=True)
+    grid = tu.voronoi(mesh)
+    api = tu._api()
+    free = api.triangle_utils_grid_free
+    freed = []
+
+    def counted(handle):
+        freed.append(handle)
+        free(handle)
+
+    monkeypatch.setattr(api, "triangle_utils_grid_free", counted)
+    cell_count = len(grid.cells)
+    bad = tu.Grid(
+        grid.vertices,
+        grid.cells,
+        grid.centers,
+        grid.sources,
+        grid.attributes,
+        np.array(["a"] * cell_count),
+    )
+    with pytest.raises(ValueError):
+        tu.connect_cells(bad)
+    assert len(freed) == 1
+    short = tu.Grid(
+        grid.vertices, grid.cells, grid.centers[:3], grid.sources, grid.attributes
+    )
+    with pytest.raises(ValueError, match="centers has 3 rows"):
+        tu.voronoi_layers([grid, short], 10.0, [5.0, 0.0])
+    assert len(freed) == 2

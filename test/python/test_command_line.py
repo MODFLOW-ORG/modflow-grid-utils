@@ -119,6 +119,17 @@ Cases:
   - test_generate_errors : a bad option value is a usage error (2), and a
                          boundary not closed and a missing file are errors
                          (1).
+  - test_negative_markers : segments marked -2 select by cells -m -2 and
+                         disv -g hybrid -V -2.
+  - test_hybrid_no_marker : a hybrid grid's marker that no segment has exits
+                         1 naming the marker.
+  - test_disu_layer_meshes_base : disu -L does not read <base>, which only
+                         names the output.
+  - test_output_same_file : refine -o naming the input in another case, where
+                         the file system ignores case, exits 2 and leaves
+                         the input; quality -o <base> writes <base>.quality.
+  - test_number_names  : a top file named inf is read as a file, not refused
+                         as a number that is not finite.
   - test_guide_commands : the guide's commands, with valley.py's values, give
                          the valley's mesh, grid, cells, layers, and the cells
                          of a well's screen from the files valley_files.py
@@ -997,7 +1008,7 @@ def test_disu_errors(tmp_path):
     assert 'word.txt line 2: "two" is not a finite number' in errors
     status, _, errors = run("disu", "-t", "nan", base)
     assert status == 1
-    assert "nan is not a finite number" in errors
+    assert "cannot open nan" in errors
     status, _, errors = run("disu", "-i", "1.5", base)
     assert status == 1
     assert "the idomain 1.5 is not an integer" in errors
@@ -1547,3 +1558,64 @@ def test_generate_shapefiles(tmp_path):
     status, _, errors = run("generate", "-f", shapefile["areas"], "--marker", "2", base)
     assert status == 2
     assert "give --marker, --feature-spacing, --attribute, and --area-limit" in errors
+
+
+def test_negative_markers(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY.replace(" 2\n", " -2\n"))
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.05", "-q", "28", "-D", base)[0] == 0
+    status, output, errors = run("cells", "-m", "-2", f"{base}.1")
+    assert status == 0, errors
+    assert sum(row[2] for row in read_cells(output)) == pytest.approx(4.0)
+    status, _, errors = run("disv", "-g", "hybrid", "-V", "-2", f"{base}.1")
+    assert status == 0, errors
+
+
+def test_hybrid_no_marker(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.05", "-D", base)[0] == 0
+    status, _, errors = run("disv", "-g", "hybrid", "-V", "7", f"{base}.1")
+    assert status == 1
+    assert "no segment of the mesh has marker 7" in errors
+    assert not os.path.exists(f"{base}.1.cells")
+
+
+def test_disu_layer_meshes_base(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.05", "-q", "28", "-D", base)[0] == 0
+    output = str(tmp_path / "layered")
+    options = ["-t", "10", "-b", "5", "-L", f"{base}.1", "-b", "0", "-L", f"{base}.1"]
+    status, _, errors = run("disu", *options, output)
+    assert status == 0, errors
+    assert os.path.exists(f"{output}.disu")
+
+
+def test_output_same_file(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.5", "-D", base)[0] == 0
+    status, _, errors = run("quality", "-o", f"{base}.1", f"{base}.1")
+    assert status == 0, errors
+    assert os.path.exists(f"{base}.1.quality")
+    if not os.path.exists(str(tmp_path / "BOX.1.node")):
+        pytest.skip("the file system tells case apart")
+    before = open(f"{base}.1.ele").read()
+    status, _, errors = run(
+        "refine", "-a", "0.05", "-o", str(tmp_path / "BOX.1"), f"{base}.1"
+    )
+    assert status == 2
+    assert "would replace the input" in errors
+    assert open(f"{base}.1.ele").read() == before
+
+
+def test_number_names(tmp_path, monkeypatch):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.5", "-D", base)[0] == 0
+    cells = vertex_count(f"{base}.1")
+    (tmp_path / "inf").write_text("10\n" * cells)
+    monkeypatch.chdir(tmp_path)
+    status, _, errors = run("disv", "-t", "inf", "-b", "0", f"{base}.1")
+    assert status == 0, errors

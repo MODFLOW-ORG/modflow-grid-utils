@@ -401,7 +401,7 @@ def test_bad_values():
             ]
         )
     # nothing was added
-    assert geometry == tu.Geometry()
+    assert geometry._features == []
 
 
 def assert_same_features(features, expected):

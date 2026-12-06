@@ -228,6 +228,8 @@ void write_vertices(std::ostream & output, const VertexFile & vertices)
 
 void check_written(std::ostream & output)
 {
+    // flushed, so data the buffer held is checked too
+    output.flush();
     if (!output) throw Error("could not write the file");
 }
 

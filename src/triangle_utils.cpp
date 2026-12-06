@@ -1453,30 +1453,46 @@ namespace
 // Write a file at a UTF-8 path through path.partial, then rename it.
 template <typename F> void write_file(const char * path, F && write)
 {
-    // UTF-8, as Python's fsencode gives it on Windows
-    const std::string_view bytes(path);
-    const std::filesystem::path target(std::u8string(bytes.begin(), bytes.end()));
-    std::filesystem::path partial = target;
-    partial += ".partial";
+    std::filesystem::path target;
+    std::filesystem::path partial;
     try
     {
-        // a large buffer, since a file can be tens of gigabytes
-        std::vector<char> buffer(1 << 20);
-        std::ofstream output;
-        output.rdbuf()->pubsetbuf(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-        output.open(partial, std::ios::binary);
-        if (!output)
-            throw triangle_utils::Error(
-                triangle_utils::message("the file ", path, ".partial could not be opened"));
+        // UTF-8, as Python's fsencode gives it on Windows
+        const std::string_view bytes(path);
+        target = std::filesystem::path(std::u8string(bytes.begin(), bytes.end()));
+        partial = target;
+        partial += ".partial";
+    }
+    catch (const std::exception &)
+    {
+        throw triangle_utils::Error(triangle_utils::message("the path ", path, " is not valid"));
+    }
+    // a large buffer, since a file can be tens of gigabytes
+    std::vector<char> buffer(1 << 20);
+    std::ofstream output;
+    output.rdbuf()->pubsetbuf(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+    output.open(partial, std::ios::binary);
+    // not removed, since this call did not create it
+    if (!output)
+        throw triangle_utils::Error(
+            triangle_utils::message("the file ", path, ".partial could not be opened"));
+    try
+    {
         write(output);
         output.close();
         if (!output)
             throw triangle_utils::Error(
                 triangle_utils::message("the file ", path, ".partial could not be written"));
-        std::filesystem::rename(partial, target);
+        std::error_code renamed;
+        std::filesystem::rename(partial, target, renamed);
+        if (renamed)
+            throw triangle_utils::Error(triangle_utils::message("the file ", path,
+                                                                ".partial could not be renamed to ",
+                                                                path, ": ", renamed.message()));
     }
     catch (...)
     {
+        output.close();
         std::error_code ignored;
         std::filesystem::remove(partial, ignored);
         throw;

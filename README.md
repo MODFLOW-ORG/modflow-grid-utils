@@ -225,7 +225,8 @@ Voronoi: `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
 and `disu -s` split the grid's triangles into four at their edges' midpoints
 a number of times for each cell, so smaller cells nest inside larger ones,
 and `triangle_utils_voronoi_layers()`, `voronoi_layers()`, and `disu -L`
-layer the Voronoi grids of each layer's own mesh. A node connects to the
+layer the Voronoi grids of each layer's own mesh (`disu -L` does not read
+`<base>`, which only names the output). A node connects to the
 cells above and below through the area their polygons share, the ghost
 nodes include one for each vertical connection whose centers are apart, and
 the layers are for DISU only; an active cell thinner than a minimum
@@ -388,7 +389,7 @@ with 0 on success, 1 on an error, and 2 on a usage error.
 must be conforming Delaunay (`-D`), or its triangles (`-g centroid` or
 `-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
 vertices of the segments of `<base>.poly` with each marker `-V`, and those
-within `-d` of them), with its layers, as a MODFLOW 6 DISV file, `<base>.disv`,
+within `-d` of them; an error if no segment has a marker `-V`), with its layers, as a MODFLOW 6 DISV file, `<base>.disv`,
 and each cell's mesh vertex or triangle and attributes to `<base>.cells`.
 The top (`-t`) and each layer's bottom (`-b`, once for each layer, from the
 top down) are a number or a file of values, one for each cell or for each

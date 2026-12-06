@@ -60,6 +60,9 @@ Cases:
   - test_write_geojson_vtk : two cells write as GeoJSON with a named value
                          and as VTK prisms; a wrong value count is an invalid
                          argument.
+  - test_write_file_errors : a target that is a directory is an error, not
+                         an internal one; a partial file that cannot be
+                         opened is an error and is left in place.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1265,6 +1268,25 @@ def test_write_geojson_vtk(library, tmp_path):
     assert b'Name="head" format="ascii">\n3.5\n' in text
     # two caps and four sides of the unit square's prism
     assert b"6 4 3 2 1 0 4 4 5 6 7 4 0 1 5 4" in text
+
+
+def test_write_file_errors(library, tmp_path):
+    grid = two_cells(library)
+    try:
+        (tmp_path / "taken").mkdir()
+        path = str(tmp_path / "taken").encode()
+        status = library.triangle_utils_grid_write_geojson(grid, path, 0, None, 0, None)
+        assert status == ERROR
+        assert b"could not be renamed" in library.triangle_utils_last_error()
+        assert not (tmp_path / "taken.partial").exists()
+        partial = tmp_path / "kept.geojson.partial"
+        partial.mkdir()
+        path = str(tmp_path / "kept.geojson").encode()
+        status = library.triangle_utils_grid_write_geojson(grid, path, 0, None, 0, None)
+        assert status == ERROR
+        assert partial.is_dir()
+    finally:
+        library.triangle_utils_grid_free(grid)
 
 
 def test_layers(library):
