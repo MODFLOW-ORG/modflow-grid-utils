@@ -83,17 +83,16 @@ lines must have the same spacing and meet at least 50 degrees apart, and a
 line's turn to the boundary must be at least two spacings from a junction and
 not change the line's direction there; a line that ends on the middle of
 another is not treated as a junction.
-`triangle_utils_mesh_refine()` refines a
-mesh by its area limits, a maximum area, and a minimum and maximum angle,
-keeping the segments, triangle attributes, and area limits set by
-`triangle_utils_mesh_set_segments()`, `_set_triangle_attributes()`, and
-`_set_area_limits()`; its triangles must not overlap, and each segment must be
-an edge. Triangle can reach a maximum angle of about 95 to 100 degrees, not 90,
-so a set number of splits stops it, and
-`triangle_utils_mesh_count_angles_over()` tells what is left. Refining gives
-boundary segments with marker 0 the marker 1, as generating does. Refining
-keeps triangle attributes and per-triangle area limits exact only where
-segments bound them, since Triangle averages them across the edges it flips.
+`triangle_utils_mesh_refine()` refines a mesh by its area limits, a maximum
+area, and a minimum and maximum angle, keeping the segments and triangle
+attributes set by `triangle_utils_mesh_set_segments()` and
+`_set_triangle_attributes()`; the area limits of `_set_area_limits()` are used
+but not kept. Its triangles must not overlap, and each segment must be an edge.
+Triangle can reach a maximum angle of about 95 to 100 degrees, not 90, so a set
+number of splits stops it, and `triangle_utils_mesh_count_angles_over()` tells
+what is left. Refining gives boundary segments with marker 0 the marker 1, as
+generating does. Refining keeps triangle attributes exact only where segments
+bound them, since Triangle averages them across the edges it flips.
 `triangle_utils_mesh_field_area_limits()`, `field_area_limits()` and
 `refine_by_field()` in Python, and `refine -F` with `-c` limit each triangle
 so a field given at each vertex, such as heads from a model run, changes by

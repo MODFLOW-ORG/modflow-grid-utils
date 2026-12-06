@@ -35,8 +35,10 @@ struct SplitGrid
 
 // The grid of a base grid with each cell split levels[cell] times; a cell
 // beside a split one takes the midpoints on its sides as corners. Throws
-// Error if the grid is not valid, a level is negative or over
-// MAXIMUM_SPLIT_LEVEL, or a cell with a level above 0 is not a triangle.
+// Error if the grid is not valid, the levels do not match its cells, a level
+// is negative or over MAXIMUM_SPLIT_LEVEL, the grid would have over
+// MAXIMUM_SPLIT_CELLS cells, or a cell with a level above 0 is not a
+// triangle.
 SplitGrid split_grid(const Grid & base, const std::vector<int> & levels);
 
 // A cell of one layer that overlaps a cell of the next.
@@ -78,7 +80,8 @@ struct LayerGrids
 // and the bottom of each layer cell; idomain is all 1 if empty, and an
 // active cell thinner than minimum_thickness, if positive, passes flow
 // through. A cell's top is the mean of the bottoms above it, by area. Throws
-// Error as split_grid() and layer_grid() do.
+// Error as split_grid() and layer_grid() do, or if a cell is not a triangle,
+// is around a vertex, or is not centered on its centroid.
 LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> & levels,
                         const std::vector<double> & top, const std::vector<double> & bottoms,
                         const std::vector<int> & idomain, double minimum_thickness = 0.0);

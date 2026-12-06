@@ -572,8 +572,9 @@ int triangle_utils_grid_set_attributes(TriangleUtilsGrid * grid, int attribute_c
 /* Write a grid's cells to a GeoJSON file of polygons, for a GIS, each with
    its cell number from 1, its center, its attributes, and value_count named
    values, names[k] taking values[k * cell_count + cell], none named cell,
-   x, y, or attribute; a value that is not finite is null. The path is
-   UTF-8, and the file is written as path.partial and renamed. */
+   x, y, or attribute1 to attribute for a grid with N attributes; a value
+   that is not finite is null. The path is UTF-8, and the file is written as
+   path.partial and renamed. */
 int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char * path,
                                       int value_count, const char * const * names, int values_size,
                                       const double * values);
@@ -886,7 +887,8 @@ int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, co
    triangle_utils_grid_layers(); a cell connects through pass-through cells
    to the active cells beyond, through the area they all share. An error as
    for triangle_utils_grid_split() and triangle_utils_grid_layers(), or if a
-   count does not match.
+   count does not match or a cell is not a triangle, is around a vertex, or
+   is not centered on its centroid.
    *layers is NULL after a failure. */
 int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
                                      int cell_count, const int * levels, int top_count,
