@@ -255,7 +255,8 @@ int triangle_utils_geometry_add_points(TriangleUtilsGeometry * geometry, int poi
 
 /* Add a ring of finer triangles around a point, such as a well: a vertex at
    (x, y), a polygon of point_count points at the radius with the marker,
-   and a region inside with the attribute and area limit. */
+   and a region inside it and the domain, even with the center on the
+   boundary, with the attribute and area limit. */
 int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x, double y,
                                      double radius, int point_count, double attribute,
                                      double area_limit, int marker);
@@ -268,12 +269,12 @@ int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
 /* The geometry of each basin, to mesh with TRIANGLE_UTILS_NO_BOUNDARY_POINTS
    and join so the divides lie on the faces of a Voronoi grid. Basin i is the
    polygon of points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy,
-   with basin_markers[i]; divide j is the open line of points
-   divide_offsets[j] up to divide_offsets[j + 1] of divide_xy, with the
-   spacing of its vertex pairs. The basins cover one polygon without holes
-   and share their common edges point for point, and the divides run along
-   the edges two basins share. The cells along a divide are built in the
-   lowest-numbered basin beside it. The outer boundary has points only at the
+   with basin_markers[i]; divide j is the open line of points divide_offsets[j]
+   up to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex
+   pairs. The basins cover one polygon without holes and share their common
+   edges point for point, and the divides run along the edges two basins share,
+   or it is an error. The cells along a divide are built in the lowest-numbered
+   basin beside it. The outer boundary has points only at the
    smallest divide spacing, so the basins are meshed with a maximum area and
    minimum angle triangles of that spacing can meet; finer triangles leave
    those along the boundary larger than the maximum area and those beside
@@ -300,7 +301,8 @@ int triangle_utils_basin_geometries_shared(int basin_count, const int * basin_of
    counterclockwise. Null and empty shapes are skipped. Each value is read
    from the .dbf field named, or is the number given if the field name is
    NULL or ""; a field of integers, decimals, or text that is a number can
-   be read, and a marker must be a whole number. Coordinates must be
+   be read if each value is wholly a number, and a marker must be a whole
+   number in the range of int. Coordinates must be
    projected in feet or meters, and are taken as given without a .prj file.
    A warning if the .prj file gives a projected unit other than feet or
    meters. An error if it gives a geographic coordinate system, a file
@@ -388,8 +390,9 @@ int triangle_utils_mesh_field_area_limits(const TriangleUtilsMesh * mesh, int ve
    34), and maximum_angle (over 60 and under 180), each none if 0, keeping
    its boundary and segments; see README.md for what Triangle can reach and
    how it treats attributes and limits. At most maximum_angle_splits
-   triangles are flagged for the maximum angle. *refined is NULL after a
-   failure. */
+   triangles are flagged for the maximum angle. conforming_delaunay is 0 or
+   TRIANGLE_UTILS_CONFORMING_DELAUNAY; another value is an error. *refined
+   is NULL after a failure. */
 int triangle_utils_mesh_refine(const TriangleUtilsMesh * mesh, double maximum_area,
                                double minimum_angle, double maximum_angle, int maximum_angle_splits,
                                int conforming_delaunay, TriangleUtilsMesh ** refined);
@@ -538,8 +541,9 @@ int triangle_utils_grid_attributes(const TriangleUtilsGrid * grid, int value_cou
 /* A grid from its vertices, x and y of each in turn, its cells' corners
    (those of cell i are corners[corner_offsets[i]] up to
    corners[corner_offsets[i + 1]]), and its centers, such as a grid read back
-   from a caller's arrays; it has no sources or attributes. *grid is NULL
-   after a failure. */
+   from a caller's arrays; it has no sources or attributes. Cells may be in
+   either direction, and are kept clockwise. *grid is NULL after a
+   failure. */
 int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
                                const int * corner_offsets, int corner_count, const int * corners,
                                const double * center_xy, TriangleUtilsGrid ** grid);
@@ -900,7 +904,7 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
    each layer, as triangle_utils_grid_split_layers() takes their values: a
    cell connects to the cells above and below whose polygons share area with
    it, through that area. An error if a grid is not a Voronoi grid, a cell
-   is under no cell of the layer above, or as for
+   is not wholly over the layer below and under the layer above, or as for
    triangle_utils_grid_split_layers(). *layers is NULL after a failure. */
 int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * const * grids,
                                   int top_count, const double * top, int value_count,

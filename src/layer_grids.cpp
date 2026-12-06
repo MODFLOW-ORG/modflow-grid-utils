@@ -21,6 +21,9 @@ namespace triangle_utils
 namespace
 {
 
+// the fraction of a Voronoi layer cell's area its overlaps may differ by
+constexpr double COVER_TOLERANCE = 1e-6;
+
 // The area of a polygon, by the corners of a grid.
 double polygon_area(const Grid & grid, const std::vector<int> & corners)
 {
@@ -597,6 +600,31 @@ void finish_layers(LayerGrids & layers, const std::vector<double> & top,
     std::vector<std::vector<const Overlap *>> above(total);
     for (const Overlap & overlap : layers.overlaps) above[overlap.lower].push_back(&overlap);
     const int layer_count = static_cast<int>(layers.grids.size());
+    if (!nested)
+    {
+        // each cell is wholly over the layer below and under the layer above
+        std::vector<double> covered(total, 0.0), over(total, 0.0);
+        for (const Overlap & overlap : layers.overlaps)
+        {
+            covered[overlap.lower] += overlap.area;
+            over[overlap.upper] += overlap.area;
+        }
+        for (int layer = 0; layer < layer_count; layer++)
+            for (int i = layers.offsets[layer]; i < layers.offsets[layer + 1]; i++)
+            {
+                const double area = layers.areas[i];
+                const auto partly = [&](double part, const char * where)
+                {
+                    if (std::abs(part - area) > COVER_TOLERANCE * area)
+                        throw Error(message("cell ", i - layers.offsets[layer], " in layer ", layer,
+                                            " has ", 100.0 * part / area, " percent of its area ",
+                                            where, "; Voronoi layers must cover the same area"));
+                };
+                // a cell under none is reported below
+                if (layer > 0 && covered[i] > 0.0) partly(covered[i], "under the layer above");
+                if (layer + 1 < layer_count) partly(over[i], "over the layer below");
+            }
+    }
     for (int layer = 0; layer < layer_count; layer++)
         for (int i = layers.offsets[layer]; i < layers.offsets[layer + 1]; i++)
         {

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <type_traits>
 #include <cstdlib>
 #include <cstdio>
@@ -40,8 +41,22 @@ template <typename T> Exact<T> exact(T value)
     return {value};
 }
 
+// Throw Error if a value is not finite, which MODFLOW cannot read.
+void check_finite(std::span<const double> values, const char * name)
+{
+    for (std::size_t k = 0; k < values.size(); k++)
+        if (!std::isfinite(values[k]))
+            throw Error(message("the ", name, " value ", k, " is ", values[k], ", not finite"));
+}
+
 template <typename G> void check_cells(const G & grid)
 {
+    for (std::size_t vertex = 0; vertex < grid.vertices.size(); vertex++)
+        if (!std::isfinite(grid.vertices[vertex].x) || !std::isfinite(grid.vertices[vertex].y))
+            throw Error(message("vertex ", vertex, " has a coordinate that is not finite"));
+    for (std::size_t cell = 0; cell < grid.centers.size(); cell++)
+        if (!std::isfinite(grid.centers[cell].x) || !std::isfinite(grid.centers[cell].y))
+            throw Error(message("the center of cell ", cell, " is not finite"));
     if (grid.centers.size() != grid.cells.size())
         throw Error(message("the grid has ", grid.cells.size(), " cells but ", grid.centers.size(),
                             " centers"));
@@ -117,6 +132,12 @@ void check_disu(const DisuFile & disu)
         if (cell < 0 || static_cast<std::size_t>(cell) >= layer_cells)
             throw Error(message("a node's cell ", cell, " is not one of the layers' ", layer_cells,
                                 " cells"));
+    check_finite(disu.top, "TOP");
+    check_finite(disu.bottom, "BOT");
+    check_finite(disu.area, "AREA");
+    check_finite(disu.distances, "CL12");
+    check_finite(disu.widths, "HWVA");
+    check_finite(disu.angles, "ANGLDEGX");
 }
 
 // The layer of a node's cell, and its cell in the DISU file's grid.
@@ -172,6 +193,8 @@ void write_disv_of(std::ostream & output, const G & grid, int layer_count,
         (!idomain.empty() && idomain.size() != value_count))
         throw Error(message("the DISV values do not match ", layer_count, " layers of ", cell_count,
                             " cells"));
+    check_finite(top, "TOP");
+    check_finite(bottoms, "BOTM");
     output << "# MODFLOW 6 DISV written by triangle-utils\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"

@@ -1034,6 +1034,11 @@ int triangle_utils_mesh_refine(const TriangleUtilsMesh * mesh, double maximum_ar
             options.minimum_angle = minimum_angle;
             options.maximum_angle = maximum_angle;
             options.maximum_angle_splits = maximum_angle_splits;
+            if (conforming_delaunay != 0 &&
+                conforming_delaunay != TRIANGLE_UTILS_CONFORMING_DELAUNAY)
+                throw ArgumentError(triangle_utils::message(
+                    "the refining flags are ", conforming_delaunay, ", but they must be 0 or ",
+                    TRIANGLE_UTILS_CONFORMING_DELAUNAY, " (conforming Delaunay)"));
             options.conforming_delaunay = conforming_delaunay != 0;
             auto result = std::make_unique<TriangleUtilsMesh>();
             result->mesh = triangle_utils::refine_mesh(mesh->mesh, options);
@@ -1411,19 +1416,33 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
                     "the corner offsets run from ", corner_offsets[0], " to ",
                     corner_offsets[cell_count], ", but they must run from 0 to the corner count, ",
                     corner_count));
-            auto created = std::make_unique<TriangleUtilsGrid>();
-            created->grid.vertices = vertices;
+            // every offset before any is used
             for (std::size_t cell = 0; cell < static_cast<std::size_t>(cell_count); cell++)
-            {
                 if (corner_offsets[cell + 1] < corner_offsets[cell])
                     throw ArgumentError(
                         triangle_utils::message("the corner offsets decrease at cell ", cell));
+            auto created = std::make_unique<TriangleUtilsGrid>();
+            created->grid.vertices = vertices;
+            for (std::size_t cell = 0; cell < static_cast<std::size_t>(cell_count); cell++)
                 created->grid.cells.emplace_back(corners + corner_offsets[cell],
                                                  corners + corner_offsets[cell + 1]);
-            }
             created->grid.centers = copy_points(cell_count, center_xy);
             created->grid.sources.assign(static_cast<std::size_t>(cell_count), -1);
             triangle_utils::check_grid(created->grid);
+            // clockwise, as the library's grids and DISV list cells
+            for (auto & cell : created->grid.cells)
+            {
+                double twice_area = 0.0;
+                const triangle_utils::Point & origin = vertices[cell[0]];
+                for (std::size_t k = 1; k + 1 < cell.size(); k++)
+                {
+                    const triangle_utils::Point & a = vertices[cell[k]];
+                    const triangle_utils::Point & b = vertices[cell[k + 1]];
+                    twice_area +=
+                        (a.x - origin.x) * (b.y - origin.y) - (b.x - origin.x) * (a.y - origin.y);
+                }
+                if (twice_area > 0.0) std::reverse(cell.begin(), cell.end());
+            }
             *grid = created.release();
         });
 }
@@ -1529,13 +1548,13 @@ int triangle_utils_write_vtk(const char * path, int vertex_count, const double *
                 prisms.vertices.push_back({vertex_xy[2 * v], vertex_xy[2 * v + 1]});
             if (corner_offsets[0] != 0 || corner_offsets[cell_count] != corner_count)
                 throw ArgumentError("the corner offsets do not span the corners");
+            // every offset before any is used
             for (int cell = 0; cell < cell_count; cell++)
-            {
                 if (corner_offsets[cell + 1] < corner_offsets[cell])
                     throw ArgumentError("the corner offsets decrease");
+            for (int cell = 0; cell < cell_count; cell++)
                 prisms.polygons.emplace_back(corners + corner_offsets[cell],
                                              corners + corner_offsets[cell + 1]);
-            }
             prisms.top.assign(top, top + cell_count);
             prisms.bottom.assign(bottom, bottom + cell_count);
             const auto named = cell_values(value_count, names, values_size, values,

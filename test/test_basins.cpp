@@ -4,11 +4,12 @@
 // a basin two spacings wide between two others are meshed on their own,
 // joined, and every cell corner on a divide (the piece ends, the divides'
 // ends, and the junction) is a corner of the joined Voronoi grid; a divide
-// that does not split the basins, a basin without a part of its own, a basin
-// one spacing wide, basins that overlap, and too few basins are errors. The
-// divides derived from the edges basins share run from the junction to the
-// boundary, in either direction of a ring, and split where the basins beside
-// them change; an edge in three basins and a basin inside another are errors.
+// that does not split the basins or leaves their shared edges, a basin without
+// a part of its own, a basin one spacing wide, basins that overlap, and too
+// few basins are errors. The divides derived from the edges basins share run
+// from the junction to the boundary, in either direction of a ring, and split
+// where the basins beside them change; an edge in three basins, a basin inside
+// another, and a coordinate that is not finite are errors.
 
 #include <algorithm>
 #include <cmath>
@@ -225,6 +226,23 @@ TEST(Basins, Errors)
               std::string::npos);
     EXPECT_NE(error_of(halves, {{{{100, 0}, {100, 100}}, 0.0, 0}}).find("must be positive"),
               std::string::npos);
+    // a divide off the shared edge, or cutting across between its points
+    EXPECT_EQ(error_of(halves, {{{{90, 0}, {90, 100}}, 10.0, 0}}),
+              "divide 0 near (90, 0) is not on an edge two basins share");
+    EXPECT_EQ(error_of(halves, {{{{100, 0}, {150, 50}, {100, 100}}, 10.0, 0}}),
+              "divide 0 near (100, 0) is not on an edge two basins share");
+    // a basin's coordinate that is not finite, when the divides are derived
+    std::vector<Chain> bad = halves;
+    bad[0].points[1].x = NAN;
+    try
+    {
+        shared_divides(bad, 10.0);
+        ADD_FAILURE();
+    }
+    catch (const Error & error)
+    {
+        EXPECT_STREQ(error.what(), "basin 0 has a coordinate that is not finite");
+    }
 }
 
 TEST(Basins, SharedDivides)

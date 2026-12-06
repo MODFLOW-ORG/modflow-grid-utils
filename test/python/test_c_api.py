@@ -99,6 +99,11 @@ Cases:
                          handles, and a spacing of 0 is an error.
   - test_mesh_generate_flags : meshing flags 3 are accepted, and 4 and -1 are
                          invalid arguments with the mesh NULL.
+  - test_checked_values : a grid given counterclockwise is returned
+                         clockwise; offsets that rise past the corners, a top
+                         or vertex that is not finite, and refining flags
+                         other than 0 or 1 are rejected, writing no file;
+                         segments set without markers are found by marker 0.
   - test_join          : two triangles sharing an edge join into a mesh of
                          four vertices; a negative count and null pointers
                          are invalid arguments, and the result is null.
@@ -1871,3 +1876,94 @@ def test_mesh_generate_flags(library):
                 library.triangle_utils_mesh_free(mesh)
     finally:
         library.triangle_utils_geometry_free(geometry)
+
+
+def test_checked_values(library, tmp_path):
+    # a grid given counterclockwise is kept clockwise, as DISV lists cells
+    xy = (ctypes.c_double * 8)(0, 0, 1, 0, 1, 1, 0, 1)
+    offsets = (ctypes.c_int * 3)(0, 3, 6)
+    corners = (ctypes.c_int * 6)(0, 1, 2, 0, 2, 3)
+    centers = (ctypes.c_double * 4)(0.67, 0.33, 0.33, 0.67)
+    grid = GRID_POINTER()
+    status = library.triangle_utils_grid_create(
+        4, xy, 2, offsets, 6, corners, centers, ctypes.byref(grid)
+    )
+    assert status == OK
+    try:
+        returned_offsets = (ctypes.c_int * 3)()
+        returned = (ctypes.c_int * 6)()
+        status = library.triangle_utils_grid_cells(
+            grid, 2, returned_offsets, 6, returned
+        )
+        assert status == OK
+        assert list(returned) == [2, 1, 0, 3, 2, 0]
+        # a top that is not finite is an error, not written
+        path = tmp_path / "grid.disv"
+        top = (ctypes.c_double * 2)(math.nan, math.inf)
+        bottoms = (ctypes.c_double * 2)(0.0, 0.0)
+        status = library.triangle_utils_grid_write_disv(
+            grid, bytes(path), 1, top, bottoms, None
+        )
+        assert status == ERROR
+        assert not path.exists()
+    finally:
+        library.triangle_utils_grid_free(grid)
+
+    # offsets that rise past the corners and then fall are rejected first
+    bad = (ctypes.c_int * 3)(0, 100, 6)
+    grid = GRID_POINTER()
+    status = library.triangle_utils_grid_create(
+        4, xy, 2, bad, 6, corners, centers, ctypes.byref(grid)
+    )
+    assert status == INVALID_ARGUMENT
+    one, two = (ctypes.c_double * 2)(1.0, 1.0), (ctypes.c_double * 2)(0.0, 0.0)
+    vtu = str(tmp_path / "prism.vtu").encode()
+    status = library.triangle_utils_write_vtk(
+        vtu, 4, xy, 2, bad, 6, corners, one, two, 0, None, 0, None
+    )
+    assert status == INVALID_ARGUMENT
+    # a vertex that is not finite is an error in a VTK file
+    xy[5] = math.nan
+    status = library.triangle_utils_write_vtk(
+        vtu, 4, xy, 2, offsets, 6, corners, one, two, 0, None, 0, None
+    )
+    assert status == ERROR
+    assert not (tmp_path / "prism.vtu").exists()
+
+    # segments set without markers are found by marker 0
+    status, mesh = create_mesh(library, [0, 0, 1, 0, 1, 1, 0, 1], [0, 1, 2, 0, 2, 3])
+    assert status == OK
+    try:
+        ends = (ctypes.c_int * 8)(0, 1, 1, 2, 2, 3, 3, 0)
+        assert library.triangle_utils_mesh_set_segments(mesh, 4, ends, None) == OK
+        markers = (ctypes.c_int * 1)(0)
+        is_feature = (ctypes.c_int * 4)()
+        status = library.triangle_utils_mesh_feature_vertices(
+            mesh, 1, markers, 0.0, 4, is_feature
+        )
+        assert status == OK
+        assert list(is_feature) == [1, 1, 1, 1]
+        grid = GRID_POINTER()
+        status = library.triangle_utils_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
+        assert status == OK
+        try:
+            result = CELL_LENGTHS_POINTER()
+            status = library.triangle_utils_grid_segment_cells(
+                grid, mesh, 0, ctypes.byref(result)
+            )
+            assert status == OK
+            library.triangle_utils_cell_lengths_free(result)
+        finally:
+            library.triangle_utils_grid_free(grid)
+        # refining takes only 0 or conforming Delaunay
+        for flags, expected in ((1, OK), (2, INVALID_ARGUMENT), (-7, INVALID_ARGUMENT)):
+            refined = MESH_POINTER()
+            status = library.triangle_utils_mesh_refine(
+                mesh, 0.1, 0.0, 0.0, 0, flags, ctypes.byref(refined)
+            )
+            try:
+                assert status == expected
+            finally:
+                library.triangle_utils_mesh_free(refined)
+    finally:
+        library.triangle_utils_mesh_free(mesh)

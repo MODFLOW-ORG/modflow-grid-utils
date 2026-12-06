@@ -1,10 +1,11 @@
-// Tests reading features from shapefiles, which the tests write with
-// shapelib: polygons with several outer rings and holes, made
-// counterclockwise; multi-part lines and points; null shapes skipped; values
-// from integer, double, and text fields or numbers; multipatch rings, and
-// multipatch triangles an error; z kept with its points, and none from a
-// shape without it; the errors of fields and files; and adding
-// the features to geometry, which meshes as the same coordinates do.
+// Tests reading features from shapefiles, which the tests write with shapelib:
+// polygons with several outer rings and holes, made counterclockwise;
+// multi-part lines and points; null shapes skipped; values from integer,
+// double, and text fields or numbers, and numeric fields that are not wholly
+// numbers an error; multipatch rings, without a first ring polygons, and
+// multipatch triangles an error; z kept with its points, and none from a shape
+// without it; the errors of fields and files; and adding the features to
+// geometry, which meshes as the same coordinates do.
 
 #include <cstdio>
 #include <filesystem>
@@ -233,7 +234,18 @@ TEST(Shapefile, FieldErrors)
     DBFWriteDoubleAttribute(dbf, 0, SPACING, 3e9);
     DBFClose(dbf);
     EXPECT_EQ(error_of([&] { read_shapefile(name, fields("spacing", "", "", 0.0)); }),
-              "the marker field spacing in row 0 is 3e+09, not a whole number");
+              "the marker field spacing in row 0 is 3e+09, outside the range of a marker, "
+              "-2147483647 to 2147483647");
+    // numeric fields that are not wholly numbers, which atof read in part
+    for (const char * text : {"abc", "12.5xyz", "1,5"})
+    {
+        dbf = DBFOpen((name + ".dbf").c_str(), "rb+");
+        DBFWriteAttributeDirectly(dbf, 0, SPACING, text);
+        DBFClose(dbf);
+        EXPECT_EQ(error_of([&] { read_shapefile(name, fields("", "spacing", "", 0.0)); }),
+                  std::string("the spacing field spacing in row 0 is \"") + text +
+                      "\", not a number");
+    }
     const std::string twice = folder / "twice";
     SHPHandle file = SHPCreate(twice.c_str(), SHPT_POINT);
     write_shape(file, SHPT_POINT, {{{1, 1}}});
@@ -318,6 +330,18 @@ TEST(Shapefile, Multipatch)
     ASSERT_EQ(first_features.size(), 2u);
     EXPECT_EQ(first_features[0].kind, FeatureKind::POLYGON);
     EXPECT_EQ(first_features[1].kind, FeatureKind::HOLE_POLYGON);
+
+    // rings after no first ring are polygons
+    const std::string plain = folder / "plain";
+    file = SHPCreate(plain.c_str(), SHPT_MULTIPATCH);
+    write_shape(
+        file, SHPT_MULTIPATCH,
+        {{{0, 0}, {0, 1}, {1, 1}, {1, 0}, {0, 0}}, {{2, 0}, {2, 1}, {3, 1}, {3, 0}, {2, 0}}},
+        {SHPP_RING, SHPP_RING});
+    SHPClose(file);
+    const auto plain_features = read_shapefile(plain, fields("", "", "", 0.0));
+    ASSERT_EQ(plain_features.size(), 2u);
+    for (const Feature & feature : plain_features) EXPECT_EQ(feature.kind, FeatureKind::POLYGON);
 
     const std::string triangles = folder / "triangles";
     file = SHPCreate(triangles.c_str(), SHPT_MULTIPATCH);

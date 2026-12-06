@@ -463,8 +463,10 @@ std::vector<std::array<FaceEnd, 2>> junction_ends(const std::vector<Chain> & lin
         std::vector<End> group{all[first]};
         for (std::size_t k = first + 1;
              k < all.size() && all[k].point.x - all[first].point.x <= tolerance; k++)
-            if (!grouped[k] && std::hypot(all[k].point.x - all[first].point.x,
-                                          all[k].point.y - all[first].point.y) <= tolerance)
+            // a line's own other end is no junction, as when it repeats a point
+            if (!grouped[k] && all[k].line != all[first].line &&
+                std::hypot(all[k].point.x - all[first].point.x,
+                           all[k].point.y - all[first].point.y) <= tolerance)
             {
                 grouped[k] = true;
                 group.push_back(all[k]);
@@ -1440,12 +1442,17 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                 if (face.end_polygons[index] != polygon) continue;
                 const Point & end = face.ends[index];
                 const double clear = FACE_CLEARANCE * face.radius;
-                for (std::size_t k = 0; k < chain.points.size(); k++)
+                // without the closing point a shapefile's polygon repeats
+                std::vector<Point> corners = chain.points;
+                if (corners.size() > 3 && corners.front().x == corners.back().x &&
+                    corners.front().y == corners.back().y)
+                    corners.pop_back();
+                for (std::size_t k = 0; k < corners.size(); k++)
                 {
-                    const std::size_t m = chain.points.size();
-                    const Point & corner = chain.points[k];
-                    const Point & before = chain.points[(k + m - 1) % m];
-                    const Point & after = chain.points[(k + 1) % m];
+                    const std::size_t m = corners.size();
+                    const Point & corner = corners[k];
+                    const Point & before = corners[(k + m - 1) % m];
+                    const Point & after = corners[(k + 1) % m];
                     // a point where the edge goes on straight is not a corner
                     const double ax = corner.x - before.x, ay = corner.y - before.y;
                     const double bx = after.x - corner.x, by = after.y - corner.y;
@@ -1491,6 +1498,8 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         if (!(item.radius > 0.0 && std::isfinite(item.radius)))
             throw Error(message("ring ", ring, " has a radius of ", item.radius,
                                 ", but it must be positive"));
+        if (!std::isfinite(item.attribute) || !std::isfinite(item.area_limit))
+            throw Error(message("ring ", ring, " has an attribute or area that is not finite"));
         if (item.point_count < 3 || item.point_count > MAX_INPUT_COUNT)
             throw Error(message("ring ", ring, " has ", item.point_count, " points, but 3 to ",
                                 MAX_INPUT_COUNT, " are needed"));
@@ -1510,7 +1519,32 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         builder.add_chain(circle, true, item.marker);
         circles.push_back(circle);
         fixed.push_back(builder.add_vertex(item.center));
-        regions.push_back({item.center, item.attribute, item.area_limit});
+        // the region's point is the center, or, since Triangle spreads no
+        // region from a center on the boundary, a point inside the ring and
+        // the domain
+        Point seed = item.center;
+        bool on_boundary = false;
+        for (const auto * chains : {&geometry.polygons, &geometry.hole_polygons})
+            for (const Chain & chain : *chains)
+                on_boundary = on_boundary || distance_to(item.center, chain.points, true) <=
+                                                 std::max(tolerance, 1e-9 * item.radius);
+        for (int point = 0; on_boundary && point < item.point_count; point++)
+        {
+            const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
+            const Point at{item.center.x + 0.5 * item.radius * std::cos(angle),
+                           item.center.y + 0.5 * item.radius * std::sin(angle)};
+            bool in_domain = geometry.polygons.empty();
+            for (const Chain & polygon : geometry.polygons)
+                in_domain = in_domain || inside(at, polygon.points);
+            for (const Chain & hole : geometry.hole_polygons)
+                in_domain = in_domain && !inside(at, hole.points);
+            if (in_domain)
+            {
+                seed = at;
+                break;
+            }
+        }
+        regions.push_back({seed, item.attribute, item.area_limit});
     }
     for (std::size_t point = 0; point < geometry.points.size(); point++)
     {

@@ -1069,3 +1069,11 @@ TEST(Features, LineShorterThanTheRoundOffHasOnePart)
     ASSERT_EQ(parts.size(), 1U);
     EXPECT_EQ(parts[0].cell, 0);
 }
+
+TEST(Features, SegmentsWithoutMarkersHaveMarkerZero)
+{
+    const Grid grid = squares(3);
+    Mesh mesh = segments_mesh({{0.5, 2.5}, {2.5, 2.5}, {2.5, 0.5}}, {{0, 1}, {1, 2}});
+    mesh.segment_markers.clear();
+    EXPECT_EQ(cells_of(cells_on_segments(grid, mesh, 0)), (std::vector<int>{6, 7, 8, 5, 2}));
+}

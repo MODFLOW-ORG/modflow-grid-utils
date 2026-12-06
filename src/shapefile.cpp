@@ -254,6 +254,18 @@ void make_counterclockwise(Part & ring)
     }
 }
 
+// Whether text, without its surrounding spaces, is wholly a number, read
+// with a decimal point whatever the locale.
+bool read_number(const std::string & text, double & number)
+{
+    const auto first = text.find_first_not_of(' ');
+    if (first == std::string::npos) return false;
+    std::istringstream stream(text.substr(first, text.find_last_not_of(' ') + 1 - first));
+    stream.imbue(std::locale::classic());
+    stream >> number;
+    return !stream.fail() && stream.peek() == std::char_traits<char>::eof();
+}
+
 // The value of a feature from a row of the .dbf file.
 class ValueReader
 {
@@ -298,18 +310,12 @@ public:
         const std::string where =
             message("the ", m_name, " field ", m_value.field, " in row ", row);
         if (DBFIsAttributeNULL(m_dbf, row, m_field)) throw Error(where + " has no value");
+        // an integer field as a double too, as gridgen#188 found its values
+        // need; shapelib's atof would read text that is not a number as 0
         double number = 0.0;
-        if (m_type == FTString)
-        {
-            const std::string text = DBFReadStringAttribute(m_dbf, row, m_field);
-            char * end = nullptr;
-            number = std::strtod(text.c_str(), &end);
-            if (text.empty() || end != text.c_str() + text.size())
-                throw Error(message(where, " is \"", text, "\", not a number"));
-        }
-        else
-            // an integer field too, as gridgen#188 found its values need
-            number = DBFReadDoubleAttribute(m_dbf, row, m_field);
+        const std::string text = DBFReadStringAttribute(m_dbf, row, m_field);
+        if (!read_number(text, number))
+            throw Error(message(where, " is \"", text, "\", not a number"));
         check(number, where.c_str());
         return number;
     }
@@ -318,9 +324,12 @@ private:
     void check(double number, const char * where) const
     {
         if (!std::isfinite(number)) throw Error(message(where, " is not a finite number"));
-        if (m_whole &&
-            (number != std::floor(number) || std::abs(number) > std::numeric_limits<int>::max()))
+        if (m_whole && number != std::floor(number))
             throw Error(message(where, " is ", number, ", not a whole number"));
+        if (m_whole && std::abs(number) > std::numeric_limits<int>::max())
+            throw Error(message(where, " is ", number, ", outside the range of a marker, -",
+                                std::numeric_limits<int>::max(), " to ",
+                                std::numeric_limits<int>::max()));
     }
 
     DBFInfo * m_dbf;
@@ -430,6 +439,7 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
         }
         else if (type == SHPT_MULTIPATCH)
         {
+            bool after_first = false;
             for (int part = 0; part < shape->nParts; part++)
             {
                 const int part_type = shape->panPartType[part];
@@ -438,10 +448,14 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
                                         " is a multipatch of triangles; convert it to polygons, "
                                         "for example with ogr2ogr -nlt MULTIPOLYGON"));
                 // a first ring begins a polygon, and the rings after it are
-                // its holes
-                const FeatureKind kind = part_type == SHPP_OUTERRING || part_type == SHPP_FIRSTRING
-                                             ? FeatureKind::POLYGON
-                                             : FeatureKind::HOLE_POLYGON;
+                // its holes; rings after no first ring are polygons
+                if (part_type == SHPP_FIRSTRING)
+                    after_first = true;
+                else if (part_type != SHPP_RING)
+                    after_first = false;
+                const bool polygon = part_type == SHPP_OUTERRING || part_type == SHPP_FIRSTRING ||
+                                     (part_type == SHPP_RING && !after_first);
+                const FeatureKind kind = polygon ? FeatureKind::POLYGON : FeatureKind::HOLE_POLYGON;
                 Part ring = part_points(kind, part);
                 make_counterclockwise(ring);
                 parts.push_back(std::move(ring));
