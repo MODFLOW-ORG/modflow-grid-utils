@@ -271,6 +271,8 @@ def _int(value, name):
 
 def _float(value, name):
     """A float for a double argument; ValueError if it is not a number."""
+    if isinstance(value, (str, bytes)):
+        raise ValueError(f"{name} must be a number, not {value!r}")
     try:
         return float(value)
     except (TypeError, ValueError, OverflowError):

@@ -204,10 +204,10 @@ of the segments in <base>.poly with a marker given by -V (an error if none
 has one), and of those within -d of them, the triangles centered on their
 centroids as cells elsewhere, and between them a cell of each triangle with
 some of those vertices, the part their cells leave; the Voronoi cells grow
-past obtuse triangles, and the connections of the cells between need ghost nodes (-n). Each cell's
-vertex or triangle, numbered as in <base>.node or <base>.ele, and its
-attributes are written to <output>.cells, with, for a hybrid grid, 1 before a
-vertex and 0 before a triangle.
+past obtuse triangles, and the connections of the cells between need ghost
+nodes (-n). Each cell's vertex or triangle, numbered as in <base>.node or
+<base>.ele, and its attributes are written to <output>.cells, with, for a
+hybrid grid, 1 before a vertex and 0 before a triangle.
 
 The top and each bottom is a number, or a file of numbers separated by white
 space, with # comments: one for each cell, or one for each vertex of the
