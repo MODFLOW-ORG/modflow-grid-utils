@@ -51,7 +51,7 @@ Grid hybrid_grid(const Mesh & mesh, const std::vector<int> & voronoi_vertices,
                  TriangleCenter center);
 
 // The vertices of the segments with one of the markers, and those within a
-// distance of those segments.
+// distance of those segments, leaving out those in no triangle.
 std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & markers,
                                   double distance);
 

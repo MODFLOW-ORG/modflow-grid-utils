@@ -60,11 +60,13 @@ double orientation(const Grid & grid, std::size_t cell)
 {
     const auto & corners = grid.cells[cell];
     double sum = 0.0;
-    for (std::size_t i = 0; i < corners.size(); i++)
+    // relative to the first corner, so large coordinates keep their digits
+    const Point & o = grid.vertices[corners[0]];
+    for (std::size_t i = 1; i + 1 < corners.size(); i++)
     {
         const Point & a = grid.vertices[corners[i]];
-        const Point & b = grid.vertices[corners[(i + 1) % corners.size()]];
-        sum += a.x * b.y - b.x * a.y;
+        const Point & b = grid.vertices[corners[i + 1]];
+        sum += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
     }
     return sum > 0.0 ? 1.0 : -1.0;
 }

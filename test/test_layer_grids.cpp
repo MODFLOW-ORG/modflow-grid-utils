@@ -401,3 +401,27 @@ TEST(LayerGrids, PassThroughTwoLayersInARow)
     }
     EXPECT_NEAR(reached, 1.0, 1e-12);
 }
+
+TEST(LayerGrids, SmallTrianglesAtProjectedCoordinatesAreCentered)
+{
+    // jittered triangles with sides of about 0.5 at UTM coordinates
+    Mesh mesh;
+    for (int row = 0; row <= 4; row++)
+        for (int column = 0; column <= 4; column++)
+            mesh.vertices.push_back(
+                {512345.678 + 0.5 * column + 0.07 * std::sin(7.0 * row + 3.0 * column),
+                 5123456.789 + 0.5 * row + 0.07 * std::cos(5.0 * row + 2.0 * column)});
+    for (int row = 0; row < 4; row++)
+        for (int column = 0; column < 4; column++)
+        {
+            const int a = row * 5 + column;
+            mesh.triangles.push_back({a, a + 1, a + 6});
+            mesh.triangles.push_back({a, a + 6, a + 5});
+        }
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const std::size_t n = grid.cells.size();
+    std::vector<double> bottoms(5 * n, 0.0);
+    std::fill(bottoms.begin(), bottoms.begin() + n, 5.0);
+    EXPECT_NO_THROW(split_layers(grid, {std::vector<int>(n, 0), std::vector<int>(n, 1)},
+                                 std::vector<double>(n, 10.0), bottoms, {}));
+}

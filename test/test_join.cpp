@@ -95,6 +95,18 @@ TEST(Join, SeamVertexOnOneSide)
     EXPECT_NE(error_of({&left, &right}, 1e-9).find("on one side only"), std::string::npos);
 }
 
+TEST(Join, SeamVertexOnOneSideToRoundOff)
+{
+    // (0.9, 0.3) is on the edge from (0, 0) to (3, 1) only to round-off
+    Mesh a;
+    a.vertices = {{0.0, 0.0}, {3.0, 1.0}, {0.0, 2.0}};
+    a.triangles = {{0, 1, 2}};
+    Mesh b;
+    b.vertices = {{0.0, 0.0}, {0.9, 0.3}, {3.0, 1.0}, {3.0, -1.0}};
+    b.triangles = {{0, 3, 1}, {1, 3, 2}};
+    EXPECT_NE(error_of({&a, &b}, 0.0).find("on one side only"), std::string::npos);
+}
+
 TEST(Join, Overlap)
 {
     const Mesh mesh = square(0.0, false, false, 1);

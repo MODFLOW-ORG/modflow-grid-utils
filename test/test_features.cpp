@@ -148,6 +148,25 @@ std::vector<int> cells_of(const std::vector<CellLength> & parts)
     return cells;
 }
 
+// A quadrilateral at UTM coordinates crossed by a river line marked RIVER,
+// meshed with conforming Delaunay triangles.
+Mesh projected_mesh(std::vector<Point> & river)
+{
+    const double x = 512345.3, y = 4612345.7;
+    river = {{x + 100.1, y + 50.3}, {x + 433.7, y + 287.9}, {x + 611.3, y + 255.1}};
+    Geometry geometry;
+    geometry.polygons.push_back(
+        {{{x, y}, {x + 700.3, y + 3.1}, {x + 710.7, y + 411.9}, {x - 7.3, y + 400.1}},
+         0.0,
+         BOUNDARY});
+    geometry.lines.push_back({river, 0.0, RIVER});
+    MeshOptions options;
+    options.maximum_area = 300.0;
+    options.minimum_angle = 28.0;
+    options.conforming_delaunay = true;
+    return generate_mesh(geometry, options);
+}
+
 } // namespace
 
 TEST(Features, LineThroughCornersCrossesTheDiagonalCells)
@@ -1012,4 +1031,41 @@ TEST(Features, BarrierErrorsGiveTheReason)
     EXPECT_EQ(reason([&] { barrier_pairs(voronoi, connect_cells(voronoi), RIVER_LINE); })
                   .rfind("the line runs along the connection of cells ", 0),
               0u);
+}
+
+TEST(Features, PointsOnFacesAtProjectedCoordinatesAreInTheGrid)
+{
+    // points on every face of a triangle grid at UTM coordinates
+    std::vector<Point> river;
+    const Grid grid = triangle_grid(projected_mesh(river), TriangleCenter::CENTROID);
+    std::vector<Point> points;
+    for (const auto & corners : grid.cells)
+        for (std::size_t i = 0; i < corners.size(); i++)
+        {
+            const Point & a = grid.vertices[corners[i]];
+            const Point & b = grid.vertices[corners[(i + 1) % corners.size()]];
+            points.push_back({a.x + 0.37 * (b.x - a.x), a.y + 0.37 * (b.y - a.y)});
+        }
+    const std::vector<int> cells = cells_at_points(grid, points);
+    EXPECT_EQ(std::count(cells.begin(), cells.end(), -1), 0);
+}
+
+TEST(Features, LineAlongEdgesAtProjectedCoordinatesHasNoTinyParts)
+{
+    // the river's edges at UTM coordinates border only the cells on them
+    std::vector<Point> river;
+    const Mesh mesh = projected_mesh(river);
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    EXPECT_EQ(cells_along_line(grid, river).size(), cells_on_segments(grid, mesh, RIVER).size());
+}
+
+TEST(Features, LineShorterThanTheRoundOffHasOnePart)
+{
+    // two points 1e-9 m apart at UTM coordinates
+    std::vector<Point> river;
+    const Grid grid = triangle_grid(projected_mesh(river), TriangleCenter::CENTROID);
+    const Point & p = grid.centers[0];
+    const auto parts = cells_along_line(grid, {p, {p.x + 1e-9, p.y}});
+    ASSERT_EQ(parts.size(), 1U);
+    EXPECT_EQ(parts[0].cell, 0);
 }

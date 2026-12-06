@@ -96,7 +96,8 @@ std::vector<Point> counterclockwise(const Chain & basin, std::size_t item)
         const Point & b = points[(k + 1) % points.size()];
         if (!std::isfinite(a.x) || !std::isfinite(a.y))
             throw Error(message("basin ", item, " has a coordinate that is not finite"));
-        area += a.x * b.y - b.x * a.y;
+        const Point & o = points[0];
+        area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
     }
     if (area == 0.0) throw Error(message("basin ", item, " has no area"));
     if (area < 0.0) std::reverse(points.begin(), points.end());

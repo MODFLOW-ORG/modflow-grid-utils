@@ -24,6 +24,9 @@ namespace
 // the margin, in degrees, by which the angles opposite an edge may sum to
 // more than 180 and the edge still count as Delaunay, for rounding
 constexpr double DELAUNAY_MARGIN = 1e-9;
+// the distance off a seam edge, as a fraction of its length or coordinates,
+// within which a vertex is on it
+constexpr double ON_EDGE_FRACTION = 1e-14;
 
 // The angle in degrees at a between b and c.
 double angle_at(const Point & a, const Point & b, const Point & c)
@@ -134,8 +137,12 @@ void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
     {
         const Point & p = mesh.vertices[a];
         const Point & q = mesh.vertices[b];
-        index.visit(std::min(p.x, q.x) - merge_distance, std::min(p.y, q.y) - merge_distance,
-                    std::max(p.x, q.x) + merge_distance, std::max(p.y, q.y) + merge_distance,
+        // a vertex on the edge to round-off is on it
+        const double on =
+            std::max(merge_distance, ON_EDGE_FRACTION * std::max({std::hypot(q.x - p.x, q.y - p.y),
+                                                                  std::abs(p.x), std::abs(p.y)}));
+        index.visit(std::min(p.x, q.x) - on, std::min(p.y, q.y) - on, std::max(p.x, q.x) + on,
+                    std::max(p.y, q.y) + on,
                     [&](std::size_t vertex)
                     {
                         const int v = static_cast<int>(vertex);
@@ -146,7 +153,7 @@ void check_seams(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
                         if (std::hypot(point.x - p.x, point.y - p.y) <= merge_distance ||
                             std::hypot(point.x - q.x, point.y - q.y) <= merge_distance)
                             return;
-                        if (distance_to_segment(point, p, q) <= merge_distance)
+                        if (distance_to_segment(point, p, q) <= on)
                             throw Error(message("the seam has vertex ", vertex, " at (", point.x,
                                                 ", ", point.y,
                                                 ") on one side only, on the edge from (", p.x, ", ",

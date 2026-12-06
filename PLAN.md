@@ -7,14 +7,14 @@ and update it in the pull request that changes the plan.
 
 ## First release (0.1.0)
 
-Every open issue, in this order; each depends only on those before it
-(see its `Depends on` lines and comments). Done: #2 (build), #3 (CI), #4
-(core mesh type and property checks), #5 (C API skeleton and ctypes
-tests), #6 (Triangle files and the command-line program), #11 (generate a
-mesh from geometry), #7 (refine), #40 (start the user guide), #42 (a point
-on an edge splits it), #8 (improve by moving vertices), #9 (Voronoi and
-triangle grids for DISV), #12 (the cells of points, lines, and boundaries),
-#13 (DISU connection data), #46 (the Python package's wheels), #55 (a
+Every open issue, in this order; each depends only on those before it (see
+its `Depends on` lines and comments). Done: #2 (build), #3 (CI), #4 (core
+mesh type and property checks), #5 (C API skeleton and ctypes tests), #6
+(Triangle files and the command-line program), #11 (generate a mesh from
+geometry), #7 (refine), #40 (start the user guide), #42 (a point on an
+edge splits it), #8 (improve by moving vertices), #9 (Voronoi and triangle
+grids for DISV), #12 (the cells of points, lines, and boundaries), #13
+(DISU connection data), #46 (the Python package's wheels), #55 (a
 tributary in the guide's example), #50 (features from GeoDataFrames and
 shapely geometries in Python), #19 (layers, with DISV and DISU arrays),
 #61 (the guide's code beside its sections, with the full listings in an
@@ -23,44 +23,46 @@ appendix), #58 (layered DISV and DISU files from the command line), #59
 shapelib), #52 (GeoPackage and FlatGeobuf evaluated; the library reads
 neither), #66 (the layer, cell, and node of points and lines with
 elevations), #23 (ghost-node correction), #43 (hybrid grid), #44 (a well
-centered in a triangle, evaluated and not added), #72 (the guide's
-example of a pumping well in a triangle grid and a hybrid grid), #78
-(clearer sentences in the guide), #73 (a point on a face or corner in the
-cell with the closest center), #74 (a line along a face in both cells), #75
-(lines and polygons on Voronoi cell faces), #76 (the cell pairs a barrier
-line separates, for HFB), #96 (subsection headings in the guide's longer
+centered in a triangle, evaluated and not added), #72 (the guide's example
+of a pumping well in a triangle grid and a hybrid grid), #78 (clearer
+sentences in the guide), #73 (a point on a face or corner in the cell with
+the closest center), #74 (a line along a face in both cells), #75 (lines
+and polygons on Voronoi cell faces), #76 (the cell pairs a barrier line
+separates, for HFB), #96 (subsection headings in the guide's longer
 sections), #97 (coordinates in one projection in feet or meters), #98
 (warnings for features outside the model domain and for projected units
 other than feet or meters), #99 (warnings for hole polygons that cross the
-boundary or each other), #93 (face lines simplified before their vertex pairs
-are placed), #94 (a face line that ends on the model boundary), #85 (Voronoi
-cell centers moved toward their centroids, Lloyd's algorithm), #114 (which
-mesh suits which grid), #116 (face lines that meet at a junction), #119
-(face lines checked against their own vertices before meshing), #121 (Lloyd's
-algorithm searches for constrained edges only beside them and keeps the
-neighbors as edges flip), #109 (a Voronoi
-grid of 121 million cells over the CONUS outlines, each step about n log n),
+boundary or each other), #93 (face lines simplified before their vertex
+pairs are placed), #94 (a face line that ends on the model boundary), #85
+(Voronoi cell centers moved toward their centroids, Lloyd's algorithm),
+#114 (which mesh suits which grid), #116 (face lines that meet at a
+junction), #119 (face lines checked against their own vertices before
+meshing), #121 (Lloyd's algorithm searches for constrained edges only
+beside them and keeps the neighbors as edges flip), #109 (a Voronoi grid
+of 121 million cells over the CONUS outlines, each step about n log n),
 #117 (the MODFLOW tests run in CI with the MODFLOW 6 nightly build), #110
-(meshes of separate basins joined into one), #130 (a gallery of grid options
-in the user guide), #131 (a face line ending on the boundary at any length),
-#128 (meshes joined with the basin divides on cell faces), #14 (grid quality
-report), #18 (the grids checked in MODFLOW 6, MODFLOW-USG, and
-MODFLOW-USG-Transport), #20 (layers with their own grids, triangles split
-to nest or Voronoi grids by overlap), #142 (refinement where a field changes
-quickly), #141 (pass-through cells in layers with their own grids), #143
-(structured grids and merged polygon cells), #144 (grids written as GeoJSON
-and VTK), #146 (the valley refined by the heads of a model of it and its
-land surface), #137 (the sweeps of Lloyd's algorithm on all cores), #151
-(basin divides derived from the edges basins share). #15 (structured grids,
-merged cells, field refinement, and GeoJSON and VTK) was split into #142,
-#143, and #144.
-Closed
-without a change: #86 (adding vertices raised the count of obtuse triangles),
-#112 (a domain meshed basin by basin in parallel; one mesh is faster, #110).
+(meshes of separate basins joined into one), #130 (a gallery of grid
+options in the user guide), #131 (a face line ending on the boundary at
+any length), #128 (meshes joined with the basin divides on cell faces),
+#14 (grid quality report), #18 (the grids checked in MODFLOW 6,
+MODFLOW-USG, and MODFLOW-USG-Transport), #20 (layers with their own grids,
+triangles split to nest or Voronoi grids by overlap), #142 (refinement
+where a field changes quickly), #141 (pass-through cells in layers with
+their own grids), #143 (structured grids and merged polygon cells), #144
+(grids written as GeoJSON and VTK), #146 (the valley refined by the heads
+of a model of it and its land surface), #137 (the sweeps of Lloyd's
+algorithm on all cores), #151 (basin divides derived from the edges basins
+share), #161 (comments and README matched to the code), #158 (tolerances
+scaled to the coordinates). #15 (structured grids, merged cells, field
+refinement, and GeoJSON and VTK) was split into #142, #143, and #144.
+Closed without a change: #86 (adding vertices raised the count of obtuse
+triangles), #112 (a domain meshed basin by basin in parallel; one mesh is
+faster, #110).
 
 1. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-    (reviewed; its findings are #154 to #161, fixed in the order #161, #158,
-    #159, #160, #157, #154, #155, #156)
+    (reviewed; its findings are #154 to #161 and #163, fixed in the order
+    #161, #158, #159, #160, #157, #154, #155, #156, #163; #161 and #158
+    done)
 2. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
