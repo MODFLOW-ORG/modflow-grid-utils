@@ -33,6 +33,9 @@ wheel = { cmd = "rm -rf dist && python -m build --wheel --no-isolation --outdir 
 
 # test
 test = { cmd = "meson test --verbose --no-rebuild -C builddir" }
+# hashes of the guide's results, to compare before and after a refactoring:
+# `pixi run result-hashes --output before.json`, then `--compare before.json`
+result-hashes = { cmd = "python scripts/result_hashes.py" }
 # download MODFLOW 6 (6.7.0) from release 30.0 of MODFLOW-ORG/executables into
 # the environment's bin
 get-mf6 = { cmd = "get-modflow :python --subset mf6 --release-id 30.0" }

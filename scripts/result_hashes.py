@@ -1,0 +1,175 @@
+"""
+Hash the results of the user guide's examples, to show a refactoring leaves
+them bit-for-bit identical.
+
+Runs each guide script and hashes every array, mesh, grid, and value it
+makes, runs the command-line example and hashes every file and output it
+writes, and hashes the guide's values.tex. Hashes depend on the compiler and
+platform, so a baseline is compared only on the machine that wrote it; run
+`pixi run build` and `pixi run -e doc build-guide` first.
+"""
+
+import argparse
+import dataclasses
+import hashlib
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+# the package from the repository, which finds the library `pixi run build`
+# installs there
+sys.path.insert(0, str(REPOSITORY / "python"))
+GUIDE = REPOSITORY / "doc" / "UserGuide"
+PROGRAM = (
+    REPOSITORY / "bin" / ("triangle-utils.exe" if os.name == "nt" else "triangle-utils")
+)
+# the guide's scripts, and what each needs beyond the package
+SCRIPTS = {
+    "valley.py": None,
+    "basins.py": None,
+    "gallery.py": None,
+    "valley_gis.py": "geopandas",
+    "uniform_flow.py": "mf6",
+    "well_flow.py": "mf6",
+    "valley_model.py": "mf6",
+}
+
+
+def digest(value, seen):
+    """The SHA-256 of a value: an array's type, shape, and bytes, or the
+    digests of a dataclass's fields or a container's items; None for a
+    value with no result, such as a module or function."""
+    if id(value) in seen:
+        return None
+    if isinstance(value, np.ndarray):
+        array = np.ascontiguousarray(value)
+        if array.dtype == object:
+            return digest(array.tolist(), seen)
+        header = f"{array.dtype.str}{array.shape}".encode()
+        return hashlib.sha256(header + array.tobytes()).hexdigest()
+    if isinstance(value, (bool, int, float, complex, str, bytes, type(None))):
+        return hashlib.sha256(repr(value).encode()).hexdigest()
+    if isinstance(value, np.generic):
+        return digest(np.asarray(value), seen)
+    seen = seen | {id(value)}
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        parts = {
+            f.name: digest(getattr(value, f.name), seen)
+            for f in dataclasses.fields(value)
+        }
+    elif isinstance(value, dict):
+        parts = {repr(key): digest(item, seen) for key, item in value.items()}
+    elif isinstance(value, (list, tuple)):
+        parts = {str(k): digest(item, seen) for k, item in enumerate(value)}
+    else:
+        return None
+    text = json.dumps({key: part for key, part in parts.items() if part is not None})
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def available(need):
+    """Whether what a script needs is installed."""
+    if need is None:
+        return True
+    if need == "mf6":
+        return shutil.which("mf6") is not None
+    try:
+        __import__(need)
+    except ImportError:
+        return False
+    return True
+
+
+def script_hashes(workspace):
+    """The digest of each result of each guide script, run in a workspace."""
+    hashes = {}
+    sys.path.insert(0, str(GUIDE))
+    cwd = os.getcwd()
+    os.chdir(workspace)
+    try:
+        for name, need in SCRIPTS.items():
+            if not available(need):
+                hashes[name] = f"skipped: no {need}"
+                continue
+            # as a module, as the tests and make_figures.py run them; the models'
+            # results reach values.tex
+            namespace = runpy.run_path(str(GUIDE / name))
+            for key in sorted(namespace):
+                if key.startswith("_"):
+                    continue
+                value = digest(namespace[key], frozenset())
+                if value is not None:
+                    hashes[f"{name}:{key}"] = value
+    finally:
+        os.chdir(cwd)
+        sys.path.remove(str(GUIDE))
+    return hashes
+
+
+def command_hashes(workspace):
+    """The digest of each output and file of the command-line example."""
+    hashes = {}
+    environment = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+    for line in (GUIDE / "valley_commands.txt").read_text().splitlines():
+        words = line.split()
+        if words[0] == "python":
+            arguments = [sys.executable, str(GUIDE / words[1]), *words[2:]]
+        else:
+            arguments = [str(PROGRAM), *words[1:]]
+        result = subprocess.run(
+            arguments, capture_output=True, check=True, cwd=workspace, env=environment
+        )
+        hashes[f"$ {line}"] = hashlib.sha256(result.stdout).hexdigest()
+    for path in sorted(Path(workspace).rglob("*")):
+        if path.is_file():
+            name = str(path.relative_to(workspace))
+            hashes[f"file {name}"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser.add_argument(
+        "--output", type=Path, help="write the hashes to this JSON file"
+    )
+    parser.add_argument(
+        "--compare", type=Path, help="compare with a JSON file of hashes"
+    )
+    arguments = parser.parse_args()
+
+    hashes = {}
+    with tempfile.TemporaryDirectory() as workspace:
+        hashes.update(script_hashes(workspace))
+    with tempfile.TemporaryDirectory() as workspace:
+        hashes.update(command_hashes(workspace))
+    values = GUIDE / "values.tex"
+    if values.exists():
+        hashes["values.tex"] = hashlib.sha256(values.read_bytes()).hexdigest()
+    print(f"{len(hashes)} results hashed")
+
+    if arguments.output:
+        arguments.output.write_text(json.dumps(hashes, indent=1, sort_keys=True) + "\n")
+    if arguments.compare:
+        baseline = json.loads(arguments.compare.read_text())
+        differ = sorted(
+            key
+            for key in baseline.keys() | hashes.keys()
+            if baseline.get(key) != hashes.get(key)
+        )
+        for key in differ:
+            print(f"differs: {key}")
+        print(f"{len(differ)} of {len(baseline.keys() | hashes.keys())} results differ")
+        return 1 if differ else 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
