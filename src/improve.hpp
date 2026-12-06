@@ -60,6 +60,13 @@ CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & sk
 // overlap.
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options);
 
+// Move each free vertex opposite a boundary edge at over 90 degrees onto the
+// edge, at the foot of its perpendicular, so the Voronoi grid needs no
+// circumcenter beyond the boundary and the vertex's cell is centered on it;
+// the vertices keep their numbers. Throws Error if such a vertex is fixed or
+// on the boundary, or a move folds a triangle.
+Mesh move_to_boundary(const Mesh & mesh);
+
 } // namespace triangle_utils
 
 #endif

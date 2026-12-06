@@ -8,6 +8,7 @@ values to values.tex, so the guide rebuilds from the repository alone.
 """
 
 import ast
+import dataclasses
 import re
 import sys
 import tempfile
@@ -902,14 +903,15 @@ def boundary_end_figure():
     }
 
 
-# the small mesh of the clipping figure: a rectangle, in meters, with a point
-# every CLIP_SPACING m on its sides and points inside, two of them near the
+# the small mesh of the boundary nodes figure: a rectangle, in meters, with a point
+# every NODES_SPACING m on its sides and points inside, two of them near the
 # south side, so the triangles there are obtuse opposite it
-CLIP_RECTANGLE = [(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]
-CLIP_SPACING = 30.0
-CLIP_POINTS = [(15.0, 11.0), (44.0, 9.0), (30.0, 18.0), (15.0, 24.0), (45.0, 24.0)]
-CLIP_OUTSIDE_COLOR = "#e31a1c"
-CLIP_INNER_COLOR = "#a6cee3"
+NODES_RECTANGLE = [(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]
+NODES_SPACING = 30.0
+NODES_POINTS = [(15.0, 11.0), (44.0, 9.0), (30.0, 18.0), (15.0, 24.0), (45.0, 24.0)]
+NODES_OUTSIDE_COLOR = "#e31a1c"
+NODES_MOVED_COLOR = "#a6cee3"
+CONNECTION_COLOR = "#1f78b4"
 
 
 def circumcenters(mesh):
@@ -930,15 +932,24 @@ def circumcenters(mesh):
     return np.column_stack([x, y])
 
 
-def clipping_figure():
+def boundary_nodes_figure():
     """A small mesh with obtuse triangles on its south side: its Voronoi
-    faces, some meeting beyond the boundary, and its grid clipped there;
-    returns the values the text quotes."""
+    faces, some meeting beyond the boundary, and the grid after the vertices
+    opposite those edges are moved onto them, with the lines joining the
+    cells' centers; returns the values the text quotes."""
     geometry = tu.Geometry()
-    geometry.add_polygon(CLIP_RECTANGLE, spacing=CLIP_SPACING)
-    geometry.add_points(CLIP_POINTS)
-    mesh = tu.generate(geometry, boundary_points=False)
-    grid = tu.voronoi(mesh, clip_boundary=True)
+    geometry.add_polygon(NODES_RECTANGLE, spacing=NODES_SPACING)
+    geometry.add_points(NODES_POINTS)
+    # the points are ordinary vertices here, free to move, not wells
+    mesh = dataclasses.replace(
+        tu.generate(geometry, boundary_points=False),
+        fixed_vertices=np.zeros(0, dtype=np.int32),
+    )
+    moved = tu.move_to_boundary(mesh)
+    grid = tu.voronoi(moved)
+    connections = tu.connect_cells(grid)
+    quality = tu.grid_quality(grid)
+    shifted = np.flatnonzero(np.abs(moved.vertices - mesh.vertices).sum(axis=1) > 0.0)
     centers = circumcenters(mesh)
     # each mesh edge's triangles, for the faces between their circumcenters
     sides = {}
@@ -947,22 +958,14 @@ def clipping_figure():
             edge = tuple(sorted((corners[(k + 1) % 3], corners[(k + 2) % 3])))
             sides.setdefault(edge, []).append(triangle)
     outside = centers[:, 1] < 0.0
-    # the cells centered inside the rectangle with a face on its south side
-    on_side = np.isclose(grid.centers[:, 1], 0.0)
-    inner = [
-        cell
-        for cell, corners in enumerate(grid.cells)
-        if not on_side[cell]
-        and np.isclose(grid.vertices[corners][:, 1], 0.0).sum() >= 2
-    ]
-    crossings = grid.vertices[
-        np.isclose(grid.vertices[:, 1], 0.0)
-        & ~np.isin(grid.vertices[:, 0], mesh.vertices[mesh.vertices[:, 1] == 0.0][:, 0])
-    ]
+    moved_cells = [list(grid.sources).index(vertex) for vertex in shifted]
     with styles.USGSMap():
         fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.2), layout="constrained")
         for ax, letter in zip(axes, "AB", strict=True):
-            ax.triplot(*mesh.vertices.T, mesh.triangles, color="0.75", lw=0.5)
+            shown = mesh if letter == "A" else moved
+            # in B the connections run along the mesh's edges
+            if letter == "A":
+                ax.triplot(*shown.vertices.T, shown.triangles, color="0.75", lw=0.5)
             if letter == "A":
                 for edge, triangles in sides.items():
                     start = centers[triangles[0]]
@@ -974,23 +977,23 @@ def clipping_figure():
                     beyond = outside[triangles].any()
                     ax.plot(
                         *np.array([start, end]).T,
-                        color=CLIP_OUTSIDE_COLOR if beyond else "0.2",
+                        color=NODES_OUTSIDE_COLOR if beyond else "0.2",
                         lw=0.9,
                         ls="--" if beyond else "-",
                     )
                 ax.plot(
                     *centers[outside].T,
                     marker="x",
-                    color=CLIP_OUTSIDE_COLOR,
+                    color=NODES_OUTSIDE_COLOR,
                     ms=4,
                     ls="none",
                 )
-                heading = "Voronoi faces, not clipped"
+                heading = "Obtuse triangles on the boundary"
             else:
                 ax.add_collection(
                     PolyCollection(
-                        [grid.vertices[grid.cells[cell]] for cell in inner],
-                        facecolors=CLIP_INNER_COLOR,
+                        [grid.vertices[grid.cells[cell]] for cell in moved_cells],
+                        facecolors=NODES_MOVED_COLOR,
                         edgecolors="none",
                     )
                 )
@@ -1002,14 +1005,42 @@ def clipping_figure():
                         linewidths=0.9,
                     )
                 )
+                # each connection once, from the lower-numbered cell
+                for cell in range(len(grid.cells)):
+                    start, end = (
+                        connections.offsets[cell],
+                        connections.offsets[cell + 1],
+                    )
+                    for other in connections.cells[start:end]:
+                        if other > cell:
+                            ax.plot(
+                                *grid.centers[[cell, other]].T,
+                                color=CONNECTION_COLOR,
+                                lw=0.8,
+                                ls=":",
+                            )
+                for vertex in shifted:
+                    ax.annotate(
+                        "",
+                        xy=moved.vertices[vertex],
+                        xytext=mesh.vertices[vertex],
+                        arrowprops={"arrowstyle": "->", "color": "0.2", "lw": 0.8},
+                    )
                 ax.plot(
-                    *crossings.T, marker="s", color="0.2", ms=3, mfc="white", ls="none"
+                    *mesh.vertices[shifted].T,
+                    marker="o",
+                    mfc="white",
+                    mec="0.3",
+                    ms=4,
+                    ls="none",
                 )
-                heading = "Clipped at the boundary"
+                heading = "Nodes moved to the boundary"
             ax.plot(
-                *np.array(CLIP_RECTANGLE + CLIP_RECTANGLE[:1]).T, color="black", lw=1.0
+                *np.array(NODES_RECTANGLE + NODES_RECTANGLE[:1]).T,
+                color="black",
+                lw=1.0,
             )
-            ax.plot(*mesh.vertices.T, marker=".", color="black", ms=4, ls="none")
+            ax.plot(*shown.vertices.T, marker=".", color="black", ms=4, ls="none")
             ax.set_aspect("equal")
             ax.set_xlim(-3.0, 63.0)
             ax.set_ylim(-12.0, 43.0)
@@ -1022,13 +1053,19 @@ def clipping_figure():
         handles = [
             plt.Line2D([], [], color="0.75", lw=0.5, label="Mesh triangle"),
             plt.Line2D(
-                [], [], color="black", marker=".", ms=4, ls="none", label="Cell center"
+                [],
+                [],
+                color="black",
+                marker=".",
+                ms=4,
+                ls="none",
+                label="Cell center (model node)",
             ),
             plt.Line2D([], [], color="0.2", lw=0.9, label="Cell face"),
             plt.Line2D(
                 [],
                 [],
-                color=CLIP_OUTSIDE_COLOR,
+                color=NODES_OUTSIDE_COLOR,
                 lw=0.9,
                 ls="--",
                 marker="x",
@@ -1036,24 +1073,33 @@ def clipping_figure():
                 label="Face to a corner outside",
             ),
             plt.Line2D(
-                [],
-                [],
-                color="0.2",
-                marker="s",
-                ms=3,
-                mfc="white",
-                ls="none",
-                label="Corner on the boundary",
+                [], [], color=CONNECTION_COLOR, lw=0.7, ls=":", label="Connection"
             ),
-            Patch(facecolor=CLIP_INNER_COLOR, label="Inner cell on the boundary"),
+            plt.Line2D(
+                [],
+                [],
+                color="0.3",
+                marker="o",
+                mfc="white",
+                ms=4,
+                ls="none",
+                label="Node before moving",
+            ),
+            Patch(facecolor=NODES_MOVED_COLOR, label="Cell of a moved node"),
         ]
         explanation(fig, handles, columns=3)
-        save(fig, "clipping.pdf")
+        save(fig, "boundary_nodes.pdf")
         plt.close(fig)
     return {
-        "clipspacing": f"{CLIP_SPACING:g}",
-        "clipinnercells": f"{len(inner)}",
-        "clipcrossings": f"{len(crossings)}",
+        "nodesspacing": f"{NODES_SPACING:g}",
+        "nodesmoved": f"{len(shifted)}",
+        "nodesdistances": " and ".join(
+            f"{distance:g}"
+            for distance in np.hypot(
+                *(moved.vertices[shifted] - mesh.vertices[shifted]).T
+            )
+        ),
+        "nodesnonorthogonal": f"{quality.nonorthogonal_angles.max():.0e}",
     }
 
 
@@ -1216,7 +1262,7 @@ GALLERY_PANELS = {
     "I": ("split_cells", "Split around the well"),
     "J": ("field_grid", "Refined by drawdown"),
     "K": ("merged_grid", "Structured, merged"),
-    "L": ("clipped_grid", "Clipped at the boundary"),
+    "L": ("boundary_grid", "Nodes moved to the boundary"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1241,22 +1287,10 @@ GALLERY_BASIN_COLORS = ("#1b9e77", "#d95f02", "#7570b3")
 GALLERY_BASIN_ALPHA = 0.15
 
 
-def clipped_inside_cells():
-    """The cells of panel L centered inside the square with a corner on its
-    edge."""
-    grid = gallery.clipped_grid
-    side = gallery.SIDE
-
-    def on_edge(points):
-        return np.isclose(points, 0.0).any(axis=-1) | np.isclose(points, side).any(
-            axis=-1
-        )
-
-    return sum(
-        1
-        for center, cell in zip(grid.centers, grid.cells, strict=True)
-        if not on_edge(center) and on_edge(grid.vertices[cell]).any()
-    )
+def moved_nodes():
+    """The vertices of panel L's mesh moved onto the boundary."""
+    shifted = gallery.moved_mesh.vertices - gallery.boundary_mesh.vertices
+    return int((np.abs(shifted).sum(axis=1) > 0.0).sum())
 
 
 def gallery_figure():
@@ -1353,8 +1387,8 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
-        "galleryclippedcells": f"{clipped_inside_cells():,}",
-        "galleryclippedspacing": f"{gallery.CLIPPED_SPACING:g}",
+        "gallerymovednodes": f"{moved_nodes():,}",
+        "galleryboundaryspacing": f"{gallery.BOUNDARY_NODES_SPACING:g}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }
@@ -2769,7 +2803,7 @@ def main():
     faces_figure()
     jogged = simplify_figure()
     slanted = boundary_end_figure()
-    clipped = clipping_figure()
+    boundary_nodes = boundary_nodes_figure()
     junction = junction_figure()
     joined = join_figure()
     galleried = gallery_figure()
@@ -3000,7 +3034,7 @@ def main():
         ),
         **jogged,
         **slanted,
-        **clipped,
+        **boundary_nodes,
         **junction,
         **joined,
         **galleried,

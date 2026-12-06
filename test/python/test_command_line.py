@@ -47,9 +47,10 @@ Cases:
                          Voronoi DISV grid with a cell per vertex covering
                          the box, and a .cells file; the triangle grids have
                          a cell per triangle.
-  - test_disv_clip_boundary : a mesh with obtuse triangles on the boundary is
-                         an error for disv, and with -B writes DISV and DISU
-                         grids whose cells cover it and end at its edge.
+  - test_disv_boundary_nodes : a mesh with an obtuse triangle on the boundary
+                         is an error for disv, and with -B writes DISV and
+                         DISU grids that cover it, with the vertex opposite
+                         that edge moved onto it.
   - test_disv_cells    : a mesh numbered from 0 with triangle attributes writes
                          each cell's vertex or triangle from 0 and its
                          attributes to the .cells file.
@@ -646,11 +647,11 @@ def test_disv(tmp_path):
         )
 
 
-def test_disv_clip_boundary(tmp_path):
-    # the triangles on the south and north edges are obtuse opposite them
+def test_disv_boundary_nodes(tmp_path):
+    # the triangle on the south edge is obtuse opposite it
     base = write_mesh(
         tmp_path,
-        node="5 2 0 0\n1 0 0\n2 4 0\n3 2 0.5\n4 4 2\n5 0 2\n",
+        node="5 2 0 0\n1 0 0\n2 4 0\n3 2 0.5\n4 4 3\n5 0 3\n",
         ele="4 3 0\n1 1 2 3\n2 2 4 3\n3 4 5 3\n4 5 1 3\n",
     )
     status, _, error = run("disv", base)
@@ -662,9 +663,10 @@ def test_disv_clip_boundary(tmp_path):
     dimensions, vertices, cells = read_disv(f"{base}.disv.disv")
     assert dimensions["NCPL"] == 5
     assert sum(clockwise_area(vertices, cell[3]) for cell in cells) == pytest.approx(
-        8.0
+        12.0
     )
-    assert all(0.0 <= y <= 2.0 for _, y in vertices.values())
+    # the third vertex's cell is centered on the south edge
+    assert cells[2][1:3] == pytest.approx((2.0, 0.0))
 
 
 def test_disv_cells(tmp_path):

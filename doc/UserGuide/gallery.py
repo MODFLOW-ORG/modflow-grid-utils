@@ -32,9 +32,9 @@ MAXIMUM_AREA = 200.0
 MINIMUM_ANGLE = 30.0
 MAXIMUM_ANGLE = 100.0
 IMPROVE_ANGLE = 90.0
-# the spacing of points along the boundary of the mesh clipped at it, in
-# meters, coarse enough that many triangles there are obtuse
-CLIPPED_SPACING = 50.0
+# the spacing of points along the boundary of the mesh whose nodes are moved
+# onto it, in meters, coarse enough that many triangles there are obtuse
+BOUNDARY_NODES_SPACING = 40.0
 # the sweeps of Lloyd's algorithm
 LLOYD_SWEEPS = 30
 # the distance from the stream and well within which a hybrid grid has
@@ -353,11 +353,12 @@ merged_grid = tu.merge_grids(
 
 # a mesh that is not conforming Delaunay, whose triangles on the boundary
 # can have an angle over 90 degrees opposite it, as from another program;
-# its Voronoi grid is clipped at the boundary, so the cells end there and the
-# cells of the boundary's vertices stay centered on it
-clipped_mesh = tu.generate(
-    square_geometry(boundary_spacing=CLIPPED_SPACING),
+# the vertices opposite those edges are moved onto the boundary, so their
+# cells are centered on it
+boundary_mesh = tu.generate(
+    square_geometry(boundary_spacing=BOUNDARY_NODES_SPACING),
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
 )
-clipped_grid = tu.voronoi(clipped_mesh, clip_boundary=True)
+moved_mesh = tu.move_to_boundary(boundary_mesh)
+boundary_grid = tu.voronoi(moved_mesh)

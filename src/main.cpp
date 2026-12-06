@@ -232,9 +232,9 @@ Options:
   -o, --output <output>   the output base name (default <base>)
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
-  -B, --clip-boundary     for a Voronoi grid, clip the cells at the
-                          boundary, a hole's included, where triangles on it
-                          are obtuse opposite it
+  -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
+                          opposite a boundary edge at over 90 degrees onto
+                          the edge, so its cell is centered on the boundary
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
@@ -339,9 +339,9 @@ Options:
   -o, --output <output>   write each cell's quality to <output>.quality
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
-  -B, --clip-boundary     for a Voronoi grid, clip the cells at the
-                          boundary, a hole's included, where triangles on it
-                          are obtuse opposite it
+  -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
+                          opposite a boundary edge at over 90 degrees onto
+                          the edge, so its cell is centered on the boundary
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
@@ -1015,7 +1015,7 @@ struct GridOptions
     std::string name = "voronoi";
     std::vector<int> markers;
     double distance = 0.0;
-    bool clip_boundary = false;
+    bool boundary_nodes = false;
 
     // Take the option if it is one of these; true if it was.
     bool take(Options & options)
@@ -1026,8 +1026,8 @@ struct GridOptions
             markers.push_back(options.marker());
         else if (options.is("-d", "--voronoi-distance"))
             distance = options.number();
-        else if (options.is("-B", "--clip-boundary"))
-            clip_boundary = true;
+        else if (options.is("-B", "--boundary-nodes"))
+            boundary_nodes = true;
         else
             return false;
         return true;
@@ -1047,13 +1047,23 @@ struct GridOptions
             throw UsageError(command + ": give -V for each marker of a hybrid grid's features");
         if (!hybrid() && (!markers.empty() || distance != 0.0))
             throw UsageError(command + ": -V and -d are for a hybrid grid (-g hybrid)");
-        if (clip_boundary && name != "voronoi")
+        if (boundary_nodes && name != "voronoi")
             throw UsageError(command + ": -B is for a Voronoi grid (-g voronoi)");
         if (distance < 0.0)
             throw UsageError(triangle_utils::message(command, ": the distance (", distance,
                                                      ") must not be negative"));
     }
 };
+
+// The mesh, or with move the mesh with its vertices opposite obtuse boundary
+// edges moved onto them.
+MeshHandle to_boundary(MeshHandle mesh, bool move)
+{
+    if (!move) return mesh;
+    TriangleUtilsMesh * moved = nullptr;
+    check_status(triangle_utils_mesh_move_to_boundary(mesh.get(), &moved));
+    return MeshHandle(moved);
+}
 
 // The grid the options choose: the Voronoi grid of a mesh, its triangles
 // centered on their centroids or circumcenters, or the hybrid grid of the
@@ -1062,8 +1072,7 @@ GridHandle build_grid(const TriangleUtilsMesh * mesh, const GridOptions & option
 {
     TriangleUtilsGrid * built = nullptr;
     if (options.name == "voronoi")
-        check_status(triangle_utils_mesh_voronoi(
-            mesh, options.clip_boundary ? TRIANGLE_UTILS_CLIP_BOUNDARY : 0, &built));
+        check_status(triangle_utils_mesh_voronoi(mesh, &built));
     else if (options.hybrid())
     {
         int vertex_count = 0, triangle_count = 0;
@@ -1468,7 +1477,9 @@ int disv_command(const std::vector<std::string> & arguments)
 
     triangle_utils::VertexFile vertices;
     // only a hybrid grid needs the segments
-    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const MeshHandle mesh =
+        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
+                    grid_options.boundary_nodes);
     const GridHandle grid = build_grid(mesh.get(), grid_options);
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
@@ -1545,7 +1556,9 @@ int quality_command(const std::vector<std::string> & arguments)
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const MeshHandle mesh =
+        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
+                    grid_options.boundary_nodes);
     const GridHandle grid = build_grid(mesh.get(), grid_options);
     TriangleUtilsConnections * built = nullptr;
     check_status(triangle_utils_grid_connections(grid.get(), &built));
@@ -1627,11 +1640,10 @@ struct LayerGridsFree
 // Write the DISU file, the nodes, and with ghost_nodes the GNC file of layers
 // with their own grids, and say what was written: the grid's cells split by
 // the levels in split, or the Voronoi grids of the meshes in layer_meshes,
-// clipped at the boundary with clip_boundary.
 void write_layer_grids_disu(const std::string & output_base, const TriangleUtilsGrid * grid,
                             const TriangleUtilsMesh * mesh, const LayerOptions & options,
                             const std::vector<std::string> & split,
-                            const std::vector<MeshHandle> & layer_meshes, bool clip_boundary,
+                            const std::vector<MeshHandle> & layer_meshes,
                             const std::string & format, bool ghost_nodes, bool geojson, bool vtk)
 {
     const int layer_count = static_cast<int>(options.bottoms.size());
@@ -1651,9 +1663,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     {
         TriangleUtilsGrid * layer_grid = nullptr;
         if (voronoi)
-            check_status(triangle_utils_mesh_voronoi(
-                layer_meshes[layer].get(), clip_boundary ? TRIANGLE_UTILS_CLIP_BOUNDARY : 0,
-                &layer_grid));
+            check_status(triangle_utils_mesh_voronoi(layer_meshes[layer].get(), &layer_grid));
         else
             check_status(triangle_utils_grid_split(
                 grid, cell_count, levels.data() + static_cast<std::size_t>(layer) * cell_count,
@@ -1905,18 +1915,22 @@ int disu_command(const std::vector<std::string> & arguments)
         for (const std::string & layer_base : layer_mesh_bases)
         {
             triangle_utils::VertexFile layer_vertices;
-            layer_meshes.push_back(read_mesh(layer_base, layer_vertices, false));
+            layer_meshes.push_back(
+                to_boundary(read_mesh(layer_base, layer_vertices, grid_options.boundary_nodes),
+                            grid_options.boundary_nodes));
         }
         write_layer_grids_disu(output_base, nullptr, nullptr, layer_options, split, layer_meshes,
-                               grid_options.clip_boundary, format, ghost_nodes, geojson, vtk);
+                               format, ghost_nodes, geojson, vtk);
         return EXIT_OK;
     }
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const MeshHandle mesh =
+        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
+                    grid_options.boundary_nodes);
     const GridHandle grid = build_grid(mesh.get(), grid_options);
     if (!split.empty())
     {
-        write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split, {}, false,
+        write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split, {},
                                format, ghost_nodes, geojson, vtk);
         return EXIT_OK;
     }
@@ -2209,7 +2223,10 @@ int cells_command(const std::vector<std::string> & arguments)
 
     triangle_utils::VertexFile vertices;
     // a marker needs the segments of <base>.poly
-    const MeshHandle mesh = read_mesh(base, vertices, has_marker || grid_options.hybrid());
+    const MeshHandle mesh =
+        to_boundary(read_mesh(base, vertices,
+                              has_marker || grid_options.hybrid() || grid_options.boundary_nodes),
+                    grid_options.boundary_nodes);
     const GridHandle grid = build_grid(mesh.get(), grid_options);
     std::cout.precision(std::numeric_limits<double>::max_digits10);
     if (!points_name.empty())
@@ -2332,7 +2349,9 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const MeshHandle mesh =
+        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
+                    grid_options.boundary_nodes);
     const GridHandle grid = build_grid(mesh.get(), grid_options);
     int vertex_count = 0, cell_count = 0, corner_count = 0;
     check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));

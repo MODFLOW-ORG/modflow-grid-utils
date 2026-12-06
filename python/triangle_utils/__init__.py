@@ -20,7 +20,6 @@ from ._features import KINDS, Feature, read_features
 from ._library import (
     CELL_LENGTHS_POINTER,
     CELL_PAIRS_POINTER,
-    CLIP_BOUNDARY,
     CONNECTIONS_POINTER,
     FEATURES_POINTER,
     FIX_NEIGHBORS,
@@ -71,6 +70,7 @@ __all__ = [
     "join",
     "layer_grid",
     "merge_grids",
+    "move_to_boundary",
     "read_features",
     "read_shapefile",
     "refine",
@@ -819,6 +819,26 @@ def improve(
         api.triangle_utils_mesh_free(improved)
 
 
+def move_to_boundary(mesh):
+    """The mesh with each free vertex opposite a boundary edge at over 90
+    degrees moved onto the edge, so its Voronoi cell is centered on the
+    boundary and every face stays perpendicular to the line between centers;
+    the vertices keep their numbers."""
+    api = _api()
+    mesh_handle = _to_handle(mesh)
+    try:
+        moved = MESH_POINTER()
+        _check(
+            api.triangle_utils_mesh_move_to_boundary(mesh_handle, ctypes.byref(moved))
+        )
+    finally:
+        api.triangle_utils_mesh_free(mesh_handle)
+    try:
+        return _from_handle(moved)
+    finally:
+        api.triangle_utils_mesh_free(moved)
+
+
 def join(meshes, merge_distance=0.0):
     """Join meshes into one, a vertex of one within merge_distance of a vertex
     of another becoming one vertex; the meshes must have the same vertices on
@@ -996,15 +1016,10 @@ def _grid(mesh, build):
         api.triangle_utils_grid_free(grid)
 
 
-def voronoi(mesh, clip_boundary=False):
+def voronoi(mesh):
     """The Voronoi grid of a conforming Delaunay mesh: a cell around each
-    vertex, centered on it; with clip_boundary, a corner beyond the boundary,
-    a hole's included, where a triangle there is obtuse, is put on it."""
-    flags = CLIP_BOUNDARY if clip_boundary else 0
-    return _grid(
-        mesh,
-        lambda handle, grid: _api().triangle_utils_mesh_voronoi(handle, flags, grid),
-    )
+    vertex, centered on it."""
+    return _grid(mesh, _api().triangle_utils_mesh_voronoi)
 
 
 def _center(center):
