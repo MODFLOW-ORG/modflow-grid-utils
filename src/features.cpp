@@ -653,6 +653,34 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
             };
             for (const auto & [from, to] : mesh.given_segments)
                 if (!vote(from, to, 1)) vote(to, from, -1);
+            // a chain with no given end, between two crossings, runs the way
+            // the given segment that holds its first step was digitized
+            if (rises == 0 && vertices.size() > 1)
+            {
+                const Point & u = mesh.vertices[vertices[0]];
+                const Point & w = mesh.vertices[vertices[1]];
+                for (const auto & [from, to] : mesh.given_segments)
+                {
+                    const Point & a = mesh.vertices[from];
+                    const Point & b = mesh.vertices[to];
+                    const double dx = b.x - a.x, dy = b.y - a.y;
+                    const double length = std::hypot(dx, dy);
+                    // where a point is along the segment, from 0 to 1, or -1
+                    // if it is off it
+                    auto along = [&](const Point & p)
+                    {
+                        const double px = p.x - a.x, py = p.y - a.y;
+                        if (std::abs(px * dy - py * dx) > ON_LINE_FRACTION * length * length)
+                            return -1.0;
+                        const double t = (px * dx + py * dy) / (length * length);
+                        return t >= 0.0 && t <= 1.0 ? t : -1.0;
+                    };
+                    const double first = along(u), second = along(w);
+                    if (length == 0.0 || first < 0.0 || second < 0.0) continue;
+                    rises = second > first ? 1 : -1;
+                    break;
+                }
+            }
         }
         // otherwise, the way most consecutive vertex numbers rise
         if (rises == 0)

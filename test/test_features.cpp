@@ -6,7 +6,8 @@
 // line separates are on its two sides, their faces form one wall along it,
 // and in layers only active cells are paired. A line keeps its digitized
 // direction when Triangle adds most of its vertices, its ends are an
-// earlier feature's, or another line crosses it.
+// earlier feature's, or other lines cross it, and a boundary loop runs as it
+// was digitized.
 
 #include <algorithm>
 #include <array>
@@ -635,6 +636,62 @@ TEST(Features, LinesSplitWhereTheyCrossKeepTheirDirection)
         steps++;
     }
     EXPECT_GT(steps, 50);
+}
+
+TEST(Features, APieceBetweenTwoCrossingsKeepsItsDirection)
+{
+    // a line crossed by two others, so its middle piece has only vertices
+    // Triangle added; in each order the lines are given, the piece runs as
+    // it was digitized, x increasing
+    const std::vector<std::vector<Point>> lines = {
+        {{10.0, 50.0}, {90.0, 50.0}}, {{30.0, 10.0}, {30.0, 90.0}}, {{60.0, 90.0}, {60.0, 10.0}}};
+    std::vector<int> order = {0, 1, 2};
+    do
+    {
+        Geometry geometry;
+        geometry.polygons.push_back(
+            {{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 1});
+        for (const int line : order) geometry.lines.push_back({lines[line], 0.0, 5});
+        MeshOptions options;
+        options.maximum_area = 40.0;
+        options.minimum_angle = 28.0;
+        const Mesh mesh = generate_mesh(geometry, options);
+        const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+        const auto cells = cells_on_segments(grid, mesh, 5);
+        for (std::size_t k = 1; k < cells.size(); k++)
+        {
+            const Point & a = grid.centers[cells[k - 1].cell];
+            const Point & b = grid.centers[cells[k].cell];
+            // consecutive cells of the middle piece
+            if (a.x > 32.0 && a.x < 58.0 && b.x > 32.0 && b.x < 58.0 &&
+                std::abs(a.y - 50.0) < 5.0 && std::abs(b.y - 50.0) < 5.0)
+                EXPECT_GT(b.x, a.x) << "order " << order[0] << order[1] << order[2];
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+TEST(Features, ABoundaryLoopRunsAsItWasDigitized)
+{
+    // a square boundary digitized counterclockwise, so its cells run that way
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 7});
+    MeshOptions options;
+    options.maximum_area = 40.0;
+    options.minimum_angle = 28.0;
+    const Mesh mesh = generate_mesh(geometry, options);
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const auto cells = cells_on_segments(grid, mesh, 7);
+    ASSERT_GT(cells.size(), 8u);
+    // the turn from each cell to the next, about the square's center, is
+    // counterclockwise for most of them
+    int counterclockwise = 0;
+    for (std::size_t k = 1; k < cells.size(); k++)
+    {
+        const Point & a = grid.centers[cells[k - 1].cell];
+        const Point & b = grid.centers[cells[k].cell];
+        counterclockwise += (a.x - 50.0) * (b.y - 50.0) - (a.y - 50.0) * (b.x - 50.0) > 0.0;
+    }
+    EXPECT_GT(counterclockwise, static_cast<int>(cells.size()) * 9 / 10);
 }
 
 TEST(Features, MarkedSegmentsJoinIntoChains)
