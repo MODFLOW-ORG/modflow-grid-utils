@@ -389,8 +389,9 @@ with 0 on success, 1 on an error, and 2 on a usage error.
 must be conforming Delaunay (`-D`), or its triangles (`-g centroid` or
 `-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
 vertices of the segments of `<base>.poly` with each marker `-V`, and those
-within `-d` of them; an error if no segment has a marker `-V`), with its layers, as a MODFLOW 6 DISV file, `<base>.disv`,
-and each cell's mesh vertex or triangle and attributes to `<base>.cells`.
+within `-d` of them; an error if no segment has a marker `-V`), with its
+layers, as a MODFLOW 6 DISV file, `<base>.disv`, and each cell's mesh vertex
+or triangle and attributes to `<base>.cells`.
 The top (`-t`) and each layer's bottom (`-b`, once for each layer, from the
 top down) are a number or a file of values, one for each cell or for each
 mesh vertex, interpolated to the cell centers; `-i` gives each layer's

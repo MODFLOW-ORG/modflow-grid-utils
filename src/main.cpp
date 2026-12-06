@@ -201,8 +201,8 @@ inside the mesh, such as a lake's shore, spans both sides and takes the
 attributes of the side with most of its area. A triangle grid has the
 triangles as its cells. A hybrid grid has the Voronoi cells of the vertices
 of the segments in <base>.poly with a marker given by -V (an error if none
-has one), and of those within -d of them, the triangles centered on their centroids as cells elsewhere,
-and between them a cell of each triangle with some of those vertices, the
+has one), and of those within -d of them, the triangles centered on their
+centroids as cells elsewhere, and between them a cell of each triangle with some of those vertices, the
 part their cells leave; the Voronoi cells grow past obtuse triangles, and
 the connections of the cells between need ghost nodes (-n). Each cell's
 vertex or triangle, numbered as in <base>.node or <base>.ele, and its
