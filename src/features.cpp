@@ -633,19 +633,26 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                        std::abs(ux * wy - uy * wx) <=
                            ON_LINE_FRACTION * std::hypot(ux, uy) * std::hypot(wx, wy);
             };
-            for (const auto & [from, to] : mesh.given_segments)
+            // the step from an end of a given segment along the chain, which
+            // a crossing Triangle split the chain at may have left alone on it
+            const std::size_t last = vertices.size() - 1;
+            auto vote = [&](int end, int other, int forward)
             {
-                const auto found = position.find(from);
-                if (found == position.end() || !position.contains(to)) continue;
+                const auto found = position.find(end);
+                if (found == position.end()) return false;
                 const std::size_t i = found->second;
-                const std::size_t last = vertices.size() - 1;
                 const int next = i < last ? vertices[i + 1] : (closed ? vertices[1] : -1);
                 const int before = i > 0 ? vertices[i - 1] : (closed ? vertices[last - 1] : -1);
-                if (next >= 0 && toward(from, next, to))
-                    rises++;
-                else if (before >= 0 && toward(from, before, to))
-                    rises--;
-            }
+                if (next >= 0 && toward(end, next, other))
+                    rises += forward;
+                else if (before >= 0 && toward(end, before, other))
+                    rises -= forward;
+                else
+                    return false;
+                return true;
+            };
+            for (const auto & [from, to] : mesh.given_segments)
+                if (!vote(from, to, 1)) vote(to, from, -1);
         }
         // otherwise, the way most consecutive vertex numbers rise
         if (rises == 0)

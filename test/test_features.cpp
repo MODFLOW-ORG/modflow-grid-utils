@@ -5,8 +5,8 @@
 // without only where none with thickness holds it. The cell pairs a barrier
 // line separates are on its two sides, their faces form one wall along it,
 // and in layers only active cells are paired. A line keeps its digitized
-// direction when Triangle adds most of its vertices or its ends are an
-// earlier feature's.
+// direction when Triangle adds most of its vertices, its ends are an
+// earlier feature's, or another line crosses it.
 
 #include <algorithm>
 #include <array>
@@ -605,6 +605,36 @@ TEST(Features, ALineBetweenAnEarlierFeaturesVerticesKeepsItsDirection)
             EXPECT_LT(from_start(first), from_start(last))
                 << "river from " << river.front().x << " at area " << area;
         }
+}
+
+TEST(Features, LinesSplitWhereTheyCrossKeepTheirDirection)
+{
+    // two lines that cross where neither has a point, so Triangle adds a
+    // vertex there and each chain from it has one given end
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 1});
+    geometry.lines.push_back({{{10.0, 10.0}, {90.0, 90.0}}, 0.0, 5});
+    geometry.lines.push_back({{{10.0, 90.0}, {90.0, 10.0}}, 0.0, 5});
+    MeshOptions options;
+    options.maximum_area = 3.0;
+    options.minimum_angle = 28.0;
+    const Mesh mesh = generate_mesh(geometry, options);
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const auto cells = cells_on_segments(grid, mesh, 5);
+    // within each chain, cells next to each other on one line move as it
+    // was digitized, x increasing
+    int steps = 0;
+    for (std::size_t k = 1; k < cells.size(); k++)
+    {
+        const Point & a = grid.centers[cells[k - 1].cell];
+        const Point & b = grid.centers[cells[k].cell];
+        const bool same_line =
+            std::abs((a.y - a.x) - (b.y - b.x)) < 5.0 || std::abs((a.y + a.x) - (b.y + b.x)) < 5.0;
+        if (!same_line || std::hypot(b.x - a.x, b.y - a.y) > 5.0) continue;
+        EXPECT_GT(b.x, a.x) << "cell " << k;
+        steps++;
+    }
+    EXPECT_GT(steps, 50);
 }
 
 TEST(Features, MarkedSegmentsJoinIntoChains)
