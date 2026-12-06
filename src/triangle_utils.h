@@ -556,7 +556,8 @@ int triangle_utils_grid_attributes(const TriangleUtilsGrid * grid, int value_cou
 /* A grid from its vertices, x and y of each in turn, its cells' corners
    (those of cell i are corners[corner_offsets[i]] up to
    corners[corner_offsets[i + 1]]), and its centers, such as a grid read back
-   from a caller's arrays; it has no sources or attributes. Cells may be in
+   from a caller's arrays; its sources are -1 and it has no attributes until
+   set (triangle_utils_grid_set_sources()). Cells may be in
    either direction, and are kept clockwise. *grid is NULL after a
    failure. */
 int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
@@ -581,6 +582,11 @@ int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const *
    gives them; values are 0 or 1. */
 int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_count,
                                           const int * around_vertex);
+
+/* Set the mesh vertex or triangle of each cell, as
+   triangle_utils_grid_sources() gives them, or -1 for none; a grid made by
+   triangle_utils_grid_create() has -1 for every cell. */
+int triangle_utils_grid_set_sources(TriangleUtilsGrid * grid, int cell_count, const int * sources);
 
 /* Set attribute_count attributes of each cell, as
    triangle_utils_grid_attributes() gives them; value_count is the attribute

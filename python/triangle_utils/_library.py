@@ -299,6 +299,7 @@ SIGNATURES = {
     "layers_cell_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
     "layers_ghost_node_count": (INT, [LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
     "grid_set_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
+    "grid_set_sources": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_write_geojson": (
         INT,
         [
