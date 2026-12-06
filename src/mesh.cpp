@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <set>
 #include <span>
 #include <utility>
 
@@ -284,6 +285,23 @@ void check_triangles(const Mesh & mesh)
         if (!(area > 0.0))
             throw Error(message("triangle ", triangle, " is not counterclockwise (signed area ",
                                 area, ")"));
+    }
+}
+
+void check_overlap(const Mesh & mesh)
+{
+    std::set<std::pair<int, int>> directed_edges;
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+    {
+        const auto & corners = mesh.triangles[triangle];
+        for (std::size_t corner = 0; corner < 3; corner++)
+        {
+            const int start = corners[corner];
+            const int end = corners[(corner + 1) % 3];
+            if (!directed_edges.insert({start, end}).second)
+                throw Error(message("triangle ", triangle, " runs along edge ", start, "-", end,
+                                    " the same way as another triangle, so they overlap"));
+        }
     }
 }
 

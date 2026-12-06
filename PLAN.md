@@ -54,7 +54,8 @@ of a model of it and its land surface), #137 (the sweeps of Lloyd's
 algorithm on all cores), #151 (basin divides derived from the edges basins
 share), #161 (comments and README matched to the code), #158 (tolerances
 scaled to the coordinates), #159 (input and output values checked), #160
-(command-line and Python error handling). #15 (structured grids, merged
+(command-line and Python error handling), #157 (overlapping triangles
+refused by improve). #15 (structured grids, merged
 cells, field refinement, and GeoJSON and VTK) was split into #142, #143, and
 #144.
 Closed without a change: #86 (adding vertices raised the count of obtuse
@@ -64,7 +65,7 @@ faster, #110).
 1. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
     (reviewed; its findings are #154 to #161 and #163, fixed in the order
     #161, #158, #159, #160, #157, #154, #155, #156, #163; #161, #158,
-    #159, and #160 done)
+    #159, #160, and #157 done)
 2. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
