@@ -32,6 +32,9 @@ MAXIMUM_AREA = 200.0
 MINIMUM_ANGLE = 30.0
 MAXIMUM_ANGLE = 100.0
 IMPROVE_ANGLE = 90.0
+# the spacing of points along the boundary of the mesh whose nodes are moved
+# onto it, in meters, coarse enough that many triangles there are obtuse
+BOUNDARY_NODES_SPACING = 40.0
 # the sweeps of Lloyd's algorithm
 LLOYD_SWEEPS = 30
 # the distance from the stream and well within which a hybrid grid has
@@ -70,11 +73,11 @@ BOUNDARY_MARKER, DIVIDE_MARKER, STREAM_MARKER, FAULT_MARKER, WELL_MARKER = (
 )
 
 
-def square_geometry(ring=False):
+def square_geometry(ring=False, boundary_spacing=SPACING):
     """The square with the divides, stream, and fault as lines and the well as
     a point, or at the center of a ring."""
     geometry = tu.Geometry()
-    geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=BOUNDARY_MARKER)
+    geometry.add_polygon(BOUNDARY, spacing=boundary_spacing, marker=BOUNDARY_MARKER)
     for divide in DIVIDES:
         geometry.add_line(divide, spacing=SPACING, marker=DIVIDE_MARKER)
     geometry.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER)
@@ -347,3 +350,15 @@ patch_mesh = tu.generate(
 merged_grid = tu.merge_grids(
     [structured.select(~in_patch), tu.triangle_grid(patch_mesh, "centroid")]
 )
+
+# a mesh that is not conforming Delaunay, whose triangles on the boundary
+# can have an angle over 90 degrees opposite it, as from another program;
+# the vertices opposite those edges are moved onto the boundary, so their
+# cells are centered on it
+boundary_mesh = tu.generate(
+    square_geometry(boundary_spacing=BOUNDARY_NODES_SPACING),
+    maximum_area=MAXIMUM_AREA,
+    minimum_angle=MINIMUM_ANGLE,
+)
+moved_mesh = tu.move_to_boundary(boundary_mesh)
+boundary_grid = tu.voronoi(moved_mesh)

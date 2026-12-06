@@ -450,6 +450,19 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
                                 double minimum_angle, int iterations, double tolerance,
                                 double damping, TriangleUtilsMesh ** improved);
 
+/* The mesh with each free vertex opposite a boundary edge at over 90
+   degrees moved onto the edge, at the foot of its perpendicular, and its
+   flattened triangle removed, repeated until no angle opposite the boundary
+   is over 90 degrees, with edges flipped to stay Delaunay. The vertex's
+   Voronoi cell is then centered on the boundary, as a boundary condition
+   there needs, and no circumcenter is beyond it. The vertices keep their
+   numbers; one on a boundary segment splits it and takes its marker. It is
+   an error if such a vertex is on a segment, fixed, or already on the
+   boundary. Edges flip to stay Delaunay even where a triangle then exceeds
+   its area limit. *moved is NULL after a failure. */
+int triangle_utils_mesh_move_to_boundary(const TriangleUtilsMesh * mesh,
+                                         TriangleUtilsMesh ** moved);
+
 /* The mean and largest distance from a vertex inside a mesh to the centroid
    of its Voronoi cell, divided by the square root of the cell's area; 0
    with no vertex inside. The mesh should be conforming Delaunay. */

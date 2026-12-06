@@ -170,6 +170,15 @@ two cells' centers is perpendicular to their shared face; a cell on the
 boundary is centered on its edge, and is not convex where the boundary turns
 inward; a cell on a segment inside the mesh, such as a lake's shore, spans both
 sides and takes the attributes of the side with most of its area.
+`triangle_utils_mesh_move_to_boundary()` (`move_to_boundary()` in Python,
+`-B` for `disv` and `disu`) moves each free vertex opposite a boundary edge at
+over 90 degrees, a hole's included, onto the edge at the foot of its
+perpendicular and rebuilds the triangles around it, flipping edges to stay
+Delaunay, until no such edge is left: the vertex's Voronoi cell is then
+centered on the boundary, where a boundary condition is placed, and every
+face stays perpendicular to the line between its cells' centers. The
+vertices keep their numbers; a vertex on a segment, fixed, or on the boundary
+does not move, and a mesh that needs one moved is an error.
 `triangle_utils_mesh_triangle_grid()` makes the triangles the cells, centered
 on their centroids or circumcenters. `triangle_utils_mesh_hybrid_grid()`
 keeps Voronoi cells only for the vertices given, such as those
@@ -387,7 +396,10 @@ read is kept in place; no vertex attributes are written. The program exits
 with 0 on success, 1 on an error, and 2 on a usage error.
 
 `disv` writes the Voronoi grid of the mesh in `<base>.node` and `.ele`, which
-must be conforming Delaunay (`-D`), or its triangles (`-g centroid` or
+must be conforming Delaunay (`-D`; with `-B`, a vertex opposite a boundary
+edge at over 90 degrees is first moved onto it, reading `<base>.poly` so the
+vertices of its segments stay, and a vertex with a nonzero marker in
+`<base>.node` stays too), or its triangles (`-g centroid` or
 `-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
 vertices of the segments of `<base>.poly` with each marker `-V`, and those
 within `-d` of them; an error if no segment has a marker `-V`), with its

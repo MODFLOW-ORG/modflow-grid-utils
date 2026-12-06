@@ -2,6 +2,7 @@
 // decrease, fixed and boundary vertices do not move, the area is kept,
 // obtuse triangles are removed toward a maximum angle, and Voronoi smoothing
 // moves vertices toward their cells' centroids, the same on any threads.
+// Vertices opposite obtuse boundary edges move onto them, unless fixed.
 
 #include <algorithm>
 #include <cmath>
@@ -482,4 +483,167 @@ TEST(Improve, VoronoiSmoothingDoesNotDependOnTheThreads)
     }
     EXPECT_LT(centroid_offsets(many).mean, centroid_offsets(mesh).mean);
     EXPECT_THROW(set_thread_count(-1), Error);
+}
+
+// A rectangle with a point every 30 m on its sides and points inside, two of
+// them near its south side, so the triangles there are obtuse opposite it.
+Mesh obtuse_boundary_mesh()
+{
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {60.0, 0.0}, {60.0, 40.0}, {0.0, 40.0}}, 30.0, 1});
+    geometry.points = {{15.0, 11.0}, {44.0, 9.0}, {30.0, 18.0}, {15.0, 24.0}, {45.0, 24.0}};
+    MeshOptions options;
+    options.boundary_points = false;
+    Mesh mesh = generate_mesh(geometry, options);
+    // the points are ordinary vertices here, not wells
+    mesh.fixed_vertices.clear();
+    return mesh;
+}
+
+TEST(MoveToBoundary, VerticesOppositeObtuseBoundaryEdgesMoveOntoThem)
+{
+    const Mesh mesh = obtuse_boundary_mesh();
+    EXPECT_THROW(voronoi_grid(mesh), Error);
+    const Mesh moved = move_to_boundary(mesh);
+    ASSERT_EQ(moved.vertices.size(), mesh.vertices.size());
+    EXPECT_NEAR(total_area(moved), 2400.0, 1e-9);
+    int on_south = 0;
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+    {
+        const Point & before = mesh.vertices[vertex];
+        const Point & after = moved.vertices[vertex];
+        if (before.x == after.x && before.y == after.y) continue;
+        // straight down onto the south side
+        EXPECT_EQ(after.x, before.x);
+        EXPECT_NEAR(after.y, 0.0, 1e-12);
+        on_south++;
+    }
+    EXPECT_EQ(on_south, 2);
+    // the south side's segments are split at the moved vertices, which take
+    // their marker
+    EXPECT_EQ(moved.segments.size(), mesh.segments.size() + 2);
+    for (const int marker : moved.segment_markers) EXPECT_EQ(marker, 1);
+    // the Voronoi grid is built, with every cell centered on its vertex
+    const Grid grid = voronoi_grid(moved);
+    EXPECT_EQ(grid.cells.size(), moved.vertices.size());
+}
+
+TEST(MoveToBoundary, AMeshWithNoObtuseBoundaryAngleIsUnchanged)
+{
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 10.0}, {0.0, 10.0}}, 1.0, 1});
+    MeshOptions options;
+    options.maximum_area = 1.0;
+    options.minimum_angle = 30.0;
+    options.conforming_delaunay = true;
+    const Mesh mesh = generate_mesh(geometry, options);
+    const Mesh moved = move_to_boundary(mesh);
+    ASSERT_EQ(moved.vertices.size(), mesh.vertices.size());
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+    {
+        EXPECT_EQ(moved.vertices[vertex].x, mesh.vertices[vertex].x);
+        EXPECT_EQ(moved.vertices[vertex].y, mesh.vertices[vertex].y);
+    }
+    EXPECT_EQ(moved.triangles.size(), mesh.triangles.size());
+}
+
+TEST(MoveToBoundary, AFixedVertexIsAnError)
+{
+    Mesh mesh = obtuse_boundary_mesh();
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+        if (mesh.vertices[vertex].x == 15.0 && mesh.vertices[vertex].y == 11.0)
+            mesh.fixed_vertices.push_back(static_cast<int>(vertex));
+    try
+    {
+        move_to_boundary(mesh);
+        ADD_FAILURE() << "a fixed vertex moved";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("is fixed, so it cannot move"), std::string::npos)
+            << error.what();
+    }
+}
+
+TEST(MoveToBoundary, RandomMeshesOfASquareAnLAndAHoleGiveVoronoiGrids)
+{
+    const std::vector<std::vector<Point>> outlines = {
+        {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}},
+        {{0.0, 0.0}, {1.0, 0.0}, {1.0, 0.5}, {0.5, 0.5}, {0.5, 1.0}, {0.0, 1.0}},
+        {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}}};
+    // a linear congruential generator, the same on every compiler
+    unsigned long long state = 17;
+    auto next = [&]
+    {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<double>(state >> 11) / 9007199254740992.0;
+    };
+    int moved_meshes = 0;
+    for (std::size_t shape = 0; shape < outlines.size(); shape++)
+        for (int trial = 0; trial < 40; trial++)
+        {
+            Geometry geometry;
+            geometry.polygons.push_back({outlines[shape], 0.25, 1});
+            if (shape == 2)
+            {
+                geometry.hole_polygons.push_back(
+                    {{{0.4, 0.4}, {0.6, 0.4}, {0.6, 0.6}, {0.4, 0.6}}, 0.0, 2});
+                geometry.holes.push_back({0.5, 0.5});
+            }
+            for (int point = 0; point < 30; point++)
+            {
+                const Point p{0.02 + 0.96 * next(), 0.02 + 0.96 * next()};
+                const bool in_l = shape != 1 || p.x < 0.48 || p.y < 0.48;
+                const bool off_hole =
+                    shape != 2 || std::abs(p.x - 0.5) > 0.12 || std::abs(p.y - 0.5) > 0.12;
+                if (in_l && off_hole) geometry.points.push_back(p);
+            }
+            MeshOptions options;
+            options.boundary_points = false;
+            Mesh mesh = generate_mesh(geometry, options);
+            mesh.fixed_vertices.clear();
+            // every other mesh has an area limit below most of its triangles,
+            // which must not keep an edge from flipping to Delaunay
+            if (trial % 2 == 1)
+            {
+                std::vector<double> areas;
+                for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+                    areas.push_back(signed_area(mesh, triangle));
+                std::sort(areas.begin(), areas.end());
+                mesh.triangle_area_limits.assign(mesh.triangles.size(),
+                                                 0.7 * areas[areas.size() / 2]);
+            }
+            const Mesh moved = move_to_boundary(mesh);
+            EXPECT_NEAR(total_area(moved), total_area(mesh), 1e-12) << shape << " " << trial;
+            const Grid grid = voronoi_grid(moved);
+            EXPECT_EQ(grid.cells.size(), moved.vertices.size());
+            moved_meshes += moved.triangles.size() != mesh.triangles.size();
+        }
+    EXPECT_GT(moved_meshes, 60);
+}
+
+TEST(MoveToBoundary, AttributesAreaLimitsAndMarkersAreKept)
+{
+    Mesh mesh = obtuse_boundary_mesh();
+    // an attribute and an area limit below most triangles, which flips to
+    // Delaunay must still pass
+    mesh.triangle_attribute_count = 1;
+    mesh.triangle_attributes.assign(mesh.triangles.size(), 3.0);
+    std::vector<double> areas;
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        areas.push_back(signed_area(mesh, triangle));
+    std::sort(areas.begin(), areas.end());
+    mesh.triangle_area_limits.assign(mesh.triangles.size(), 0.7 * areas[areas.size() / 2]);
+    mesh.vertex_markers.assign(mesh.vertices.size(), 0);
+    for (const auto & segment : mesh.segments)
+        mesh.vertex_markers[segment[0]] = mesh.vertex_markers[segment[1]] = 1;
+    const Mesh moved = move_to_boundary(mesh);
+    ASSERT_EQ(moved.triangle_attributes.size(), moved.triangles.size());
+    for (const double attribute : moved.triangle_attributes) EXPECT_EQ(attribute, 3.0);
+    EXPECT_EQ(moved.triangle_area_limits.size(), moved.triangles.size());
+    for (std::size_t vertex = 0; vertex < mesh.vertices.size(); vertex++)
+        if (moved.vertices[vertex].y != mesh.vertices[vertex].y)
+            EXPECT_EQ(moved.vertex_markers[vertex], 1) << "vertex " << vertex;
+    const Grid grid = voronoi_grid(moved);
+    EXPECT_EQ(grid.cells.size(), moved.vertices.size());
 }

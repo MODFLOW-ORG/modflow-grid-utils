@@ -26,6 +26,11 @@ namespace
 // so neither repeats on rounding alone
 constexpr double ANGLE_MARGIN = 1e-9;
 
+// the margin, in degrees, over 90 at which an angle opposite the boundary is
+// obtuse, below the tolerance a Voronoi grid allows, so every triangle it
+// refuses is caught
+constexpr double OBTUSE_MARGIN = 1e-7;
+
 // the fractions of the way to its target a vertex is tried at, in turn
 constexpr std::array<double, 3> STEP_FRACTIONS = {1.0, 0.5, 0.25};
 
@@ -219,9 +224,10 @@ std::vector<std::size_t> needing_flips(const Mesh & mesh,
 }
 
 // Flip edges that are not segments until every one is locally Delaunay: the
-// two angles opposite it sum to at most 180 degrees.
+// two angles opposite it sum to at most 180 degrees; with keep_limits, a flip
+// that would leave a triangle over its area limit is skipped.
 void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segments,
-                      std::vector<std::array<int, 3>> & neighbors)
+                      std::vector<std::array<int, 3>> & neighbors, bool keep_limits = true)
 {
     // each flip reduces the sum of the opposite angles below 180 degrees, so
     // the passes end; the limit guards against a mesh where they do not
@@ -273,10 +279,10 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
                 // the two share an area limit, which both flipped triangles must meet
                 const double larger =
                     0.5 * std::max(cross(v[c], v[a], v[b]), cross(v[d], v[b], v[a]));
-                if (over_limit(mesh, static_cast<int>(first), 0.5 * cross(v[c], v[a], v[d]),
-                               larger) ||
-                    over_limit(mesh, static_cast<int>(first), 0.5 * cross(v[d], v[b], v[c]),
-                               larger))
+                if (keep_limits && (over_limit(mesh, static_cast<int>(first),
+                                               0.5 * cross(v[c], v[a], v[d]), larger) ||
+                                    over_limit(mesh, static_cast<int>(first),
+                                               0.5 * cross(v[d], v[b], v[c]), larger)))
                     continue;
                 const int first_index = static_cast<int>(first);
                 const int beside_ca = neighbors[first][(corner + 2) % 3];
@@ -308,6 +314,38 @@ void flip_to_delaunay(Mesh & mesh, const std::set<std::pair<int, int>> & segment
         std::sort(checked.begin(), checked.end());
         checked.erase(std::unique(checked.begin(), checked.end()), checked.end());
     }
+}
+
+// The triangles of a simple counterclockwise polygon, each with a positive
+// area, cut off as ears; empty if the polygon cannot be cut.
+std::vector<std::array<int, 3>> ear_triangles(const std::vector<Point> & v,
+                                              std::vector<int> polygon)
+{
+    std::vector<std::array<int, 3>> pieces;
+    while (polygon.size() >= 3)
+    {
+        const std::size_t n = polygon.size();
+        bool cut = false;
+        for (std::size_t i = 0; i < n && !cut; i++)
+        {
+            const int p = polygon[(i + n - 1) % n], q = polygon[i], r = polygon[(i + 1) % n];
+            if (cross(v[p], v[q], v[r]) <= 0.0) continue;
+            // no other corner in the ear or on its sides
+            bool empty = true;
+            for (const int other : polygon)
+                if (other != p && other != q && other != r && cross(v[p], v[q], v[other]) >= 0.0 &&
+                    cross(v[q], v[r], v[other]) >= 0.0 && cross(v[r], v[p], v[other]) >= 0.0)
+                    empty = false;
+            if (!empty) continue;
+            pieces.push_back({p, q, r});
+            polygon.erase(polygon.begin() + static_cast<std::ptrdiff_t>(i));
+            cut = true;
+        }
+        if (!cut) return {};
+        if (polygon.size() == 3 && cross(v[polygon[0]], v[polygon[1]], v[polygon[2]]) <= 0.0)
+            return {};
+    }
+    return pieces;
 }
 
 // The centroid offsets, given the triangles around each vertex and the
@@ -715,6 +753,176 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     }
     flip_to_delaunay(result, segments, neighbors);
     result.neighbors = std::move(neighbors);
+    return result;
+}
+
+Mesh move_to_boundary(const Mesh & mesh)
+{
+    if (mesh.triangles.empty()) throw Error("the mesh has no triangles to move vertices in");
+    check_sizes(mesh);
+    check_triangles(mesh);
+    check_overlap(mesh);
+    Mesh result = mesh;
+    std::set<std::pair<int, int>> segments;
+    for (const auto & segment : result.segments)
+        segments.insert(std::minmax(segment[0], segment[1]));
+    // the vertices that stay: on segments, given as fixed, or where regions
+    // meet, as for improving
+    std::vector<bool> fixed(result.vertices.size(), false);
+    for (const auto & segment : result.segments) fixed[segment[0]] = fixed[segment[1]] = true;
+    for (const int vertex : result.fixed_vertices) fixed[vertex] = true;
+    {
+        std::vector<int> first(result.vertices.size(), -1);
+        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
+            for (const int vertex : result.triangles[triangle])
+            {
+                if (first[vertex] < 0)
+                    first[vertex] = static_cast<int>(triangle);
+                else if (!same_values(result, first[vertex], static_cast<int>(triangle)))
+                    fixed[vertex] = true;
+            }
+    }
+    const std::size_t count = static_cast<std::size_t>(result.triangle_attribute_count);
+    // each pass moves the vertices opposite obtuse boundary edges, each of
+    // which then stays on the boundary, so the passes end
+    for (std::size_t pass = 0; pass <= result.vertices.size(); pass++)
+    {
+        auto neighbors = find_neighbors(result);
+        // a Voronoi grid needs the mesh Delaunay more than within its limits
+        flip_to_delaunay(result, segments, neighbors, false);
+        const auto boundary = on_boundary(result);
+        auto & v = result.vertices;
+        std::vector<char> removed(result.triangles.size(), 0);
+        std::vector<char> changed(result.triangles.size(), 0);
+        std::vector<char> touched(v.size(), 0);
+        std::vector<int> moved;
+        const std::size_t before = result.triangles.size();
+        for (std::size_t triangle = 0; triangle < before; triangle++)
+            for (int corner = 0; corner < 3; corner++)
+            {
+                // a triangle rebuilt this pass has neighbors not yet found
+                if (removed[triangle] || changed[triangle]) break;
+                const auto t = result.triangles[triangle];
+                const int c = t[corner], a = t[(corner + 1) % 3], b = t[(corner + 2) % 3];
+                if (neighbors[triangle][corner] != NO_NEIGHBOR ||
+                    angle_at(v[c], v[a], v[b]) <= 90.0 + OBTUSE_MARGIN)
+                    continue;
+                if (boundary[c] || fixed[c])
+                    throw Error(message("vertex ", c, " is opposite the boundary edge from vertex ",
+                                        a, " to vertex ", b, " at over 90 degrees, but it ",
+                                        boundary[c] ? "is on the boundary" : "is fixed",
+                                        ", so it cannot move onto the edge; refine the mesh "
+                                        "there with conforming Delaunay triangles"));
+                // a vertex a move this pass changed the triangles of waits
+                if (touched[c]) continue;
+                // the triangles around c, counterclockwise from the obtuse
+                // one, and the polygon they fill, from a to b and around
+                std::vector<int> star = {static_cast<int>(triangle)};
+                std::vector<int> ring = {a, b};
+                while (true)
+                {
+                    const int last = star.back();
+                    const auto & corners = result.triangles[last];
+                    int k = 0;
+                    while (corners[k] != c) k++;
+                    // the next triangle counterclockwise, across the edge from
+                    // c to the ring's last vertex
+                    const int next = neighbors[last][(k + 1) % 3];
+                    if (next == static_cast<int>(triangle)) break;
+                    if (next == NO_NEIGHBOR || star.size() > result.triangles.size())
+                        throw Error(message("vertex ", c, " is not inside the mesh"));
+                    star.push_back(next);
+                    const auto & more = result.triangles[next];
+                    int m = 0;
+                    while (more[m] != c) m++;
+                    if (more[(m + 2) % 3] != a) ring.push_back(more[(m + 2) % 3]);
+                }
+                // one move at a time in a neighborhood, so the moves do not
+                // interact
+                bool busy = touched[c];
+                for (const int vertex : ring) busy = busy || touched[vertex];
+                if (busy) continue;
+                touched[c] = 1;
+                for (const int vertex : ring) touched[vertex] = 1;
+                // the foot of the perpendicular from c to the edge, which is
+                // between its ends since the angles there are acute
+                const double dx = v[b].x - v[a].x, dy = v[b].y - v[a].y;
+                const double along =
+                    ((v[c].x - v[a].x) * dx + (v[c].y - v[a].y) * dy) / (dx * dx + dy * dy);
+                v[c] = {v[a].x + along * dx, v[a].y + along * dy};
+                // the same polygon with c on its edge from a to b, cut into
+                // triangles; they replace the old ones and take their values
+                ring.insert(ring.begin() + 1, c);
+                const auto pieces = ear_triangles(v, ring);
+                if (pieces.empty())
+                    throw Error(message("moving vertex ", c,
+                                        " onto the boundary leaves triangles that cannot be "
+                                        "rebuilt; refine the mesh there with conforming "
+                                        "Delaunay triangles"));
+                for (std::size_t piece = 0; piece < pieces.size(); piece++)
+                {
+                    if (piece < star.size())
+                    {
+                        result.triangles[star[piece]] = pieces[piece];
+                        continue;
+                    }
+                    result.triangles.push_back(pieces[piece]);
+                    for (std::size_t k = 0; k < count; k++)
+                        result.triangle_attributes.push_back(
+                            result.triangle_attributes[triangle * count + k]);
+                    if (!result.triangle_area_limits.empty())
+                        result.triangle_area_limits.push_back(
+                            result.triangle_area_limits[triangle]);
+                    removed.push_back(0);
+                }
+                for (const int part : star) changed[part] = 1;
+                for (std::size_t piece = pieces.size(); piece < star.size(); piece++)
+                    removed[star[piece]] = 1;
+                moved.push_back(c);
+                // a segment on the edge is split at the vertex, which takes
+                // its marker
+                for (std::size_t segment = 0; segment < result.segments.size(); segment++)
+                {
+                    auto & ends = result.segments[segment];
+                    if (std::minmax(ends[0], ends[1]) != std::minmax(a, b)) continue;
+                    const int end = ends[1];
+                    ends[1] = c;
+                    result.segments.push_back({c, end});
+                    if (!result.segment_markers.empty())
+                    {
+                        const int marker = result.segment_markers[segment];
+                        result.segment_markers.push_back(marker);
+                        if (!result.vertex_markers.empty()) result.vertex_markers[c] = marker;
+                    }
+                    segments.erase(std::minmax(a, b));
+                    segments.insert(std::minmax(a, c));
+                    segments.insert(std::minmax(c, b));
+                    fixed[c] = true;
+                    break;
+                }
+                if (!result.vertex_markers.empty() && result.vertex_markers[c] == 0)
+                    result.vertex_markers[c] = 1;
+                break;
+            }
+        if (moved.empty()) break;
+        // the triangles left, which must not fold over
+        std::size_t kept = 0;
+        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
+        {
+            if (removed[triangle]) continue;
+            result.triangles[kept] = result.triangles[triangle];
+            for (std::size_t k = 0; k < count; k++)
+                result.triangle_attributes[kept * count + k] =
+                    result.triangle_attributes[triangle * count + k];
+            if (!result.triangle_area_limits.empty())
+                result.triangle_area_limits[kept] = result.triangle_area_limits[triangle];
+            kept++;
+        }
+        result.triangles.resize(kept);
+        result.triangle_attributes.resize(kept * count);
+        if (!result.triangle_area_limits.empty()) result.triangle_area_limits.resize(kept);
+    }
+    result.neighbors = find_neighbors(result);
     return result;
 }
 

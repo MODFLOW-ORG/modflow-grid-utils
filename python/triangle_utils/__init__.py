@@ -70,6 +70,7 @@ __all__ = [
     "join",
     "layer_grid",
     "merge_grids",
+    "move_to_boundary",
     "read_features",
     "read_shapefile",
     "refine",
@@ -816,6 +817,26 @@ def improve(
         return _from_handle(improved)
     finally:
         api.triangle_utils_mesh_free(improved)
+
+
+def move_to_boundary(mesh):
+    """The mesh with each free vertex opposite a boundary edge at over 90
+    degrees moved onto the edge, so its Voronoi cell is centered on the
+    boundary and every face stays perpendicular to the line between centers;
+    the vertices keep their numbers."""
+    api = _api()
+    mesh_handle = _to_handle(mesh)
+    try:
+        moved = MESH_POINTER()
+        _check(
+            api.triangle_utils_mesh_move_to_boundary(mesh_handle, ctypes.byref(moved))
+        )
+    finally:
+        api.triangle_utils_mesh_free(mesh_handle)
+    try:
+        return _from_handle(moved)
+    finally:
+        api.triangle_utils_mesh_free(moved)
 
 
 def join(meshes, merge_distance=0.0):

@@ -48,6 +48,7 @@
     triangle_utils_mesh_fixed_vertices;
     triangle_utils_mesh_centroid_offsets;
     triangle_utils_mesh_improve;
+    triangle_utils_mesh_move_to_boundary;
     triangle_utils_mesh_join;
     triangle_utils_mesh_voronoi;
     triangle_utils_mesh_triangle_grid;

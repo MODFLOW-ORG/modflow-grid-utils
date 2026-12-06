@@ -1159,6 +1159,20 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
         });
 }
 
+int triangle_utils_mesh_move_to_boundary(const TriangleUtilsMesh * mesh, TriangleUtilsMesh ** moved)
+{
+    return call(
+        [&]
+        {
+            check_pointer(moved, "moved mesh");
+            *moved = nullptr;
+            check_pointer(mesh, "mesh");
+            auto result = std::make_unique<TriangleUtilsMesh>();
+            result->mesh = triangle_utils::move_to_boundary(mesh->mesh);
+            *moved = result.release();
+        });
+}
+
 int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double * mean,
                                          double * largest)
 {

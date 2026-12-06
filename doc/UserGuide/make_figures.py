@@ -8,6 +8,7 @@ values to values.tex, so the guide rebuilds from the repository alone.
 """
 
 import ast
+import dataclasses
 import re
 import sys
 import tempfile
@@ -902,6 +903,206 @@ def boundary_end_figure():
     }
 
 
+# the small mesh of the boundary nodes figure: a rectangle, in meters, with a point
+# every NODES_SPACING m on its sides and points inside, two of them near the
+# south side, so the triangles there are obtuse opposite it
+NODES_RECTANGLE = [(0.0, 0.0), (60.0, 0.0), (60.0, 40.0), (0.0, 40.0)]
+NODES_SPACING = 30.0
+NODES_POINTS = [(15.0, 11.0), (44.0, 9.0), (30.0, 18.0), (15.0, 24.0), (45.0, 24.0)]
+NODES_OUTSIDE_COLOR = "#e31a1c"
+NODES_MOVED_COLOR = "#a6cee3"
+CONNECTION_COLOR = "#1f78b4"
+
+
+def circumcenters(mesh):
+    """The center of the circle through each triangle's corners."""
+    a, b, c = (mesh.vertices[mesh.triangles[:, k]] for k in range(3))
+    d = 2.0 * (
+        a[:, 0] * (b[:, 1] - c[:, 1])
+        + b[:, 0] * (c[:, 1] - a[:, 1])
+        + c[:, 0] * (a[:, 1] - b[:, 1])
+    )
+    aa, bb, cc = ((p * p).sum(axis=1) for p in (a, b, c))
+    x = (
+        aa * (b[:, 1] - c[:, 1]) + bb * (c[:, 1] - a[:, 1]) + cc * (a[:, 1] - b[:, 1])
+    ) / d
+    y = (
+        aa * (c[:, 0] - b[:, 0]) + bb * (a[:, 0] - c[:, 0]) + cc * (b[:, 0] - a[:, 0])
+    ) / d
+    return np.column_stack([x, y])
+
+
+def boundary_nodes_figure():
+    """A small mesh with obtuse triangles on its south side: its Voronoi
+    faces, some meeting beyond the boundary, and the grid after the vertices
+    opposite those edges are moved onto them, with the lines joining the
+    cells' centers; returns the values the text quotes."""
+    geometry = tu.Geometry()
+    geometry.add_polygon(NODES_RECTANGLE, spacing=NODES_SPACING)
+    geometry.add_points(NODES_POINTS)
+    # the points are ordinary vertices here, free to move, not wells
+    mesh = dataclasses.replace(
+        tu.generate(geometry, boundary_points=False),
+        fixed_vertices=np.zeros(0, dtype=np.int32),
+    )
+    moved = tu.move_to_boundary(mesh)
+    grid = tu.voronoi(moved)
+    connections = tu.connect_cells(grid)
+    quality = tu.grid_quality(grid)
+    shifted = np.flatnonzero(np.abs(moved.vertices - mesh.vertices).sum(axis=1) > 0.0)
+    centers = circumcenters(mesh)
+    # each mesh edge's triangles, for the faces between their circumcenters
+    sides = {}
+    for triangle, corners in enumerate(mesh.triangles):
+        for k in range(3):
+            edge = tuple(sorted((corners[(k + 1) % 3], corners[(k + 2) % 3])))
+            sides.setdefault(edge, []).append(triangle)
+    outside = centers[:, 1] < 0.0
+    moved_cells = [list(grid.sources).index(vertex) for vertex in shifted]
+    with styles.USGSMap():
+        fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.2), layout="constrained")
+        for ax, letter in zip(axes, "AB", strict=True):
+            shown = mesh if letter == "A" else moved
+            # in B the connections run along the mesh's edges
+            if letter == "A":
+                ax.triplot(*shown.vertices.T, shown.triangles, color="0.75", lw=0.5)
+            if letter == "A":
+                for edge, triangles in sides.items():
+                    start = centers[triangles[0]]
+                    end = (
+                        centers[triangles[1]]
+                        if len(triangles) == 2
+                        else mesh.vertices[list(edge)].mean(axis=0)
+                    )
+                    beyond = outside[triangles].any()
+                    ax.plot(
+                        *np.array([start, end]).T,
+                        color=NODES_OUTSIDE_COLOR if beyond else "0.2",
+                        lw=0.9,
+                        ls="--" if beyond else "-",
+                    )
+                ax.plot(
+                    *centers[outside].T,
+                    marker="x",
+                    color=NODES_OUTSIDE_COLOR,
+                    ms=4,
+                    ls="none",
+                )
+                heading = "Obtuse triangles on the boundary"
+            else:
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[grid.cells[cell]] for cell in moved_cells],
+                        facecolors=NODES_MOVED_COLOR,
+                        edgecolors="none",
+                    )
+                )
+                ax.add_collection(
+                    PolyCollection(
+                        [grid.vertices[cell] for cell in grid.cells],
+                        facecolors="none",
+                        edgecolors="0.2",
+                        linewidths=0.9,
+                    )
+                )
+                # each connection once, from the lower-numbered cell
+                for cell in range(len(grid.cells)):
+                    start, end = (
+                        connections.offsets[cell],
+                        connections.offsets[cell + 1],
+                    )
+                    for other in connections.cells[start:end]:
+                        if other > cell:
+                            ax.plot(
+                                *grid.centers[[cell, other]].T,
+                                color=CONNECTION_COLOR,
+                                lw=0.8,
+                                ls=":",
+                            )
+                for vertex in shifted:
+                    ax.annotate(
+                        "",
+                        xy=moved.vertices[vertex],
+                        xytext=mesh.vertices[vertex],
+                        arrowprops={"arrowstyle": "->", "color": "0.2", "lw": 0.8},
+                    )
+                ax.plot(
+                    *mesh.vertices[shifted].T,
+                    marker="o",
+                    mfc="white",
+                    mec="0.3",
+                    ms=4,
+                    ls="none",
+                )
+                heading = "Nodes moved to the boundary"
+            ax.plot(
+                *np.array(NODES_RECTANGLE + NODES_RECTANGLE[:1]).T,
+                color="black",
+                lw=1.0,
+            )
+            ax.plot(*shown.vertices.T, marker=".", color="black", ms=4, ls="none")
+            ax.set_aspect("equal")
+            ax.set_xlim(-3.0, 63.0)
+            ax.set_ylim(-12.0, 43.0)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+            if letter == "A":
+                styles.ylabel(ax=ax, label="y, in meters")
+            else:
+                ax.tick_params(labelleft=False)
+        handles = [
+            plt.Line2D([], [], color="0.75", lw=0.5, label="Mesh triangle"),
+            plt.Line2D(
+                [],
+                [],
+                color="black",
+                marker=".",
+                ms=4,
+                ls="none",
+                label="Cell center (model node)",
+            ),
+            plt.Line2D([], [], color="0.2", lw=0.9, label="Cell face"),
+            plt.Line2D(
+                [],
+                [],
+                color=NODES_OUTSIDE_COLOR,
+                lw=0.9,
+                ls="--",
+                marker="x",
+                ms=4,
+                label="Face to a corner outside",
+            ),
+            plt.Line2D(
+                [], [], color=CONNECTION_COLOR, lw=0.7, ls=":", label="Connection"
+            ),
+            plt.Line2D(
+                [],
+                [],
+                color="0.3",
+                marker="o",
+                mfc="white",
+                ms=4,
+                ls="none",
+                label="Node before moving",
+            ),
+            Patch(facecolor=NODES_MOVED_COLOR, label="Cell of a moved node"),
+        ]
+        explanation(fig, handles, columns=3)
+        save(fig, "boundary_nodes.pdf")
+        plt.close(fig)
+    return {
+        "nodesspacing": f"{NODES_SPACING:g}",
+        "nodesmoved": f"{len(shifted)}",
+        "nodesdistances": " and ".join(
+            f"{distance:g}"
+            for distance in np.hypot(
+                *(moved.vertices[shifted] - mesh.vertices[shifted]).T
+            )
+        ),
+        "nodesnonorthogonal": f"{quality.nonorthogonal_angles.max():.0e}",
+    }
+
+
 # the face lines of the junction figure: three zone boundaries meeting at
 # the middle of a square, and four lines, two of them 60 degrees apart, each
 # angle in degrees from the x axis, with their spacing in meters
@@ -1061,6 +1262,7 @@ GALLERY_PANELS = {
     "I": ("split_cells", "Split around the well"),
     "J": ("field_grid", "Refined by drawdown"),
     "K": ("merged_grid", "Structured, merged"),
+    "L": ("boundary_grid", "Nodes moved to the boundary"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1085,13 +1287,26 @@ GALLERY_BASIN_COLORS = ("#1b9e77", "#d95f02", "#7570b3")
 GALLERY_BASIN_ALPHA = 0.15
 
 
+def moved_nodes():
+    """The vertices of panel L's mesh moved onto the boundary."""
+    shifted = gallery.moved_mesh.vertices - gallery.boundary_mesh.vertices
+    return int((np.abs(shifted).sum(axis=1) > 0.0).sum())
+
+
 def gallery_figure():
     """One example's grid for each option, in square panels of the same
     extent."""
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B", "C"], ["D", "E", "F"], ["G", "H", "I"], ["J", "K", "key"]],
-            figsize=(7.0, 9.3),
+            [
+                ["A", "B", "C"],
+                ["D", "E", "F"],
+                ["G", "H", "I"],
+                ["J", "K", "L"],
+                ["key", "key", "key"],
+            ],
+            height_ratios=[1, 1, 1, 1, 0.35],
+            figsize=(7.0, 9.9),
             layout="constrained",
         )
         for letter, (name, heading) in GALLERY_PANELS.items():
@@ -1132,7 +1347,7 @@ def gallery_figure():
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "IJK":
+            if letter in "JKL":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
@@ -1160,7 +1375,7 @@ def gallery_figure():
             handles=handles,
             labels=[h.get_label() for h in handles],
             loc="center",
-            ncols=1,
+            ncols=3,
             title="EXPLANATION",
             frameon=False,
         )
@@ -1172,6 +1387,8 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
+        "gallerymovednodes": f"{moved_nodes():,}",
+        "galleryboundaryspacing": f"{gallery.BOUNDARY_NODES_SPACING:g}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }
@@ -2586,6 +2803,7 @@ def main():
     faces_figure()
     jogged = simplify_figure()
     slanted = boundary_end_figure()
+    boundary_nodes = boundary_nodes_figure()
     junction = junction_figure()
     joined = join_figure()
     galleried = gallery_figure()
@@ -2816,6 +3034,7 @@ def main():
         ),
         **jogged,
         **slanted,
+        **boundary_nodes,
         **junction,
         **joined,
         **galleried,

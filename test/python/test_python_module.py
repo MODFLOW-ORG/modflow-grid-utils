@@ -41,6 +41,10 @@ Cases:
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
                          raises Error.
+  - test_move_to_boundary : free vertices opposite obtuse boundary triangles
+                         move straight onto the boundary, keeping their
+                         numbers and the area, and the Voronoi grid is
+                         built; a fixed one is an error.
   - test_write_disv    : a grid written with two layers has its dimensions,
                          vertices, and cells, with top, botm, and idomain as
                          given, every cell active without idomain, from a
@@ -157,6 +161,7 @@ Cases:
                          raise ValueError and free the grids made.
 """
 
+import dataclasses
 import itertools
 import warnings
 
@@ -333,6 +338,25 @@ def test_voronoi():
     )
     with pytest.raises(tu.Error, match="over 90"):
         tu.voronoi(obtuse)
+
+
+def test_move_to_boundary():
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (60, 0), (60, 40), (0, 40)], spacing=30.0)
+    geometry.add_points([(15, 11), (44, 9), (30, 18), (15, 24), (45, 24)])
+    mesh = tu.generate(geometry, boundary_points=False)
+    # the points are wells, which stay
+    with pytest.raises(tu.Error, match="is fixed, so it cannot move"):
+        tu.move_to_boundary(mesh)
+    free = dataclasses.replace(mesh, fixed_vertices=np.zeros(0, dtype=np.int32))
+    with pytest.raises(tu.Error, match="over 90"):
+        tu.voronoi(free)
+    moved = tu.move_to_boundary(free)
+    assert len(moved.vertices) == len(free.vertices)
+    shifted = np.flatnonzero((moved.vertices != free.vertices).any(axis=1))
+    np.testing.assert_array_equal(moved.vertices[shifted], [(15.0, 0.0), (44.0, 0.0)])
+    grid = tu.voronoi(moved)
+    assert cell_areas(grid).sum() == pytest.approx(2400.0)
 
 
 def test_write_disv(tmp_path):
