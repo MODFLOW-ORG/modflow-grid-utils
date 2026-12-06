@@ -1199,6 +1199,7 @@ def gallery_figure():
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
         "galleryclippedcells": f"{clipped_inside_cells():,}",
+        "galleryclippedspacing": f"{gallery.CLIPPED_SPACING:g}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }

@@ -32,6 +32,9 @@ MAXIMUM_AREA = 200.0
 MINIMUM_ANGLE = 30.0
 MAXIMUM_ANGLE = 100.0
 IMPROVE_ANGLE = 90.0
+# the spacing of points along the boundary of the mesh clipped at it, in
+# meters, coarse enough that many triangles there are obtuse
+CLIPPED_SPACING = 50.0
 # the sweeps of Lloyd's algorithm
 LLOYD_SWEEPS = 30
 # the distance from the stream and well within which a hybrid grid has
@@ -70,11 +73,11 @@ BOUNDARY_MARKER, DIVIDE_MARKER, STREAM_MARKER, FAULT_MARKER, WELL_MARKER = (
 )
 
 
-def square_geometry(ring=False):
+def square_geometry(ring=False, boundary_spacing=SPACING):
     """The square with the divides, stream, and fault as lines and the well as
     a point, or at the center of a ring."""
     geometry = tu.Geometry()
-    geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=BOUNDARY_MARKER)
+    geometry.add_polygon(BOUNDARY, spacing=boundary_spacing, marker=BOUNDARY_MARKER)
     for divide in DIVIDES:
         geometry.add_line(divide, spacing=SPACING, marker=DIVIDE_MARKER)
     geometry.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER)
@@ -353,6 +356,8 @@ merged_grid = tu.merge_grids(
 # its Voronoi grid is clipped at the boundary, so the cells end there and the
 # cells of the boundary's vertices stay centered on it
 clipped_mesh = tu.generate(
-    square_geometry(), maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE
+    square_geometry(boundary_spacing=CLIPPED_SPACING),
+    maximum_area=MAXIMUM_AREA,
+    minimum_angle=MINIMUM_ANGLE,
 )
 clipped_grid = tu.voronoi(clipped_mesh, clip_boundary=True)
