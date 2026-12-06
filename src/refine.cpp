@@ -133,7 +133,7 @@ Mesh refine_mesh(const Mesh & mesh, const RefineOptions & options)
     // indices
     refined.fixed_vertices = mesh.fixed_vertices;
     // Triangle keeps the vertices' numbers and adds its own after them
-    refined.given_vertex_count = mesh.given_vertex_count;
+    refined.given_segments = mesh.given_segments;
     return refined;
 }
 

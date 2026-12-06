@@ -195,11 +195,12 @@ river, in order, with the length of line in each, for stream reaches; a part
 along a face is in the cell on the line's left, or on its right where none is
 on the left. `triangle_utils_grid_segment_cells()` gives the cells on a mesh's
 segments with a marker, such as a boundary, each once, with the length of
-segment in each, for boundary conductances, in the order the segments were
-digitized, which the mesh's given vertices tell
-(`triangle_utils_mesh_given_vertex_count()`; a mesh read from files has
-none recorded, and its vertex numbers decide); a segment between two cells,
-as inside a triangle grid, is in only one of them. `triangle_utils_grid_line_cells_sides()` and
+segment in each, for boundary conductances, in the order and direction the
+segments were digitized, which the mesh's given segments record
+(`triangle_utils_mesh_given_segments()`; a mesh read from files has none,
+and its vertex numbers decide); a segment between two cells, as inside a
+triangle grid, is in only one of them.
+`triangle_utils_grid_line_cells_sides()` and
 `triangle_utils_grid_segment_cells_sides()` put such a part in both cells
 instead, and `triangle_utils_cell_lengths_shared()` tells which parts are
 shared, so a river, drain, or general-head boundary along a face can be given

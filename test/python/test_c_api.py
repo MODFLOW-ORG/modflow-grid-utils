@@ -27,9 +27,9 @@ Cases:
                          arguments, and the mesh is null.
   - test_fixed_vertices : a mesh takes fixed vertices and returns them, and
                          rejects one out of range, a negative or wrong count,
-                         and a null array, unchanged; its given vertex count
-                         is 0 until set, and one over its vertices is an
-                         error.
+                         and a null array, unchanged; it has no given
+                         segments until set, takes and returns them, and
+                         rejects an end out of range.
   - test_grid          : the Voronoi and triangle grids of a square report
                          their counts, clockwise cells, centers, and sources;
                          wrong counts, a bad center, and null pointers are
@@ -358,21 +358,26 @@ def test_fixed_vertices(library):
         assert fixed_of(library, mesh) == [4, 1]
         status = library.triangle_utils_mesh_fixed_vertices(mesh, 1, fixed)
         assert status == INVALID_ARGUMENT
-        # the given vertices, not known until set
-        given = ctypes.c_int(-1)
+        # the given segments, none until set
+        count = ctypes.c_int(-1)
         assert (
-            library.triangle_utils_mesh_given_vertex_count(mesh, ctypes.byref(given))
+            library.triangle_utils_mesh_given_segment_count(mesh, ctypes.byref(count))
             == OK
         )
-        assert given.value == 0
-        assert library.triangle_utils_mesh_set_given_vertex_count(mesh, 4) == OK
-        assert (
-            library.triangle_utils_mesh_given_vertex_count(mesh, ctypes.byref(given))
-            == OK
+        assert count.value == 0
+        ends = (ctypes.c_int * 4)(0, 4, 4, 2)
+        assert library.triangle_utils_mesh_set_given_segments(mesh, 2, ends) == OK
+        read = (ctypes.c_int * 4)()
+        assert library.triangle_utils_mesh_given_segments(mesh, 2, read) == OK
+        assert list(read) == [0, 4, 4, 2]
+        status = library.triangle_utils_mesh_set_given_segments(
+            mesh, 1, (ctypes.c_int * 2)(0, 9)
         )
-        assert given.value == 4
-        assert library.triangle_utils_mesh_set_given_vertex_count(mesh, 6) == ERROR
-        assert b"6 given vertices" in library.triangle_utils_last_error()
+        assert status == ERROR
+        assert b"given segment end 9" in library.triangle_utils_last_error()
+        assert library.triangle_utils_mesh_given_segments(mesh, 1, read) == (
+            INVALID_ARGUMENT
+        )
     finally:
         library.triangle_utils_mesh_free(mesh)
 

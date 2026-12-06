@@ -4,8 +4,9 @@
 // one with thickness where one without it shares their elevation, and one
 // without only where none with thickness holds it. The cell pairs a barrier
 // line separates are on its two sides, their faces form one wall along it,
-// and in layers only active cells are paired. A line mostly of vertices
-// Triangle added keeps its digitized direction.
+// and in layers only active cells are paired. A line keeps its digitized
+// direction when Triangle adds most of its vertices or its ends are an
+// earlier feature's.
 
 #include <algorithm>
 #include <array>
@@ -565,7 +566,8 @@ TEST(Features, ALineMostlyOfTriangleAddedVerticesKeepsItsDirection)
     options.minimum_angle = 28.0;
     options.conforming_delaunay = true;
     const Mesh mesh = generate_mesh(geometry, options);
-    EXPECT_EQ(mesh.given_vertex_count, 8);
+    // the polygon's four sides and the river's three
+    EXPECT_EQ(mesh.given_segments.size(), 7u);
     const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
     const auto cells = cells_on_segments(grid, mesh, 5);
     ASSERT_FALSE(cells.empty());
@@ -573,6 +575,36 @@ TEST(Features, ALineMostlyOfTriangleAddedVerticesKeepsItsDirection)
     const Point & first = grid.centers[cells.front().cell];
     EXPECT_LT(std::hypot(first.x - river.front().x, first.y - river.front().y), 50.0);
     EXPECT_EQ(cells.front().start, 0.0);
+}
+
+TEST(Features, ALineBetweenAnEarlierFeaturesVerticesKeepsItsDirection)
+{
+    // rivers from corner to corner of a square, whose ends are the square's
+    // vertices, at several sizes of triangle
+    const std::vector<std::vector<Point>> rivers = {{{100.0, 100.0}, {0.0, 0.0}},
+                                                    {{100.0, 100.0}, {50.0, 60.0}, {0.0, 0.0}},
+                                                    {{0.0, 0.0}, {50.0, 60.0}, {100.0, 100.0}}};
+    for (const auto & river : rivers)
+        for (const double area : {5.0, 50.0})
+        {
+            Geometry geometry;
+            geometry.polygons.push_back(
+                {{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 1});
+            geometry.lines.push_back({river, 0.0, 5});
+            MeshOptions options;
+            options.maximum_area = area;
+            options.minimum_angle = 28.0;
+            const Mesh mesh = generate_mesh(geometry, options);
+            const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+            const auto cells = cells_on_segments(grid, mesh, 5);
+            ASSERT_FALSE(cells.empty());
+            const Point & first = grid.centers[cells.front().cell];
+            const Point & last = grid.centers[cells.back().cell];
+            const auto from_start = [&](const Point & p)
+            { return std::hypot(p.x - river.front().x, p.y - river.front().y); };
+            EXPECT_LT(from_start(first), from_start(last))
+                << "river from " << river.front().x << " at area " << area;
+        }
 }
 
 TEST(Features, MarkedSegmentsJoinIntoChains)

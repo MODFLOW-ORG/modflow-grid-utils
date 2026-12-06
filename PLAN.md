@@ -59,28 +59,25 @@ refused by improve), #154 (polygons kept when the merge distance moves
 their boundaries), #155 (numbers read with a decimal point in any locale),
 #170 (vertices opposite obtuse boundary triangles moved onto the
 boundary, for Voronoi grids), #156 (split and layered grids keep their
-sources and attributes in Python), #163 (marked lines keep their digitized
-direction when Triangle adds most of their vertices). #15 (structured grids, merged
-cells, field refinement, and GeoJSON and VTK) was split into #142, #143, and
-#144.
+sources and attributes in Python), #163 and #174 (marked lines keep their
+digitized direction, from the segments as given), #105 (the whole code
+reviewed with Fable 5.2; its findings were #154 to #161 and #163). #15
+(structured grids, merged cells, field refinement, and GeoJSON and VTK) was
+split into #142, #143, and #144.
 Closed without a change: #86 (adding vertices raised the count of obtuse
 triangles), #112 (a domain meshed basin by basin in parallel; one mesh is
 faster, #110).
 
-1. #105 the whole code reviewed for bugs not yet found, with Fable 5.2
-    (reviewed; its findings are #154 to #161 and #163, fixed in the order
-    #161, #158, #159, #160, #157, #154, #155, #156, #163; #161, #158,
-    #159, #160, #157, #154, #155, #156, and #163 done)
-2. #106 all C++ and Python code refactored for clarity and duplicate
+1. #106 all C++ and Python code refactored for clarity and duplicate
     functionality removed, with results bit-for-bit identical to those after
     #105
-3. #21 user guide, its structure re-evaluated after #93, #94, and #85
-4. #90 the project renamed triangle-mfutils
-5. #82 the repository moved to MODFLOW-ORG
-6. #22 Read the Docs
-7. #24 release notes
-8. #80 a package build portable to a conda-forge feedstock
-9. #10 release and conda-forge package
+2. #21 user guide, its structure re-evaluated after #93, #94, and #85
+3. #90 the project renamed triangle-mfutils
+4. #82 the repository moved to MODFLOW-ORG
+5. #22 Read the Docs
+6. #24 release notes
+7. #80 a package build portable to a conda-forge feedstock
+8. #10 release and conda-forge package
 
 ## Triangle
 

@@ -167,9 +167,10 @@ class Mesh:
     # vertices improve() must not move, besides those on segments and the
     # boundary, such as wells; generate() sets its points and ring centers
     fixed_vertices: np.ndarray = None
-    # how many of the first vertices were given, in the order they were
-    # digitized, before those Triangle added; 0 if not known
-    given_vertex_count: int = 0
+    # the segments as given, shape (count, 2), each from the vertex it was
+    # digitized from, before Triangle split them; generate() sets them, and
+    # a chain of marked segments runs their way
+    given_segments: np.ndarray = None
 
     def triangle_areas(self):
         """The area of each triangle."""
@@ -238,8 +239,12 @@ def _from_handle(handle):
     )
     fixed, fixed_pointer = _ints(np.zeros(fixed_count.value))
     _check(api.triangle_utils_mesh_fixed_vertices(handle, fixed_count, fixed_pointer))
-    given = ctypes.c_int()
-    _check(api.triangle_utils_mesh_given_vertex_count(handle, ctypes.byref(given)))
+    given_count = ctypes.c_int()
+    _check(
+        api.triangle_utils_mesh_given_segment_count(handle, ctypes.byref(given_count))
+    )
+    given, given_pointer = _ints(np.zeros((given_count.value, 2)))
+    _check(api.triangle_utils_mesh_given_segments(handle, given_count, given_pointer))
     return Mesh(
         vertices,
         triangles,
@@ -248,7 +253,7 @@ def _from_handle(handle):
         segments,
         markers,
         fixed_vertices=fixed,
-        given_vertex_count=given.value,
+        given_segments=given,
     )
 
 
@@ -369,9 +374,13 @@ def _to_handle(mesh):
             _check(
                 api.triangle_utils_mesh_set_fixed_vertices(handle, len(fixed), pointer)
             )
-        given = _int(mesh.given_vertex_count, "given_vertex_count")
-        if given:
-            _check(api.triangle_utils_mesh_set_given_vertex_count(handle, given))
+        if mesh.given_segments is not None and len(mesh.given_segments):
+            given, pointer = _ints(
+                _rows(mesh.given_segments, 2, "given_segments", np.intc)
+            )
+            _check(
+                api.triangle_utils_mesh_set_given_segments(handle, len(given), pointer)
+            )
     except BaseException:
         api.triangle_utils_mesh_free(handle)
         raise

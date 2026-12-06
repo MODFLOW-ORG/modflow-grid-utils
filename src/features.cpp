@@ -534,12 +534,9 @@ namespace
 {
 
 // The segments with a marker, joined end to end into chains of vertices,
-// each run the way its given vertices numbered one apart rise, or else most
-// of its consecutive vertex numbers, from an end, or from its lowest vertex
-// if closed, in the order of the chains' lowest vertices. triangle-utils
-// numbers a feature's points in the order they were digitized, and
-// Triangle's added vertices after them, so this is the digitized order and
-// direction.
+// each run the way most of the given segments on it were digitized, or else
+// the way most of its consecutive vertex numbers rise, from an end, or from
+// its lowest vertex if closed, in the order of the chains' lowest vertices.
 std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
 {
     std::vector<std::array<int, 2>> segments;
@@ -617,17 +614,38 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                                             { return other_end(a, start) < other_end(b, start); });
         auto [vertices, taken] = walk(start, first);
         for (const int segment : taken) used[segment] = true;
-        // the way the feature's own given points run, numbered one apart, so
-        // neither an end shared with an earlier feature nor Triangle's added
-        // vertices, numbered as it inserts them, count
+        // the way the given segments on the chain run along it, each from the
+        // vertex it was digitized from, so neither the vertices' numbers nor
+        // Triangle's added vertices count
         int rises = 0;
-        int previous = -1;
-        for (const int vertex : vertices)
         {
-            if (vertex >= mesh.given_vertex_count) continue;
-            if (previous >= 0 && std::abs(vertex - previous) == 1)
-                rises += vertex > previous ? 1 : -1;
-            previous = vertex;
+            std::map<int, std::size_t> position;
+            for (std::size_t i = 0; i < vertices.size(); i++) position.emplace(vertices[i], i);
+            const bool closed = vertices.front() == vertices.back();
+            // whether the step from a to the vertex beside it runs toward b
+            auto toward = [&](int a, int beside, int b)
+            {
+                const Point & p = mesh.vertices[a];
+                const Point & q = mesh.vertices[beside];
+                const Point & r = mesh.vertices[b];
+                const double ux = q.x - p.x, uy = q.y - p.y, wx = r.x - p.x, wy = r.y - p.y;
+                return ux * wx + uy * wy > 0.0 &&
+                       std::abs(ux * wy - uy * wx) <=
+                           ON_LINE_FRACTION * std::hypot(ux, uy) * std::hypot(wx, wy);
+            };
+            for (const auto & [from, to] : mesh.given_segments)
+            {
+                const auto found = position.find(from);
+                if (found == position.end() || !position.contains(to)) continue;
+                const std::size_t i = found->second;
+                const std::size_t last = vertices.size() - 1;
+                const int next = i < last ? vertices[i + 1] : (closed ? vertices[1] : -1);
+                const int before = i > 0 ? vertices[i - 1] : (closed ? vertices[last - 1] : -1);
+                if (next >= 0 && toward(from, next, to))
+                    rises++;
+                else if (before >= 0 && toward(from, before, to))
+                    rises--;
+            }
         }
         // otherwise, the way most consecutive vertex numbers rise
         if (rises == 0)
