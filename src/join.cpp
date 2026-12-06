@@ -26,7 +26,7 @@ namespace
 constexpr double DELAUNAY_MARGIN = 1e-9;
 // the distance off a seam edge, as a fraction of its length or coordinates,
 // within which a vertex is on it
-constexpr double ON_EDGE_FRACTION = 1e-12;
+constexpr double ON_EDGE_FRACTION = 1e-14;
 
 // The angle in degrees at a between b and c.
 double angle_at(const Point & a, const Point & b, const Point & c)

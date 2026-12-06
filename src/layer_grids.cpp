@@ -680,7 +680,7 @@ LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> &
         const double x = (a.x + b.x + c.x) / 3.0, y = (a.y + b.y + c.y) / 3.0;
         // within the side's length or the round-off of the coordinates
         const double near = std::max(1e-9 * std::hypot(b.x - a.x, b.y - a.y),
-                                     1e-13 * std::max({std::abs(x), std::abs(y)}));
+                                     1e-14 * std::max({std::abs(x), std::abs(y)}));
         if (std::hypot(base.centers[cell].x - x, base.centers[cell].y - y) > near)
             throw Error(message("cell ", cell,
                                 " is not centered on its centroid, but split triangles are"));

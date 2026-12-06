@@ -1058,3 +1058,14 @@ TEST(Features, LineAlongEdgesAtProjectedCoordinatesHasNoTinyParts)
     const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
     EXPECT_EQ(cells_along_line(grid, river).size(), cells_on_segments(grid, mesh, RIVER).size());
 }
+
+TEST(Features, LineShorterThanTheRoundOffHasOnePart)
+{
+    // two points 1e-9 m apart at UTM coordinates
+    std::vector<Point> river;
+    const Grid grid = triangle_grid(projected_mesh(river), TriangleCenter::CENTROID);
+    const Point & p = grid.centers[0];
+    const auto parts = cells_along_line(grid, {p, {p.x + 1e-9, p.y}});
+    ASSERT_EQ(parts.size(), 1U);
+    EXPECT_EQ(parts[0].cell, 0);
+}

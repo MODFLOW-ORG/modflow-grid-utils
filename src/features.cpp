@@ -35,7 +35,7 @@ constexpr double SIDE_SHRINK = 1e-3;
 constexpr double SAME_FRACTION = 1e-12;
 // points closer than this fraction of their largest coordinate are the same,
 // the round-off of a vertex Triangle adds on a line
-constexpr double COORDINATE_FRACTION = 1e-13;
+constexpr double COORDINATE_FRACTION = 1e-14;
 // a center closer to a barrier line than this fraction of the largest
 // coordinate or length is on it
 constexpr double ON_LINE_FRACTION = 1e-9;
@@ -189,7 +189,11 @@ public:
         std::vector<double> unique{at.front()};
         for (const double t : at)
             if (t - unique.back() > same) unique.push_back(t);
-        if (unique.back() < 1.0) unique.back() = 1.0;
+        // a segment shorter than the round-off still has its ends
+        if (unique.size() == 1)
+            unique.push_back(1.0);
+        else if (unique.back() < 1.0)
+            unique.back() = 1.0;
         return unique;
     }
 
