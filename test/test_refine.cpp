@@ -4,6 +4,7 @@
 // keep its change across each triangle to at most the change, where it is not
 // flat, and refine the mesh to meet them.
 
+#include <clocale>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -180,6 +181,8 @@ TEST(Refine, DecimalCommaLocaleKeepsFractions)
     const Mesh refined = refine_mesh(square, options);
     EXPECT_EQ(refined.triangles.size(), expected.triangles.size());
     EXPECT_EQ(refined.vertices.size(), expected.vertices.size());
+    // the program's locale is restored
+    EXPECT_STREQ(std::localeconv()->decimal_point, ",");
 }
 
 TEST(Refine, MaximumAngleIsReachedOrReported)

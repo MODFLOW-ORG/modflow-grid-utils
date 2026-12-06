@@ -17,7 +17,8 @@
 namespace triangle_utils
 {
 
-// Set this thread's numeric locale to "C" until the scope ends.
+// Set this thread's numeric locale to "C" until the scope ends; on POSIX the
+// thread's whole locale is "C".
 class ClassicNumbers
 {
 public:
@@ -25,24 +26,25 @@ public:
     {
 #ifdef _WIN32
         m_mode = _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
+        if (m_mode != _ENABLE_PER_THREAD_LOCALE && m_mode != _DISABLE_PER_THREAD_LOCALE) return;
         const char * current = std::setlocale(LC_NUMERIC, nullptr);
         if (current != nullptr) m_previous = current;
         std::setlocale(LC_NUMERIC, "C");
 #else
-        m_locale = newlocale(LC_NUMERIC_MASK, "C", duplocale(LC_GLOBAL_LOCALE));
-        if (m_locale != nullptr) m_previous = uselocale(m_locale);
+        // made once and shared by every thread
+        static const locale_t classic = newlocale(LC_ALL_MASK, "C", nullptr);
+        if (classic != nullptr) m_previous = uselocale(classic);
 #endif
     }
 
     ~ClassicNumbers()
     {
 #ifdef _WIN32
+        if (m_mode != _ENABLE_PER_THREAD_LOCALE && m_mode != _DISABLE_PER_THREAD_LOCALE) return;
         if (!m_previous.empty()) std::setlocale(LC_NUMERIC, m_previous.c_str());
         _configthreadlocale(m_mode);
 #else
-        if (m_locale == nullptr) return;
-        uselocale(m_previous);
-        freelocale(m_locale);
+        if (m_previous != nullptr) uselocale(m_previous);
 #endif
     }
 
@@ -54,7 +56,6 @@ private:
     int m_mode = 0;
     std::string m_previous;
 #else
-    locale_t m_locale = nullptr;
     locale_t m_previous = nullptr;
 #endif
 };

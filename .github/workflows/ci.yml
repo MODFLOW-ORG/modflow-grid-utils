@@ -151,6 +151,10 @@ jobs:
       - name: Check that MODFLOW-USG and MODFLOW-USG-Transport are installed
         run: pixi run -e ${{ matrix.pixi-environment }} python -c "import shutil, sys; sys.exit(' '.join(p + ' is not installed' for p in ('mfusg', 'mfusgt') if not shutil.which(p)) or None)"
 
+      - name: Generate a locale with a decimal comma (Linux)
+        if: runner.os == 'Linux'
+        run: sudo locale-gen de_DE.UTF-8
+
       - name: Test triangle-utils
         run: pixi run -e ${{ matrix.pixi-environment }} test
 
@@ -185,6 +189,9 @@ jobs:
             [ $attempt -lt 3 ] && sleep 60
           done
           exit 1
+
+      - name: Generate a locale with a decimal comma
+        run: sudo locale-gen de_DE.UTF-8
 
       - name: Test triangle-utils with the sanitizers
         run: pixi run -e gcc sanitize

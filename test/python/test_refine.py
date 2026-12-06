@@ -171,6 +171,7 @@ def test_comma_locale(library, square):
         pytest.skip("the system has no locale with a decimal comma")
     try:
         assert refined_count(library, square, 0.5) == expected
+        assert locale.localeconv()["decimal_point"] == ","
     finally:
         locale.setlocale(locale.LC_ALL, previous)
 

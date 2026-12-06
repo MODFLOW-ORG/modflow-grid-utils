@@ -2,7 +2,9 @@
 // for numbering and missing values, errors that name the file and line, and
 // reading under a decimal-comma locale.
 
+#include <clocale>
 #include <limits>
+#include <vector>
 #include <sstream>
 #include <string>
 
@@ -317,14 +319,27 @@ TEST(TriangleFiles, ErrorsNameTheFileAndLine)
               "test.neigh line 1: the file has 2 triangles, but the mesh has 1");
 }
 
-TEST(TriangleFiles, DecimalCommaLocaleReadsPoints)
+TEST(TriangleFiles, DecimalCommaLocaleReadsEveryFile)
 {
     const CommaLocale comma;
     if (!comma.set()) GTEST_SKIP() << "the system has no locale with a decimal comma";
-    std::istringstream input("1 2 1 0\n1 0.5 1.25 2.75\n");
-    const VertexFile read = read_node(input, "test.node");
-    ASSERT_EQ(read.vertices.size(), 1u);
+    std::istringstream node("4 2 1 0\n1 0.5 1.25 2.75\n2 1 0 0\n3 1 1 0\n4 0 1 0\n");
+    const VertexFile read = read_node(node, "test.node");
+    ASSERT_EQ(read.vertices.size(), 4u);
     EXPECT_EQ(read.vertices[0].x, 0.5);
     EXPECT_EQ(read.vertices[0].y, 1.25);
     EXPECT_EQ(read.attributes[0], 2.75);
+    std::istringstream ele("1 3 1\n1 1 2 3 8.5\n");
+    EXPECT_EQ(read_ele(ele, "test.ele", read).attributes, (std::vector<double>{8.5}));
+    std::istringstream poly("0 2 0 0\n0 0\n1\n1 0.5 0.75\n1\n1 0.25 0.5 3.5 0.125\n");
+    const PolyFile regions = read_poly(poly, "test.poly", &read);
+    ASSERT_EQ(regions.holes.size(), 1u);
+    EXPECT_EQ(regions.holes[0].y, 0.75);
+    ASSERT_EQ(regions.regions.size(), 1u);
+    EXPECT_EQ(regions.regions[0].attribute, 3.5);
+    EXPECT_EQ(regions.regions[0].area_limit, 0.125);
+    std::istringstream area("1\n1 0.25\n");
+    EXPECT_EQ(read_area(area, "test.area", 1), (std::vector<double>{0.25}));
+    // the program's locale is restored
+    EXPECT_STREQ(std::localeconv()->decimal_point, ",");
 }
