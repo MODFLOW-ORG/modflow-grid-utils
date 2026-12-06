@@ -44,6 +44,12 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `test_check_models.py` runs the same cases): print each case's head error
   and run time with `pixi run check-models`, after `pixi run build`; a
   program that is not installed is skipped
+- **Show a refactoring leaves results bit-for-bit identical** (#106): hash
+  the guide's results on `main` with `pixi run result-hashes --output
+  before.json`, after `pixi run build` and `pixi run -e doc build-guide`,
+  then on the branch after the same builds with `pixi run result-hashes
+  --compare before.json`, which lists any result that differs; hashes
+  depend on the compiler, so compare only on one machine
 
 ## Repository orientation
 
