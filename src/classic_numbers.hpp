@@ -5,6 +5,7 @@
 #define TRIANGLE_UTILS_CLASSIC_NUMBERS_HPP
 
 #include <clocale>
+#include <cstdlib>
 #include <string>
 
 #ifndef _WIN32
