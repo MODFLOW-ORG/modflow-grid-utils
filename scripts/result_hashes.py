@@ -49,6 +49,11 @@ SCRIPTS = {
 }
 
 
+# the deepest nesting of containers hashed, past which a value is an error,
+# as a sequence that yields a new sequence would recurse forever
+MAXIMUM_DEPTH = 64
+
+
 def digest(value, seen):
     """The SHA-256 of a value: an array's type, shape, and bytes, or the
     digests of a dataclass's fields or a container's items; None for a
@@ -65,6 +70,10 @@ def digest(value, seen):
         return hashlib.sha256(repr(value).encode()).hexdigest()
     if isinstance(value, np.generic):
         return digest(np.asarray(value), seen)
+    if len(seen) > MAXIMUM_DEPTH:
+        raise RecursionError(
+            f"a {type(value).__name__} is nested over {MAXIMUM_DEPTH} deep"
+        )
     seen = seen | {id(value)}
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         parts = {
@@ -98,8 +107,11 @@ def available(need):
 
 
 def script_hashes(workspace):
-    """The digest of each result of each guide script, run in a workspace."""
+    """The digest of each result of each guide script, run in a workspace,
+    and of the models and files its functions make, as make_figures.py runs
+    them."""
     hashes = {}
+    namespaces = {}
     sys.path.insert(0, str(GUIDE))
     cwd = os.getcwd()
     os.chdir(workspace)
@@ -112,15 +124,49 @@ def script_hashes(workspace):
             # as a module, as the tests and make_figures.py run them; the models'
             # results reach values.tex
             namespace = runpy.run_path(str(GUIDE / name))
+            namespaces[name] = namespace
             for key in sorted(namespace):
                 if key.startswith("_"):
                     continue
                 value = digest(namespace[key], frozenset())
                 if value is not None:
                     hashes[f"{name}:{key}"] = value
+        hashes.update(function_hashes(Path(workspace), namespaces))
     finally:
         os.chdir(cwd)
         sys.path.remove(str(GUIDE))
+    return hashes
+
+
+def function_hashes(workspace, namespaces):
+    """The digest of what the guide's functions return and write: the
+    valley's GeoJSON and VTK files, and, with MODFLOW 6, the models' runs."""
+    hashes = {}
+    gis = workspace / "gis"
+    gis.mkdir()
+    namespaces["valley.py"]["write_for_gis_and_3d"](gis)
+    for path in sorted(gis.iterdir()):
+        hashes[f"file {path.name}"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if not available("mf6"):
+        return hashes
+    models = workspace / "models"
+    uniform = namespaces["uniform_flow.py"]
+    wells = namespaces["well_flow.py"]
+    valley_model = namespaces["valley_model.py"]
+    results = {
+        f"uniform_flow.py:run({gnc})": uniform["run"](models / f"uniform {gnc}", gnc)
+        for gnc in (False, True)
+    }
+    for name, grid in wells["grids"].items():
+        results[f"well_flow.py:run({name})"] = wells["run"](
+            models / f"well {name}", grid
+        )
+    results["well_flow.py:refine_by_heads"] = wells["refine_by_heads"](models / "field")
+    results["valley_model.py:refine_by_heads"] = valley_model["refine_by_heads"](
+        models / "valley"
+    )
+    for key, result in results.items():
+        hashes[key] = digest(result, frozenset())
     return hashes
 
 
@@ -130,6 +176,8 @@ def command_hashes(workspace):
     environment = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     for line in (GUIDE / "valley_commands.txt").read_text().splitlines():
         words = line.split()
+        if not words:
+            continue
         if words[0] == "python":
             arguments = [sys.executable, str(GUIDE / words[1]), *words[2:]]
         else:
@@ -163,6 +211,11 @@ def main():
     with tempfile.TemporaryDirectory() as workspace:
         hashes.update(command_hashes(workspace))
     values = GUIDE / "values.tex"
+    library = next((REPOSITORY / "lib").glob("libtriangle_utils.*"), None)
+    if values.exists() and library and values.stat().st_mtime < library.stat().st_mtime:
+        sys.exit(
+            "values.tex is older than the library; run pixi run -e doc build-guide"
+        )
     if values.exists():
         hashes["values.tex"] = hashlib.sha256(values.read_bytes()).hexdigest()
     print(f"{len(hashes)} results hashed")
