@@ -10,6 +10,8 @@ platform, so a baseline is compared only on the machine that wrote it; run
 """
 
 import argparse
+import collections
+import collections.abc
 import dataclasses
 import hashlib
 import json
@@ -19,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +34,9 @@ GUIDE = REPOSITORY / "doc" / "UserGuide"
 PROGRAM = (
     REPOSITORY / "bin" / ("triangle-utils.exe" if os.name == "nt" else "triangle-utils")
 )
+# values that hold no result, left out quietly; others left out are counted
+QUIET = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type, Path)
+NOT_HASHED = collections.Counter()
 # the guide's scripts, and what each needs beyond the package
 SCRIPTS = {
     "valley.py": None,
@@ -65,11 +71,14 @@ def digest(value, seen):
             f.name: digest(getattr(value, f.name), seen)
             for f in dataclasses.fields(value)
         }
-    elif isinstance(value, dict):
+    elif isinstance(value, collections.abc.Mapping):
         parts = {repr(key): digest(item, seen) for key, item in value.items()}
-    elif isinstance(value, (list, tuple)):
+    elif isinstance(value, collections.abc.Sequence):
+        # such as a grid's Cells
         parts = {str(k): digest(item, seen) for k, item in enumerate(value)}
     else:
+        if not isinstance(value, QUIET):
+            NOT_HASHED[type(value).__name__] += 1
         return None
     text = json.dumps({key: part for key, part in parts.items() if part is not None})
     return hashlib.sha256(text.encode()).hexdigest()
@@ -98,6 +107,7 @@ def script_hashes(workspace):
         for name, need in SCRIPTS.items():
             if not available(need):
                 hashes[name] = f"skipped: no {need}"
+                print(f"skipped {name}: no {need}")
                 continue
             # as a module, as the tests and make_figures.py run them; the models'
             # results reach values.tex
@@ -125,8 +135,10 @@ def command_hashes(workspace):
         else:
             arguments = [str(PROGRAM), *words[1:]]
         result = subprocess.run(
-            arguments, capture_output=True, check=True, cwd=workspace, env=environment
+            arguments, capture_output=True, check=False, cwd=workspace, env=environment
         )
+        if result.returncode != 0:
+            sys.exit(f"{line} failed:\n{result.stderr.decode(errors='replace')}")
         hashes[f"$ {line}"] = hashlib.sha256(result.stdout).hexdigest()
     for path in sorted(Path(workspace).rglob("*")):
         if path.is_file():
@@ -154,6 +166,8 @@ def main():
     if values.exists():
         hashes["values.tex"] = hashlib.sha256(values.read_bytes()).hexdigest()
     print(f"{len(hashes)} results hashed")
+    for name, count in sorted(NOT_HASHED.items()):
+        print(f"not hashed: {count} {name}")
 
     if arguments.output:
         arguments.output.write_text(json.dumps(hashes, indent=1, sort_keys=True) + "\n")
