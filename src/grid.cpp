@@ -30,8 +30,9 @@ constexpr double STRAIGHT_FRACTION = 1e-9;
 // how far a hybrid or clipped grid's cells' area can round from the mesh's,
 // as a fraction of it
 constexpr double AREA_FRACTION = 1e-9;
-// the distance, as a fraction of an edge's length, within which a boundary
-// crossing is the circumcenter beside it
+// the distance, as a fraction of a clipped edge's length, within which a
+// circumcenter is on the edge's line, a crossing is on the edge, or a crossing
+// is the circumcenter beside it
 constexpr double CORNER_FRACTION = 1e-9;
 // the narrowest square of the vertices near segments, as a fraction of the
 // largest coordinate, and the most points along the segments
@@ -290,10 +291,7 @@ void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> &
     }
 }
 
-// The Voronoi cells of the vertices marked around, then a cell from each
-// triangle not all of whose vertices are.
-// Whether no two sides of a polygon cross or touch but at their shared
-// corners.
+// Whether no two sides of a polygon cross.
 bool simple(const std::vector<Point> & corners)
 {
     const std::size_t n = corners.size();
@@ -337,6 +335,7 @@ void clip_region(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
                             "; refine the mesh there with conforming Delaunay triangles"));
     };
     std::vector<int> stack = {start};
+    if (region[start] >= 0) refuse("meet the cells clipped at another edge");
     region[start] = index;
     std::vector<int> members;
     while (!stack.empty())
@@ -351,7 +350,7 @@ void clip_region(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
             const auto & n = mesh.triangles[next];
             // a triangle clipped at another edge keeps that edge
             if (region[next] >= 0 ||
-                beyond(circumcenter(v[n[0]], v[n[1]], v[n[2]])) <= STRAIGHT_FRACTION * length)
+                beyond(circumcenter(v[n[0]], v[n[1]], v[n[2]])) <= CORNER_FRACTION * length)
                 continue;
             region[next] = index;
             stack.push_back(next);
@@ -371,8 +370,7 @@ void clip_region(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
             const double px = p.x - a.x, py = p.y - a.y, qx = q.x - a.x, qy = q.y - a.y;
             const double across = 2.0 * (dx * (qx - px) + dy * (qy - py));
             const double along = (qx * qx + qy * qy - px * px - py * py) / across;
-            if (!std::isfinite(along) || along < -STRAIGHT_FRACTION ||
-                along > 1.0 + STRAIGHT_FRACTION)
+            if (!std::isfinite(along) || along < -CORNER_FRACTION || along > 1.0 + CORNER_FRACTION)
                 refuse("would reach past its ends");
             crossing[triangle][corner] = static_cast<int>(points.size());
             // a triangle not clipped shares the point; one clipped at another
@@ -389,6 +387,8 @@ void clip_region(const Mesh & mesh, const std::vector<std::array<int, 3>> & neig
     }
 }
 
+// The Voronoi cells of the vertices marked around, then a cell from each
+// triangle not all of whose vertices are.
 Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center,
               bool clip_boundary = false)
 {
