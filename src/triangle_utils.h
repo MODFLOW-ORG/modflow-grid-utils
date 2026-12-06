@@ -473,8 +473,10 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
    two points where the faces of the opposite vertex's cell cross the edge,
    so the cells end at the boundary, that vertex's cell has a face on it,
    and each face stays perpendicular to the line between its cells'
-   centers. Edges inside the mesh must still be Delaunay. *grid is NULL
-   after a failure. */
+   centers. A hole's boundary is clipped too. Edges inside the mesh must
+   still be Delaunay, and a triangle beside a clipped one so obtuse that a
+   face folds back across the boundary is an error. *grid is NULL after a
+   failure. */
 int triangle_utils_mesh_voronoi_clipped(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid);
 
 /* Centers for triangle_utils_mesh_triangle_grid(): each triangle's centroid,

@@ -460,6 +460,39 @@ TEST(Grid, ClippedCellsEndAtTheBoundaryWhereTrianglesAreObtuse)
     EXPECT_EQ(south, 2);
     EXPECT_EQ(north, 2);
 
+    // one obtuse triangle: the obtuse corner's cell reaches the long edge
+    Mesh single;
+    single.vertices = {{0.0, 0.0}, {10.0, 0.0}, {3.0, 1.0}};
+    single.triangles = {{0, 1, 2}};
+    const Grid one = voronoi_grid(single, true);
+    check_tiling(one, single);
+
+    // a crossing on the circumcenter beside it is one corner
+    Mesh coincident;
+    coincident.vertices = {{0.0, 0.0}, {30.0, 0.0}, {9.0, 3.0}, {5.0, 5.0}};
+    coincident.triangles = {{0, 1, 2}, {0, 2, 3}};
+    const Grid merged = voronoi_grid(coincident, true);
+    int at = 0;
+    for (const Point & corner : merged.vertices)
+        at += std::abs(corner.x - 5.0) <= TOLERANCE && std::abs(corner.y) <= TOLERANCE;
+    EXPECT_EQ(at, 1);
+    check_tiling(merged, coincident);
+
+    // a triangle beside the clipped one, obtuse past it, folds a face back
+    // across the boundary
+    Mesh folded;
+    folded.vertices = {{0.0, 0.0}, {10.0, 0.0}, {3.0, 1.0}, {1.0, 1.0}};
+    folded.triangles = {{0, 1, 2}, {0, 2, 3}};
+    try
+    {
+        voronoi_grid(folded, true);
+        ADD_FAILURE() << "a folded grid is not an error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("fold"), std::string::npos) << error.what();
+    }
+
     // a mesh with no such triangle is not changed
     const Mesh valley = valley_mesh();
     const Grid plain = voronoi_grid(valley);

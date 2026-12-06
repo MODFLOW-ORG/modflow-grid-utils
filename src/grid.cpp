@@ -27,9 +27,12 @@ constexpr double ANGLE_TOLERANCE = 1e-6;
 // the cross product of a boundary vertex's two edges, as a fraction of their
 // lengths' product, below which the boundary is straight there
 constexpr double STRAIGHT_FRACTION = 1e-9;
-// how far a hybrid grid's cells' area can round from the mesh's, as a
-// fraction of it
+// how far a hybrid or clipped grid's cells' area can round from the mesh's,
+// as a fraction of it
 constexpr double AREA_FRACTION = 1e-9;
+// the distance, as a fraction of an edge's length, within which a boundary
+// crossing is the circumcenter beside it
+constexpr double CORNER_FRACTION = 1e-9;
 // the narrowest square of the vertices near segments, as a fraction of the
 // largest coordinate, and the most points along the segments
 constexpr double SQUARE_FRACTION = 1e-12;
@@ -377,6 +380,25 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
         }
     }
     Merged merged(points.size());
+    // a crossing on the circumcenter of the triangle beside the clipped one
+    // is that corner
+    for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
+    {
+        const int cut = clipped[triangle];
+        if (cut < 0) continue;
+        const auto & t = mesh.triangles[triangle];
+        for (int end = 0; end < 2; end++)
+        {
+            const int neighbor = neighbors[triangle][(cut + 2 - end) % 3];
+            if (neighbor == NO_NEIGHBOR || clipped[neighbor] >= 0) continue;
+            const Point & p = points[crossing[triangle][end]];
+            const Point & o = points[neighbor];
+            const Point & a = v[t[(cut + 1 + end) % 3]];
+            const double length = std::hypot(a.x - v[t[cut]].x, a.y - v[t[cut]].y);
+            if (std::hypot(p.x - o.x, p.y - o.y) <= CORNER_FRACTION * length)
+                merged.join(neighbor, crossing[triangle][end]);
+        }
+    }
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
     {
         const auto & t = mesh.triangles[triangle];
@@ -599,6 +621,29 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
         grid.sources.push_back(static_cast<int>(triangle));
         grid.around_vertex.push_back(0);
         if (grid.attribute_count > 0) add_attributes(mesh, triangle, grid.attributes);
+    }
+    if (clip_boundary)
+    {
+        // a triangle beside a clipped one that is obtuse past it folds a
+        // face back across the boundary
+        double cells = 0.0;
+        for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        {
+            std::vector<Point> corners;
+            for (const int vertex : grid.cells[cell]) corners.push_back(grid.vertices[vertex]);
+            const double area = -0.5 * twice_area(corners);
+            if (area <= 0.0)
+                throw Error(message("the cell of vertex ", grid.sources[cell],
+                                    " folds across the boundary where it is clipped, since a "
+                                    "triangle beside a clipped one is too obtuse; refine the "
+                                    "mesh near it"));
+            cells += area;
+        }
+        const double mesh_area = total_area(mesh);
+        if (std::abs(cells - mesh_area) > AREA_FRACTION * mesh_area)
+            throw Error(message("the cells' area is ", cells, ", but the mesh's is ", mesh_area,
+                                ", so cells clipped at the boundary fold over; refine the mesh "
+                                "near the boundary"));
     }
     if (hybrid)
     {

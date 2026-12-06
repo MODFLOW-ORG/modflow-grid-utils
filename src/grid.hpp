@@ -38,8 +38,9 @@ enum class TriangleCenter
 
 // The Voronoi grid of a conforming Delaunay mesh: a cell around each
 // vertex, centered on it; a boundary vertex's cell is not convex where the
-// boundary turns inward. With clip_boundary, a corner beyond the outer
-// boundary is put on it. Throws Error if the mesh is not Delaunay.
+// boundary turns inward. With clip_boundary, a corner beyond the boundary is
+// put on it. Throws Error if the mesh is not Delaunay or a clipped face
+// folds back.
 Grid voronoi_grid(const Mesh & mesh, bool clip_boundary = false);
 
 // A grid whose cells are the mesh's triangles.

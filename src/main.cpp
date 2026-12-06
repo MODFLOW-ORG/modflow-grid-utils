@@ -233,7 +233,8 @@ Options:
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
   -B, --clip-boundary     for a Voronoi grid, put the cells' corners that
-                          are beyond the outer boundary, where a triangle
+                          are beyond the boundary, a hole's included,
+                          where a triangle
                           there is obtuse, on it
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
@@ -339,7 +340,8 @@ Options:
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
   -B, --clip-boundary     for a Voronoi grid, put the cells' corners that
-                          are beyond the outer boundary, where a triangle
+                          are beyond the boundary, a hole's included,
+                          where a triangle
                           there is obtuse, on it
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in

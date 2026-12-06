@@ -997,8 +997,8 @@ def _grid(mesh, build):
 
 def voronoi(mesh, clip_boundary=False):
     """The Voronoi grid of a conforming Delaunay mesh: a cell around each
-    vertex, centered on it; with clip_boundary, a corner beyond the outer
-    boundary, where a triangle there is obtuse, is put on it."""
+    vertex, centered on it; with clip_boundary, a corner beyond the boundary,
+    a hole's included, where a triangle there is obtuse, is put on it."""
     api = _api()
     return _grid(
         mesh,
