@@ -200,14 +200,14 @@ edge, and is not convex where the boundary turns inward. A cell on a segment
 inside the mesh, such as a lake's shore, spans both sides and takes the
 attributes of the side with most of its area. A triangle grid has the
 triangles as its cells. A hybrid grid has the Voronoi cells of the vertices
-of the segments in <base>.poly with a marker given by -V, and of those within
--d of them, the triangles centered on their centroids as cells elsewhere,
-and between them a cell of each triangle with some of those vertices, the
-part their cells leave; the Voronoi cells grow past obtuse triangles, and
-the connections of the cells between need ghost nodes (-n). Each cell's
-vertex or triangle, numbered as in <base>.node or <base>.ele, and its
-attributes are written to <output>.cells, with, for a hybrid grid, 1 before a
-vertex and 0 before a triangle.
+of the segments in <base>.poly with a marker given by -V (an error if none
+has one), and of those within -d of them, the triangles centered on their
+centroids as cells elsewhere, and between them a cell of each triangle with
+some of those vertices, the part their cells leave; the Voronoi cells grow
+past obtuse triangles, and the connections of the cells between need ghost
+nodes (-n). Each cell's vertex or triangle, numbered as in <base>.node or
+<base>.ele, and its attributes are written to <output>.cells, with, for a
+hybrid grid, 1 before a vertex and 0 before a triangle.
 
 The top and each bottom is a number, or a file of numbers separated by white
 space, with # comments: one for each cell, or one for each vertex of the
@@ -277,7 +277,7 @@ grid is the Voronoi grid of its
 own mesh, such as the mesh refined near a well, Voronoi over Voronoi: a node
 connects to the cells above and below whose polygons share area with it,
 through that area, and a bottom file of one value for each vertex is of
-that layer's mesh; <base> names the output. With -n, the
+that layer's mesh; <base> only names the output and is not read. With -n, the
 ghost nodes include one for each vertical connection between cells whose
 centers are apart, in the larger cell above or below the smaller one's
 center, or the other way where the larger cannot interpolate it.
@@ -581,6 +581,16 @@ public:
         return static_cast<int>(result);
     }
 
+    // A segment marker, which may be negative.
+    int marker()
+    {
+        const double result = number();
+        if (result != std::floor(result) || std::abs(result) > INT_MAX)
+            throw UsageError(triangle_utils::message(m_command, ": ", m_option,
+                                                     " needs a whole number, not ", result));
+        return static_cast<int>(result);
+    }
+
     [[noreturn]] void unknown() const
     {
         throw UsageError(triangle_utils::message(m_command, ": unknown option ", m_option));
@@ -610,9 +620,15 @@ std::string next_base(const std::string & base)
 // Throw UsageError if writing to output would replace base's files.
 void check_output(const std::string & command, const std::string & output, const std::string & base)
 {
-    if (std::filesystem::absolute(output).lexically_normal() ==
-        std::filesystem::absolute(base).lexically_normal())
-        throw UsageError(command + ": the output would replace the input; give another -o");
+    bool same = std::filesystem::absolute(output).lexically_normal() ==
+                std::filesystem::absolute(base).lexically_normal();
+    // the same file under another name, by case or a link
+    for (const char * extension : {".node", ".ele", ".poly"})
+    {
+        std::error_code ignored;
+        same = same || std::filesystem::equivalent(output + extension, base + extension, ignored);
+    }
+    if (same) throw UsageError(command + ": the output would replace the input; give another -o");
 }
 
 std::ifstream open_input(const std::string & name)
@@ -627,6 +643,13 @@ std::ofstream open_output(const std::string & name)
     std::ofstream file(name);
     if (!file) throw triangle_utils::Error(triangle_utils::message("cannot create ", name));
     return file;
+}
+
+// Close the file, and throw Error if any of it could not be written.
+void close_output(std::ofstream & file, const std::string & what)
+{
+    file.close();
+    if (!file) throw triangle_utils::Error(what + " could not be written");
 }
 
 struct GeometryFree
@@ -990,7 +1013,7 @@ struct GridOptions
         if (options.is("-g", "--grid"))
             name = options.value();
         else if (options.is("-V", "--voronoi-marker"))
-            markers.push_back(options.integer());
+            markers.push_back(options.marker());
         else if (options.is("-d", "--voronoi-distance"))
             distance = options.number();
         else
@@ -1037,6 +1060,14 @@ GridHandle build_grid(const TriangleUtilsMesh * mesh, const GridOptions & option
         std::vector<int> features;
         for (int vertex = 0; vertex < vertex_count; vertex++)
             if (is_feature[vertex]) features.push_back(vertex);
+        if (features.empty())
+        {
+            std::ostringstream markers;
+            for (std::size_t k = 0; k < options.markers.size(); k++)
+                markers << (k == 0 ? "" : ", ") << options.markers[k];
+            throw triangle_utils::Error(triangle_utils::message(
+                "no segment of the mesh has marker ", markers.str(), " for the hybrid grid"));
+        }
         check_status(triangle_utils_mesh_hybrid_grid(mesh, static_cast<int>(features.size()),
                                                      features.data(), TRIANGLE_UTILS_CENTROID,
                                                      &built));
@@ -1124,7 +1155,7 @@ void write_cells(const std::string & output_base, const std::string & grid_name,
             file << " " << data.attributes[cell * data.attribute_count + attribute];
         file << "\n";
     }
-    if (!file) throw triangle_utils::Error("the cells file could not be written");
+    close_output(file, "the cells file");
 }
 
 // The numbers of a file, separated by white space, with # comments.
@@ -1154,15 +1185,12 @@ std::vector<double> read_numbers(const std::string & name)
     return numbers;
 }
 
-// The text as a number, if it is one; throws Error if it is not finite.
+// The text as a number, if it is a finite one; otherwise it is a name.
 bool parse_number(const std::string & text, double & value)
 {
     char * end = nullptr;
     value = std::strtod(text.c_str(), &end);
-    if (text.empty() || end != text.c_str() + text.size()) return false;
-    if (!std::isfinite(value))
-        throw triangle_utils::Error(triangle_utils::message(text, " is not a finite number"));
-    return true;
+    return !text.empty() && end == text.c_str() + text.size() && std::isfinite(value);
 }
 
 // The layers as the options give them: the top, and each layer's bottom and
@@ -1342,7 +1370,7 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
         triangle_utils::write_gnc(text, gnc);
     std::ofstream file = open_output(name);
     file << text.str();
-    if (!file) throw triangle_utils::Error("the GNC file could not be written");
+    close_output(file, "the GNC file");
     std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
 }
 
@@ -1442,7 +1470,7 @@ int disv_command(const std::vector<std::string> & arguments)
     triangle_utils::write_disv(text, disv);
     std::ofstream disv_file = open_output(output_base + ".disv");
     disv_file << text.str();
-    if (!disv_file) throw triangle_utils::Error("the DISV file could not be written");
+    close_output(disv_file, "the DISV file");
     write_cells(output_base, grid_options.name, data, vertices.first_number);
 
     std::cout << output_base << ".disv: " << cell_count << " cells and "
@@ -1500,7 +1528,6 @@ int quality_command(const std::vector<std::string> & arguments)
     if (bases.size() != 1) throw UsageError("quality: give one <base>");
     grid_options.check("quality");
     const std::string & base = bases[0];
-    if (!output_base.empty()) check_output("quality", output_base, base);
 
     triangle_utils::VertexFile vertices;
     const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
@@ -1569,6 +1596,7 @@ int quality_command(const std::vector<std::string> & arguments)
             file << cell + 1 << " " << smallest_angles[cell] << " " << areas[cell] << " " << ratio
                  << " " << angle << " " << offset << "\n";
         }
+        close_output(file, "the quality file");
     }
     return EXIT_OK;
 }
@@ -1695,7 +1723,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         triangle_utils::write_usg_disu(text, disu);
     std::ofstream disu_file = open_output(output_base + ".disu");
     disu_file << text.str();
-    if (!disu_file) throw triangle_utils::Error("the DISU file could not be written");
+    close_output(disu_file, "the DISU file");
 
     // each node's layer, its cell in the layer's grid, and the grid's cell
     // that holds it, numbered from 1
@@ -1717,7 +1745,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         if (!voronoi) nodes_file << " " << base_cells[cell] + 1;
         nodes_file << "\n";
     }
-    if (!nodes_file) throw triangle_utils::Error("the nodes file could not be written");
+    close_output(nodes_file, "the nodes file");
     std::cout << output_base << ".disu: " << node_count << " nodes and " << connection_count
               << " connections in " << layer_count << (layer_count == 1 ? " layer" : " layers")
               << " of ";
@@ -1776,7 +1804,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         triangle_utils::write_gnc(gnc_text, gnc);
     std::ofstream gnc_file = open_output(name);
     gnc_file << gnc_text.str();
-    if (!gnc_file) throw triangle_utils::Error("the GNC file could not be written");
+    close_output(gnc_file, "the GNC file");
     std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
 }
 
@@ -1852,10 +1880,8 @@ int disu_command(const std::vector<std::string> & arguments)
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;
 
-    triangle_utils::VertexFile vertices;
-    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
-    const GridHandle grid = build_grid(mesh.get(), grid_options);
-    if (!split.empty() || !layer_mesh_bases.empty())
+    // with -L, <base> only names the output
+    if (!layer_mesh_bases.empty())
     {
         std::vector<MeshHandle> layer_meshes;
         for (const std::string & layer_base : layer_mesh_bases)
@@ -1863,8 +1889,17 @@ int disu_command(const std::vector<std::string> & arguments)
             triangle_utils::VertexFile layer_vertices;
             layer_meshes.push_back(read_mesh(layer_base, layer_vertices, false));
         }
-        write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split,
-                               layer_meshes, format, ghost_nodes, geojson, vtk);
+        write_layer_grids_disu(output_base, nullptr, nullptr, layer_options, split, layer_meshes,
+                               format, ghost_nodes, geojson, vtk);
+        return EXIT_OK;
+    }
+    triangle_utils::VertexFile vertices;
+    const MeshHandle mesh = read_mesh(base, vertices, grid_options.hybrid());
+    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    if (!split.empty())
+    {
+        write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split, {},
+                               format, ghost_nodes, geojson, vtk);
         return EXIT_OK;
     }
     GridData data = grid_data(grid.get());
@@ -1903,7 +1938,7 @@ int disu_command(const std::vector<std::string> & arguments)
         triangle_utils::write_usg_disu(text, disu);
     std::ofstream disu_file = open_output(output_base + ".disu");
     disu_file << text.str();
-    if (!disu_file) throw triangle_utils::Error("the DISU file could not be written");
+    close_output(disu_file, "the DISU file");
     write_cells(output_base, grid_options.name, data, vertices.first_number);
 
     // each node's layer and cell, numbered from 1
@@ -1912,7 +1947,7 @@ int disu_command(const std::vector<std::string> & arguments)
     for (std::size_t node = 0; node < nodes; node++)
         nodes_file << node + 1 << " " << disu.node_cells[node] / cell_count + 1 << " "
                    << disu.node_cells[node] % cell_count + 1 << "\n";
-    if (!nodes_file) throw triangle_utils::Error("the nodes file could not be written");
+    close_output(nodes_file, "the nodes file");
 
     std::cout << output_base << ".disu: " << node_count << " nodes and " << connection_count
               << " connections in " << disu.layer_count
@@ -2137,7 +2172,7 @@ int cells_command(const std::vector<std::string> & arguments)
             points_name = options.value();
         else if (options.is("-m", "--marker"))
         {
-            marker = options.integer();
+            marker = options.marker();
             has_marker = true;
         }
         else if (options.is_flag("-s", "--both-sides"))

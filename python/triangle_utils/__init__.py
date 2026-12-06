@@ -260,9 +260,23 @@ def _integers(values, name):
 
 def _int(value, name):
     """A whole number for an int argument; ValueError if it does not fit."""
-    if int(value) != value or not INT_MIN <= value <= INT_MAX:
+    try:
+        whole = int(value)
+    except (OverflowError, ValueError):
+        whole = None
+    if whole is None or whole != value or not INT_MIN <= whole <= INT_MAX:
         raise ValueError(f"{name} must be a whole number from {INT_MIN} to {INT_MAX}")
-    return int(value)
+    return whole
+
+
+def _float(value, name):
+    """A float for a double argument; ValueError if it is not a number."""
+    if isinstance(value, (str, bytes)):
+        raise ValueError(f"{name} must be a number, not {value!r}")
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{name} must be a number, not {value!r}") from None
 
 
 def _rows(values, columns, name, dtype):
@@ -373,7 +387,7 @@ class _GeometryHandle:
         return self
 
 
-@dataclass
+@dataclass(eq=False)
 class Geometry:
     """What to mesh; each method adds a feature, with points as (x, y) rows."""
 
@@ -424,12 +438,21 @@ class Geometry:
 
     def add_hole(self, x, y):
         """Add a point inside a hole bounded by the polygons."""
-        self._features.append(("geometry_add_hole", None, x, y))
+        self._features.append(
+            ("geometry_add_hole", None, _float(x, "x"), _float(y, "y"))
+        )
 
     def add_region(self, x, y, attribute=0.0, area_limit=0.0):
         """Add a region by a point inside it, up to the segments around it."""
         self._features.append(
-            ("geometry_add_region", None, x, y, attribute, area_limit)
+            (
+                "geometry_add_region",
+                None,
+                _float(x, "x"),
+                _float(y, "y"),
+                _float(attribute, "attribute"),
+                _float(area_limit, "area_limit"),
+            )
         )
 
     def add_points(self, points):
@@ -445,12 +468,12 @@ class Geometry:
             (
                 "geometry_add_ring",
                 None,
-                x,
-                y,
-                radius,
+                _float(x, "x"),
+                _float(y, "y"),
+                _float(radius, "radius"),
                 _int(point_count, "point_count"),
-                attribute,
-                area_limit,
+                _float(attribute, "attribute"),
+                _float(area_limit, "area_limit"),
                 _int(marker, "marker"),
             )
         )
@@ -1076,24 +1099,30 @@ def _grid_handle(grid, with_attributes=False):
             ctypes.byref(handle),
         )
     )
-    around = getattr(grid, "around_vertex", None)
-    if around is not None and len(around):
-        around, around_pointer = _ints(around)
-        status = _api().triangle_utils_grid_set_around_vertex(
-            handle, len(around), around_pointer
-        )
-        if status != OK:
-            _api().triangle_utils_grid_free(handle)
-            _check(status)
-    attributes = getattr(grid, "attributes", None) if with_attributes else None
-    if attributes is not None and np.ndim(attributes) == 2 and np.shape(attributes)[1]:
-        values, value_pointer = _doubles(attributes)
-        status = _api().triangle_utils_grid_set_attributes(
-            handle, values.shape[1], values.size, value_pointer
-        )
-        if status != OK:
-            _api().triangle_utils_grid_free(handle)
-            _check(status)
+    try:
+        around = getattr(grid, "around_vertex", None)
+        if around is not None and len(around):
+            around, around_pointer = _ints(around)
+            _check(
+                _api().triangle_utils_grid_set_around_vertex(
+                    handle, len(around), around_pointer
+                )
+            )
+        attributes = getattr(grid, "attributes", None) if with_attributes else None
+        if (
+            attributes is not None
+            and np.ndim(attributes) == 2
+            and np.shape(attributes)[1]
+        ):
+            values, value_pointer = _doubles(attributes)
+            _check(
+                _api().triangle_utils_grid_set_attributes(
+                    handle, values.shape[1], values.size, value_pointer
+                )
+            )
+    except BaseException:
+        _api().triangle_utils_grid_free(handle)
+        raise
     return handle
 
 
@@ -2396,8 +2425,10 @@ def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness):
     if idomain is not None:
         _domain, domain_pointer = _ints(np.concatenate(idomain))
     api = _api()
-    grid_handles = [_grid_handle(grid) for grid in grids]
+    grid_handles = []
     try:
+        for grid in grids:
+            grid_handles.append(_grid_handle(grid))
         handles = (GRID_POINTER * len(grids))(*grid_handles)
         handle = LAYER_GRIDS_POINTER()
         _check(
