@@ -1174,7 +1174,8 @@ int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double 
         });
 }
 
-int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid)
+int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, int flags,
+                                TriangleUtilsGrid ** grid)
 {
     return call(
         [&]
@@ -1182,22 +1183,12 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
             check_pointer(grid, "grid");
             *grid = nullptr;
             check_pointer(mesh, "mesh");
+            if (flags != 0 && flags != TRIANGLE_UTILS_CLIP_BOUNDARY)
+                throw ArgumentError(triangle_utils::message(
+                    "the Voronoi flags are ", flags, ", but they must be 0 or ",
+                    TRIANGLE_UTILS_CLIP_BOUNDARY, " (clip at the boundary)"));
             auto result = std::make_unique<TriangleUtilsGrid>();
-            result->grid = triangle_utils::voronoi_grid(mesh->mesh);
-            *grid = result.release();
-        });
-}
-
-int triangle_utils_mesh_voronoi_clipped(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid)
-{
-    return call(
-        [&]
-        {
-            check_pointer(grid, "grid");
-            *grid = nullptr;
-            check_pointer(mesh, "mesh");
-            auto result = std::make_unique<TriangleUtilsGrid>();
-            result->grid = triangle_utils::voronoi_grid(mesh->mesh, true);
+            result->grid = triangle_utils::voronoi_grid(mesh->mesh, flags != 0);
             *grid = result.release();
         });
 }

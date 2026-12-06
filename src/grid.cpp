@@ -292,6 +292,103 @@ void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> &
 
 // The Voronoi cells of the vertices marked around, then a cell from each
 // triangle not all of whose vertices are.
+// Whether no two sides of a polygon cross or touch but at their shared
+// corners.
+bool simple(const std::vector<Point> & corners)
+{
+    const std::size_t n = corners.size();
+    auto side = [](const Point & a, const Point & b, const Point & c)
+    { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+    for (std::size_t i = 0; i < n; i++)
+        for (std::size_t j = i + 2; j < n; j++)
+        {
+            if (i == 0 && j == n - 1) continue;
+            const Point &a = corners[i], &b = corners[(i + 1) % n];
+            const Point &c = corners[j], &d = corners[(j + 1) % n];
+            const double d1 = side(a, b, c), d2 = side(a, b, d);
+            const double d3 = side(c, d, a), d4 = side(c, d, b);
+            if (((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) &&
+                ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)))
+                return false;
+        }
+    return true;
+}
+
+// Clip the grid at a triangle's boundary edge: mark the triangles from it,
+// across their edges, whose circumcenters are beyond the edge, and add the
+// points where the faces leaving them cross it. Throws Error where the faces
+// would not end on the edge.
+void clip_region(const Mesh & mesh, const std::vector<std::array<int, 3>> & neighbors, int start,
+                 int side, int index, std::vector<Point> & points, std::vector<int> & region,
+                 std::vector<std::array<int, 3>> & crossing)
+{
+    const auto & v = mesh.vertices;
+    const auto & s = mesh.triangles[start];
+    const Point & a = v[s[(side + 1) % 3]];
+    const Point & b = v[s[(side + 2) % 3]];
+    const double dx = b.x - a.x, dy = b.y - a.y;
+    const double length = std::hypot(dx, dy);
+    // the distance of a point beyond the edge's line, outward
+    auto beyond = [&](const Point & p) { return (dx * (p.y - a.y) - dy * (p.x - a.x)) / -length; };
+    auto refuse = [&](const char * why)
+    {
+        throw Error(message("the cells clipped at the boundary edge from vertex ",
+                            s[(side + 1) % 3], " to vertex ", s[(side + 2) % 3], " ", why,
+                            "; refine the mesh there with conforming Delaunay triangles"));
+    };
+    std::vector<int> stack = {start};
+    region[start] = index;
+    std::vector<int> members;
+    while (!stack.empty())
+    {
+        const int triangle = stack.back();
+        stack.pop_back();
+        members.push_back(triangle);
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const int next = neighbors[triangle][corner];
+            if (next == NO_NEIGHBOR || region[next] == index) continue;
+            const auto & n = mesh.triangles[next];
+            // a triangle clipped at another edge keeps that edge
+            if (region[next] >= 0 ||
+                beyond(circumcenter(v[n[0]], v[n[1]], v[n[2]])) <= STRAIGHT_FRACTION * length)
+                continue;
+            region[next] = index;
+            stack.push_back(next);
+        }
+    }
+    for (const int triangle : members)
+    {
+        const auto & t = mesh.triangles[triangle];
+        for (int corner = 0; corner < 3; corner++)
+        {
+            const int next = neighbors[triangle][corner];
+            if (next == NO_NEIGHBOR ? triangle == start && corner == side : region[next] == index)
+                continue;
+            // where the bisector of the edge's ends crosses the clipped edge
+            const Point & p = v[t[(corner + 1) % 3]];
+            const Point & q = v[t[(corner + 2) % 3]];
+            const double px = p.x - a.x, py = p.y - a.y, qx = q.x - a.x, qy = q.y - a.y;
+            const double across = 2.0 * (dx * (qx - px) + dy * (qy - py));
+            const double along = (qx * qx + qy * qy - px * px - py * py) / across;
+            if (!std::isfinite(along) || along < -STRAIGHT_FRACTION ||
+                along > 1.0 + STRAIGHT_FRACTION)
+                refuse("would reach past its ends");
+            crossing[triangle][corner] = static_cast<int>(points.size());
+            // a triangle not clipped shares the point; one clipped at another
+            // edge has its own there
+            if (next != NO_NEIGHBOR && region[next] < 0)
+            {
+                const auto & n = mesh.triangles[next];
+                int back = 0;
+                while (n[back] == t[(corner + 1) % 3] || n[back] == t[(corner + 2) % 3]) back++;
+                crossing[next][back] = crossing[triangle][corner];
+            }
+            points.push_back({a.x + along * dx, a.y + along * dy});
+        }
+    }
+}
+
 Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center,
               bool clip_boundary = false)
 {
@@ -321,33 +418,21 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
                 points.push_back(midpoint(v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]));
             }
     }
-    // a triangle whose circumcenter is beyond its boundary edge: the corner
-    // opposite the edge, and the points on the edge where the faces of that
-    // corner's cell with the edge's ends' cells cross it, or -1
-    std::vector<int> clipped(triangle_count, -1);
-    std::vector<std::array<int, 2>> crossing(triangle_count, {-1, -1});
+    // each boundary edge clipped, and the triangles whose circumcenters are
+    // beyond it; a face from such a triangle to one that is not ends where it
+    // crosses the edge
+    std::vector<int> region(triangle_count, -1);
+    std::vector<std::array<int, 3>> crossing(triangle_count, {-1, -1, -1});
+    std::vector<std::pair<int, int>> clipped_edges;
     for (std::size_t triangle = 0; triangle < triangle_count && clip_boundary; triangle++)
-    {
-        const auto & t = mesh.triangles[triangle];
         for (int corner = 0; corner < 3; corner++)
-        {
-            if (neighbors[triangle][corner] != NO_NEIGHBOR ||
-                sums[triangle][corner] <= 180.0 + ANGLE_TOLERANCE)
-                continue;
-            clipped[triangle] = corner;
-            const Point & c = v[t[corner]];
-            for (int end = 0; end < 2; end++)
+            if (neighbors[triangle][corner] == NO_NEIGHBOR &&
+                sums[triangle][corner] > 180.0 + ANGLE_TOLERANCE)
             {
-                const Point & a = v[t[(corner + 1 + end) % 3]];
-                const Point & b = v[t[(corner + 2 - end) % 3]];
-                // where the bisector of a and c crosses the edge from a to b
-                const double ax = b.x - a.x, ay = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-                const double s = (cx * cx + cy * cy) / (2.0 * (cx * ax + cy * ay));
-                crossing[triangle][end] = static_cast<int>(points.size());
-                points.push_back({a.x + s * ax, a.y + s * ay});
+                clip_region(mesh, neighbors, static_cast<int>(triangle), corner,
+                            static_cast<int>(clipped_edges.size()), points, region, crossing);
+                clipped_edges.push_back({static_cast<int>(triangle), corner});
             }
-        }
-    }
     auto middle_point = edge_point;
     std::vector<int> vertex_point;
     if (hybrid)
@@ -380,32 +465,29 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
         }
     }
     Merged merged(points.size());
-    // a crossing on the circumcenter of the triangle beside the clipped one
-    // is that corner
+    // a crossing on the circumcenter beside it is that corner
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
-    {
-        const int cut = clipped[triangle];
-        if (cut < 0) continue;
-        const auto & t = mesh.triangles[triangle];
-        for (int end = 0; end < 2; end++)
+        for (int corner = 0; corner < 3; corner++)
         {
-            const int neighbor = neighbors[triangle][(cut + 2 - end) % 3];
-            if (neighbor == NO_NEIGHBOR || clipped[neighbor] >= 0) continue;
-            const Point & p = points[crossing[triangle][end]];
+            const int neighbor = neighbors[triangle][corner];
+            if (region[triangle] < 0 || neighbor == NO_NEIGHBOR || region[neighbor] >= 0) continue;
+            const auto & t = mesh.triangles[triangle];
+            const Point & p = points[crossing[triangle][corner]];
             const Point & o = points[neighbor];
-            const Point & a = v[t[(cut + 1 + end) % 3]];
-            const double length = std::hypot(a.x - v[t[cut]].x, a.y - v[t[cut]].y);
-            if (std::hypot(p.x - o.x, p.y - o.y) <= CORNER_FRACTION * length)
-                merged.join(neighbor, crossing[triangle][end]);
+            const Point &a = v[t[(corner + 1) % 3]], &b = v[t[(corner + 2) % 3]];
+            if (std::hypot(p.x - o.x, p.y - o.y) <=
+                CORNER_FRACTION * std::hypot(b.x - a.x, b.y - a.y))
+                merged.join(neighbor, crossing[triangle][corner]);
         }
-    }
     for (std::size_t triangle = 0; triangle < triangle_count; triangle++)
     {
         const auto & t = mesh.triangles[triangle];
         for (int corner = 0; corner < 3; corner++)
         {
             const int neighbor = neighbors[triangle][corner];
-            if (sums[triangle][corner] >= 180.0 - ANGLE_TOLERANCE && clipped[triangle] != corner)
+            // a clipped triangle's circumcenter is not a corner
+            if (sums[triangle][corner] >= 180.0 - ANGLE_TOLERANCE && region[triangle] < 0 &&
+                (neighbor == NO_NEIGHBOR || region[neighbor] < 0))
                 merged.join(static_cast<int>(triangle),
                             neighbor == NO_NEIGHBOR ? edge_point[triangle][corner] : neighbor);
             // a right triangle's circumcenter is the midpoint of its edge
@@ -477,17 +559,8 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
             const auto & t = mesh.triangles[triangle];
             // a triangle with no other marked vertex is cut across its
             // corner, between its edges' midpoints, so each face is straight
-            const int cut = clipped[triangle];
-            if (cut == corner)
-            {
-                ring.push_back(crossing[triangle][0]);
-                ring.push_back(crossing[triangle][1]);
-            }
-            else if (cut >= 0)
-                // the end of the boundary edge after the cut corner, or before it
-                ring.push_back(crossing[triangle][(cut + 1) % 3 == corner ? 0 : 1]);
-            else if (around[t[0]] + around[t[1]] + around[t[2]] > 1)
-                ring.push_back(triangle);
+            const bool cut = region[triangle] >= 0;
+            if (!cut && around[t[0]] + around[t[1]] + around[t[2]] > 1) ring.push_back(triangle);
             visited++;
             if (grid.attribute_count > 0)
             {
@@ -495,16 +568,10 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
                 // when the circumcenter is outside it, so the parts sum
                 const Point after = midpoint(v[here], v[t[(corner + 1) % 3]]);
                 const Point before = midpoint(v[here], v[t[(corner + 2) % 3]]);
-                double part = 0.0;
-                if (cut == corner)
-                    part = twice_area({v[here], after, points[crossing[triangle][0]],
-                                       points[crossing[triangle][1]], before});
-                else if (cut >= 0 && (cut + 1) % 3 == corner)
-                    part = twice_area({v[here], points[crossing[triangle][0]], before});
-                else if (cut >= 0)
-                    part = twice_area({v[here], after, points[crossing[triangle][1]]});
-                else
-                    part = twice_area({v[here], after, points[triangle], before});
+                // a clipped triangle's part is taken as its corner, which is
+                // close enough to weigh the sides
+                const double part = cut ? twice_area({v[here], after, before})
+                                        : twice_area({v[here], after, points[triangle], before});
                 auto same = std::find_if(
                     sides.begin(), sides.end(),
                     [&](const auto & side)
@@ -521,6 +588,19 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
                     same->second += part;
             }
             const int next = neighbors[triangle][(corner + 1) % 3];
+            // the face to the next vertex ends on the boundary, or runs from
+            // one clipped edge to another
+            if (next != NO_NEIGHBOR && region[triangle] != region[next])
+            {
+                ring.push_back(crossing[triangle][(corner + 1) % 3]);
+                if (cut && region[next] >= 0)
+                {
+                    const auto & n = mesh.triangles[next];
+                    int back = 0;
+                    while (n[back] == here || n[back] == t[(corner + 2) % 3]) back++;
+                    ring.push_back(crossing[next][back]);
+                }
+            }
             // the cell beside it across this edge is not a Voronoi cell, so
             // the edge's midpoint is a corner of both
             if (next != NO_NEIGHBOR && !around[t[(corner + 2) % 3]])
@@ -539,12 +619,16 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
         {
             // a clipped triangle's crossing is the cell's corner on the
             // boundary in place of the edge's midpoint
-            const bool first_cut = clipped[first] == (first_corner + 2) % 3;
-            const bool last_cut = clipped[triangle] == (corner + 1) % 3;
-            const int first_edge = edge_point[first][(first_corner + 2) % 3];
-            const int last_edge = edge_point[triangle][(corner + 1) % 3];
-            const Point first_middle = points[first_cut ? crossing[first][0] : first_edge];
-            const Point last_middle = points[last_cut ? crossing[triangle][1] : last_edge];
+            const int first_side = (first_corner + 2) % 3, last_side = (corner + 1) % 3;
+            const int first_edge = edge_point[first][first_side];
+            const int last_edge = edge_point[triangle][last_side];
+            // a clipped triangle's own clipped edge has no corner on it but
+            // the crossings, and its other boundary edge's face ends on the
+            // clipped edge
+            auto is_clipped = [&](int t, int side)
+            { return region[t] >= 0 && clipped_edges[region[t]] == std::pair<int, int>{t, side}; };
+            const Point first_middle = points[first_edge];
+            const Point last_middle = points[last_edge];
             // the vertex is a corner of its cell only where the boundary
             // turns
             const double ux = first_middle.x - v[here].x, uy = first_middle.y - v[here].y;
@@ -555,9 +639,13 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
                 cell.push_back(static_cast<int>(grid.vertices.size()));
                 grid.vertices.push_back(v[here]);
             }
-            if (!first_cut) cell.push_back(vertex_of_point(first_edge));
+            if (!is_clipped(first, first_side)) cell.push_back(vertex_of_point(first_edge));
+            if (region[first] >= 0 && !is_clipped(first, first_side))
+                cell.push_back(vertex_of_point(crossing[first][first_side]));
             for (const int part : ring) cell.push_back(vertex_of_point(part));
-            if (!last_cut) cell.push_back(vertex_of_point(last_edge));
+            if (region[triangle] >= 0 && !is_clipped(triangle, last_side))
+                cell.push_back(vertex_of_point(crossing[triangle][last_side]));
+            if (!is_clipped(triangle, last_side)) cell.push_back(vertex_of_point(last_edge));
         }
         else
         {
@@ -624,19 +712,18 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
     }
     if (clip_boundary)
     {
-        // a triangle beside a clipped one that is obtuse past it folds a
-        // face back across the boundary
+        // the clipped cells are simple and cover the mesh once
         double cells = 0.0;
         for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         {
             std::vector<Point> corners;
             for (const int vertex : grid.cells[cell]) corners.push_back(grid.vertices[vertex]);
             const double area = -0.5 * twice_area(corners);
-            if (area <= 0.0)
+            if (area <= 0.0 || !simple(corners))
                 throw Error(message("the cell of vertex ", grid.sources[cell],
-                                    " folds across the boundary where it is clipped, since a "
-                                    "triangle beside a clipped one is too obtuse; refine the "
-                                    "mesh near it"));
+                                    " crosses itself where it is clipped at the boundary; "
+                                    "refine the mesh there with conforming Delaunay "
+                                    "triangles"));
             cells += area;
         }
         const double mesh_area = total_area(mesh);

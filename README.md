@@ -170,16 +170,17 @@ two cells' centers is perpendicular to their shared face; a cell on the
 boundary is centered on its edge, and is not convex where the boundary turns
 inward; a cell on a segment inside the mesh, such as a lake's shore, spans both
 sides and takes the attributes of the side with most of its area.
-`triangle_utils_mesh_voronoi_clipped()` (`voronoi(mesh, clip_boundary=True)`
-in Python, `-B` for `disv` and `disu`) also takes a mesh whose triangles on
-the boundary, a hole's included, have an angle over 90 degrees opposite it:
-such a
-triangle's circumcenter is replaced by the points where the faces of its
-inner vertex's cell cross the boundary, so the cells end there, the faces
-stay perpendicular to the lines between centers, and the boundary's cells
-stay centered on it; edges inside the mesh must still be Delaunay, and a
-triangle beside a clipped one so obtuse that a face folds back across the
-boundary is an error.
+With `TRIANGLE_UTILS_CLIP_BOUNDARY` (`voronoi(mesh, clip_boundary=True)` in
+Python, `-B` for `disv` and `disu`), a triangle on the boundary, a hole's
+included, may have an angle over 90 degrees opposite it: the circumcenters
+beyond that edge, of the triangle and of any beside it, are replaced by the
+points where the faces leaving them cross the edge, so the cells end at the
+boundary, every face stays perpendicular to the line between its cells'
+centers, and the boundary's cells stay centered on it. The cell of a vertex
+inside then has a face on the boundary, and the boundary cells beside it no
+longer share a face; edges inside the mesh must still be Delaunay.
+Refining with conforming Delaunay triangles instead adds points on the
+boundary until no cell needs clipping.
 `triangle_utils_mesh_triangle_grid()` makes the triangles the cells, centered
 on their centroids or circumcenters. `triangle_utils_mesh_hybrid_grid()`
 keeps Voronoi cells only for the vertices given, such as those
@@ -398,8 +399,8 @@ with 0 on success, 1 on an error, and 2 on a usage error.
 
 `disv` writes the Voronoi grid of the mesh in `<base>.node` and `.ele`, which
 must be conforming Delaunay (`-D`), or, with `-B`, may have triangles on the
-boundary that are obtuse opposite it, whose cells are clipped there, or
-its triangles (`-g centroid` or
+boundary that are obtuse opposite it, whose cells are clipped there, or its
+triangles (`-g centroid` or
 `-g circumcenter`), or a hybrid grid (`-g hybrid`, with Voronoi cells for the
 vertices of the segments of `<base>.poly` with each marker `-V`, and those
 within `-d` of them; an error if no segment has a marker `-V`), with its

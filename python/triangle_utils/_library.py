@@ -71,6 +71,8 @@ DOUBLE_ARRAY = ctypes.POINTER(ctypes.c_double)
 FIX_NEIGHBORS = 256
 # generate: no point added on the boundary
 NO_BOUNDARY_POINTS = 2
+# voronoi: clip the cells at the boundary
+CLIP_BOUNDARY = 1
 
 
 class TriangleUtilsWarning(UserWarning):
@@ -138,8 +140,7 @@ SIGNATURES = {
         ],
     ),
     "mesh_centroid_offsets": (INT, [MESH_POINTER, DOUBLE_ARRAY, DOUBLE_ARRAY]),
-    "mesh_voronoi": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
-    "mesh_voronoi_clipped": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
+    "mesh_voronoi": (INT, [MESH_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
     "mesh_triangle_grid": (INT, [MESH_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
     "mesh_hybrid_grid": (
         INT,

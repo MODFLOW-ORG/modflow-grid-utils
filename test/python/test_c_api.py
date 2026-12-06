@@ -30,8 +30,9 @@ Cases:
                          and a null array, unchanged.
   - test_grid          : the Voronoi and triangle grids of a square report
                          their counts, clockwise cells, centers, and sources;
-                         wrong counts, a bad center, and null pointers are
-                         invalid arguments, and the grid is null.
+                         wrong counts, a bad center or Voronoi flags, and
+                         null pointers are invalid arguments, and the grid
+                         is null.
   - test_grid_create   : a grid from arrays maps a line to its cells, warns
                          of a line beyond it, and a
                          line along their face to both, marked shared; bad
@@ -443,7 +444,7 @@ def test_grid(library):
     try:
         assert status == OK
         for build in (
-            lambda grid: library.triangle_utils_mesh_voronoi(mesh, grid),
+            lambda grid: library.triangle_utils_mesh_voronoi(mesh, 0, grid),
             lambda grid: library.triangle_utils_mesh_triangle_grid(mesh, 1, grid),
         ):
             grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
@@ -510,7 +511,7 @@ def test_grid(library):
         # the Voronoi grid has a cell per vertex, the triangle grid one per
         # triangle
         grid = GRID_POINTER()
-        assert library.triangle_utils_mesh_voronoi(mesh, ctypes.byref(grid)) == OK
+        assert library.triangle_utils_mesh_voronoi(mesh, 0, ctypes.byref(grid)) == OK
         counts = [ctypes.c_int() for _ in range(3)]
         library.triangle_utils_grid_counts(grid, *[ctypes.byref(c) for c in counts])
         library.triangle_utils_grid_free(grid)
@@ -520,11 +521,16 @@ def test_grid(library):
         assert status == INVALID_ARGUMENT
         assert not grid
         assert b"the center is 2" in library.triangle_utils_last_error()
-        assert library.triangle_utils_mesh_voronoi(mesh, None) == INVALID_ARGUMENT
+        assert library.triangle_utils_mesh_voronoi(mesh, 0, None) == INVALID_ARGUMENT
         grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
-        status = library.triangle_utils_mesh_voronoi(None, ctypes.byref(grid))
+        status = library.triangle_utils_mesh_voronoi(None, 0, ctypes.byref(grid))
         assert status == INVALID_ARGUMENT
         assert not grid
+        grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+        status = library.triangle_utils_mesh_voronoi(mesh, 2, ctypes.byref(grid))
+        assert status == INVALID_ARGUMENT
+        assert not grid
+        assert b"the Voronoi flags are 2" in library.triangle_utils_last_error()
     finally:
         library.triangle_utils_mesh_free(mesh)
 

@@ -464,20 +464,17 @@ int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double 
    a segment inside the mesh, such as a lake's shore, spans both sides and
    takes the attributes of the side with most of its area. The mesh must be
    conforming Delaunay (Triangle's D switch), so each circumcenter is in the
-   mesh. *grid is NULL after a failure. */
-int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid);
-
-/* The Voronoi grid of a mesh, as triangle_utils_mesh_voronoi() makes it,
-   but a triangle on the boundary may have an angle over 90 degrees opposite
-   its boundary edge: its circumcenter, beyond the edge, is replaced by the
-   two points where the faces of the opposite vertex's cell cross the edge,
-   so the cells end at the boundary, that vertex's cell has a face on it,
-   and each face stays perpendicular to the line between its cells'
-   centers. A hole's boundary is clipped too. Edges inside the mesh must
-   still be Delaunay, and a triangle beside a clipped one so obtuse that a
-   face folds back across the boundary is an error. *grid is NULL after a
-   failure. */
-int triangle_utils_mesh_voronoi_clipped(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid);
+   mesh, unless flags is TRIANGLE_UTILS_CLIP_BOUNDARY: then a triangle on the
+   boundary, a hole's included, may have an angle over 90 degrees opposite
+   it, and the circumcenters beyond that boundary edge, of that triangle
+   and any beside it, are replaced by the points where the faces leaving
+   them cross the edge, so the cells end at the boundary, each face stays
+   perpendicular to the line between its cells' centers, and the boundary's
+   cells stay centered on it. Edges inside the mesh must still be Delaunay.
+   flags is 0 otherwise. *grid is NULL after a failure. */
+#define TRIANGLE_UTILS_CLIP_BOUNDARY 1
+int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, int flags,
+                                TriangleUtilsGrid ** grid);
 
 /* Centers for triangle_utils_mesh_triangle_grid(): each triangle's centroid,
    or its circumcenter, which joins neighbors perpendicular to their shared

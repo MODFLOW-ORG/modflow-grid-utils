@@ -20,6 +20,7 @@ from ._features import KINDS, Feature, read_features
 from ._library import (
     CELL_LENGTHS_POINTER,
     CELL_PAIRS_POINTER,
+    CLIP_BOUNDARY,
     CONNECTIONS_POINTER,
     FEATURES_POINTER,
     FIX_NEIGHBORS,
@@ -999,12 +1000,10 @@ def voronoi(mesh, clip_boundary=False):
     """The Voronoi grid of a conforming Delaunay mesh: a cell around each
     vertex, centered on it; with clip_boundary, a corner beyond the boundary,
     a hole's included, where a triangle there is obtuse, is put on it."""
-    api = _api()
+    flags = CLIP_BOUNDARY if clip_boundary else 0
     return _grid(
         mesh,
-        api.triangle_utils_mesh_voronoi_clipped
-        if clip_boundary
-        else api.triangle_utils_mesh_voronoi,
+        lambda handle, grid: _api().triangle_utils_mesh_voronoi(handle, flags, grid),
     )
 
 

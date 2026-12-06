@@ -232,10 +232,9 @@ Options:
   -o, --output <output>   the output base name (default <base>)
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
-  -B, --clip-boundary     for a Voronoi grid, put the cells' corners that
-                          are beyond the boundary, a hole's included,
-                          where a triangle
-                          there is obtuse, on it
+  -B, --clip-boundary     for a Voronoi grid, clip the cells at the
+                          boundary, a hole's included, where triangles on it
+                          are obtuse opposite it
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
@@ -300,7 +299,8 @@ Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
-                          hybrid, with -V, -d, and -B, as for disv
+                          hybrid, with -V and -d, as for disv; -B for
+                          voronoi
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
@@ -339,10 +339,9 @@ Options:
   -o, --output <output>   write each cell's quality to <output>.quality
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
-  -B, --clip-boundary     for a Voronoi grid, put the cells' corners that
-                          are beyond the boundary, a hole's included,
-                          where a triangle
-                          there is obtuse, on it
+  -B, --clip-boundary     for a Voronoi grid, clip the cells at the
+                          boundary, a hole's included, where triangles on it
+                          are obtuse opposite it
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
@@ -374,7 +373,8 @@ Options:
   -h, --help              show this help
   -s, --both-sides        a line or segments along a face in both cells
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
-                          hybrid, with -V, -d, and -B, as for disv
+                          hybrid, with -V and -d, as for disv; -B for
+                          voronoi
   -l, --line <file>       a line: x and y of a point on each line of the
                           file, with # comments, or a shapefile's lines
   -p, --points <file>     points: x and y of a point on each line of the
@@ -406,7 +406,8 @@ its points.
 Options:
   -h, --help              show this help
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
-                          hybrid, with -V, -d, and -B, as for disv
+                          hybrid, with -V and -d, as for disv; -B for
+                          voronoi
   -l, --line <file>       a line: x, y, and z of a point on each line of the
                           file, with # comments, or a shapefile's lines
   -p, --points <file>     points: x, y, and z of a point on each line of the
@@ -1061,8 +1062,8 @@ GridHandle build_grid(const TriangleUtilsMesh * mesh, const GridOptions & option
 {
     TriangleUtilsGrid * built = nullptr;
     if (options.name == "voronoi")
-        check_status(options.clip_boundary ? triangle_utils_mesh_voronoi_clipped(mesh, &built)
-                                           : triangle_utils_mesh_voronoi(mesh, &built));
+        check_status(triangle_utils_mesh_voronoi(
+            mesh, options.clip_boundary ? TRIANGLE_UTILS_CLIP_BOUNDARY : 0, &built));
     else if (options.hybrid())
     {
         int vertex_count = 0, triangle_count = 0;
@@ -1650,10 +1651,9 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     {
         TriangleUtilsGrid * layer_grid = nullptr;
         if (voronoi)
-            check_status(
-                clip_boundary
-                    ? triangle_utils_mesh_voronoi_clipped(layer_meshes[layer].get(), &layer_grid)
-                    : triangle_utils_mesh_voronoi(layer_meshes[layer].get(), &layer_grid));
+            check_status(triangle_utils_mesh_voronoi(
+                layer_meshes[layer].get(), clip_boundary ? TRIANGLE_UTILS_CLIP_BOUNDARY : 0,
+                &layer_grid));
         else
             check_status(triangle_utils_grid_split(
                 grid, cell_count, levels.data() + static_cast<std::size_t>(layer) * cell_count,

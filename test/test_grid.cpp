@@ -421,6 +421,40 @@ Mesh lattice(int n, double jitter)
     return mesh;
 }
 
+// Check a clipped grid: it tiles the mesh, its cells are simple, its
+// corners are in the mesh, and its faces are perpendicular to the lines
+// between centers.
+void check_clipped(const Grid & grid, const Mesh & mesh)
+{
+    const double scale = std::sqrt(total_area(mesh));
+    const auto shared = check_tiling(grid, mesh);
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        EXPECT_TRUE(simple_with_center_inside(grid, cell)) << "cell " << cell;
+    for (const Point & corner : grid.vertices)
+    {
+        bool inside = false;
+        for (const auto & t : mesh.triangles)
+        {
+            const Point &a = mesh.vertices[t[0]], &b = mesh.vertices[t[1]],
+                        &c = mesh.vertices[t[2]];
+            const double tolerance = -1e-9 * scale * scale;
+            inside =
+                inside || (cross(a, b, corner) >= tolerance && cross(b, c, corner) >= tolerance &&
+                           cross(c, a, corner) >= tolerance);
+        }
+        EXPECT_TRUE(inside) << "corner " << corner.x << ", " << corner.y;
+    }
+    for (const auto & [first, second, start, end] : shared)
+    {
+        const Point & a = grid.centers[first];
+        const Point & b = grid.centers[second];
+        const Point & p = grid.vertices[start];
+        const Point & q = grid.vertices[end];
+        const double dx = b.x - a.x, dy = b.y - a.y, fx = q.x - p.x, fy = q.y - p.y;
+        EXPECT_LE(std::abs(dx * fx + dy * fy), 1e-6 * std::hypot(dx, dy) * std::hypot(fx, fy));
+    }
+}
+
 TEST(Grid, ClippedCellsEndAtTheBoundaryWhereTrianglesAreObtuse)
 {
     // the triangles on the south and north edges have angles of about 152
@@ -478,20 +512,20 @@ TEST(Grid, ClippedCellsEndAtTheBoundaryWhereTrianglesAreObtuse)
     EXPECT_EQ(at, 1);
     check_tiling(merged, coincident);
 
-    // a triangle beside the clipped one, obtuse past it, folds a face back
-    // across the boundary
-    Mesh folded;
-    folded.vertices = {{0.0, 0.0}, {10.0, 0.0}, {3.0, 1.0}, {1.0, 1.0}};
-    folded.triangles = {{0, 1, 2}, {0, 2, 3}};
-    try
-    {
-        voronoi_grid(folded, true);
-        ADD_FAILURE() << "a folded grid is not an error";
-    }
-    catch (const Error & error)
-    {
-        EXPECT_NE(std::string(error.what()).find("fold"), std::string::npos) << error.what();
-    }
+    // a triangle beside the clipped one whose circumcenter is beyond the
+    // edge too is clipped with it
+    Mesh beside;
+    beside.vertices = {{0.0, 0.0}, {10.0, 0.0}, {3.0, 1.0}, {1.0, 1.0}};
+    beside.triangles = {{0, 1, 2}, {0, 2, 3}};
+    check_clipped(voronoi_grid(beside, true), beside);
+    // an inner triangle's circumcenter beyond a clipped edge
+    Mesh inner;
+    inner.vertices = {{4.998105982025818, 1.7465217714242698},
+                      {4.806145190096268, 4.9610254535438365},
+                      {3.0566581874108167, 8.043076207169698},
+                      {5.053229983693688, 5.946087624129152}};
+    inner.triangles = {{1, 3, 2}, {0, 1, 2}, {1, 0, 3}};
+    check_clipped(voronoi_grid(inner, true), inner);
 
     // a mesh with no such triangle is not changed
     const Mesh valley = valley_mesh();
@@ -504,6 +538,55 @@ TEST(Grid, ClippedCellsEndAtTheBoundaryWhereTrianglesAreObtuse)
         EXPECT_EQ(clipped.vertices[i].x, plain.vertices[i].x);
         EXPECT_EQ(clipped.vertices[i].y, plain.vertices[i].y);
     }
+}
+
+TEST(Grid, ClippedGridsOfRandomMeshesAreValidOrRefused)
+{
+    // a square, an L, and a square with a square hole, with a coarse boundary
+    // and random points inside
+    const std::vector<std::vector<Point>> outlines = {
+        {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}},
+        {{0.0, 0.0}, {1.0, 0.0}, {1.0, 0.5}, {0.5, 0.5}, {0.5, 1.0}, {0.0, 1.0}},
+        {{0.0, 0.0}, {1.0, 0.0}, {1.0, 1.0}, {0.0, 1.0}}};
+    Random random{17};
+    int built = 0, refused = 0;
+    for (std::size_t shape = 0; shape < outlines.size(); shape++)
+        for (int trial = 0; trial < 40; trial++)
+        {
+            Geometry geometry;
+            geometry.polygons.push_back({outlines[shape], 0.25, 1});
+            if (shape == 2)
+            {
+                geometry.hole_polygons.push_back(
+                    {{{0.4, 0.4}, {0.6, 0.4}, {0.6, 0.6}, {0.4, 0.6}}, 0.0, 2});
+                geometry.holes.push_back({0.5, 0.5});
+            }
+            for (int point = 0; point < 30; point++)
+            {
+                const Point p{0.02 + 0.96 * random.next(), 0.02 + 0.96 * random.next()};
+                const bool in_l = shape != 1 || p.x < 0.48 || p.y < 0.48;
+                const bool off_hole =
+                    shape != 2 || std::abs(p.x - 0.5) > 0.12 || std::abs(p.y - 0.5) > 0.12;
+                if (in_l && off_hole) geometry.points.push_back(p);
+            }
+            MeshOptions options;
+            options.boundary_points = false;
+            const Mesh mesh = generate_mesh(geometry, options);
+            try
+            {
+                const Grid grid = voronoi_grid(mesh, true);
+                check_clipped(grid, mesh);
+                built++;
+            }
+            catch (const Error & error)
+            {
+                // only the clipping refuses: the meshes are Delaunay inside
+                EXPECT_NE(std::string(error.what()).find("clipped"), std::string::npos)
+                    << error.what();
+                refused++;
+            }
+        }
+    EXPECT_GT(built, 3 * refused);
 }
 
 TEST(Grid, NearlyCocircularCircumcentersAreOneVertex)
