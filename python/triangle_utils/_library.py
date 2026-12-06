@@ -120,8 +120,9 @@ SIGNATURES = {
     "mesh_set_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_fixed_vertex_count": (INT, [MESH_POINTER, INT_ARRAY]),
     "mesh_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
-    "mesh_set_given_vertex_count": (INT, [MESH_POINTER, INT]),
-    "mesh_given_vertex_count": (INT, [MESH_POINTER, INT_ARRAY]),
+    "mesh_set_given_segments": (INT, [MESH_POINTER, INT, INT_ARRAY]),
+    "mesh_given_segment_count": (INT, [MESH_POINTER, INT_ARRAY]),
+    "mesh_given_segments": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_join": (
         INT,
         [INT, ctypes.POINTER(MESH_POINTER), DOUBLE, ctypes.POINTER(MESH_POINTER)],

@@ -1074,27 +1074,49 @@ int triangle_utils_mesh_set_fixed_vertices(TriangleUtilsMesh * mesh, int fixed_c
         });
 }
 
-int triangle_utils_mesh_set_given_vertex_count(TriangleUtilsMesh * mesh, int given_count)
+int triangle_utils_mesh_set_given_segments(TriangleUtilsMesh * mesh, int segment_count,
+                                           const int * ends)
 {
     return call(
         [&]
         {
             check_pointer(mesh, "mesh");
+            check_count(segment_count, "given segment");
+            if (segment_count > 0) check_pointer(ends, "given segment end");
             triangle_utils::Mesh checked = mesh->mesh;
-            checked.given_vertex_count = given_count;
+            checked.given_segments.clear();
+            for (int segment = 0; segment < segment_count; segment++)
+                checked.given_segments.push_back({ends[2 * segment], ends[2 * segment + 1]});
             triangle_utils::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
 }
 
-int triangle_utils_mesh_given_vertex_count(const TriangleUtilsMesh * mesh, int * given_count)
+int triangle_utils_mesh_given_segment_count(const TriangleUtilsMesh * mesh, int * segment_count)
 {
     return call(
         [&]
         {
             check_pointer(mesh, "mesh");
-            check_pointer(given_count, "given vertex count");
-            *given_count = mesh->mesh.given_vertex_count;
+            check_pointer(segment_count, "given segment count");
+            *segment_count = static_cast<int>(mesh->mesh.given_segments.size());
+        });
+}
+
+int triangle_utils_mesh_given_segments(const TriangleUtilsMesh * mesh, int segment_count,
+                                       int * ends)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            check_matches(segment_count, mesh->mesh.given_segments.size(), "given segment");
+            if (segment_count > 0) check_pointer(ends, "given segment end");
+            for (std::size_t segment = 0; segment < mesh->mesh.given_segments.size(); segment++)
+            {
+                ends[2 * segment] = mesh->mesh.given_segments[segment][0];
+                ends[2 * segment + 1] = mesh->mesh.given_segments[segment][1];
+            }
         });
 }
 

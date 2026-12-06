@@ -41,8 +41,8 @@ Cases:
                          cell per vertex centered on it, covering the area,
                          in flopy's DISV form; a mesh that is not Delaunay
                          raises Error.
-  - test_given_vertex_count : a generated mesh records its given vertices,
-                         and refining and a round trip keep the count.
+  - test_given_segments : a generated mesh records its given segments, and
+                         refining and improving keep them.
   - test_move_to_boundary : free vertices opposite obtuse boundary triangles
                          move straight onto the boundary, keeping their
                          numbers and the area, and the Voronoi grid is
@@ -345,12 +345,18 @@ def test_voronoi():
         tu.voronoi(obtuse)
 
 
-def test_given_vertex_count():
+def test_given_segments():
     mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
-    assert 0 < mesh.given_vertex_count < len(mesh.vertices)
+    given = mesh.given_segments
+    # the river's first segment runs from (0, 3) east, as digitized, and
+    # none runs back into it
+    start = np.flatnonzero((mesh.vertices == (0.0, 3.0)).all(axis=1))[0]
+    east = mesh.vertices[given[:, 1], 0] > 0.0
+    assert ((given[:, 0] == start) & east).sum() == 1
+    assert not ((given[:, 1] == start) & (mesh.vertices[given[:, 0], 0] > 0.0)).any()
     refined = tu.refine(mesh, maximum_area=0.1)
-    assert refined.given_vertex_count == mesh.given_vertex_count
-    assert tu.improve(mesh).given_vertex_count == mesh.given_vertex_count
+    np.testing.assert_array_equal(refined.given_segments, given)
+    np.testing.assert_array_equal(tu.improve(mesh).given_segments, given)
 
 
 def test_move_to_boundary():

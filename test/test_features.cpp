@@ -4,8 +4,10 @@
 // one with thickness where one without it shares their elevation, and one
 // without only where none with thickness holds it. The cell pairs a barrier
 // line separates are on its two sides, their faces form one wall along it,
-// and in layers only active cells are paired. A line mostly of vertices
-// Triangle added keeps its digitized direction.
+// and in layers only active cells are paired. A line keeps its digitized
+// direction when Triangle adds most of its vertices, its ends are an
+// earlier feature's, or other lines cross it, and a boundary loop runs as it
+// was digitized.
 
 #include <algorithm>
 #include <array>
@@ -565,7 +567,8 @@ TEST(Features, ALineMostlyOfTriangleAddedVerticesKeepsItsDirection)
     options.minimum_angle = 28.0;
     options.conforming_delaunay = true;
     const Mesh mesh = generate_mesh(geometry, options);
-    EXPECT_EQ(mesh.given_vertex_count, 8);
+    // the polygon's four sides and the river's three
+    EXPECT_EQ(mesh.given_segments.size(), 7u);
     const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
     const auto cells = cells_on_segments(grid, mesh, 5);
     ASSERT_FALSE(cells.empty());
@@ -573,6 +576,122 @@ TEST(Features, ALineMostlyOfTriangleAddedVerticesKeepsItsDirection)
     const Point & first = grid.centers[cells.front().cell];
     EXPECT_LT(std::hypot(first.x - river.front().x, first.y - river.front().y), 50.0);
     EXPECT_EQ(cells.front().start, 0.0);
+}
+
+TEST(Features, ALineBetweenAnEarlierFeaturesVerticesKeepsItsDirection)
+{
+    // rivers from corner to corner of a square, whose ends are the square's
+    // vertices, at several sizes of triangle
+    const std::vector<std::vector<Point>> rivers = {{{100.0, 100.0}, {0.0, 0.0}},
+                                                    {{100.0, 100.0}, {50.0, 60.0}, {0.0, 0.0}},
+                                                    {{0.0, 0.0}, {50.0, 60.0}, {100.0, 100.0}}};
+    for (const auto & river : rivers)
+        for (const double area : {5.0, 50.0})
+        {
+            Geometry geometry;
+            geometry.polygons.push_back(
+                {{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 1});
+            geometry.lines.push_back({river, 0.0, 5});
+            MeshOptions options;
+            options.maximum_area = area;
+            options.minimum_angle = 28.0;
+            const Mesh mesh = generate_mesh(geometry, options);
+            const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+            const auto cells = cells_on_segments(grid, mesh, 5);
+            ASSERT_FALSE(cells.empty());
+            const Point & first = grid.centers[cells.front().cell];
+            const Point & last = grid.centers[cells.back().cell];
+            const auto from_start = [&](const Point & p)
+            { return std::hypot(p.x - river.front().x, p.y - river.front().y); };
+            EXPECT_LT(from_start(first), from_start(last))
+                << "river from " << river.front().x << " at area " << area;
+        }
+}
+
+TEST(Features, LinesSplitWhereTheyCrossKeepTheirDirection)
+{
+    // two lines that cross where neither has a point, so Triangle adds a
+    // vertex there and each chain from it has one given end
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 1});
+    geometry.lines.push_back({{{10.0, 10.0}, {90.0, 90.0}}, 0.0, 5});
+    geometry.lines.push_back({{{10.0, 90.0}, {90.0, 10.0}}, 0.0, 5});
+    MeshOptions options;
+    options.maximum_area = 3.0;
+    options.minimum_angle = 28.0;
+    const Mesh mesh = generate_mesh(geometry, options);
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const auto cells = cells_on_segments(grid, mesh, 5);
+    // within each chain, cells next to each other on one line move as it
+    // was digitized, x increasing
+    int steps = 0;
+    for (std::size_t k = 1; k < cells.size(); k++)
+    {
+        const Point & a = grid.centers[cells[k - 1].cell];
+        const Point & b = grid.centers[cells[k].cell];
+        const bool same_line =
+            std::abs((a.y - a.x) - (b.y - b.x)) < 5.0 || std::abs((a.y + a.x) - (b.y + b.x)) < 5.0;
+        if (!same_line || std::hypot(b.x - a.x, b.y - a.y) > 5.0) continue;
+        EXPECT_GT(b.x, a.x) << "cell " << k;
+        steps++;
+    }
+    EXPECT_GT(steps, 50);
+}
+
+TEST(Features, APieceBetweenTwoCrossingsKeepsItsDirection)
+{
+    // a line crossed by two others, so its middle piece has only vertices
+    // Triangle added; in each order the lines are given, the piece runs as
+    // it was digitized, x increasing
+    const std::vector<std::vector<Point>> lines = {
+        {{10.0, 50.0}, {90.0, 50.0}}, {{30.0, 10.0}, {30.0, 90.0}}, {{60.0, 90.0}, {60.0, 10.0}}};
+    std::vector<int> order = {0, 1, 2};
+    do
+    {
+        Geometry geometry;
+        geometry.polygons.push_back(
+            {{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 1});
+        for (const int line : order) geometry.lines.push_back({lines[line], 0.0, 5});
+        MeshOptions options;
+        options.maximum_area = 40.0;
+        options.minimum_angle = 28.0;
+        const Mesh mesh = generate_mesh(geometry, options);
+        const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+        const auto cells = cells_on_segments(grid, mesh, 5);
+        for (std::size_t k = 1; k < cells.size(); k++)
+        {
+            const Point & a = grid.centers[cells[k - 1].cell];
+            const Point & b = grid.centers[cells[k].cell];
+            // consecutive cells of the middle piece
+            if (a.x > 32.0 && a.x < 58.0 && b.x > 32.0 && b.x < 58.0 &&
+                std::abs(a.y - 50.0) < 5.0 && std::abs(b.y - 50.0) < 5.0)
+                EXPECT_GT(b.x, a.x) << "order " << order[0] << order[1] << order[2];
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+TEST(Features, ABoundaryLoopRunsAsItWasDigitized)
+{
+    // a square boundary digitized counterclockwise, so its cells run that way
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}}, 0.0, 7});
+    MeshOptions options;
+    options.maximum_area = 40.0;
+    options.minimum_angle = 28.0;
+    const Mesh mesh = generate_mesh(geometry, options);
+    const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
+    const auto cells = cells_on_segments(grid, mesh, 7);
+    ASSERT_GT(cells.size(), 8u);
+    // the turn from each cell to the next, about the square's center, is
+    // counterclockwise for most of them
+    int counterclockwise = 0;
+    for (std::size_t k = 1; k < cells.size(); k++)
+    {
+        const Point & a = grid.centers[cells[k - 1].cell];
+        const Point & b = grid.centers[cells[k].cell];
+        counterclockwise += (a.x - 50.0) * (b.y - 50.0) - (a.y - 50.0) * (b.x - 50.0) > 0.0;
+    }
+    EXPECT_GT(counterclockwise, static_cast<int>(cells.size()) * 9 / 10);
 }
 
 TEST(Features, MarkedSegmentsJoinIntoChains)

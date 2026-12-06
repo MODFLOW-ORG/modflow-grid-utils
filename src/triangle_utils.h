@@ -408,15 +408,21 @@ int triangle_utils_mesh_fixed_vertex_count(const TriangleUtilsMesh * mesh, int *
 int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed_count,
                                        int * fixed_vertices);
 
-/* Set how many of the mesh's first vertices were given, numbered in the
-   order they were digitized, as triangle_utils_mesh_generate() records it;
-   Triangle numbers its added vertices after them. The direction of a chain
-   of marked segments follows its given vertices; 0, as a mesh is created,
-   is not known, and every vertex counts. */
-int triangle_utils_mesh_set_given_vertex_count(TriangleUtilsMesh * mesh, int given_count);
+/* Set the mesh's segments as given, segment_count pairs of vertices in
+   ends, each from the vertex it was digitized from to the one it runs to,
+   as triangle_utils_mesh_generate() records them before Triangle splits
+   them; a chain of marked segments runs the way most of these on it do. A
+   created mesh has none, and its vertex numbers decide. */
+int triangle_utils_mesh_set_given_segments(TriangleUtilsMesh * mesh, int segment_count,
+                                           const int * ends);
 
-/* How many of the mesh's first vertices were given, or 0 if not known. */
-int triangle_utils_mesh_given_vertex_count(const TriangleUtilsMesh * mesh, int * given_count);
+/* The number of the mesh's given segments. */
+int triangle_utils_mesh_given_segment_count(const TriangleUtilsMesh * mesh, int * segment_count);
+
+/* The mesh's given segments, two vertices each; segment_count must be the
+   mesh's. */
+int triangle_utils_mesh_given_segments(const TriangleUtilsMesh * mesh, int segment_count,
+                                       int * ends);
 
 /* Join mesh_count meshes into one, a vertex of one within merge_distance of
    a vertex of another becoming one vertex; a seam's segment is kept once.
