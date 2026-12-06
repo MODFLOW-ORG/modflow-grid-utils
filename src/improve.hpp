@@ -56,7 +56,8 @@ struct CentroidOffsets
 CentroidOffsets centroid_offsets(const Mesh & mesh, const std::vector<bool> & skipped = {});
 
 // Improve a mesh by moving its vertices that are not fixed and flipping
-// edges. Throws Error if the mesh or options are not valid.
+// edges. Throws Error if the mesh or options are not valid, or triangles
+// overlap.
 Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options);
 
 } // namespace triangle_utils

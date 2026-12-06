@@ -368,6 +368,16 @@ TEST(Improve, ErrorsGiveTheReason)
     bad.fixed_vertices = {static_cast<int>(mesh.vertices.size())};
     EXPECT_NE(error_message([&] { improve_mesh(bad, {}); }).find("fixed vertex"),
               std::string::npos);
+    // triangles that repeat or fold over an edge overlap
+    Mesh overlap;
+    overlap.vertices = {{0.0, 0.0}, {4.0, 0.0}, {2.0, 0.5}};
+    overlap.triangles = {{0, 1, 2}, {0, 1, 2}};
+    EXPECT_EQ(error_message([&] { improve_mesh(overlap, {}); }),
+              "triangle 1 runs along edge 0-1 the same way as another triangle, so they overlap");
+    overlap.vertices = {{0.0, 0.0}, {4.0, 0.0}, {2.0, 3.0}, {2.0, 1.0}};
+    overlap.triangles = {{0, 1, 2}, {0, 1, 3}};
+    EXPECT_EQ(error_message([&] { improve_mesh(overlap, {}); }),
+              "triangle 1 runs along edge 0-1 the same way as another triangle, so they overlap");
 }
 
 TEST(Improve, VoronoiSmoothingMovesVerticesTowardTheirCellsCentroids)

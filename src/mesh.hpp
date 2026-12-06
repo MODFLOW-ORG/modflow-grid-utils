@@ -87,6 +87,10 @@ double total_area(const Mesh & mesh);
 // area, computed in floating point rather than exactly, is not positive.
 void check_triangles(const Mesh & mesh);
 
+// Throw Error if two triangles run along an edge the same way, as triangles
+// that overlap or repeat do; assumes check_triangles passes.
+void check_overlap(const Mesh & mesh);
+
 // The neighbor opposite each corner of each triangle, or NO_NEIGHBOR,
 // found from the triangles' shared edges.
 std::vector<std::array<int, 3>> find_neighbors(const Mesh & mesh);

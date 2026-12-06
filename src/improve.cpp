@@ -408,6 +408,7 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     if (mesh.triangles.empty()) throw Error("the mesh has no triangles to improve");
     check_sizes(mesh);
     check_triangles(mesh);
+    check_overlap(mesh);
 
     Mesh result = mesh;
     std::set<std::pair<int, int>> segments;
