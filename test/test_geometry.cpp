@@ -840,3 +840,30 @@ TEST(Geometry, FaceLineEndsAtTheClosingPointOfAPolygon)
     options.conforming_delaunay = true;
     check_mesh(generate_mesh(geometry, options), 100.0);
 }
+
+TEST(Geometry, PolygonsMergedTogetherKeepTheirArea)
+{
+    // a square 0.5 from another, its near corners merged onto the other's,
+    // at every refinement, wherever Triangle numbers the patch's first
+    // triangle
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.polygons.push_back({{{10.5, 0.0}, {20.0, 0.0}, {20.0, 10.0}, {10.5, 10.0}}, 0.0, 0});
+    MeshOptions options;
+    options.merge_distance = 1.0;
+    options.minimum_angle = 20.0;
+    for (const double area : {0.0, 1.0, 0.1, 0.01, 0.003})
+    {
+        options.maximum_area = area;
+        EXPECT_NEAR(total_area(generate_mesh(geometry, options)), 200.0, 1e-9) << area;
+    }
+    // or a point within the merge distance of an edge, which bends it
+    Geometry bent;
+    bent.polygons.push_back(square(0.0, 10.0));
+    bent.points.push_back({5.0, -0.3});
+    for (const double area : {0.0, 1.0, 0.1, 0.01, 0.003})
+    {
+        options.maximum_area = area;
+        EXPECT_NEAR(total_area(generate_mesh(bent, options)), 101.5, 1e-9) << area;
+    }
+}
