@@ -107,12 +107,12 @@ _x, _y = np.array(BOUNDARY, dtype=float).T
 MARGIN = 100.0
 X_LIMITS = (_x.min() - MARGIN, _x.max() + MARGIN)
 Y_LIMITS = (_y.min() - MARGIN, _y.max() + MARGIN)
-# the sides of the square close-ups around a well and along the river, in
+# the sides of the square close-ups around a well and at the confluence, in
 # meters
 WELL_WINDOW = 600.0
+RIVER_WINDOW = 800.0
 # a window on the lake's shore at its east corner, (x, y, side) in meters
 LAKE_WINDOW = (1500.0, 5400.0, 600.0)
-RIVER_WINDOW = 800.0
 # the window on the confluence, where the tributary joins the river
 CONFLUENCE_WINDOW = (*TRIBUTARY[-1], RIVER_WINDOW)
 
@@ -372,7 +372,7 @@ def valley_and_windows():
 
 
 def mesh_figure(mesh, windows):
-    """The generated mesh of the valley, with close-ups of a well, the river,
+    """The generated mesh of the valley, with close-ups of a well, the confluence,
     and the lake's shore."""
     with styles.USGSMap():
         fig, axd = valley_and_windows()
@@ -582,7 +582,7 @@ def draw_grid(ax, grid, mesh, centers=False):
 
 
 def voronoi_figure(grid, mesh, windows):
-    """The Voronoi grid of the valley, with close-ups of a well, the river,
+    """The Voronoi grid of the valley, with close-ups of a well, the confluence,
     and the lake's shore."""
     with styles.USGSMap():
         fig, axd = valley_and_windows()
@@ -1054,7 +1054,6 @@ def boundary_nodes_figure():
             # in B the connections run along the mesh's edges
             if letter == "A":
                 ax.triplot(*shown.vertices.T, shown.triangles, color="0.75", lw=0.5)
-            if letter == "A":
                 for edge, triangles in sides.items():
                     start = centers[triangles[0]]
                     end = (
@@ -1339,8 +1338,7 @@ def join_figure():
     }
 
 
-# the gallery's panels: the grid, its heading, and whether the fault is on
-# its faces
+# the gallery's panels: the grid and its heading
 GALLERY_PANELS = {
     "A": ("triangle_cells", "Grid of triangles"),
     "B": ("voronoi_grid", "Voronoi grid"),
@@ -1376,12 +1374,6 @@ GALLERY_BASINS = {
 }
 GALLERY_BASIN_COLORS = ("#1b9e77", "#d95f02", "#7570b3")
 GALLERY_BASIN_ALPHA = 0.15
-
-
-def moved_nodes():
-    """The vertices of panel L's mesh moved onto the boundary."""
-    shifted = gallery.moved_mesh.vertices - gallery.boundary_mesh.vertices
-    return int((np.abs(shifted).sum(axis=1) > 0.0).sum())
 
 
 def gallery_figure():
@@ -1479,8 +1471,6 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
-        "gallerymovednodes": f"{moved_nodes():,}",
-        "galleryboundaryspacing": f"{gallery.BOUNDARY_NODES_SPACING:g}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }
@@ -2111,7 +2101,6 @@ def connections_figure(grid, triangles):
 # meters
 SECTION_Y = float(np.mean(np.array(LAKE)[:, 1]))
 SECTION = [(0.0, SECTION_Y), (5000.0, SECTION_Y)]
-LAYER_COLORS = ("#fdd49e", "#8c6d31", "#fdae6b")
 LAYER_NAMES = ("Upper aquifer", "Clay", "Lower aquifer")
 PASS_THROUGH_COLOR = "#bdbdbd"
 # the interval of the land surface's contours, in meters
@@ -2153,6 +2142,7 @@ def draw_streams_and_lake(ax, mesh):
 # times its depths are drawn
 VTK_WINDOW = 600.0
 VTK_EXAGGERATION = 10.0
+# the colors of the upper aquifer, the clay, and the lower aquifer
 LAYER_COLORS = ("#a6cee3", "#b2df8a", "#fdbf6f")
 
 
@@ -2204,9 +2194,7 @@ def vtk_figure(path, windows):
         ax.set_zlabel(f"Elevation, in meters, depths drawn {VTK_EXAGGERATION:g} times")
         handles = [
             Patch(facecolor=color, edgecolor="0.3", label=name)
-            for color, name in zip(
-                LAYER_COLORS, ("Upper aquifer", "Clay", "Lower aquifer"), strict=True
-            )
+            for color, name in zip(LAYER_COLORS, LAYER_NAMES, strict=True)
         ]
         ax.legend(handles=handles, loc="upper left", frameon=False)
         fig.savefig(FIGURES / "valley_vtk.pdf", bbox_inches="tight", pad_inches=0.05)
@@ -2638,7 +2626,7 @@ def cover_figure(mesh):
             ax.plot(*mesh.vertices[segment].T, color="#6baed6", lw=1.2)
     ax.set_aspect("equal")
     ax.set_xlim(*X_LIMITS)
-    ax.set_ylim(_y.min() - MARGIN, _y.max() + MARGIN)
+    ax.set_ylim(*Y_LIMITS)
     ax.set_axis_off()
     fig.savefig(
         FIGURES / "cover.png",
@@ -3318,11 +3306,8 @@ def main():
         "improvedfixedover": obtuse_kinds(improved, IMPROVE_ANGLE)["fixed"],
         "improvedfreeover": obtuse_kinds(improved, IMPROVE_ANGLE)["free"],
         "refinedsmallest": f"{smallest_angle(refined):.1f}",
-        "improvedsmallest": f"{smallest_angle(improved):.1f}",
         "tradedangle": f"{TRADED_ANGLE:g}",
         "tradedoverninety": int((traded.largest_angles() > IMPROVE_ANGLE).sum()),
-        "tradedboundaryover": obtuse_kinds(traded, IMPROVE_ANGLE)["boundary"],
-        "tradedfixedover": obtuse_kinds(traded, IMPROVE_ANGLE)["fixed"],
         "tradedfreeover": obtuse_kinds(traded, IMPROVE_ANGLE)["free"],
         "tradedsmallest": f"{smallest_angle(traded):.1f}",
         "valleyarea": f"{mesh.triangle_areas().sum() / 1e6:.2f}",
@@ -3341,7 +3326,6 @@ def main():
         "wellx": f"{windows['B'][0]:,.0f}",
         "welly": f"{windows['B'][1]:,.0f}",
         **excerpt_lines(),
-        "boundarymarker": BOUNDARY_MARKER,
         "rivercells": len(stream_cells[0].cells),
         "riverlength": f"{stream_cells[0].lengths.sum():,.0f}",
         "tributarycells": len(stream_cells[1].cells),
@@ -3355,52 +3339,14 @@ def main():
         "lakewindow": f"{LAKE_WINDOW[2]:,.0f}",
         "wellwindow": f"{WELL_WINDOW:,.0f}",
         "riverwindow": f"{RIVER_WINDOW:,.0f}",
-        "wellwindowrefinedoverninety": int(
-            in_window(
-                centroids(refined)[refined.largest_angles() > IMPROVE_ANGLE],
-                windows["B"],
-            ).sum()
-        ),
-        "riverwindowrefinedoverninety": int(
-            in_window(
-                centroids(refined)[refined.largest_angles() > IMPROVE_ANGLE],
-                windows["C"],
-            ).sum()
-        ),
-        "wellwindowimprovedover": int(
-            in_window(
-                centroids(improved)[improved.largest_angles() > IMPROVE_ANGLE],
-                windows["B"],
-            ).sum()
-        ),
-        "riverwindowimprovedover": int(
-            in_window(
-                centroids(improved)[improved.largest_angles() > IMPROVE_ANGLE],
-                windows["C"],
-            ).sum()
-        ),
-        "wellwindowover": int(
-            in_window(
-                centroids(mesh)[mesh.largest_angles() > MAXIMUM_ANGLE], windows["B"]
-            ).sum()
-        ),
-        "riverwindowover": int(
-            in_window(
-                centroids(mesh)[mesh.largest_angles() > MAXIMUM_ANGLE], windows["C"]
-            ).sum()
-        ),
-        "wellwindowrefinedover": int(
-            in_window(
-                centroids(refined)[refined.largest_angles() > MAXIMUM_ANGLE],
-                windows["B"],
-            ).sum()
-        ),
-        "riverwindowrefinedover": int(
-            in_window(
-                centroids(refined)[refined.largest_angles() > MAXIMUM_ANGLE],
-                windows["C"],
-            ).sum()
-        ),
+        "wellwindowrefinedoverninety": over_in(refined, IMPROVE_ANGLE, windows["B"]),
+        "riverwindowrefinedoverninety": over_in(refined, IMPROVE_ANGLE, windows["C"]),
+        "wellwindowimprovedover": over_in(improved, IMPROVE_ANGLE, windows["B"]),
+        "riverwindowimprovedover": over_in(improved, IMPROVE_ANGLE, windows["C"]),
+        "wellwindowover": over_in(mesh, MAXIMUM_ANGLE, windows["B"]),
+        "riverwindowover": over_in(mesh, MAXIMUM_ANGLE, windows["C"]),
+        "wellwindowrefinedover": over_in(refined, MAXIMUM_ANGLE, windows["B"]),
+        "riverwindowrefinedover": over_in(refined, MAXIMUM_ANGLE, windows["C"]),
         "rivermouth": f"{RIVER_MOUTH_ELEVATION:g}",
         "landsurfacemax": f"{layers.top.max():.0f}",
         "ridgeheight": f"{RIDGE_HEIGHT:g}",

@@ -40,11 +40,10 @@ EDGE_MARKER, WELL_MARKER = 1, 2
 angles = np.linspace(
     0.0, 2.0 * np.pi, round(2.0 * np.pi * RADIUS / EDGE_SPACING), endpoint=False
 )
+# the aquifer's edge, a circle of points EDGE_SPACING apart
+edge_points = np.column_stack([RADIUS * np.cos(angles), RADIUS * np.sin(angles)])
 geometry = tu.Geometry()
-geometry.add_polygon(
-    np.column_stack([RADIUS * np.cos(angles), RADIUS * np.sin(angles)]),
-    marker=EDGE_MARKER,
-)
+geometry.add_polygon(edge_points, marker=EDGE_MARKER)
 geometry.add_ring(
     0.0, 0.0, RING_RADIUS, RING_POINTS, area_limit=RING_AREA, marker=WELL_MARKER
 )
@@ -77,13 +76,13 @@ transmissivity = CONDUCTIVITY * THICKNESS
 
 
 def thiem(distance):
+    """The Thiem head at a distance from the well, 0 at the aquifer's edge."""
     return -RATE / (2.0 * np.pi * transmissivity) * np.log(RADIUS / distance)
 
 
 def run(workspace, grid, grid_mesh=None):
     """The heads, the well's cell, and the fixed-head cells of a grid of a
-    mesh, the ring's if not given, run with the ghost nodes of its
-    triangles."""
+    mesh, the ring's if not given, run with its ghost nodes, if it needs any."""
     layers = tu.layer_grid(grid, THICKNESS, [0.0])
     distance = np.hypot(*grid.centers.T)
     # the cells on the edge, held at the Thiem head at their centers
@@ -137,10 +136,7 @@ def head_errors(grid, heads, well, edge):
 
 # the aquifer meshed coarsely, without the ring, with the well at a vertex
 coarse_geometry = tu.Geometry()
-coarse_geometry.add_polygon(
-    np.column_stack([RADIUS * np.cos(angles), RADIUS * np.sin(angles)]),
-    marker=EDGE_MARKER,
-)
+coarse_geometry.add_polygon(edge_points, marker=EDGE_MARKER)
 coarse_geometry.add_points([(0.0, 0.0)])
 coarse = tu.generate(
     coarse_geometry,
@@ -182,6 +178,8 @@ def refine_by_heads(workspace):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python well_flow.py <workspace>")
     workspace = Path(sys.argv[1])
     for name, grid in grids.items():
         heads, well, edge = run(workspace / name, grid)
