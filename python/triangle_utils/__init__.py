@@ -90,7 +90,8 @@ __all__ = [
     "write_vtk",
 ]
 
-_library = None
+# the library once loaded; not named _library, which is the submodule
+_loaded = None
 
 # the range of the library's int
 INT_MIN = int(np.iinfo(np.intc).min)
@@ -99,10 +100,10 @@ INT_MAX = int(np.iinfo(np.intc).max)
 
 def _api():
     """The library, opened on first use."""
-    global _library
-    if _library is None:
-        _library = load()
-    return _library
+    global _loaded
+    if _loaded is None:
+        _loaded = load()
+    return _loaded
 
 
 _PACKAGE = os.path.dirname(os.path.abspath(__file__))
@@ -194,7 +195,7 @@ class Mesh:
         return largest
 
 
-def _from_handle(handle):
+def _mesh_from_handle(handle):
     """A Mesh with the arrays of a mesh handle."""
     api = _api()
     vertex_count = ctypes.c_int()
@@ -653,10 +654,26 @@ def generate(
                 ctypes.byref(mesh_handle),
             )
         )
-        return _from_handle(mesh_handle)
+        return _mesh_from_handle(mesh_handle)
     finally:
         api.triangle_utils_geometry_free(geometry_handle)
         api.triangle_utils_mesh_free(mesh_handle)
+
+
+def _mesh_to_mesh(mesh, call):
+    """The mesh a C function makes from a mesh: call takes the mesh's handle
+    and a reference to the new mesh's, and returns the status."""
+    api = _api()
+    mesh_handle = _to_handle(mesh)
+    try:
+        result = MESH_POINTER()
+        _check(call(mesh_handle, ctypes.byref(result)))
+    finally:
+        api.triangle_utils_mesh_free(mesh_handle)
+    try:
+        return _mesh_from_handle(result)
+    finally:
+        api.triangle_utils_mesh_free(result)
 
 
 def refine(
@@ -669,27 +686,18 @@ def refine(
 ):
     """Refine a mesh by its area limits and these limits; 0 is no limit."""
     maximum_angle_splits = _int(maximum_angle_splits, "maximum_angle_splits")
-    api = _api()
-    mesh_handle = _to_handle(mesh)
-    try:
-        refined = MESH_POINTER()
-        _check(
-            api.triangle_utils_mesh_refine(
-                mesh_handle,
-                maximum_area,
-                minimum_angle,
-                maximum_angle,
-                maximum_angle_splits,
-                int(conforming_delaunay),
-                ctypes.byref(refined),
-            )
-        )
-    finally:
-        api.triangle_utils_mesh_free(mesh_handle)
-    try:
-        return _from_handle(refined)
-    finally:
-        api.triangle_utils_mesh_free(refined)
+    return _mesh_to_mesh(
+        mesh,
+        lambda handle, refined: _api().triangle_utils_mesh_refine(
+            handle,
+            maximum_area,
+            minimum_angle,
+            maximum_angle,
+            maximum_angle_splits,
+            int(conforming_delaunay),
+            refined,
+        ),
+    )
 
 
 def field_area_limits(mesh, values, change, minimum_area=0.0):
@@ -813,28 +821,19 @@ def improve(
             f"not {smoothing!r}"
         )
     iterations = _int(iterations, "iterations")
-    api = _api()
-    mesh_handle = _to_handle(mesh)
-    try:
-        improved = MESH_POINTER()
-        _check(
-            api.triangle_utils_mesh_improve(
-                mesh_handle,
-                choices[smoothing] + (FIX_NEIGHBORS if fix_neighbors else 0),
-                maximum_angle,
-                minimum_angle,
-                iterations,
-                tolerance,
-                damping,
-                ctypes.byref(improved),
-            )
-        )
-    finally:
-        api.triangle_utils_mesh_free(mesh_handle)
-    try:
-        return _from_handle(improved)
-    finally:
-        api.triangle_utils_mesh_free(improved)
+    return _mesh_to_mesh(
+        mesh,
+        lambda handle, improved: _api().triangle_utils_mesh_improve(
+            handle,
+            choices[smoothing] + (FIX_NEIGHBORS if fix_neighbors else 0),
+            maximum_angle,
+            minimum_angle,
+            iterations,
+            tolerance,
+            damping,
+            improved,
+        ),
+    )
 
 
 def move_to_boundary(mesh):
@@ -842,19 +841,7 @@ def move_to_boundary(mesh):
     degrees moved onto the edge, so its Voronoi cell is centered on the
     boundary and every face stays perpendicular to the line between centers;
     the vertices keep their numbers."""
-    api = _api()
-    mesh_handle = _to_handle(mesh)
-    try:
-        moved = MESH_POINTER()
-        _check(
-            api.triangle_utils_mesh_move_to_boundary(mesh_handle, ctypes.byref(moved))
-        )
-    finally:
-        api.triangle_utils_mesh_free(mesh_handle)
-    try:
-        return _from_handle(moved)
-    finally:
-        api.triangle_utils_mesh_free(moved)
+    return _mesh_to_mesh(mesh, _api().triangle_utils_mesh_move_to_boundary)
 
 
 def join(meshes, merge_distance=0.0):
@@ -877,7 +864,7 @@ def join(meshes, merge_distance=0.0):
         for handle in handles:
             api.triangle_utils_mesh_free(handle)
     try:
-        return _from_handle(joined)
+        return _mesh_from_handle(joined)
     finally:
         api.triangle_utils_mesh_free(joined)
 
@@ -1804,27 +1791,9 @@ class Layers:
         it, or extrapolated, with no weight below -0.5, where none hold it. A
         Voronoi grid has none. MODFLOW 6's implicit GNC needs BICGSTAB in
         IMS."""
-        api = _api()
-        handle = self._handle()
-        try:
-            count = ctypes.c_int()
-            left_out = ctypes.c_int()
-            _check(
-                api.triangle_utils_layers_ghost_node_count(
-                    handle, ctypes.byref(count), ctypes.byref(left_out)
-                )
-            )
-            found, found_pointer = _ints(np.zeros(4 * count.value))
-            weights, weight_pointer = _doubles(np.zeros((count.value, 2)))
-            _check(
-                api.triangle_utils_layers_ghost_nodes(
-                    handle, count.value, found_pointer, weight_pointer
-                )
-            )
-        finally:
-            api.triangle_utils_layers_free(handle)
+        found, weights, left_out = _read_ghost_nodes(self._handle(), "layers")
         layers, cells, nodes = (a.reshape(-1, 4) for a in self._layer_cells(found))
-        return GhostNodes(layers, cells, nodes, weights, left_out.value)
+        return GhostNodes(layers, cells, nodes, weights, left_out)
 
     def _layer_cells(self, found):
         """The layer, cell, and DISU node of each cell in the layers, or -1."""
@@ -1886,27 +1855,13 @@ class Layers:
         d = self.disu
         centers = self.grid.centers[d.cells].tolist()
         corners = [self.grid.cells[cell].tolist() for cell in d.cells]
-        return {
-            "nodes": len(d.cells),
-            "nja": len(d.ja),
-            "nvert": len(self.grid.vertices),
-            "top": d.top,
-            "bot": d.bot,
-            "area": d.area,
-            "iac": d.iac,
-            "ja": d.ja,
-            "ihc": d.ihc,
-            "cl12": d.cl12,
-            "hwva": d.hwva,
-            "angldegx": d.angldegx,
-            "vertices": self.grid.disv_vertices(),
-            "cell2d": [
-                [node, x, y, len(cell), *cell]
-                for node, ((x, y), cell) in enumerate(
-                    zip(centers, corners, strict=True)
-                )
-            ],
-        }
+        cell2d = [
+            [node, x, y, len(cell), *cell]
+            for node, ((x, y), cell) in enumerate(zip(centers, corners, strict=True))
+        ]
+        return _disu_arguments(
+            d, len(self.grid.vertices), self.grid.disv_vertices(), cell2d
+        )
 
 
 def _layer_values(values, layer_count, cell_count, name, dtype):
@@ -2023,6 +1978,108 @@ def _layer_count(botm):
     return 1 if scalar else len(botm)
 
 
+def _disu_arguments(d, nvert, vertices, cell2d):
+    """The arguments of flopy's ModflowGwfdisu for a Disu and its vertices."""
+    return {
+        "nodes": len(d.cells),
+        "nja": len(d.ja),
+        "nvert": nvert,
+        "top": d.top,
+        "bot": d.bot,
+        "area": d.area,
+        "iac": d.iac,
+        "ja": d.ja,
+        "ihc": d.ihc,
+        "cl12": d.cl12,
+        "hwva": d.hwva,
+        "angldegx": d.angldegx,
+        "vertices": vertices,
+        "cell2d": cell2d,
+    }
+
+
+def _read_ghost_nodes(handle, prefix):
+    """The cells of each ghost node, four to a node, its weights, and the
+    count left out, of layers or layer grids, by the C functions with the
+    prefix; frees the handle."""
+    api = _api()
+    try:
+        count = ctypes.c_int()
+        left_out = ctypes.c_int()
+        _check(
+            getattr(api, f"triangle_utils_{prefix}_ghost_node_count")(
+                handle, ctypes.byref(count), ctypes.byref(left_out)
+            )
+        )
+        found, found_pointer = _ints(np.zeros(4 * count.value))
+        weights, weight_pointer = _doubles(np.zeros((count.value, 2)))
+        _check(
+            getattr(api, f"triangle_utils_{prefix}_ghost_nodes")(
+                handle, count.value, found_pointer, weight_pointer
+            )
+        )
+    finally:
+        getattr(api, f"triangle_utils_{prefix}_free")(handle)
+    return found, weights, left_out.value
+
+
+def _read_disu(api, handle, prefix):
+    """The DISU nodes' cells, and the values of a Disu after its layers and
+    cells, of layers or layer grids, by the C functions with the prefix."""
+    node_count = ctypes.c_int()
+    count = ctypes.c_int()
+    _check(
+        getattr(api, f"triangle_utils_{prefix}_disu_count")(
+            handle, ctypes.byref(node_count), ctypes.byref(count)
+        )
+    )
+    n = node_count.value
+    cells, cell_pointer = _ints(np.zeros(n))
+    node_top, node_top_pointer = _doubles(np.zeros(n))
+    node_bot, node_bot_pointer = _doubles(np.zeros(n))
+    area, area_pointer = _doubles(np.zeros(n))
+    _check(
+        getattr(api, f"triangle_utils_{prefix}_disu_nodes")(
+            handle,
+            n,
+            cell_pointer,
+            node_top_pointer,
+            node_bot_pointer,
+            area_pointer,
+        )
+    )
+    offsets, offset_pointer = _ints(np.zeros(n + 1))
+    ja, ja_pointer = _ints(np.zeros(count.value))
+    ihc, ihc_pointer = _ints(np.zeros(count.value))
+    cl12, cl12_pointer = _doubles(np.zeros(count.value))
+    hwva, hwva_pointer = _doubles(np.zeros(count.value))
+    angles, angle_pointer = _doubles(np.zeros(count.value))
+    _check(
+        getattr(api, f"triangle_utils_{prefix}_disu_connections")(
+            handle,
+            n,
+            offset_pointer,
+            count,
+            ja_pointer,
+            ihc_pointer,
+            cl12_pointer,
+            hwva_pointer,
+            angle_pointer,
+        )
+    )
+    return cells, (
+        node_top,
+        node_bot,
+        area,
+        np.diff(offsets).astype(np.intc),
+        ja,
+        ihc,
+        cl12,
+        hwva,
+        angles,
+    )
+
+
 def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
     """Layers of a grid, from the top of its cells and the bottom of each
     layer, as DISV takes them: top is a number or a value for each cell, and
@@ -2086,47 +2143,8 @@ def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
         _check(api.triangle_utils_layers_idomain(handle, result.size, result_pointer))
         bottoms, bottom_pointer = _doubles(np.zeros((layer_count, cell_count)))
         _check(api.triangle_utils_layers_bottoms(handle, bottoms.size, bottom_pointer))
-        node_count = ctypes.c_int()
-        count = ctypes.c_int()
-        _check(
-            api.triangle_utils_layers_disu_count(
-                handle, ctypes.byref(node_count), ctypes.byref(count)
-            )
-        )
-        n = node_count.value
-        cells, cell_pointer = _ints(np.zeros(n))
-        node_top, node_top_pointer = _doubles(np.zeros(n))
-        node_bot, node_bot_pointer = _doubles(np.zeros(n))
-        area, area_pointer = _doubles(np.zeros(n))
-        _check(
-            api.triangle_utils_layers_disu_nodes(
-                handle,
-                n,
-                cell_pointer,
-                node_top_pointer,
-                node_bot_pointer,
-                area_pointer,
-            )
-        )
-        offsets, offset_pointer = _ints(np.zeros(n + 1))
-        ja, ja_pointer = _ints(np.zeros(count.value))
-        ihc, ihc_pointer = _ints(np.zeros(count.value))
-        cl12, cl12_pointer = _doubles(np.zeros(count.value))
-        hwva, hwva_pointer = _doubles(np.zeros(count.value))
-        angles, angle_pointer = _doubles(np.zeros(count.value))
-        _check(
-            api.triangle_utils_layers_disu_connections(
-                handle,
-                n,
-                offset_pointer,
-                count,
-                ja_pointer,
-                ihc_pointer,
-                cl12_pointer,
-                hwva_pointer,
-                angle_pointer,
-            )
-        )
+        cells, disu_values = _read_disu(api, handle, "layers")
+        n = len(cells)
     finally:
         api.triangle_utils_layers_free(handle)
     nodes = np.full(layer_count * cell_count, -1, dtype=np.intc)
@@ -2134,15 +2152,7 @@ def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
     disu = Disu(
         cells // cell_count if cell_count else cells,
         cells % cell_count if cell_count else cells,
-        node_top,
-        node_bot,
-        area,
-        np.diff(offsets).astype(np.intc),
-        ja,
-        ihc,
-        cl12,
-        hwva,
-        angles,
+        *disu_values,
     )
     return Layers(
         grid,
@@ -2213,25 +2223,7 @@ class LayerGrids:
         below or above the smaller cell's center, its head interpolated from
         the larger cell's and two active cells sharing a corner with it in its
         layer."""
-        api = _api()
-        handle = self._handle()
-        try:
-            count = ctypes.c_int()
-            left_out = ctypes.c_int()
-            _check(
-                api.triangle_utils_layer_grids_ghost_node_count(
-                    handle, ctypes.byref(count), ctypes.byref(left_out)
-                )
-            )
-            found, found_pointer = _ints(np.zeros(4 * count.value))
-            weights, weight_pointer = _doubles(np.zeros((count.value, 2)))
-            _check(
-                api.triangle_utils_layer_grids_ghost_nodes(
-                    handle, count.value, found_pointer, weight_pointer
-                )
-            )
-        finally:
-            api.triangle_utils_layer_grids_free(handle)
+        found, weights, left_out = _read_ghost_nodes(self._handle(), "layer_grids")
         offsets = np.cumsum([0] + [len(grid.cells) for grid in self.grids])
         layers = (np.searchsorted(offsets, found, side="right") - 1).astype(np.intc)
         cells = (found - offsets[layers]).astype(np.intc)
@@ -2244,7 +2236,7 @@ class LayerGrids:
             cells.reshape(-1, 4),
             nodes[found].reshape(-1, 4),
             weights,
-            left_out.value,
+            left_out,
         )
 
     def disu_arguments(self):
@@ -2263,22 +2255,7 @@ class LayerGrids:
             corners = (grid.cells[cell] + first[layer]).tolist()
             x, y = grid.centers[cell]
             cell2d.append([node, float(x), float(y), len(corners), *corners])
-        return {
-            "nodes": len(d.cells),
-            "nja": len(d.ja),
-            "nvert": len(vertices),
-            "top": d.top,
-            "bot": d.bot,
-            "area": d.area,
-            "iac": d.iac,
-            "ja": d.ja,
-            "ihc": d.ihc,
-            "cl12": d.cl12,
-            "hwva": d.hwva,
-            "angldegx": d.angldegx,
-            "vertices": vertices,
-            "cell2d": cell2d,
-        }
+        return _disu_arguments(d, len(vertices), vertices, cell2d)
 
 
 def _split_layers_handle(grid, levels, top, botm, idomain, minimum_thickness):
@@ -2363,47 +2340,7 @@ def _layer_grids(grids, top, botm, idomain, make_handle):
         _check(
             api.triangle_utils_layer_grids_idomain(handle, total, all_domain_pointer)
         )
-        node_count = ctypes.c_int()
-        count = ctypes.c_int()
-        _check(
-            api.triangle_utils_layer_grids_disu_count(
-                handle, ctypes.byref(node_count), ctypes.byref(count)
-            )
-        )
-        n = node_count.value
-        cells, cell_pointer = _ints(np.zeros(n))
-        node_top, node_top_pointer = _doubles(np.zeros(n))
-        node_bot, node_bot_pointer = _doubles(np.zeros(n))
-        area, area_pointer = _doubles(np.zeros(n))
-        _check(
-            api.triangle_utils_layer_grids_disu_nodes(
-                handle,
-                n,
-                cell_pointer,
-                node_top_pointer,
-                node_bot_pointer,
-                area_pointer,
-            )
-        )
-        offsets, offset_pointer = _ints(np.zeros(n + 1))
-        ja, ja_pointer = _ints(np.zeros(count.value))
-        ihc, ihc_pointer = _ints(np.zeros(count.value))
-        cl12, cl12_pointer = _doubles(np.zeros(count.value))
-        hwva, hwva_pointer = _doubles(np.zeros(count.value))
-        angles, angle_pointer = _doubles(np.zeros(count.value))
-        _check(
-            api.triangle_utils_layer_grids_disu_connections(
-                handle,
-                n,
-                offset_pointer,
-                count,
-                ja_pointer,
-                ihc_pointer,
-                cl12_pointer,
-                hwva_pointer,
-                angle_pointer,
-            )
-        )
+        cells, disu_values = _read_disu(api, handle, "layer_grids")
     finally:
         api.triangle_utils_layer_grids_free(handle)
     first = np.cumsum([0, *counts])
@@ -2411,15 +2348,7 @@ def _layer_grids(grids, top, botm, idomain, make_handle):
     disu = Disu(
         node_layers,
         (cells - first[node_layers]).astype(np.intc),
-        node_top,
-        node_bot,
-        area,
-        np.diff(offsets).astype(np.intc),
-        ja,
-        ihc,
-        cl12,
-        hwva,
-        angles,
+        *disu_values,
     )
     return LayerGrids(
         grids,
