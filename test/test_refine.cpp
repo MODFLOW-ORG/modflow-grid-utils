@@ -14,9 +14,9 @@
 #include "comma_locale.hpp"
 #include "error.hpp"
 #include "geometry.hpp"
-#include "refine.hpp"
 #include "helpers.hpp"
 #include "meshes.hpp"
+#include "refine.hpp"
 
 using namespace triangle_utils;
 using test_helpers::error_message;

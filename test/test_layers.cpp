@@ -17,8 +17,8 @@
 #include "error.hpp"
 #include "geometry.hpp"
 #include "grid.hpp"
-#include "layers.hpp"
 #include "helpers.hpp"
+#include "layers.hpp"
 #include "meshes.hpp"
 
 using namespace triangle_utils;

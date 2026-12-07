@@ -18,9 +18,9 @@
 
 #include "error.hpp"
 #include "geometry.hpp"
+#include "helpers.hpp"
 #include "shapefile.hpp"
 #include "shapelib/shapefil.h"
-#include "helpers.hpp"
 
 using namespace triangle_utils;
 using test_helpers::error_message;

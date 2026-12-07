@@ -12,8 +12,8 @@
 
 #include "comma_locale.hpp"
 #include "error.hpp"
-#include "triangle_files.hpp"
 #include "helpers.hpp"
+#include "triangle_files.hpp"
 
 using namespace triangle_utils;
 using test_helpers::error_message;

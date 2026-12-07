@@ -15,11 +15,11 @@
 #include "error.hpp"
 #include "geometry.hpp"
 #include "grid.hpp"
+#include "helpers.hpp"
 #include "improve.hpp"
+#include "meshes.hpp"
 #include "parallel.hpp"
 #include "refine.hpp"
-#include "helpers.hpp"
-#include "meshes.hpp"
 
 using namespace triangle_utils;
 using test_helpers::error_message;

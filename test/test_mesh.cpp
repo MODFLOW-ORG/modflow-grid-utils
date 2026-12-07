@@ -9,9 +9,9 @@
 #include <gtest/gtest.h>
 
 #include "error.hpp"
+#include "helpers.hpp"
 #include "mesh.hpp"
 #include "triangle_status.h"
-#include "helpers.hpp"
 
 using test_helpers::error_message;
 using triangle_utils::check_neighbors;
