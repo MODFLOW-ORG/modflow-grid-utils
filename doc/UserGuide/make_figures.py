@@ -304,14 +304,16 @@ def zoom(ax, window):
     ax.set_ylim(y - 0.5 * side, y + 0.5 * side)
 
 
-def plain_axes(fig):
+def plain_axes(fig, frame=True):
     """Leave the coordinates off the panels of a figure that shows a concept
-    rather than a place, keeping each panel's frame."""
+    rather than a place, and their frames too unless frame is true."""
     for ax in fig.axes:
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_xlabel("")
         ax.set_ylabel("")
+        for spine in ax.spines.values():
+            spine.set_visible(frame)
 
 
 def explanation(fig, handles, columns=None):
@@ -905,7 +907,7 @@ def boundary_end_figure():
             ),
         ]
         explanation(fig, handles)
-        plain_axes(fig)
+        plain_axes(fig, frame=False)
         save(fig, "boundary_end.pdf")
         plt.close(fig)
     return {
@@ -1099,7 +1101,7 @@ def boundary_nodes_figure():
             Patch(facecolor=NODES_MOVED_COLOR, label="Cell of a moved node"),
         ]
         explanation(fig, handles, columns=3)
-        plain_axes(fig)
+        plain_axes(fig, frame=False)
         save(fig, "boundary_nodes.pdf")
         plt.close(fig)
     return {
