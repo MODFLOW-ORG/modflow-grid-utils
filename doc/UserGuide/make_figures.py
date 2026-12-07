@@ -2242,7 +2242,7 @@ def obtuse_figure():
     and one with an angle over 90 degrees opposite their shared face."""
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B"]], figsize=(6.7, 3.4), layout="constrained"
+            [["A", "B"]], figsize=(6.7, 4.0), layout="constrained"
         )
         for letter, pair, heading in (
             ("A", ACUTE_PAIR, "No angle over 90 degrees"),
@@ -2255,12 +2255,21 @@ def obtuse_figure():
                     *np.array(triangle).T, facecolor=color, edgecolor="0.35", lw=0.8
                 )
             ax.plot(*np.array([a, b]).T, color="black", lw=2.0)
+            for triangle, color in (((a, b, c), "#8c7a4a"), ((a, d, b), "#d9822b")):
+                draw_circumcircle(ax, triangle, color)
             centers = [circumcenter(*t) for t in ((a, b, c), (a, d, b))]
             ax.plot(*np.array(centers).T, color="black", lw=0.8, ls=":")
             ax.plot(*np.array(centers).T, "o", color="black", ms=4)
             ax.set_aspect("equal")
-            ax.set_xlim(-0.3, 2.3)
-            ax.set_ylim(-1.8, 1.9)
+            # each panel holds both circumcircles
+            low, high = np.full(2, np.inf), np.full(2, -np.inf)
+            for triangle in ((a, b, c), (a, d, b)):
+                center = circumcenter(*triangle)
+                radius = np.hypot(*(triangle[0] - center))
+                low = np.minimum(low, center - radius - 0.05)
+                high = np.maximum(high, center + radius + 0.05)
+            ax.set_xlim(low[0], high[0])
+            ax.set_ylim(low[1], high[1])
             ax.set_axis_off()
             styles.heading(ax=ax, letter=letter, heading=heading)
         handles = [
@@ -2271,10 +2280,43 @@ def obtuse_figure():
             plt.Line2D(
                 [], [], color="black", lw=0.8, ls=":", label="Line between centers"
             ),
+            plt.Line2D([], [], color="0.4", lw=0.8, ls="--", label="Circumcircle"),
+            plt.Line2D([], [], color="0.4", lw=0.5, label="Perpendicular bisector"),
         ]
-        explanation(fig, handles)
+        explanation(fig, handles, columns=3)
         save(fig, "obtuse.pdf")
         plt.close(fig)
+
+
+def draw_circumcircle(ax, triangle, color):
+    """Draw a triangle's circumcircle and the perpendicular bisectors of its
+    sides, which meet at its circumcenter, each with a right-angle mark."""
+    center = circumcenter(*triangle)
+    radius = np.hypot(*(triangle[0] - center))
+    turn = np.linspace(0.0, 2.0 * np.pi, 181)
+    ax.plot(
+        center[0] + radius * np.cos(turn),
+        center[1] + radius * np.sin(turn),
+        color=color,
+        lw=0.8,
+        ls="--",
+    )
+    mark = 0.07
+    for k in range(3):
+        p, q = triangle[k], triangle[(k + 1) % 3]
+        middle = 0.5 * (p + q)
+        along = (q - p) / np.hypot(*(q - p))
+        normal = np.array([-along[1], along[0]])
+        # from beyond the side, through its middle, to beyond the center
+        reach = np.dot(center - middle, normal)
+        ends = [middle - 0.15 * np.sign(reach or 1.0) * normal, center]
+        ax.plot(*np.array(ends).T, color=color, lw=0.5)
+        corner = [
+            middle + mark * along,
+            middle + mark * (along + normal),
+            middle + mark * normal,
+        ]
+        ax.plot(*np.array(corner).T, color=color, lw=0.5)
 
 
 def circumcenter(a, b, c):
