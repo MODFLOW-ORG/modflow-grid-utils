@@ -23,3 +23,4 @@ doc/UserGuide/*.log
 doc/UserGuide/*.out
 doc/UserGuide/*.pdf
 doc/UserGuide/*.toc
+coverage/
