@@ -12,26 +12,14 @@
 
 #include "comma_locale.hpp"
 #include "error.hpp"
+#include "helpers.hpp"
 #include "triangle_files.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
 
 namespace
 {
-
-// The message of the Error an action throws, or an empty string.
-template <typename Action> std::string error_message(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
-}
 
 VertexFile read_node_text(const std::string & text)
 {

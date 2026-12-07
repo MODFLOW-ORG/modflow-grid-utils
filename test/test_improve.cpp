@@ -15,16 +15,24 @@
 #include "error.hpp"
 #include "geometry.hpp"
 #include "grid.hpp"
+#include "helpers.hpp"
 #include "improve.hpp"
+#include "meshes.hpp"
 #include "parallel.hpp"
 #include "refine.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
 
 namespace
 {
 
 constexpr double TOLERANCE = 1e-9;
+
+void check_mesh(const Mesh & mesh, double area)
+{
+    test_meshes::check_mesh(mesh, area, TOLERANCE);
+}
 
 Geometry polygon_geometry()
 {
@@ -61,14 +69,6 @@ double smallest_angle(const Mesh & mesh)
     return smallest;
 }
 
-void check_mesh(const Mesh & mesh, double area)
-{
-    check_sizes(mesh);
-    check_triangles(mesh);
-    check_neighbors(mesh);
-    EXPECT_NEAR(total_area(mesh), area, TOLERANCE * area);
-}
-
 // The corners with an obtuse angle, as (vertex, triangle) pairs.
 std::vector<std::pair<int, int>> obtuse_corners(const Mesh & mesh, double limit)
 {
@@ -103,19 +103,6 @@ std::vector<bool> on_boundary(const Mesh & mesh)
                 boundary[mesh.triangles[triangle][(corner + 2) % 3]] = true;
             }
     return boundary;
-}
-
-template <typename Action> std::string error_message(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
 }
 
 } // namespace

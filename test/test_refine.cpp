@@ -14,14 +14,23 @@
 #include "comma_locale.hpp"
 #include "error.hpp"
 #include "geometry.hpp"
+#include "helpers.hpp"
+#include "meshes.hpp"
 #include "refine.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
+using test_helpers::length_on;
 
 namespace
 {
 
 constexpr double TOLERANCE = 1e-9;
+
+void check_mesh(const Mesh & mesh, double area)
+{
+    test_meshes::check_mesh(mesh, area, TOLERANCE);
+}
 
 // The polygon of Triangle's library test, whose mesh has obtuse triangles;
 // its area is 58.
@@ -42,49 +51,6 @@ Mesh polygon_mesh()
     options.minimum_angle = 30.0;
     options.maximum_area = 0.5;
     return generate_mesh(geometry, options);
-}
-
-// The length of the mesh's segments on the line from start to end.
-double length_on(const Mesh & mesh, const Point & start, const Point & end)
-{
-    const double dx = end.x - start.x, dy = end.y - start.y;
-    const double length = std::hypot(dx, dy);
-    auto on = [&](const Point & point)
-    {
-        const double cross = (point.x - start.x) * dy - (point.y - start.y) * dx;
-        const double along = ((point.x - start.x) * dx + (point.y - start.y) * dy) / length;
-        return std::abs(cross) / length < TOLERANCE && along > -TOLERANCE &&
-               along < length + TOLERANCE;
-    };
-    double total = 0.0;
-    for (const auto & segment : mesh.segments)
-    {
-        const Point & first = mesh.vertices[segment[0]];
-        const Point & second = mesh.vertices[segment[1]];
-        if (on(first) && on(second)) total += std::hypot(second.x - first.x, second.y - first.y);
-    }
-    return total;
-}
-
-void check_mesh(const Mesh & mesh, double area)
-{
-    check_sizes(mesh);
-    check_triangles(mesh);
-    check_neighbors(mesh);
-    EXPECT_NEAR(total_area(mesh), area, TOLERANCE * area);
-}
-
-template <typename Action> std::string error_message(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
 }
 
 } // namespace

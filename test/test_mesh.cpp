@@ -9,9 +9,11 @@
 #include <gtest/gtest.h>
 
 #include "error.hpp"
+#include "helpers.hpp"
 #include "mesh.hpp"
 #include "triangle_status.h"
 
+using test_helpers::error_message;
 using triangle_utils::check_neighbors;
 using triangle_utils::check_triangles;
 using triangle_utils::Error;
@@ -58,20 +60,6 @@ std::pair<std::size_t, int> interior_edge(const Mesh & mesh)
         }
     }
     throw Error("the mesh has no interior edge");
-}
-
-// The message of the Error an action throws, or an empty string.
-std::string error_message(const std::function<void()> & action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
 }
 
 } // namespace
