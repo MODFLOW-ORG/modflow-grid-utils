@@ -75,16 +75,15 @@ Cases:
                          connected has layers, and an error for DISU; new
                          elevations make a thin cell pass-through, and the
                          first elevations restore it.
-  - test_submodels    : two layers of two cells split into one cell each give
-                         two submodels of two nodes and one exchange of a
-                         connection in each layer, with the whole face's
-                         distances, width, and angle, and no ghost nodes,
-                         its centers being on the face's normal; a negative
-                         submodel, a
-                         submodel without cells, and a submodel or exchange
-                         that does not exist are errors, a wrong count and
-                         null pointers invalid arguments, and the result is
-                         null.
+  - test_submodels    : - test_submodels    : two layers of two cells split
+                         into one cell each give two submodels of two nodes
+                         and one exchange of a connection in each layer, with
+                         the whole face's distances, width, and angle, and no
+                         ghost nodes, its centers being on the face's normal;
+                         a negative submodel, a submodel without cells, and a
+                         submodel or exchange that does not exist are errors,
+                         a wrong count and null pointers invalid arguments,
+                         and the result is null.
   - test_layer_cells   : points and a line with elevations in two layers of
                          two cells, one inactive, give their cells in the
                          layers and the nodes of those cells, -1 outside;
