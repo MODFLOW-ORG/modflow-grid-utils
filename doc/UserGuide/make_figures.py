@@ -2230,6 +2230,181 @@ def layers_figure(grid, mesh, layers):
         plt.close(fig)
 
 
+# the corners of two triangles that share a face, (x, y): each pair is the
+# shared face's ends and the two opposite corners, the second of which in
+# the obtuse pair makes an angle over 90 degrees opposite the face
+ACUTE_PAIR = ((0.0, 0.0), (2.0, 0.0), (1.0, 1.6), (1.1, -1.5))
+OBTUSE_PAIR = ((0.0, 0.0), (2.0, 0.0), (1.0, 1.6), (1.1, -0.45))
+
+
+def obtuse_figure():
+    """Two triangles' cells centered on their circumcenters, one pair acute
+    and one with an angle over 90 degrees opposite their shared face."""
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"]], figsize=(6.7, 3.4), layout="constrained"
+        )
+        for letter, pair, heading in (
+            ("A", ACUTE_PAIR, "No angle over 90 degrees"),
+            ("B", OBTUSE_PAIR, "An angle over 90 degrees opposite the face"),
+        ):
+            ax = axd[letter]
+            a, b, c, d = (np.array(p) for p in pair)
+            for triangle, color in (((a, b, c), "#e8e3d3"), ((a, d, b), "#fdbf6f")):
+                ax.fill(
+                    *np.array(triangle).T, facecolor=color, edgecolor="0.35", lw=0.8
+                )
+            ax.plot(*np.array([a, b]).T, color="black", lw=2.0)
+            centers = [circumcenter(*t) for t in ((a, b, c), (a, d, b))]
+            ax.plot(*np.array(centers).T, color="black", lw=0.8, ls=":")
+            ax.plot(*np.array(centers).T, "o", color="black", ms=4)
+            ax.set_aspect("equal")
+            ax.set_xlim(-0.3, 2.3)
+            ax.set_ylim(-1.8, 1.9)
+            ax.set_axis_off()
+            styles.heading(ax=ax, letter=letter, heading=heading)
+        handles = [
+            plt.Line2D([], [], color="black", lw=2.0, label="Shared face"),
+            plt.Line2D(
+                [], [], color="black", marker="o", ms=4, lw=0, label="Cell center"
+            ),
+            plt.Line2D(
+                [], [], color="black", lw=0.8, ls=":", label="Line between centers"
+            ),
+        ]
+        explanation(fig, handles)
+        save(fig, "obtuse.pdf")
+        plt.close(fig)
+
+
+def circumcenter(a, b, c):
+    """The circumcenter of the triangle a, b, c."""
+    bx, by = b - a
+    cx, cy = c - a
+    twice = 2.0 * (bx * cy - by * cx)
+    b2, c2 = bx * bx + by * by, cx * cx + cy * cy
+    return a + np.array([(cy * b2 - by * c2) / twice, (bx * c2 - cx * b2) / twice])
+
+
+# the steps of building a model grid, each with its Python function and
+# command, from the top
+WORKFLOW = (
+    (
+        "Describe the model area",
+        "tu.Geometry, tu.read_features",
+        "a .poly file, generate -f",
+    ),
+    ("Generate a mesh", "tu.generate", "generate"),
+    ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
+    ("Improve the mesh", "tu.improve", "improve"),
+    ("Build the grid", "tu.voronoi, tu.triangle_grid, tu.hybrid_grid", "disv -g"),
+    ("Find the cells of features", "tu.cells_along_line, tu.cells_at_points", "cells"),
+    ("Add layers", "tu.layer_grid", "disv, disu"),
+    (
+        "Check and correct the flow",
+        "tu.grid_quality, layers.ghost_nodes",
+        "quality, -n",
+    ),
+    (
+        "Write the model input",
+        "layers.disv_arguments, layers.disu_arguments",
+        "disv, disu",
+    ),
+)
+
+
+def workflow_figure():
+    """The steps of building a model grid, with a run of the model feeding
+    the refinement back."""
+    height = 0.62
+    with styles.USGSMap():
+        fig, ax = plt.subplots(figsize=(6.7, 6.2), layout="constrained")
+        for step, (name, function, command) in enumerate(WORKFLOW):
+            y = -step
+            ax.add_patch(
+                Rectangle(
+                    (0.0, y - 0.5 * height),
+                    4.4,
+                    height,
+                    facecolor="#e8e3d3",
+                    edgecolor="0.35",
+                    lw=0.8,
+                )
+            )
+            ax.text(
+                0.15, y, f"{step + 1}. {name}", va="center", fontsize=9, weight="bold"
+            )
+            ax.text(
+                4.6, y + 0.12, function, va="center", fontsize=8, family="monospace"
+            )
+            ax.text(
+                4.6,
+                y - 0.15,
+                command,
+                va="center",
+                fontsize=8,
+                family="monospace",
+                color="0.35",
+            )
+            if step + 1 < len(WORKFLOW):
+                ax.annotate(
+                    "",
+                    xy=(2.2, y - 1 + 0.5 * height),
+                    xytext=(2.2, y - 0.5 * height),
+                    arrowprops={"arrowstyle": "-|>", "color": "0.2", "lw": 0.8},
+                )
+        # a model run's heads refine the mesh again
+        last = -(len(WORKFLOW) - 1)
+        ax.annotate(
+            "",
+            xy=(0.0, -2.0),
+            xytext=(0.0, last),
+            arrowprops={
+                "arrowstyle": "-|>",
+                "color": "0.2",
+                "lw": 0.8,
+                "connectionstyle": "bar,fraction=-0.08",
+            },
+        )
+        ax.text(
+            -0.85,
+            0.5 * (last - 2.0),
+            "Refine by the heads\nof a model run",
+            rotation=90,
+            ha="center",
+            va="center",
+            fontsize=8,
+        )
+        ax.set_xlim(-1.3, 9.5)
+        ax.set_ylim(last - 0.6, 0.6)
+        ax.set_axis_off()
+        save(fig, "workflow.pdf")
+        plt.close(fig)
+
+
+def angles_figure(meshes):
+    """The share of triangles whose largest angle is over each angle, for
+    meshes given by name."""
+    angles = np.linspace(60.0, 130.0, 141)
+    with styles.USGSPlot():
+        fig, ax = plt.subplots(figsize=(6.7, 3.6), layout="constrained")
+        for (name, item), style in zip(meshes.items(), ("-", "--", ":")):
+            largest = item.largest_angles()
+            share = [100.0 * (largest > angle).mean() for angle in angles]
+            ax.plot(angles, share, ls=style, color="black", lw=1.0, label=name)
+        for angle in (IMPROVE_ANGLE, MAXIMUM_ANGLE):
+            ax.axvline(angle, color="0.6", lw=0.6)
+        ax.set_yscale("log")
+        ax.set_xlim(60.0, 130.0)
+        ax.set_ylim(0.01, 100.0)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        styles.xlabel(ax=ax, label="Largest angle of a triangle, in degrees")
+        styles.ylabel(ax=ax, label="Triangles with a larger angle, in percent")
+        styles.graph_legend(ax=ax, loc="upper right")
+        save(fig, "angles.pdf")
+        plt.close(fig)
+
+
 def cover_figure(mesh):
     """The cover image: the refined mesh of the valley in dark colors, under
     the white title, without axes."""
@@ -2749,6 +2924,9 @@ def main():
     # the cells of the vertices on the lake's shore, which span both sides
     shore = np.unique(delaunay.segments[delaunay.segment_markers == LAKE_MARKER])
     voronoi_figure(grid, delaunay, windows)
+    angles_figure({"Generated": mesh, "Refined": refined, "Improved": improved})
+    obtuse_figure()
+    workflow_figure()
     # each well is a vertex of the mesh, its ring's center, so its cell is
     # centered on it
     if not np.allclose(grid.centers[well_cells], WELLS):
@@ -2901,6 +3079,9 @@ def main():
         "generatedvertices": len(mesh.vertices),
         "generatedtriangles": len(mesh.triangles),
         "generatedover": int((mesh.largest_angles() > MAXIMUM_ANGLE).sum()),
+        "anglesgenerated": f"{100.0 * (mesh.largest_angles() > 90.0).mean():.1f}",
+        "anglesrefined": f"{100.0 * (refined.largest_angles() > 90.0).mean():.1f}",
+        "anglesimproved": f"{100.0 * (improved.largest_angles() > 90.0).mean():.1f}",
         "generatedlargest": f"{mesh.largest_angles().max():.1f}",
         "refinedtriangles": len(refined.triangles),
         "refinedover": int((refined.largest_angles() > MAXIMUM_ANGLE).sum()),
