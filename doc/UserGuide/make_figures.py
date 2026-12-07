@@ -187,6 +187,7 @@ EXCERPTS = {
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
+    "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),
@@ -302,6 +303,18 @@ def zoom(ax, window):
     x, y, side = window
     ax.set_xlim(x - 0.5 * side, x + 0.5 * side)
     ax.set_ylim(y - 0.5 * side, y + 0.5 * side)
+
+
+def plain_axes(fig, frame=True):
+    """Leave the coordinates off the panels of a figure that shows a concept
+    rather than a place, and their frames too unless frame is true."""
+    for ax in fig.axes:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+        for spine in ax.spines.values():
+            spine.set_visible(frame)
 
 
 def explanation(fig, handles, columns=None):
@@ -602,8 +615,25 @@ def voronoi_figure(grid, mesh, windows):
 
 
 # the sweeps of Lloyd's algorithm drawn in the close-ups, and the window
-LLOYD_SHOWN = (0, 5, LLOYD_SWEEPS)
+LLOYD_SHOWN = (0, 1, LLOYD_SWEEPS)
 LLOYD_WINDOW = "C"
+# the side of the close-up of smoothing, in meters, small enough that each
+# cell's center and centroid can be told apart
+LLOYD_SIDE = 300.0
+
+
+def cell_centroids(grid):
+    """The centroid of each cell."""
+    centroids = np.empty((len(grid.cells), 2))
+    for index, cell in enumerate(grid.cells):
+        x, y = grid.vertices[cell].T
+        cross = x * np.roll(y, -1) - np.roll(x, -1) * y
+        area = 0.5 * cross.sum()
+        centroids[index] = (
+            ((x + np.roll(x, -1)) * cross).sum() / (6.0 * area),
+            ((y + np.roll(y, -1)) * cross).sum() / (6.0 * area),
+        )
+    return centroids
 
 
 def cell_offsets(grid, mesh):
@@ -659,12 +689,10 @@ def lloyd_figure(windows):
             for n in sweeps
         ]
     )
-    window = windows[LLOYD_WINDOW]
+    window = (*windows[LLOYD_WINDOW][:2], LLOYD_SIDE)
     with styles.USGSMap():
-        fig = plt.figure(figsize=(7.0, 5.4), layout="constrained")
-        axd = fig.subplot_mosaic(
-            [["A", "B", "C"], ["D", "D", "D"]], height_ratios=[1, 0.7]
-        )
+        fig = plt.figure(figsize=(7.0, 7.4), layout="constrained")
+        axd = fig.subplot_mosaic([["A", "B"], ["C", "D"]])
         limits = (0.0, 0.25)
         for letter, n in zip("ABC", LLOYD_SHOWN, strict=True):
             mesh_n = tu.improve(
@@ -681,23 +709,84 @@ def lloyd_figure(windows):
             )
             shading.set_clim(*limits)
             ax.add_collection(shading)
-            ax.plot(*grid_n.centers.T, marker=".", color="0.2", ms=1.0, ls="none")
+            # the centers before smoothing, from which the centers moved
+            if n:
+                ax.plot(
+                    *delaunay_refined.vertices.T,
+                    marker="o",
+                    color="0.6",
+                    ms=2.0,
+                    ls="none",
+                )
+            # each center joined to its cell's centroid, which smoothing
+            # moves it toward
+            centroids = cell_centroids(grid_n)
+            for center, centroid in zip(grid_n.centers, centroids):
+                ax.plot(*np.array([center, centroid]).T, color="black", lw=0.5)
+            ax.plot(
+                *centroids.T,
+                marker="o",
+                mfc="white",
+                mec="black",
+                mew=0.5,
+                ms=2.5,
+                ls="none",
+            )
+            ax.plot(*grid_n.centers.T, marker="o", color="black", ms=2.0, ls="none")
             draw_streams_and_lake(ax, mesh_n)
             ax.set_aspect("equal")
             zoom(ax, window)
             ax.xaxis.set_major_formatter(THOUSANDS)
             ax.yaxis.set_major_formatter(THOUSANDS)
-            heading = "Not smoothed" if n == 0 else f"{n} sweeps"
+            heading = (
+                "Not smoothed" if n == 0 else f"{n} pass" + ("es" if n > 1 else "")
+            )
             styles.heading(ax=ax, letter=letter, heading=heading)
-            styles.xlabel(ax=ax, label="x, in meters")
-            ax.tick_params(axis="x", labelrotation=30)
-            if letter != "A":
+            if letter == "C":
+                styles.xlabel(ax=ax, label="x, in meters")
+            else:
+                ax.set_xticklabels([])
+            if letter == "B":
                 ax.set_yticklabels([])
-        styles.ylabel(ax=axd["A"], label="y, in meters")
+            else:
+                styles.ylabel(ax=ax, label="y, in meters")
         bar = fig.colorbar(
-            shading, ax=[axd["A"], axd["B"], axd["C"]], location="right", shrink=0.8
+            shading, ax=[axd["A"], axd["B"]], location="right", shrink=0.8
         )
         bar.set_label("Centroid offset, dimensionless")
+        explanation(
+            fig,
+            [
+                plt.Line2D(
+                    [],
+                    [],
+                    color="black",
+                    marker="o",
+                    ms=3,
+                    ls="none",
+                    label="Cell center",
+                ),
+                plt.Line2D(
+                    [],
+                    [],
+                    color="black",
+                    marker="o",
+                    mfc="white",
+                    ms=3,
+                    ls="none",
+                    label="Cell centroid",
+                ),
+                plt.Line2D(
+                    [],
+                    [],
+                    color="0.6",
+                    marker="o",
+                    ms=3,
+                    ls="none",
+                    label="Cell center before smoothing",
+                ),
+            ],
+        )
     with styles.USGSPlot():
         ax = axd["D"]
         ax.plot(sweeps, mean, color="#1f78b4", label="Mean")
@@ -705,10 +794,8 @@ def lloyd_figure(windows):
         ax.plot(sweeps, full, color="#1f78b4", ls=":", label="Mean, full step")
         ax.set_xlim(0, LLOYD_SWEEPS)
         ax.set_ylim(0.0, None)
-        styles.heading(
-            ax=ax, letter="D", heading="Offsets of the cells inside the valley"
-        )
-        styles.xlabel(ax=ax, label="Sweeps")
+        styles.heading(ax=ax, letter="D", heading="Offsets inside the valley")
+        styles.xlabel(ax=ax, label="Smoothing passes")
         styles.ylabel(ax=ax, label="Centroid offset, dimensionless")
         styles.graph_legend(ax=ax, loc="center right")
     save(fig, "lloyd.pdf")
@@ -895,6 +982,7 @@ def boundary_end_figure():
             ),
         ]
         explanation(fig, handles)
+        plain_axes(fig, frame=False)
         save(fig, "boundary_end.pdf")
         plt.close(fig)
     return {
@@ -1088,6 +1176,7 @@ def boundary_nodes_figure():
             Patch(facecolor=NODES_MOVED_COLOR, label="Cell of a moved node"),
         ]
         explanation(fig, handles, columns=3)
+        plain_axes(fig, frame=False)
         save(fig, "boundary_nodes.pdf")
         plt.close(fig)
     return {
@@ -1160,6 +1249,7 @@ def junction_figure():
             ),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "junction.pdf")
         plt.close(fig)
     return {"junctionspacing": f"{JUNCTION_SPACING:g}"}
@@ -1227,6 +1317,7 @@ def draw_join(meshes, grid, divide, name):
             )
         )
         explanation(fig, handles, columns=2)
+        plain_axes(fig)
         save(fig, name)
         plt.close(fig)
     return len(added)
@@ -1380,6 +1471,7 @@ def gallery_figure():
             frameon=False,
         )
         legend.get_title().set_fontweight("bold")
+        plain_axes(fig)
         save(fig, "gallery.pdf")
         plt.close(fig)
     return {
@@ -1446,6 +1538,7 @@ def merged_figure():
             well_handle(),
         ]
         explanation(fig, handles, columns=2)
+        plain_axes(fig)
         save(fig, "merged_grid.pdf")
         plt.close(fig)
     return {
@@ -1497,6 +1590,11 @@ def split_layers_figure():
                 )
                 ax.plot(*gallery.WELL, marker="o", color="black", ms=3.0, ls="none")
                 zoom(ax, (*gallery.WELL, SPLIT_WINDOW))
+                # the window is cut to the square, so no panel shows beyond it
+                x_low, y_low = grid.vertices.min(axis=0)
+                x_high, y_high = grid.vertices.max(axis=0)
+                ax.set_xlim(max(ax.get_xlim()[0], x_low), min(ax.get_xlim()[1], x_high))
+                ax.set_ylim(max(ax.get_ylim()[0], y_low), min(ax.get_ylim()[1], y_high))
                 ax.set_aspect("equal")
                 styles.heading(
                     ax=ax, letter=letters[layer], heading=f"{kind}, {headings[layer]}"
@@ -1532,6 +1630,7 @@ def split_layers_figure():
             well_handle(),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "split_layers.pdf")
         plt.close(fig)
     return values
@@ -1609,6 +1708,7 @@ def simplify_figure():
             ),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "simplified_fault.pdf")
         plt.close(fig)
     return {
@@ -1741,14 +1841,14 @@ def quality_figure(windows):
         ax = axd["D"]
         for name, report in quality.items():
             angles = np.sort(report.nonorthogonal_angles)
-            share = np.arange(1, len(angles) + 1) / len(angles)
+            share = 100.0 * np.arange(1, len(angles) + 1) / len(angles)
             ax.plot(angles, share, color=colors[name], ls=styles_of[name], label=name)
         # below 0, so the Voronoi grid's faces, all at 0, show
         ax.set_xlim(-0.5, QUALITY_LIMIT)
-        ax.set_ylim(0.0, 1.0)
+        ax.set_ylim(0.0, 100.0)
         styles.heading(ax=ax, letter="D", heading="Faces of the whole valley")
         styles.xlabel(ax=ax, label="Angle from perpendicular, in degrees")
-        styles.ylabel(ax=ax, label="Share of faces\nwithin the angle")
+        styles.ylabel(ax=ax, label="Faces within the\nangle, in percent")
         styles.graph_legend(ax=ax, loc="lower right")
     save(fig, "quality.pdf")
     plt.close(fig)
@@ -2002,6 +2102,7 @@ def connections_figure(grid, triangles):
             ),
         ]
         explanation(fig, handles, columns=3)
+        plain_axes(fig)
         save(fig, "connections.pdf")
         plt.close(fig)
 
@@ -2228,6 +2329,294 @@ def layers_figure(grid, mesh, layers):
         explanation(fig, handles, columns=4)
         save(fig, "layers.pdf")
         plt.close(fig)
+
+
+# the corners of two triangles that share a face, (x, y): each pair is the
+# shared face's ends and the two opposite corners, the second of which in
+# the obtuse pair makes an angle over 90 degrees opposite the face
+ACUTE_PAIR = ((0.0, 0.0), (2.0, 0.0), (1.0, 1.6), (1.1, -1.5))
+OBTUSE_PAIR = ((0.0, 0.0), (2.0, 0.0), (1.0, 1.6), (1.1, -0.45))
+
+
+def obtuse_figure():
+    """Two triangles' cells centered on their circumcenters, one pair acute
+    and one with an angle over 90 degrees opposite their shared face."""
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"]], figsize=(6.7, 4.0), layout="constrained"
+        )
+        for letter, pair, heading in (
+            ("A", ACUTE_PAIR, "No angle over 90 degrees"),
+            ("B", OBTUSE_PAIR, "An angle over 90 degrees opposite the face"),
+        ):
+            ax = axd[letter]
+            a, b, c, d = (np.array(p) for p in pair)
+            for triangle, color in (((a, b, c), "#e8e3d3"), ((a, d, b), "#fdbf6f")):
+                ax.fill(
+                    *np.array(triangle).T, facecolor=color, edgecolor="0.35", lw=0.8
+                )
+            ax.plot(*np.array([a, b]).T, color="black", lw=2.0)
+            for triangle, color in (((a, b, c), "#8c7a4a"), ((a, d, b), "#d9822b")):
+                draw_circumcircle(ax, triangle, color)
+            centers = [circumcenter(*t) for t in ((a, b, c), (a, d, b))]
+            ax.plot(*np.array(centers).T, color="black", lw=0.8, ls=":")
+            ax.plot(*np.array(centers).T, "o", color="black", ms=4)
+            ax.set_aspect("equal")
+            # each panel holds both circumcircles
+            low, high = np.full(2, np.inf), np.full(2, -np.inf)
+            for triangle in ((a, b, c), (a, d, b)):
+                center = circumcenter(*triangle)
+                radius = np.hypot(*(triangle[0] - center))
+                low = np.minimum(low, center - radius - 0.05)
+                high = np.maximum(high, center + radius + 0.05)
+            ax.set_xlim(low[0], high[0])
+            ax.set_ylim(low[1], high[1])
+            ax.set_axis_off()
+            styles.heading(ax=ax, letter=letter, heading=heading)
+        handles = [
+            plt.Line2D([], [], color="black", lw=2.0, label="Shared face"),
+            plt.Line2D(
+                [], [], color="black", marker="o", ms=4, lw=0, label="Cell center"
+            ),
+            plt.Line2D(
+                [], [], color="black", lw=0.8, ls=":", label="Line between centers"
+            ),
+            plt.Line2D([], [], color="0.4", lw=0.8, ls="--", label="Circumcircle"),
+            plt.Line2D([], [], color="0.4", lw=0.5, label="Perpendicular bisector"),
+        ]
+        explanation(fig, handles, columns=3)
+        save(fig, "obtuse.pdf")
+        plt.close(fig)
+
+
+def draw_circumcircle(ax, triangle, color):
+    """Draw a triangle's circumcircle and the perpendicular bisectors of its
+    sides, which meet at its circumcenter, each with a right-angle mark."""
+    center = circumcenter(*triangle)
+    radius = np.hypot(*(triangle[0] - center))
+    turn = np.linspace(0.0, 2.0 * np.pi, 181)
+    ax.plot(
+        center[0] + radius * np.cos(turn),
+        center[1] + radius * np.sin(turn),
+        color=color,
+        lw=0.8,
+        ls="--",
+    )
+    mark = 0.07
+    for k in range(3):
+        p, q = triangle[k], triangle[(k + 1) % 3]
+        middle = 0.5 * (p + q)
+        along = (q - p) / np.hypot(*(q - p))
+        normal = np.array([-along[1], along[0]])
+        # from beyond the side, through its middle, to beyond the center
+        reach = np.dot(center - middle, normal)
+        ends = [middle - 0.15 * np.sign(reach or 1.0) * normal, center]
+        ax.plot(*np.array(ends).T, color=color, lw=0.5)
+        corner = [
+            middle + mark * along,
+            middle + mark * (along + normal),
+            middle + mark * normal,
+        ]
+        ax.plot(*np.array(corner).T, color=color, lw=0.5)
+
+
+def circumcenter(a, b, c):
+    """The circumcenter of the triangle a, b, c."""
+    bx, by = b - a
+    cx, cy = c - a
+    twice = 2.0 * (bx * cy - by * cx)
+    b2, c2 = bx * bx + by * by, cx * cx + cy * cy
+    return a + np.array([(cy * b2 - by * c2) / twice, (bx * c2 - cx * b2) / twice])
+
+
+# the steps of building a model grid, each with its Python function and
+# command, from the top
+WORKFLOW = (
+    (
+        "Describe the model area",
+        "tu.Geometry, tu.read_features",
+        "a .poly file, generate -f",
+    ),
+    ("Generate a mesh", "tu.generate", "generate"),
+    ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
+    ("Improve the mesh", "tu.improve", "improve"),
+    ("Build the grid", "tu.voronoi, tu.triangle_grid, tu.hybrid_grid", "disv -g"),
+    ("Find the cells of features", "tu.cells_along_line, tu.cells_at_points", "cells"),
+    ("Add layers", "tu.layer_grid", "disv, disu"),
+    (
+        "Check and correct the flow",
+        "tu.grid_quality, layers.ghost_nodes",
+        "quality, -n",
+    ),
+    (
+        "Write the model input",
+        "layers.disv_arguments, layers.disu_arguments",
+        "disv, disu",
+    ),
+)
+
+
+def workflow_figure():
+    """The steps of building a model grid, with a run of the model feeding
+    the refinement back."""
+    height = 0.62
+    with styles.USGSMap():
+        fig, ax = plt.subplots(figsize=(6.7, 6.2), layout="constrained")
+        for step, (name, function, command) in enumerate(WORKFLOW):
+            y = -step
+            ax.add_patch(
+                Rectangle(
+                    (0.0, y - 0.5 * height),
+                    4.4,
+                    height,
+                    facecolor="#e8e3d3",
+                    edgecolor="0.35",
+                    lw=0.8,
+                )
+            )
+            ax.text(
+                0.15, y, f"{step + 1}. {name}", va="center", fontsize=9, weight="bold"
+            )
+            ax.text(
+                4.6, y + 0.12, function, va="center", fontsize=8, family="monospace"
+            )
+            ax.text(
+                4.6,
+                y - 0.15,
+                command,
+                va="center",
+                fontsize=8,
+                family="monospace",
+                color="0.35",
+            )
+            if step + 1 < len(WORKFLOW):
+                ax.annotate(
+                    "",
+                    xy=(2.2, y - 1 + 0.5 * height),
+                    xytext=(2.2, y - 0.5 * height),
+                    arrowprops={"arrowstyle": "-|>", "color": "0.2", "lw": 0.8},
+                )
+        # a model run's heads refine the mesh again
+        last = -(len(WORKFLOW) - 1)
+        ax.annotate(
+            "",
+            xy=(0.0, -2.0),
+            xytext=(0.0, last),
+            arrowprops={
+                "arrowstyle": "-|>",
+                "color": "0.2",
+                "lw": 0.8,
+                "connectionstyle": "bar,fraction=-0.08",
+            },
+        )
+        ax.text(
+            -0.85,
+            0.5 * (last - 2.0),
+            "Refine by the heads\nof a model run",
+            rotation=90,
+            ha="center",
+            va="center",
+            fontsize=8,
+        )
+        ax.set_xlim(-1.3, 9.5)
+        ax.set_ylim(last - 0.6, 0.6)
+        ax.set_axis_off()
+        save(fig, "workflow.pdf")
+        plt.close(fig)
+
+
+def angles_figure(meshes):
+    """The share of triangles whose largest angle is over each angle, for
+    meshes given by name."""
+    angles = np.linspace(60.0, 130.0, 141)
+    with styles.USGSPlot():
+        fig, ax = plt.subplots(figsize=(6.7, 3.6), layout="constrained")
+        for (name, item), style in zip(meshes.items(), ("-", "--", ":")):
+            largest = item.largest_angles()
+            share = [100.0 * (largest > angle).mean() for angle in angles]
+            ax.plot(angles, share, ls=style, color="black", lw=1.0, label=name)
+        for angle in (IMPROVE_ANGLE, MAXIMUM_ANGLE):
+            ax.axvline(angle, color="0.6", lw=0.6)
+        ax.set_yscale("log")
+        ax.set_xlim(60.0, 130.0)
+        ax.set_ylim(0.01, 100.0)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        styles.xlabel(ax=ax, label="Largest angle of a triangle, in degrees")
+        styles.ylabel(ax=ax, label="Triangles with a larger angle, in percent")
+        styles.graph_legend(ax=ax, loc="upper right")
+        save(fig, "angles.pdf")
+        plt.close(fig)
+
+
+# the panels of the holes figure, and the color of the cells on each
+# marker's edge: the square's boundary and the first and second hole
+HOLE_PANELS = {
+    "A": ("separate", "Two separate holes"),
+    "B": ("overlapping", "Two holes that overlap"),
+    "C": ("crossing", "A hole that crosses the boundary"),
+    "D": ("nested", "A hole inside another"),
+}
+HOLE_COLORS = {1: "#b2df8a", 2: "#fdbf6f", 3: "#a6cee3"}
+
+
+def holes_figure():
+    """Voronoi grids of the gallery's square with holes, with the cells on
+    each hole's edge and on the boundary shaded by marker."""
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"], ["C", "D"]], figsize=(6.7, 6.9), layout="constrained"
+        )
+        for letter, (name, heading) in HOLE_PANELS.items():
+            ax = axd[letter]
+            grid, hole_mesh, _ = gallery.hole_grids[name]
+            for marker, color in HOLE_COLORS.items():
+                # a hole inside another is not meshed, so has no segments
+                if marker not in hole_mesh.segment_markers:
+                    continue
+                cells = np.unique(tu.cells_on_segments(grid, hole_mesh, marker).cells)
+                if cells.size:
+                    ax.add_collection(
+                        PolyCollection(
+                            [grid.vertices[grid.cells[c]] for c in cells],
+                            facecolors=color,
+                            edgecolors="none",
+                        )
+                    )
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors="none",
+                    edgecolors="0.35",
+                    linewidths=0.3,
+                )
+            )
+            for points, _ in gallery.HOLES[name]:
+                ring = np.array(points + points[:1])
+                ax.plot(*ring.T, color="black", lw=0.9, ls="--")
+            ax.plot(
+                *np.array(gallery.BOUNDARY + gallery.BOUNDARY[:1]).T,
+                color="black",
+                lw=0.9,
+            )
+            ax.set_xlim(-70.0, gallery.SIDE + 10.0)
+            ax.set_ylim(-70.0, gallery.SIDE + 10.0)
+            ax.set_aspect("equal")
+            styles.heading(ax=ax, letter=letter, heading=heading)
+        handles = [
+            plt.Line2D([], [], color="black", lw=0.9, label="Model boundary"),
+            plt.Line2D([], [], color="black", lw=0.9, ls="--", label="Hole polygon"),
+            Patch(facecolor=HOLE_COLORS[1], label="Cell on the boundary"),
+            Patch(facecolor=HOLE_COLORS[2], label="Cell on the first hole"),
+            Patch(facecolor=HOLE_COLORS[3], label="Cell on the second hole"),
+        ]
+        explanation(fig, handles, columns=3)
+        plain_axes(fig, frame=False)
+        save(fig, "holes.pdf")
+        plt.close(fig)
+    return {
+        f"holes{name}cells": f"{len(gallery.hole_grids[name][0].cells):,}"
+        for name in gallery.HOLES
+    }
 
 
 def cover_figure(mesh):
@@ -2486,7 +2875,11 @@ def valley_model_figure(runs):
         )
         for letter, heading in zip(
             "ABC",
-            ("Heads of the first run", "Refined by both fields", "Change in head"),
+            (
+                "Heads of the first run",
+                "Refined by heads and land surface",
+                "Change in head",
+            ),
             strict=True,
         ):
             ax = axd[letter]
@@ -2590,7 +2983,7 @@ def field_refinement_figure(runs):
                 ax.tick_params(labelleft=False)
         styles.ylabel(ax=axd["A"], label="y, in meters")
         bar = fig.colorbar(shading, ax=list(axd.values()), location="right", shrink=0.8)
-        bar.set_label("Head error, in meters")
+        bar.set_label("Absolute difference from\nthe Thiem head, in meters")
         save(fig, "field_refinement.pdf")
         plt.close(fig)
     rms = {
@@ -2749,6 +3142,10 @@ def main():
     # the cells of the vertices on the lake's shore, which span both sides
     shore = np.unique(delaunay.segments[delaunay.segment_markers == LAKE_MARKER])
     voronoi_figure(grid, delaunay, windows)
+    angles_figure({"Generated": mesh, "Refined": refined, "Improved": improved})
+    obtuse_figure()
+    hole_values = holes_figure()
+    workflow_figure()
     # each well is a vertex of the mesh, its ring's center, so its cell is
     # centered on it
     if not np.allclose(grid.centers[well_cells], WELLS):
@@ -2854,11 +3251,13 @@ def main():
         **vtk_values,
         **valley_model_values,
         **merged_values,
+        **hole_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",
         **{
             f"quality{name.lower()}{key}": value
             for name, report in quality.items()
+            for faces in (report.nonorthogonal_angles.size,)
             for key, value in (
                 ("mean", f"{report.nonorthogonal_angles.mean():.1f}"),
                 ("largest", f"{report.nonorthogonal_angles.max():.1f}"),
@@ -2869,6 +3268,9 @@ def main():
                 ("ratio", f"{report.area_ratios.max():.1f}"),
                 ("offset", f"{report.face_offsets.max():.2f}"),
                 ("missed", f"{report.missed_faces:,}"),
+                # the angles are listed from both cells of each face, the
+                # missed faces once
+                ("missedpercent", f"{200 * report.missed_faces / faces:.0f}"),
             )
         },
         "lloydsweeps": LLOYD_SWEEPS,
@@ -2876,7 +3278,8 @@ def main():
         "lloydmeanafter": f"{lloyd_mean[-1]:.3f}",
         "lloydlargestbefore": f"{lloyd_largest[0]:.2f}",
         "lloydlargestafter": f"{lloyd_largest[-1]:.2f}",
-        "lloydmeanfive": f"{lloyd_mean[5]:.3f}",
+        "lloydmeanone": f"{lloyd_mean[1]:.3f}",
+        "lloydside": f"{LLOYD_SIDE:.0f}",
         "lloydfullmeanafter": f"{lloyd_full[-1]:.3f}",
         "lloydimprovedover": tu.count_angles_over(delaunay_improved, IMPROVE_ANGLE),
         "lloydsmoothedover": tu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
@@ -2901,6 +3304,9 @@ def main():
         "generatedvertices": len(mesh.vertices),
         "generatedtriangles": len(mesh.triangles),
         "generatedover": int((mesh.largest_angles() > MAXIMUM_ANGLE).sum()),
+        "anglesgenerated": f"{100.0 * (mesh.largest_angles() > 90.0).mean():.1f}",
+        "anglesrefined": f"{100.0 * (refined.largest_angles() > 90.0).mean():.1f}",
+        "anglesimproved": f"{100.0 * (improved.largest_angles() > 90.0).mean():.1f}",
         "generatedlargest": f"{mesh.largest_angles().max():.1f}",
         "refinedtriangles": len(refined.triangles),
         "refinedover": int((refined.largest_angles() > MAXIMUM_ANGLE).sum()),

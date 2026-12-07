@@ -3,9 +3,11 @@
 A square is divided into three basins by divides that meet at a junction,
 with a pumping well in the northwest basin, a fault in the southwest basin,
 and a stream in the east basin; three layers of it are split, or refined as
-Voronoi grids, around the well, and its structured rectangles are merged with
-a finer grid around the well.
+Voronoi grids, around the well, its structured rectangles are merged with a
+finer grid around the well, and it is meshed with hole polygons.
 """
+
+import warnings
 
 import numpy as np
 import triangle_utils as tu
@@ -362,3 +364,58 @@ boundary_mesh = tu.generate(
 )
 moved_mesh = tu.move_to_boundary(boundary_mesh)
 boundary_grid = tu.voronoi(moved_mesh)
+
+# holes in the square, as a model area with a quarry or an island cut out:
+# two separate holes, two that overlap, one that crosses the boundary, and
+# one inside another; each hole's marker identifies the cells on its edge
+SQUARE_MARKER = 1
+HOLES = {
+    "separate": [
+        ([(80.0, 220.0), (180.0, 220.0), (180.0, 320.0), (80.0, 320.0)], 2),
+        (
+            [
+                (290.0 + 50.0 * np.cos(a), 120.0 + 50.0 * np.sin(a))
+                for a in np.linspace(0.0, 2.0 * np.pi, 12, endpoint=False)
+            ],
+            3,
+        ),
+    ],
+    "overlapping": [
+        ([(100.0, 110.0), (240.0, 110.0), (240.0, 250.0), (100.0, 250.0)], 2),
+        ([(180.0, 180.0), (310.0, 180.0), (310.0, 300.0), (180.0, 300.0)], 3),
+    ],
+    "crossing": [
+        ([(220.0, -60.0), (330.0, -60.0), (330.0, 120.0), (220.0, 120.0)], 2),
+    ],
+    "nested": [
+        ([(100.0, 100.0), (300.0, 100.0), (300.0, 300.0), (100.0, 300.0)], 2),
+        ([(160.0, 160.0), (240.0, 160.0), (240.0, 240.0), (160.0, 240.0)], 3),
+    ],
+}
+
+
+# the square with each arrangement of holes
+hole_geometries = {}
+for name, holes in HOLES.items():
+    geometry = tu.Geometry()
+    geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=SQUARE_MARKER)
+    for points, marker in holes:
+        geometry.add_hole_polygon(points, spacing=SPACING, marker=marker)
+    hole_geometries[name] = geometry
+
+
+def hole_grid(geometry):
+    """The Voronoi grid of a geometry, its mesh, and the warnings meshing
+    gives."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        hole_mesh = tu.generate(
+            geometry,
+            maximum_area=MAXIMUM_AREA,
+            minimum_angle=MINIMUM_ANGLE,
+            conforming_delaunay=True,
+        )
+    return tu.voronoi(hole_mesh), hole_mesh, [str(w.message) for w in caught]
+
+
+hole_grids = {name: hole_grid(geometry) for name, geometry in hole_geometries.items()}

@@ -80,19 +80,79 @@
 \section*{Abstract}
 \addcontentsline{toc}{section}{Abstract}
 
-triangle-utils builds the unstructured grids of groundwater models, such as MODFLOW~6 \citep{modflow6gwf}, from the boundaries, rivers, lakes, faults, and wells of a model area. It uses Triangle \citep{shewchuk1996triangle} to mesh the area with triangles that follow those features and are small where heads change rapidly, as around pumping wells. This guide describes generating such a mesh; refining it by area and by angle, since a triangle with an angle over 90 degrees misplaces the head that the flow between cells is calculated from, or tilts the line between neighboring cell centers; and improving it by moving vertices, so that fewer triangles are obtuse. It also describes building a Voronoi grid from a mesh, with a cell centered on each well and along each stream; placing rivers, boundaries, wells, faults, and lakes on the grid's cells and faces; and giving the grid layers, with the input of MODFLOW 6's vertex (DISV) and unstructured (DISU) discretizations. Each step is demonstrated on an example valley with a river, a lake, and three pumping wells.
+triangle-utils builds the unstructured grids of groundwater models, such as MODFLOW~6 \citep{modflow6gwf} and MODFLOW-USG \citep{panday2013modflowusg}, from the boundaries, rivers, lakes, faults, and wells of a model area. This guide follows the steps a modeler takes to build a grid for a DISV or DISU model. The model area is meshed with Triangle \citep{shewchuk1996triangle}, with triangles small where the hydraulic gradient is steepest, as around pumping wells, and the mesh is refined and improved, since a triangle with an angle over 90 degrees misplaces the head that the flow between cells is calculated from. A Voronoi grid, a grid of triangles, a hybrid of the two, or a structured grid merged with finer cells is built from the mesh; the cells of rivers, boundaries, and wells are found, faults and lake shores are put on cell faces, and meshes of separate basins are joined. The grid is given layers, of one grid or with grids of their own, and the flow between cells is checked and corrected with ghost nodes where the line between two cell centers is not perpendicular to their shared face. In a MODFLOW~6 simulation of uniform flow through triangles, the inflow is \ufnoneinflowerror\ percent too large without ghost nodes and equals the exact inflow with them, and around a pumping well a hybrid grid reduces the largest head error from \wftrianglesinside\ meters to \wfhybridinside\ meters. Each step is demonstrated on an example valley with a river, a lake, and three pumping wells.
 
 \section{Introduction}
 
-This guide describes triangle-utils version \tuversion, which is built with Triangle version \triangleversion\ from the MODFLOW-ORG/triangle repository, as of its release \trianglerelease\ or later. The utilities mesh a model area along its features, refine and improve the mesh, build a Voronoi or triangle grid from it, find the cells of rivers, boundaries, and wells, and give the grid layers, with the DISV and DISU input of MODFLOW~6. The command line writes this input as MODFLOW~6 DISV and DISU files and MODFLOW-USG DISU files.
+This guide describes triangle-utils version \tuversion, which is built with Triangle version \triangleversion\ from the MODFLOW-ORG/triangle repository, release \trianglerelease\ or later. triangle-utils contains Triangle, whose terms of use apply to every program built from it (appendix~\ref{appendix:install}).
 
-A groundwater model that uses a triangular or Voronoi grid needs a mesh whose triangles follow the model boundary and the features that control flow, such as rivers and lakes, and are small where heads change rapidly, such as near pumping wells. The shape of the triangles also affects how accurately the flow between cells is calculated. The flow between two cells of an unstructured grid is calculated from the head difference between the cell centers and is accurate when the line between the centers is perpendicular to the face the cells share and crosses it. In a triangular grid whose cell centers are the circumcenters of the triangles, the line between two centers is always perpendicular to the shared face. The circumcenter of a triangle with an angle over 90 degrees lies outside the triangle, so the cell center is outside its cell, and the line between the centers need not cross the face.
+A groundwater model that uses a triangular or Voronoi grid needs a mesh whose triangles follow the model boundary and the features that control flow, such as rivers and lakes, and are small where heads change rapidly, such as near pumping wells. The shape of the triangles also affects how accurately the flow between cells is calculated. The flow between two cells of an unstructured grid is calculated from the head difference between the cell centers and is accurate when the line between the centers is perpendicular to the face the cells share and crosses it. In a triangular grid whose cell centers are the circumcenters of the triangles, the line between two centers is always perpendicular to the shared face. The circumcenter of a triangle with an angle over 90 degrees lies outside the triangle, so the cell center is outside its cell, and the line between the centers need not cross the face (fig.~\ref{fig:obtuse}).
 
-\section{Triangle and Its Terms of Use}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{obtuse.pdf}
+  \caption{Two cells of a grid of triangles centered on their circumcenters, where the perpendicular bisectors of each triangle's sides meet, at the center of the circle through its corners. \textit{A}, no angle is over 90 degrees, so each center is inside its cell and the line between the centers crosses their shared face at a right angle. \textit{B}, the lower triangle's angle opposite the face is over 90 degrees, so its center lies in the other cell and the line between the centers does not cross the face}
+  \label{fig:obtuse}
+\end{figure}
 
-Triangle generates Delaunay triangulations and quality meshes, in which no angle is smaller than a specified limit, by Delaunay refinement \citep{shewchuk2002delaunay}. triangle-utils builds Triangle from the MODFLOW-ORG/triangle repository, which distributes Triangle with the changes needed to build it on current compilers and to return its errors to the calling program instead of ending it. Triangle is copyrighted by its author and may be distributed only free of charge, with its copyright notice and with its source code available; distributing it as part of a commercial system requires an arrangement with the author. These terms apply to every program and library built from triangle-utils, since each contains Triangle. The code of triangle-utils itself is dedicated to the public domain under Creative Commons CC0 1.0. The command \texttt{triangle-utils --license} prints both.
+Where the line between two cell centers is not perpendicular to their shared face, as between triangles centered on their centroids, the ghost-node correction of MODFLOW~6 and MODFLOW-USG corrects the flow: the head of one of the two cells is replaced by the head at a ghost node, a point on the line through the other cell's center perpendicular to the face, interpolated from the heads of nearby cells. A Voronoi grid, whose lines between centers are perpendicular to the faces, needs none. triangle-utils gives the ghost nodes of every grid it builds (Ghost-Node Correction).
 
-\section{Generating a Mesh}
+\section{Building a Model Grid, Step by Step}
+
+A grid for a MODFLOW~6 DISV or DISU model, or a MODFLOW-USG DISU model, is built in the steps of figure~\ref{fig:workflow}, and the sections of this guide follow them in turn. (1) The model area is described by its boundary and the features that control flow (Describing the Model Area). (2) Triangle meshes it, with triangles small near wells and along streams and no angle smaller than a minimum (Generating a Mesh). (3) The mesh is refined until few triangles have an angle much over 90 degrees (Refining a Mesh), and (4) improved by moving vertices, which removes most of the rest without adding cells (Improving a Mesh). (5) A grid is built from the mesh: a Voronoi grid, smoothed toward a centroidal one or not, the triangles, a hybrid of the two, or a structured grid merged with finer cells (Building the Grid); table~\ref{tab:grids} compares them. (6) The cells of rivers, boundaries, and wells are found for the stress packages (Mapping Rivers, Boundaries, and Wells to Cells), and faults and lake shores that must lie between cells are given as face lines and polygons with the features of step 1 (Lines and Polygons on Cell Faces). Basins meshed separately are joined before the grid is built (Joining Meshes). (7) The grid is given layers from the land surface and the bases of the units (Adding Layers). (8) The connections between cells are checked, and ghost nodes correct the flow where the line between two cell centers is not perpendicular to their shared face (Checking and Correcting the Flow Between Cells). (9) The DISV or DISU input, and the GNC input, are written (Writing the Model Input). Once the model runs, its heads show where cells should be smaller, and the mesh is refined by them and the later steps repeated (Refining the Grid From a Model Run). Not every grid takes every step: table~\ref{tab:paths} gives the steps of each kind.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{workflow.pdf}
+  \caption{The steps of building a model grid, each with its Python functions (upper) and its command (lower). After a model run, the mesh can be refined where the simulated hydraulic gradient is steepest, and the later steps repeated}
+  \label{fig:workflow}
+\end{figure}
+
+\subsection*{Choosing a Grid}
+
+The kind of grid sets where MODFLOW calculates each cell's head and how accurately it calculates the flow between cells (table~\ref{tab:grids}). Every kind can be written for a MODFLOW~6 DISV or DISU model or a MODFLOW-USG DISU model, except layers with grids of their own, which are for DISU only (Layers With Their Own Grids). A Voronoi grid suits most models: its cells are centered on the streams, wells, and boundary, and the line between two centers is perpendicular to their shared face, so no correction is needed. An obtuse triangle has an angle over 90 degrees (fig.~\ref{fig:obtuse}); a triangle's centroid is the mean of its corners, and its circumcenter the center of the circle through them; a hybrid grid combines Voronoi cells and triangles (Hybrid Grid). A grid of triangles is used where the model must share its cells with an existing triangular-grid model, and a hybrid grid keeps Voronoi cells at the features and triangles elsewhere; both need ghost-node correction where triangles are centered on their centroids, and triangles centered on their circumcenters need none if no triangle is obtuse. Faults and lake shores that must lie between cells, rather than through them, are put on the faces of a Voronoi grid.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The kinds of grid triangle-utils builds, where each cell's head is calculated, and whether the flow between cells needs ghost-node correction}
+  \label{tab:grids}
+  \small
+  \begin{tabular}{p{1.3in}p{1.7in}p{0.9in}p{2.0in}}
+    \hline
+    Grid & Cell center & Ghost nodes & Use \\
+    \hline
+    Voronoi & A vertex of the mesh, on the streams, wells, and boundary & No & Heads on the features; most models \\
+    Centroidal Voronoi & A vertex moved toward its cell's centroid & No & A head that represents the middle of each cell \\
+    Triangles, centroids & The triangle's centroid & Yes & Sharing cells with an existing triangular grid \\
+    Triangles, circumcenters & The triangle's circumcenter & No, without obtuse triangles & Sharing cells with an existing triangular grid \\
+    Hybrid & A vertex near the features, a centroid elsewhere & Yes, away from the features & Heads on the features, triangles elsewhere \\
+    Structured and merged & A rectangle's center, finer cells in holes & Yes, beside the finer cells & Refining a model of rows and columns \\
+    Voronoi, features on faces & A vertex, with faults and shores on faces & No & Horizontal flow barriers, lakes, and zones \\
+    \hline
+  \end{tabular}
+\end{table}
+
+The kind of grid is chosen before meshing, since it sets which steps apply (table~\ref{tab:paths}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{The steps each kind of grid takes from generating the mesh to building the grid}
+  \label{tab:paths}
+  \small
+  \begin{tabular}{p{1.6in}p{4.4in}}
+    \hline
+    Grid & Steps \\
+    \hline
+    Voronoi & Generate and refine with conforming Delaunay triangles (Voronoi Grid); smooth toward a centroidal Voronoi grid if wanted; improving is not needed \\
+    Triangles & Generate, refine to a maximum angle of about 100 degrees, and improve toward 90 degrees; ghost nodes where centered on centroids \\
+    Hybrid & Generate and refine with conforming Delaunay triangles, and improve toward 90 degrees; ghost nodes away from the features \\
+    Voronoi, features on faces & Generate with the face lines and polygons; not refined or improved afterward \\
+    Structured and merged & Build the rectangles from the model's DIS, and mesh the holes as for triangles; ghost nodes \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\section{Describing the Model Area}
 
 A mesh is generated from the features of the model area, each given by the coordinates of its points:
 
@@ -105,13 +165,32 @@ A mesh is generated from the features of the model area, each given by the coord
   \item rings of finer triangles around a point, such as a pumping well, made of a vertex at the point, a polygon of points around it at a given radius, and a region inside the polygon with its own attribute and largest triangle area.
 \end{itemize}
 
-Every coordinate, of the features and of the points and lines later mapped to cells, must be in one projected coordinate system whose unit, feet or meters, is the length unit of the MODFLOW model (LENGTH\_UNITS). Areas, spacings, and the distances and widths of the connections between cells are in the same unit. Coordinates in degrees, such as the latitude and longitude of WGS 84, give a mesh and connections that mean nothing; a shapefile whose .prj file gives a geographic coordinate system is an error, and one in another projected unit, such as kilometers, gives a warning. A feature outside the model domain, such as a well of a regional shapefile beyond the model's boundary, is left out of the mesh with a warning, and a point or line mapped to cells that meets none gives one too.
+Every coordinate, of the features and of the points and lines later mapped to cells, must be in one projected coordinate system whose unit, feet or meters, is the length unit of the MODFLOW model (LENGTH\_UNITS). Areas, spacings, and the distances and widths of the connections between cells are in the same unit. Coordinates in degrees, such as the latitude and longitude of WGS 84, give distances and areas in degrees, which MODFLOW cannot use; a shapefile in a geographic coordinate system is rejected, and one in another projected unit, such as kilometers, gives a warning. A feature outside the model domain, such as a well of a regional shapefile beyond the model's boundary, is left out of the mesh with a warning, and a point or line mapped to cells that meets none gives one too.
 
-Points are added along each polygon and line so that no two successive points are farther apart than a spacing given for that feature, which sets the size of the triangles along it. Points that appear in more than one feature are merged into one vertex, and a point of one feature that lies on an edge of another, such as the end of a river on the model boundary between two of its points, divides that edge, so the two features share the point. Points whose coordinates differ by less than $10^{-12}$ of the largest coordinate (\valleytolerance~micrometers in the example valley) are merged in the same way. A larger merge distance can be given for features digitized separately, whose shared points do not match exactly. The mesh covers the polygons, without the area inside a hole polygon or anything in it. Hole polygons that overlap remove their union within the polygons, and a warning names a hole polygon that crosses the model boundary, and the hole polygons that cross or lie inside one another within the polygons; where a hole polygon crosses the boundary, its marker marks that part of the boundary. Its triangles have no area larger than a given largest area and no angle smaller than a given minimum angle of up to 34 degrees. Triangle spreads the attribute and area of a region only up to the polygons and lines around it. Rivers and other lines can divide the model area into parts, and each part needs a region of its own. The example valley's river and tributary divide its aquifer into three.
+The corners of the triangles are the vertices of the mesh. Each piece of a polygon or line between two successive points is a segment, and each segment carries a marker, a whole number that identifies its feature, such as the boundary or a stream, so the cells along it can be found later. Points are added along each polygon and line so that no two successive points are farther apart than a spacing given for that feature, which sets the size of the triangles along it. Points that appear in more than one feature are merged into one vertex, and a point of one feature that lies on an edge of another, such as the end of a river on the model boundary between two of its points, divides that edge, so the two features share the point. Points whose coordinates differ by less than $10^{-12}$ of the largest coordinate (\valleytolerance~micrometers in the example valley) are merged in the same way. A larger merge distance can be given for features digitized separately, whose shared points do not match exactly.
+
+\subsection*{Features From a GIS}
+
+The boundary, streams, lakes, and wells of a model area are usually digitized in a GIS, and the mesh can be built from those layers directly. \texttt{read\_features} reads a shapefile, GeoPackage, or GeoJSON file, a GeoDataFrame, or shapely geometries; it needs geopandas, installed with the module as triangle-utils[gis]. Each feature's marker, spacing, zone attribute, and area limit, each given as a number or as the name of the column that holds it. A polygon's holes are returned as hole polygons, and every polygon's points run counterclockwise, as in valley.py, although a shapefile stores an outer boundary clockwise. The mesh is in x and y coordinates, so the features must be in a projected coordinate system. Features with no coordinate system are taken to be projected.
+
+\codelead
+The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's features to shapefiles in a temporary folder, \texttt{folder}, with the values of valley.py in their columns, and builds the geometry from them:
+
+\excerpt{gis}{valley_gis.py}
+
+\noindent The geometry gives the same mesh as the coordinates in valley.py, and the streams read from streams.shp are also the lines used later to find each stream's cells (Mapping Rivers, Boundaries, and Wells to Cells). Shapefiles can also be read without geopandas, as from the command line (\texttt{generate -f}). \texttt{tu.read\_shapefile} reads them through the library, with the same values, and gives the same features (\excerptlines{shapefile} of valley\_gis.py):
+
+\excerpt{shapefile}{valley_gis.py}
+
+\noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
+
+\section{Generating a Mesh}
+
+The mesh covers the polygons, without the area inside a hole polygon or anything in it. Its triangles have no area larger than a given largest area and no angle smaller than a given minimum angle of up to 34 degrees. A region's attribute, a zone number from which the model's hydraulic properties can be assigned, and its area limit apply only up to the polygons and lines around it, so where rivers and other lines divide the model area into parts, each part needs a region of its own; the example valley's river and tributary divide its aquifer into three.
 
 \subsection*{The Example Valley}
 
-Figure~\ref{fig:generated} shows a mesh of an example valley of \valleyarea\ square kilometers (km$^2$), with points every \boundaryspacing\ meters (m) along its boundary, every \riverspacing~m along the river and its tributary, and every \lakespacing~m around the lake. Triangles are no larger than \maximumarea\ square meters (m$^2$) in the aquifer and \lakearea~m$^2$ in the lake, and have no angle smaller than \minimumangle\ degrees. Each of the three wells is at the center of a ring with a radius of \wellradius~m and \wellpoints\ points, in which triangles are no larger than \wellarea~m$^2$. The river starts and ends on the boundary, between two of its points, and the tributary starts on it and ends on the river. Figures~\ref{fig:generated}\textit{B}--\textit{D} show the mesh in three square windows, \wellwindow~m, \riverwindow~m, and \lakewindow~m on a side. The windows are around the well where the generated mesh has the most triangles with an angle over \maximumangle\ degrees (fig.~\ref{fig:refined}), at the confluence, where the tributary joins the river, and on the lake's shore. The mesh has \generatedvertices\ vertices and \generatedtriangles\ triangles.
+Figure~\ref{fig:generated} shows a mesh of an example valley, adapted from the synthetic valley of \citet{hughes2024flopy}, of \valleyarea\ square kilometers (km$^2$), with points every \boundaryspacing\ meters (m) along its boundary, every \riverspacing~m along the river and its tributary, and every \lakespacing~m around the lake. Triangles are no larger than \maximumarea\ square meters (m$^2$) in the aquifer and \lakearea~m$^2$ in the lake, and have no angle smaller than \minimumangle\ degrees. Each of the three wells is at the center of a ring with a radius of \wellradius~m and \wellpoints\ points, in which triangles are no larger than \wellarea~m$^2$. The river starts and ends on the boundary, between two of its points, and the tributary starts on it and ends on the river. Figures~\ref{fig:generated}\textit{B}--\textit{D} show the mesh in three square windows, \wellwindow~m, \riverwindow~m, and \lakewindow~m on a side. The windows are around the well where the generated mesh has the most triangles with an angle over \maximumangle\ degrees (fig.~\ref{fig:refined}), at the confluence, where the tributary joins the river, and on the lake's shore. The mesh has \generatedvertices\ vertices and \generatedtriangles\ triangles.
 
 \codelead
 In Python, with the module imported as \texttt{tu} (\texttt{import triangle\_utils as tu}), the valley's geometry is built from the coordinates of its features. Each feature has a spacing for its points and a marker for its segments. The complete script, valley.py, is listed in appendix~\ref{appendix:listings}, where the coordinates and values these lines use are defined:
@@ -130,28 +209,33 @@ In Python, with the module imported as \texttt{tu} (\texttt{import triangle\_uti
   \label{fig:generated}
 \end{figure}
 
-\subsection*{Features From a GIS}
+\subsection*{Holes in the Model Area}
 
-The boundary, streams, lakes, and wells of a model area are usually digitized in a GIS, and the mesh can be built from those layers directly. \texttt{read\_features} reads a shapefile, GeoPackage, or GeoJSON file, a GeoDataFrame, or shapely geometries; it needs geopandas, installed with the module as triangle-utils[gis]. It returns each part of each feature, with the points the functions of this guide take, the row of the table it came from, and its marker, spacing, region attribute, and area limit, each given as a number or as the name of the column that holds it. A polygon's holes are returned as hole polygons, and every polygon's points run counterclockwise, as in valley.py, although a shapefile stores an outer boundary clockwise. The mesh is in x and y coordinates, so the features must be in a projected coordinate system. Features in a geographic coordinate system are an error, and features with no coordinate system are taken to be projected.
+A hole polygon removes an area inside the model, such as a quarry, an island, or an area outside the aquifer, and the cells along its edge are centered on it, as they are along the outer boundary, so its marker gives the cells a boundary package needs (fig.~\ref{fig:holes}). Hole polygons that overlap, as when two layers of a GIS overlap, remove their union, with no cells left between their edges. A hole polygon that crosses the model boundary removes its part inside the model, and its marker marks the part of the boundary it makes, so those cells can take a condition of their own. A hole polygon inside another removes nothing more. Meshing gives a warning for each hole polygon that crosses the boundary or another hole polygon, and for each that lies inside another, so a digitizing error is not taken for intent. The square of the gallery (appendix~\ref{appendix:gallery}) with each arrangement of holes has \holesseparatecells, \holesoverlappingcells, \holescrossingcells, and \holesnestedcells\ cells.
 
 \codelead
-The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's features to shapefiles in a temporary folder, \texttt{folder}, with the values of valley.py in their columns, and builds the geometry from them:
+The square and the hole polygons of each arrangement are added to a geometry, with a marker for each, and meshed as the square is:
 
-\excerpt{gis}{valley_gis.py}
+\excerpt{holes}{gallery.py}
 
-\noindent The geometry gives the same mesh as the coordinates in valley.py, and each stream read from streams.shp has the points that \texttt{cells\_along\_line} takes. The library also reads shapefiles itself, without geopandas, for programs in C or Fortran and for the command line (\texttt{generate -f}). \texttt{tu.read\_shapefile} reads them through the library, with the same values, and gives the same features (\excerptlines{shapefile} of valley\_gis.py):
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{holes.pdf}
+  \caption{Voronoi grids of a square with hole polygons, with the cells on the boundary and on each hole's edge shaded by the hole's marker. \textit{A}, two separate holes. \textit{B}, two holes that overlap, which remove their union. \textit{C}, a hole that crosses the model boundary, whose marker marks the part of the boundary it makes. \textit{D}, a hole inside another, which removes nothing more}
+  \label{fig:holes}
+\end{figure}
 
-\excerpt{shapefile}{valley_gis.py}
+\subsection*{Choosing Spacings and Area Limits}
 
-\noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
+The spacing of a feature's points sets the size of the triangles along it, and a region's area limit sets their size away from the features. An equilateral triangle whose sides are $s$ long has an area of $\sqrt{3}s^2/4$, about $0.43 s^2$, so an area limit near that of the spacing along a region's features keeps the triangles about the same size across the region, and a larger limit lets them grow away from the features. In the valley, the boundary has a point every \boundaryspacing~m and the aquifer an area limit of \maximumarea~m$^2$, and the streams, with a point every \riverspacing~m, have smaller triangles along their channels. A well's ring sets the size of the cells where the hydraulic gradient is steepest: its \wellpoints\ points on a radius of \wellradius~m are about $2\pi r/n$ apart, and the ring's area limit, \wellarea~m$^2$ in the valley, keeps the triangles inside it of about that size. A spacing much finer than the area limit of the region beside it gives narrow triangles along the feature, which refining turns into more cells. A minimum angle of 30 degrees, as in the valley, gives well-shaped triangles without many more of them; Triangle finishes for minimum angles up to 34 degrees.
 
 \section{Refining a Mesh}
 
-Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines, to give smaller cells where heads change rapidly or to remove triangles whose shape distorts the flow between cells. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from the heads of an earlier simulation, so cells are smallest where heads are steepest (Refining Where the Heads Change Fastest).
+Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines, to give smaller cells where heads change rapidly or to remove triangles whose shape distorts the flow between cells. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from the heads of an earlier simulation, so cells are smallest where the hydraulic gradient is steepest (Refining Where the Hydraulic Gradient Is Steepest).
 
-Refining by a maximum angle reduces the obtuse triangles of a mesh, which, centered on their circumcenters, would have their heads calculated at points outside their cells. Triangle can reduce the largest angle to about 95 to 100 degrees, but not to 90 degrees, at which refining does not finish. Refining by a maximum angle stops after a given number of triangles have been split, and the triangles left with an angle over the limit can be counted. The attributes and area limits of regions are kept exactly only where polygons or lines bound them; elsewhere they are averaged with those of neighboring triangles.
+Refining by a maximum angle reduces the obtuse triangles of a mesh, which, centered on their circumcenters, would have their heads calculated at points outside their cells. Triangle can reduce the largest angle to about 95 to 100 degrees, but a limit of 90 degrees cannot be met, and refining would not end. Refining by a maximum angle stops after a given number of triangles have been split, and the triangles left with an angle over the limit can be counted. The attributes and area limits of regions are kept exactly only where polygons or lines bound them; elsewhere they are averaged with those of neighboring triangles.
 
-Figure~\ref{fig:refined} shows the mesh of Figure~\ref{fig:generated} refined to a maximum angle of \maximumangle\ degrees. In the generated mesh, \generatedover\ triangles have an angle over \maximumangle\ degrees, the largest \generatedlargest\ degrees. The refined mesh has \refinedtriangles\ triangles, of which \refinedover\ have an angle over \maximumangle\ degrees, the largest \refinedlargest\ degrees.
+Figure~\ref{fig:refined} shows the mesh of figure~\ref{fig:generated} refined to a maximum angle of \maximumangle\ degrees. In the generated mesh, \generatedover\ triangles have an angle over \maximumangle\ degrees, the largest \generatedlargest\ degrees. The refined mesh has \refinedtriangles\ triangles, of which \refinedover\ have an angle over \maximumangle\ degrees, the largest \refinedlargest\ degrees.
 
 \codelead
 The generated mesh is refined with the same smallest angle and a largest angle of \maximumangle\ degrees:
@@ -165,7 +249,7 @@ The generated mesh is refined with the same smallest angle and a largest angle o
   \label{fig:refined}
 \end{figure}
 
-Figure~\ref{fig:closeups} shows the windows of Figure~\ref{fig:generated} before and after refining. In the generated mesh, \wellwindowover\ triangles around the well, \riverwindowover\ at the confluence, and \lakewindowover\ on the lake's shore have an angle over \maximumangle\ degrees; in the refined mesh, \wellwindowrefinedover, \riverwindowrefinedover, and \lakewindowrefinedover.
+Figure~\ref{fig:closeups} shows the windows of figure~\ref{fig:generated} before and after refining. In the generated mesh, \wellwindowover\ triangles around the well, \riverwindowover\ at the confluence, and \lakewindowover\ on the lake's shore have an angle over \maximumangle\ degrees; in the refined mesh, \wellwindowrefinedover, \riverwindowrefinedover, and \lakewindowrefinedover.
 
 \begin{figure}[htbp]
   \centering
@@ -176,11 +260,11 @@ Figure~\ref{fig:closeups} shows the windows of Figure~\ref{fig:generated} before
 
 \section{Improving a Mesh}
 
-Improving removes obtuse triangles that refining leaves without adding cells: it moves vertices, and it redraws the edge that two triangles share wherever that makes their smallest angles larger. Vertices on the boundary, polygons, and lines, vertices of point features and wells, and vertices between regions stay in place. Given a maximum angle of 90 degrees, improving reduces the obtuse triangles that refining leaves, whose circumcenters lie outside them. A vertex is moved toward the average of its neighboring vertices, or toward the centroids of its triangles, only where (1) every triangle around the vertex keeps a positive area within its area limit; (2) no angle falls below the smallest angle of the mesh; and (3) the largest angle around the vertex decreases toward a given maximum angle. An obtuse angle at a point on the boundary where only two triangles meet cannot be removed by moving vertices, because the two angles there sum to 180 degrees. Refining that part of the boundary adds triangles with angles that moving vertices can remove.
+Improving removes obtuse triangles that refining leaves without adding cells: it moves vertices, and it redraws the edge that two triangles share wherever that makes their smallest angles larger. Vertices on the boundary, polygons, and lines, vertices of point features and wells, and vertices between regions stay in place. A vertex is moved toward the average of its neighboring vertices, or toward the centroids of its triangles, only where (1) no triangle around the vertex is turned inside out or exceeds its area limit; (2) no angle falls below the smallest angle of the mesh; and (3) the largest angle around the vertex decreases toward a given maximum angle. An obtuse angle at a point on the boundary where only two triangles meet cannot be removed by moving vertices, because the two angles there sum to 180 degrees. Refining that part of the boundary adds triangles with angles that moving vertices can remove.
 
 By default, improving never reduces the smallest angle of the mesh. Some obtuse triangles can be removed only by reducing an angle below the mesh's smallest angle, and a smaller minimum angle can be given to allow those moves.
 
-Figure~\ref{fig:improved} shows the refined mesh of Figure~\ref{fig:refined} improved toward a maximum angle of \improveangle\ degrees. The refined mesh has \refinedoverninety\ triangles with an angle over \improveangle\ degrees and a smallest angle of \refinedsmallest\ degrees. Improved with that smallest angle kept, the mesh has \improvedoverninety\ triangles over \improveangle\ degrees: \improvedboundaryover\ with the angle at a point on the boundary where two triangles meet, \improvedfixedover\ at another point that does not move (on the river, the lake, or a ring), and \improvedfreeover\ at a vertex that moves. Improved with a minimum angle of \tradedangle\ degrees, the mesh has \tradedoverninety\ triangles over \improveangle\ degrees, \tradedfreeover\ of them at a vertex that moves, and a smallest angle of \tradedsmallest\ degrees. The \improvedfreeover\ obtuse triangles at vertices that move remain because the smallest angle is kept.
+Figure~\ref{fig:improved} shows the refined mesh of figure~\ref{fig:refined} improved toward a maximum angle of \improveangle\ degrees. The refined mesh has \refinedoverninety\ triangles with an angle over \improveangle\ degrees and a smallest angle of \refinedsmallest\ degrees. Improved with that smallest angle kept, the mesh has \improvedoverninety\ triangles over \improveangle\ degrees: \improvedboundaryover\ with the angle at a point on the boundary where two triangles meet, \improvedfixedover\ at another point that does not move (on the river, the lake, or a ring), and \improvedfreeover\ at a vertex that moves. Improved with a minimum angle of \tradedangle\ degrees, the mesh has \tradedoverninety\ triangles over \improveangle\ degrees, \tradedfreeover\ of them at a vertex that moves, and a smallest angle of \tradedsmallest\ degrees. The \improvedfreeover\ obtuse triangles at vertices that move remain because the smallest angle is kept.
 
 \codelead
 The refined mesh is improved toward a largest angle of \improveangle\ degrees:
@@ -194,7 +278,7 @@ The refined mesh is improved toward a largest angle of \improveangle\ degrees:
   \label{fig:improved}
 \end{figure}
 
-Figure~\ref{fig:improvedcloseups} shows the windows of Figure~\ref{fig:generated} before and after improving. In the refined mesh, \wellwindowrefinedoverninety\ triangles around the well, \riverwindowrefinedoverninety\ at the confluence, and \lakewindowrefinedoverninety\ on the lake's shore have an angle over \improveangle\ degrees; in the improved mesh, \wellwindowimprovedover, \riverwindowimprovedover, and \lakewindowimprovedover, although the vertices on the shore do not move.
+Figure~\ref{fig:improvedcloseups} shows the windows of figure~\ref{fig:generated} before and after improving. In the refined mesh, \wellwindowrefinedoverninety\ triangles around the well, \riverwindowrefinedoverninety\ at the confluence, and \lakewindowrefinedoverninety\ on the lake's shore have an angle over \improveangle\ degrees; in the improved mesh, \wellwindowimprovedover, \riverwindowimprovedover, and \lakewindowimprovedover, although the vertices on the shore do not move.
 
 \begin{figure}[htbp]
   \centering
@@ -203,31 +287,29 @@ Figure~\ref{fig:improvedcloseups} shows the windows of Figure~\ref{fig:generated
   \label{fig:improvedcloseups}
 \end{figure}
 
-\section{Building a Grid for MODFLOW 6}
-
-Each kind of grid this guide builds is drawn on one small example, with the section that explains it, in appendix~\ref{appendix:gallery} (fig.~\ref{fig:gallery}).
-
-\subsection*{Voronoi Grid}
-
-MODFLOW 6 calculates the flow between two cells from the difference in head between their centers, which represents the flow across their shared face exactly when the line between the centers is perpendicular to that face. In a Voronoi grid, each cell surrounds one vertex of the mesh and contains the points closer to that vertex than to any other, so the face two cells share is perpendicular to the line between their vertices, and the vertices are the cell centers. The corners of a cell are the circumcenters of the triangles around its vertex, the centers of the circles through each triangle's three corners. A cell on the boundary is closed along the boundary by the midpoints of the boundary's edges and, where the boundary turns, by the vertex at the cell's center. The cell's center is on its edge, and the cell is not convex where the boundary turns inward, as at a corner of a hole. Each circumcenter must lie inside the model area, and the circumcenters around a vertex must follow one another around that vertex. Both hold when no circle through a triangle's corners contains another vertex and no angle opposite the boundary is over 90 degrees. Triangle's conforming Delaunay switch (D) adds vertices until both hold, so the mesh is generated and refined with it.
-
-A mesh made without that switch, or by another program, can have triangles on the boundary whose angle opposite the boundary is over 90 degrees, so their circumcenters are outside the model area and the grid is refused. \texttt{tu.move\_to\_boundary} moves the vertex opposite each such edge straight onto it, where the perpendicular from the vertex meets the edge, and rebuilds the triangles around it, flipping edges until the mesh is Delaunay again; a move can leave another such triangle beside it, so the moves repeat until none is left. The moved vertex's cell is then a boundary cell centered on the edge, like every other cell along the boundary, so a general-head boundary, river, drain, or specified head is assigned to its model node on the boundary, and every face of the Voronoi grid of the moved mesh is still perpendicular to the line between its two cells' centers. The vertices keep their numbers, so values given for each vertex still apply, and \texttt{-B} does the same for \texttt{disv} and \texttt{disu}. Only free vertices move: a vertex on a stream, divide, or other line or polygon, a well or other point, or a vertex on the boundary cannot, and a mesh that needs one moved is refused; refining it with conforming Delaunay triangles, which adds points on the boundary instead, removes such triangles. The edges of holes are treated the same way.
-
-In a rectangle with a point every \nodesspacing~m on its sides and points inside, two of them near its south side (fig.~\ref{fig:boundarynodes}), the triangles on the south side are obtuse opposite it, and their faces meet below the boundary (fig.~\ref{fig:boundarynodes}\textit{A}). Moving the \nodesmoved\ vertices opposite them onto the boundary, \nodesdistances~m, gives each a cell centered on the boundary (fig.~\ref{fig:boundarynodes}\textit{B}); the largest angle between a line joining two cells' centers and the normal to their face is \nodesnonorthogonal\ degrees, rounding alone. A model node moved onto the boundary represents the aquifer at the edge rather than where the vertex was, and the cells beside it change shape, so a feature that must stay where it was given, such as a well or an observation point, is added as a point and kept fixed.
+Figure~\ref{fig:angles} shows how each step reduces the largest angles of the valley's triangles. Of the generated mesh's triangles, \anglesgenerated\ percent have an angle over 90 degrees; of the refined mesh's, \anglesrefined\ percent; and of the improved mesh's, \anglesimproved\ percent.
 
 \begin{figure}[htbp]
   \centering
-  \includegraphics{boundary_nodes.pdf}
-  \caption{Voronoi grid of a small mesh whose triangles on the south side are obtuse opposite it. \textit{A}, the faces between the triangles' circumcenters, some of which lie below the boundary (crosses), so the grid is refused. \textit{B}, the grid after the vertices opposite those edges are moved onto the boundary (arrows): their cells (shaded) are centered on it, and every line joining two cells' centers (dotted), along an edge of the moved mesh, is perpendicular to their shared face}
-  \label{fig:boundarynodes}
+  \includegraphics{angles.pdf}
+  \caption{The percentage of the example valley's triangles whose largest angle is over each angle, in the mesh generated with a minimum angle of \minimumangle\ degrees, refined to a maximum angle of \maximumangle\ degrees, and improved toward \improveangle\ degrees (vertical lines)}
+  \label{fig:angles}
 \end{figure}
+
+\section{Building the Grid}
+
+Appendix~\ref{appendix:gallery} shows each kind of grid on one small example (fig.~\ref{fig:gallery}).
+
+\subsection*{Voronoi Grid}
+
+MODFLOW 6 calculates the flow between two cells from the difference in head between their centers, which represents the flow across their shared face exactly for a uniform gradient when the line between the centers is perpendicular to that face. In a Voronoi grid, each cell surrounds one vertex of the mesh and contains the points closer to that vertex than to any other, so the face two cells share is perpendicular to the line between their vertices, and the vertices are the cell centers. The corners of a cell are the circumcenters of the triangles around its vertex, the centers of the circles through each triangle's three corners. A cell on the boundary is closed along the boundary by the midpoints of the boundary's edges and, where the boundary turns, by the vertex at the cell's center. The cell's center is on its edge, and the cell is not convex where the boundary turns inward, as at a corner of a hole. Each circumcenter must lie inside the model area, and the circumcenters around a vertex must follow one another around that vertex. Both hold when no circle through a triangle's corners contains another vertex, which makes the mesh Delaunay, and no angle opposite the boundary is over 90 degrees. Triangle's conforming Delaunay switch (D) adds vertices until both hold, so the mesh is generated and refined with it.
 
 Every line and polygon inside the model area runs through cell centers, since its vertices are vertices of the mesh, and the cells on it extend to both sides. Along each stream, a cell's center, where MODFLOW 6 calculates its head, is on the channel. A cell on the edge of a region, such as the lake's shore or a well's ring, takes the region of the side with most of its area; of the \shorecells\ cells on the lake's shore, \shorelakecells\ take the lake's region (fig.~\ref{fig:voronoi}\textit{D}).
 
-Figure~\ref{fig:voronoi} shows the Voronoi grid of the example valley, built from a mesh generated and refined as in Figures~\ref{fig:generated} and~\ref{fig:refined} with conforming Delaunay triangles, \delaunaytriangles\ in all. The grid has \voronoicells\ cells and \voronoivertices\ cell corners.
+Figure~\ref{fig:voronoi} shows the Voronoi grid of the example valley, built from a mesh generated and refined as in figures~\ref{fig:generated} and~\ref{fig:refined} with conforming Delaunay triangles, \delaunaytriangles\ in all. The grid has \voronoicells\ cells and \voronoivertices\ cell corners.
 
 \codelead
-The mesh of the Voronoi grid is generated and refined as before, with conforming Delaunay triangles (\excerptlines{delaunay} of valley.py), and the grid's vertices and cells are returned in the form FloPy's DISV package takes:
+The mesh of the Voronoi grid is generated and refined as before, with conforming Delaunay triangles (\excerptlines{delaunay} of valley.py), and the grid's vertices and cells are given in the form the DISV package of FloPy \citep{bakker2016flopy} takes:
 
 \excerpt{voronoi}{valley.py}
 
@@ -238,9 +320,22 @@ The mesh of the Voronoi grid is generated and refined as before, with conforming
   \label{fig:voronoi}
 \end{figure}
 
+\subsection*{Meshes Made Without Conforming Delaunay Triangles}
+
+A mesh made without that switch, or by another program, can have triangles on the boundary whose angle opposite the boundary is over 90 degrees, so their circumcenters are outside the model area and the grid cannot be built, with an error. \texttt{tu.move\_to\_boundary} moves the vertex opposite each such edge straight onto it, where the perpendicular from the vertex meets the edge, and rebuilds the triangles around it, redrawing shared edges until the mesh is Delaunay again; a move can leave another such triangle beside it, so the moves repeat until none is left. The moved vertex's cell is then a boundary cell centered on the edge, like every other cell along the boundary, so a general-head boundary, river, drain, or specified head is assigned to its model node on the boundary, and every face of the Voronoi grid of the moved mesh is still perpendicular to the line between its two cells' centers. The vertices keep their numbers, so values given for each vertex still apply, and \texttt{-B} does the same for \texttt{disv} and \texttt{disu}. Only vertices that Triangle added, on no line, polygon, or point feature, move: a vertex on a stream, divide, or other line or polygon, a well or other point, or a vertex on the boundary cannot, and a mesh that needs one moved cannot be used; refining it with conforming Delaunay triangles, which adds points on the boundary instead, removes such triangles. The edges of holes are treated the same way.
+
+In a rectangle with a point every \nodesspacing~m on its sides and points inside, two of them near its south side (fig.~\ref{fig:boundarynodes}), the triangles on the south side are obtuse opposite it, and their faces meet below the boundary (fig.~\ref{fig:boundarynodes}\textit{A}). Moving the \nodesmoved\ vertices opposite them onto the boundary, \nodesdistances~m, gives each a cell centered on the boundary (fig.~\ref{fig:boundarynodes}\textit{B}); the largest angle between a line joining two cells' centers and the normal to their face is \nodesnonorthogonal\ degrees, zero to the precision of the calculation. A model node moved onto the boundary represents the aquifer at the edge rather than where the vertex was, and the cells beside it change shape, so a feature that must stay where it was given, such as a well or an observation point, is added as a point and kept fixed.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{boundary_nodes.pdf}
+  \caption{Voronoi grid of a small mesh whose triangles on the south side are obtuse opposite it. \textit{A}, the faces between the triangles' circumcenters, some of which lie below the boundary (crosses), so the grid cannot be built. \textit{B}, the grid after the vertices opposite those edges are moved onto the boundary (arrows): their cells (shaded) are centered on it, and every line joining two cells' centers (dotted), along an edge of the moved mesh, is perpendicular to their shared face}
+  \label{fig:boundarynodes}
+\end{figure}
+
 \subsection*{Centroidal Voronoi Grid}
 
-A cell's center is the vertex the cell surrounds, which is often not at the cell's centroid. The head MODFLOW~6 calculates at the center then represents a point off the middle of the cell, and the flow between cells is in error wherever the head varies across the cell. Voronoi smoothing (Lloyd's algorithm) reduces that offset; it moves each vertex that is not fixed a fraction of the way to its cell's centroid in each sweep, 0.2 by default as in VOROGRIDGEN, or all the way (a damping of 1) as in Lloyd's algorithm, and flips edges so the triangles stay Delaunay; the vertices on the boundary, the streams, the lake's shore, and the wells' rings do not move, and with fix\_neighbors neither do the vertices beside the wells. A move is kept only where no triangle inverts, no angle falls below the mesh's smallest, and no angle the vertex subtends over a nearby boundary edge or segment widens past 90 degrees, which keeps the circumcenters of a conforming Delaunay mesh in the model area. Smoothing stops after a set number of sweeps, or when the mean offset of the vertices that move is at most a tolerance. It runs on every core of the computer, or on the number set with \texttt{tu.set\_threads}, and gives the same grid on any number. The offset of a cell is the distance from its center to its centroid divided by the square root of its area. For the cells inside the valley, the mean offset falls from \lloydmeanbefore\ to \lloydmeanfive\ in 5 sweeps and to \lloydmeanafter\ in \lloydsweeps\ (fig.~\ref{fig:lloyd}). With the full step, it falls to \lloydfullmeanafter\ in \lloydsweeps\ sweeps, and its grid builds as well. The largest falls only from \lloydlargestbefore\ to \lloydlargestafter, at cells centered on a stream, the lake's shore, or a ring, whose centers do not move. Smoothing can follow improving: given the same maximum angle of \improveangle\ degrees, it moves no vertex in a way that makes the largest angle around it worse, although the edges flipped after a move can leave a triangle obtuse elsewhere, and the mesh improved for the hybrid grid keeps its \lloydimprovedover\ triangles over \improveangle\ degrees at \lloydsmoothedover\ while its mean offset falls from \lloydimprovedmean\ to \lloydsmoothedmean.
+A cell's center is the vertex the cell surrounds, which is often not at the cell's centroid. The head MODFLOW~6 calculates at the center then represents a point off the middle of the cell, and the flow between cells is in error wherever the head varies across the cell. Voronoi smoothing (Lloyd's algorithm; \citealp{lloyd1982least}) reduces that offset; it moves each vertex that is not fixed a fraction of the way to its cell's centroid in each pass, 0.2 by default as in VOROGRIDGEN \citep{doherty2026vorogridgen}, or all the way (a full step) as in Lloyd's algorithm, and redraws shared edges so the mesh stays Delaunay; the vertices on the boundary, the streams, the lake's shore, and the wells' rings do not move, and, optionally, neither do the vertices next to the wells. A move is kept only where no triangle is turned inside out, no angle falls below the mesh's smallest, and no angle opposite a nearby boundary edge or line exceeds 90 degrees, which keeps the circumcenters of a conforming Delaunay mesh in the model area. Smoothing stops after a set number of passes, or when the mean offset of the vertices that move is at most a tolerance. The offset of a cell is the distance from its center to its centroid divided by the square root of its area. For the cells inside the valley, the mean offset falls from \lloydmeanbefore\ to \lloydmeanone\ in 1 pass and to \lloydmeanafter\ in \lloydsweeps\ passes (fig.~\ref{fig:lloyd}). With the full step, it falls to \lloydfullmeanafter\ in \lloydsweeps\ passes, and the Voronoi grid can still be built. The largest falls only from \lloydlargestbefore\ to \lloydlargestafter, at cells centered on a stream, the lake's shore, or a ring, whose centers do not move. Smoothing can follow improving: given the same maximum angle of \improveangle\ degrees, it moves no vertex in a way that makes the largest angle around it worse, although the edges redrawn after a move can leave a triangle obtuse elsewhere, and the mesh improved for the hybrid grid keeps its \lloydimprovedover\ triangles over \improveangle\ degrees at \lloydsmoothedover\ while its mean offset falls from \lloydimprovedmean\ to \lloydsmoothedmean.
 
 Smoothing is for Voronoi grids. In a grid of triangles, smoothing tilts the line between neighboring cell centers away from the normal of their shared face, which adds error to the flow across it: over all edges between triangles of the improved mesh, the mean angle between the line joining neighboring centroids and the normal of their shared edge rises from \lloydimprovedtilt\ to \lloydsmoothedtilt\ degrees. A grid of triangles, or a hybrid grid, is built from a mesh improved toward \improveangle\ degrees and not smoothed.
 
@@ -252,13 +347,215 @@ The conforming Delaunay mesh is smoothed and its Voronoi grid built again:
 \begin{figure}[htbp]
   \centering
   \includegraphics{lloyd.pdf}
-  \caption{Voronoi cells at the confluence (fig.~\ref{fig:voronoi}\textit{C}) shaded by the distance from each cell's center (dots) to its centroid, divided by the square root of its area, as the mesh is smoothed toward a centroidal Voronoi grid (Lloyd's algorithm). \textit{A}, not smoothed. \textit{B}, after 5 sweeps. \textit{C}, after \lloydsweeps\ sweeps. \textit{D}, the mean and largest offset of the cells inside the valley by sweep, and the mean with the full step (damping of 1)}
+  \caption{Voronoi cells in a window \lloydside~m on a side at the confluence (fig.~\ref{fig:voronoi}\textit{C}), shaded by the distance from each cell's center to its centroid, divided by the square root of its area, as the mesh is smoothed toward a centroidal Voronoi grid (Lloyd's algorithm). A line joins each center to its cell's centroid, toward which smoothing moves it, and the gray dots are the centers before smoothing. Where only a center shows, its centroid is within about 2~m of it, hidden by the marker. \textit{A}, not smoothed. \textit{B}, after 1 pass. \textit{C}, after \lloydsweeps\ passes. \textit{D}, the mean and largest offset of the cells inside the valley by pass, and the mean with the full step}
   \label{fig:lloyd}
 \end{figure}
 
 \subsection*{Grid of Triangles}
 
-A grid can also be made of the triangles themselves, centered on their centroids or their circumcenters, as when a model must match the grid of another. A circumcenter also gives faces perpendicular to the lines between centers, but it lies outside an obtuse triangle, so the obtuse triangles are refined and improved first. Either grid is written as the vertices and cells of a MODFLOW 6 DISV file.
+A grid can also be made of the triangles themselves, centered on their centroids or their circumcenters, as when a model must match the grid of another. A circumcenter also gives faces perpendicular to the lines between centers, but it lies outside an obtuse triangle, so the obtuse triangles are refined and improved first. Either grid, like every grid of this guide, is written as a MODFLOW~6 DISV file or, with its connections, as a MODFLOW~6 or MODFLOW-USG DISU file (Adding Layers).
+
+\subsection*{Hybrid Grid}
+
+A hybrid grid centers cells on the streams and wells, where heads are wanted on the feature itself, and uses the triangles as cells elsewhere, which can match the grid of another model (fig.~\ref{fig:hybrid}). It is built from the conforming Delaunay mesh refined and then improved toward right triangles, so that few triangles are obtuse (\hybridobtuse\ remain). \hybridfeatures\ vertices get Voronoi cells: the vertices of the streams and the wells' rings, and those within \hybriddistance~m of them. An obtuse triangle's circumcenter is outside it, so the vertices of the obtuse triangles beside the Voronoi cells get Voronoi cells too. The valley's hybrid grid has \hybridvoronoi\ Voronoi cells. Each triangle with a Voronoi cell's vertex gives up the part of the triangle nearest that vertex, up to the midpoints of the vertex's two edges. Where a triangle has two such vertices, the parts it gives up extend to its circumcenter. In both cases each pair of cells shares one straight face. The rest of the triangle is one cell, centered on its centroid. The valley's hybrid grid has \hybridbetween\ of these cells between the Voronoi cells and the \hybridtriangles\ triangle cells, \hybridcells\ cells in all.
+
+\codelead
+The hybrid grid is built from the improved mesh and the vertices of the features:
+
+\excerpt{hybrid}{valley.py}
+
+The flow between two Voronoi cells needs no correction, as in the Voronoi grid. The flow through the cells between the Voronoi cells and the triangles needs ghost-node correction, as does the flow between the triangles, which are centered on their centroids (Ghost-Node Correction). In the valley's three layers (Adding Layers), the hybrid grid has \hybridghostnodes\ ghost nodes:
+
+\excerpt{hybridghostnodes}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{hybrid_grid.pdf}
+  \caption{Hybrid grid of the example valley, with Voronoi cells along the streams and around the wells, triangle cells elsewhere, and the cells between them, with the windows of panels \textit{B}--\textit{D} (boxes). \textit{A}, the valley. \textit{B}, around a well. \textit{C}, at the confluence. \textit{D}, on the lake's shore}
+  \label{fig:hybrid}
+\end{figure}
+
+\subsection*{Structured and Merged Grids}
+
+A grid can also start from a structured model, as when a regional model with rows and columns is refined around a well or a stream. \texttt{tu.structured\_grid} takes the column widths (DELR) and row widths (DELC) of the model's DIS, and the coordinates of its lower left corner, and gives its rectangles as cells, numbered row by row from the top as MODFLOW numbers them, or each rectangle divided into two or four triangles. \texttt{tu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction (Ghost-Node Correction) or XT3D \citep{provost2017xt3d}. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid cannot fill a hole in another grid as it is; triangles centered on their centroids can.
+
+The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallery}\textit{K}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. A MODFLOW~6 simulation of uniform flow on such a grid reproduces the exact heads with ghost nodes or XT3D, as for the triangles of Example: Uniform Flow Through Triangles.
+
+\codelead
+The structured grid of the square, with the hole selected out of it and the triangles merged in:
+
+\excerpt{mergedgrid}{gallery.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{merged_grid.pdf}
+  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with the triangles of a finer mesh in a hole around the well, within \mergedwindow~m of it. The rectangles beside the hole take the triangles' corners on their sides}
+  \label{fig:mergedgrid}
+\end{figure}
+
+\section{Mapping Rivers, Boundaries, and Wells to Cells}
+
+The Streamflow-Routing (SFR) package of MODFLOW 6 needs the reaches of a river: the cells the river passes through, in order, with the length of river in each. The General-Head Boundary (GHB) package and other boundary packages need the cells along a boundary with the length of boundary in each; the length sets the conductance of each cell's connection to the boundary. The Well (WEL) and Multi-Aquifer Well (MAW) packages need the cell of each well. triangle-utils finds these cells in a triangle or Voronoi grid. For a line given by its points, such as a river, it finds the cells along the line. For the segments of a mesh with a marker, such as the valley's boundary, it finds the cells on the segments, in the order the segments were digitized. For each point, such as a well, it finds the cell containing the point or, where the point is on a face or corner, the cell there with the closest center, the lowest-numbered on a tie. A cell the line passes through twice appears twice along it; a river digitized along a face two cells share, as along a triangle's edge, is assigned to the cell on its left, looking along the digitized direction, unless both cells are asked for (\texttt{both\_sides}), when it is in both, marked as shared. A river, drain, or general-head boundary along such a face can then be given to both cells, with the same stage and bottom and its conductance split between them.
+
+A river network is often digitized as several lines, as a polyline shapefile gives it, with a line for each stream. Each line is added to the geometry with the same spacing and marker, and the cells along each are found in turn, so each stream's reaches are in order from its first point to its last. The valley's tributary enters across the east boundary and joins the river at the river's second bend from the north. The point the two lines share becomes one vertex of the mesh, and so the center of one cell. That cell holds a reach of each stream and is where the tributary's last reach flows into the river in the SFR package's connections. The cells on the segments with the streams' marker are the same cells, but they come back in three separate runs, divided at the confluence: the river above the confluence, the river below it, and the tributary. Stream reaches are found with the cells along each stream's line, and the cells on marked segments are used for boundaries, which do not branch.
+
+Figure~\ref{fig:features} shows the cells of the streams and the boundary in the Voronoi grid of figure~\ref{fig:voronoi}. The river's \riverlength~m pass through \rivercells\ cells and the tributary's \tributarylength~m through \tributarycells\ cells, each centered on the stream's vertices, and the boundary's \boundarylength~m through \boundarycells\ cells. A boundary cell's length is half the distance to the boundary vertex on each side of its own. Each well is the center of its ring, a vertex of the mesh, so its cell is centered on the well. In a triangle grid, the same vertex is a corner of the triangles around it, so a well is on the corner of a cell rather than at its center. A hybrid grid with Voronoi cells around the wells' rings centers each well's cell on the well. The hybrid grid also reduces the head error near a pumping well (Example: Drawdown Around a Pumping Well).
+
+\codelead
+Each stream's cells are found from its own line, the boundary's from the segments of the mesh with the boundary's marker, and the wells' from their points:
+
+\excerpt{features}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{features.pdf}
+  \caption{Cells of the streams, the boundary, and the wells in the Voronoi grid of the example valley (fig.~\ref{fig:voronoi}), with the windows of panels \textit{B}--\textit{D} (boxes). Each stream's cells alternate in color along it. \textit{A}, the valley. \textit{B}, at the confluence, where the tributary's last cell is one of the river's. \textit{C}, on the boundary at the valley's west corner. \textit{D}, around a well}
+  \label{fig:features}
+\end{figure}
+
+\section{Lines and Polygons on Cell Faces}
+
+A fault that is a barrier to flow is represented in MODFLOW 6 by the Horizontal Flow Barrier (HFB) package, which lowers the conductance between pairs of cells that share a face. Water then crosses the fault only through those faces, so the fault has to lie on them, but a line added to the geometry lies on vertices of the mesh, which are the centers of Voronoi cells, so its cells straddle it and no chain of faces follows it. The same holds for a lake's shore or the edge of a zone: each cell along it is partly inside and partly outside. A face line or face polygon puts such a feature on the faces of a Voronoi grid instead, as \citet{mohamed2024centroidal} did for faults. The line is divided into pieces, and a cell center is placed on each side of every piece, at equal distances from it, so the face between the two cells lies on the line. The pieces are no longer than a given spacing, or up to 1.4 spacings beside a sharp corner, and a pair of vertices is placed across the middle of each piece, mirrored across it. Each vertex of a pair is $1/\sqrt{2}$ of the spacing from both ends of its piece, so the four vertices around each piece end are equally far from it, and the end is a corner of the Voronoi cells, on the line. Where the two vertices inside a corner would meet or cross, as at a corner of 90 degrees or less, the edges share one, and beyond each end of an open line, another vertex stops the faces at the end.
+
+\subsection*{Ends on the Model Boundary}
+
+A face line's end on the model boundary, an outer edge of the polygons, as where a fault runs to it, gets no vertex beyond it; a face line cannot end on a line or polygon inside the model area. Instead, the line's last piece meets the edge at a right angle, the polygon's points near the end are removed, and two vertices on the edge, mirrored across the line, take their place. The faces then run to the boundary, and the two boundary cells either side of the end are an HFB pair. A line that meets the edge at a slant turns square to it one spacing from the edge, with a warning of how far its faces are from the given line (fig.~\ref{fig:boundaryend}); its last segment needs at least two spacings, and its next point at least one spacing from the edge, for the turn.
+
+\subsection*{Junctions}
+
+Open face lines that share an end meet there, as where three zones or subdomains meet (fig.~\ref{fig:junction}). The junction gets no vertex beyond it. Instead, each line's first piece is one piece, aimed at the line's first point two spacings from the junction, with any nearer points dropped, and its pair is as far from the junction as every other pair is from its piece ends, so the junction is a corner of the cells around it. Each pair is at most 45 degrees from its line, less where a neighboring line is near, so the lines must meet at least 50 degrees apart, and they must have the same spacing. A line's turn to the boundary must be at least two spacings from a junction and must not change the line's direction there, as it does on a line of two points that meets the boundary at a slant. A line that ends on the middle of another is not treated as a junction.
+
+\subsection*{Meshing Along Face Lines}
+
+The free vertices that Triangle adds near a face line or polygon would pull the faces off it, so after meshing they are removed and the rest meshed again without refinement. That can leave small angles beside the feature. Meshing fails, saying where, if a face line or polygon leaves the faces, as where it comes within about two spacings of another, a segment, or a point, or the given line has a corner under 35 degrees. A line digitized with uneven spacing often has a segment too short for the pieces of the corners at its ends, so points are dropped, each the end of a short segment nearer the line without it, until every segment has room, and where that leaves a corner under 35 degrees, that corner is dropped too. A warning gives how far the faces, which follow the simplified line, are from the given one. In figure~\ref{fig:simplified}, a fault digitized with \joggedgiven\ points and a spacing of \joggedspacing~m is simplified to \joggedkept\ points, and its faces are up to \joggeddistance~m from the given line. The mesh is not refined or improved afterward, which would move or add vertices near it.
+
+\subsection*{The Valley's Fault and Lake Shore}
+
+Figure~\ref{fig:faces} shows the valley's Voronoi grid with a fault between the river and the tributary as a face line, and the lake's shore as a face polygon, with pieces of up to \faultspacing~m along the fault and \lakespacing~m along the shore, longer only beside the shore's sharpest corners. The fault's \faultlength~m and the shore's \shorelength~m lie on faces for their whole length. The grid has \facecells\ cells, \facelakecells\ of them centered in the lake. The fault separates \hfbpairs\ pairs of connected cells, whose shared faces are the fault, and \texttt{barrier\_pairs()} gives them for the HFB package. It pairs two cells when the line between their centers crosses the fault an odd number of times, so in a triangle or hybrid grid it gives a continuous barrier on faces that zigzag along the line. For layers (Adding Layers), \texttt{Layers.barrier\_pairs()} gives the pairs of active cells in each layer, and their \texttt{hfbdata()} the input of FloPy's HFB package. The shore is on cell faces, not through cell centers, so the lake is not a region of the mesh, and its cells are those centered inside it.
+
+\codelead
+The geometry is that of the valley, with the lake's shore and the fault added as face features and no region for the lake:
+
+\excerpt{faces}{valley.py}
+
+
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{boundary_end.pdf}
+  \caption{Faults that end on the model boundary, with the faces of their HFB cell pairs. \textit{A}, the example valley's fault, which meets the south boundary at a right angle. \textit{B}, a fault with a spacing of \slantedspacing~m that meets a boundary at a slant; its last piece turns square to the boundary, and its faces are up to \slanteddistance~m from the given fault}
+  \label{fig:boundaryend}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{junction.pdf}
+  \caption{Face lines with a spacing of \junctionspacing~m that meet at a junction, with each cell shaded by the zone between the lines that its center is in. \textit{A}, three zones. \textit{B}, four lines, two of them 60 degrees apart, whose pairs turn toward their lines. No cell straddles a line, and the junction is a corner of the cells around it}
+  \label{fig:junction}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{simplified_fault.pdf}
+  \caption{A fault digitized with a jog whose segments are too short for the corners at their ends. \textit{A}, the given fault and the simplified fault that its faces follow. \textit{B}, the Voronoi grid, whose faces lie on the simplified fault}
+  \label{fig:simplified}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{face_grid.pdf}
+  \caption{Voronoi grid of the example valley with a fault and the lake's shore on its faces, with the windows of panels \textit{B}--\textit{D} (boxes). The faces of the HFB's cell pairs are drawn along the fault, and the lake's cells are those centered inside its shore. \textit{A}, the valley. \textit{B}, at the fault's bend. \textit{C}, at the fault's end, where its faces stop. \textit{D}, at a corner of the lake's shore. The cell centers (dots) are the vertices of the mesh}
+  \label{fig:faces}
+\end{figure}
+
+\section{Joining Meshes}
+
+A regional model can be meshed basin by basin and the meshes joined, as when basins are meshed by different people or one basin of an existing model is meshed again with new features. \texttt{tu.join} joins the meshes along the basin divides. The two meshes on either side of a divide must have the same points along it, and the joined mesh must be Delaunay, so that the line between the centers of neighboring Voronoi cells crosses their shared face at a right angle, as the flow between cells in MODFLOW~6 assumes; each basin is therefore meshed conforming Delaunay (\texttt{conforming\_delaunay=True}) from the same points along its divides. To meet the area limit and minimum angle, Triangle adds points on a divide in one basin that the basin across it does not have; basins.py gives each to both basins and meshes both again until neither adds any. \texttt{tu.join} reports a point on a divide in one basin only, basins that overlap, and a joined mesh that is not Delaunay. The script basins.py (appendix~\ref{appendix:listings}) divides a rectangle into a south and a north basin along a winding divide with a point every \joinspacing~m, \joingiven\ points in all, puts a fault on cell faces in the north basin with a spacing of \joinfaultspacing~m, and joins the basins' meshes:
+
+\excerpt{basins}{basins.py}
+
+\noindent Triangle adds \joinadded\ points on the divide, which take \joinrounds\ rounds of meshing to settle, and the meshes of \joinsouth\ and \joinnorth\ vertices join into one of \joinvertices\ vertices, whose Voronoi grid has \joincells\ cells (fig.~\ref{fig:join}). Cells along the divide straddle it, as they straddle any line inside one mesh, so flow across a surface-water divide, which a groundwater divide need not follow, is simulated as it is anywhere else in the model. The fault lies on cell faces in the joined grid, so its cells are HFB pairs as in a grid meshed whole; any fault or other face line inside one basin does, provided the basin is meshed with it each time points are exchanged. A face line that crosses a divide is not supported. Meshing the whole model area at once is usually faster than meshing its basins and exchanging points on the divides.
+
+Where a divide should lie on cell faces, so that the cells on either side of it are HFB pairs or belong wholly to one zone, with no cell straddling it, the basins are joined with their divides on faces. \texttt{tu.basin\_geometries} takes the basins, which share the points of their common edges, the divides, and the spacing of the divides' pieces, and gives each basin's geometry. Where no divides are given, as here, they are taken to be the edges two basins share, from each junction or the outer boundary to the next, so basins read from a shapefile, such as hydrologic units, need no divides drawn separately. Each basin's geometry is built as follows: its boundary runs through the pairs of points that put the divides on faces, as for a face line (Lines and Polygons on Cell Faces), the junctions included. The strip of cells along a divide, whose faces are the divide, is built in the lowest-numbered basin beside it: its boundary runs along the pairs of points on the other basin's side, and the pairs on its own side are inside it. Each basin's features are added to its geometry, and each basin is meshed with \texttt{boundary\_points=False}, so Triangle adds no point on its boundary and no points are exchanged between basins. The outer boundary has points only at the divides' spacing, so the maximum area and minimum angle must be ones that triangles of that spacing can meet; with a smaller maximum area, the basins are still meshed, but the triangles along the outer boundary stay larger than the limit and those beside them have angles smaller than the minimum. The script gallery.py (appendix~\ref{appendix:listings}) joins the three basins of the gallery (appendix~\ref{appendix:gallery}) this way:
+
+\excerpt{basinfaces}{gallery.py}
+
+\noindent The joined grid has \galleryfacecells\ cells, and the divides lie on its faces from end to end, with the junction a corner of the cells around it (fig.~\ref{fig:gallery}\textit{H}). The northwest basin, the lowest numbered, takes the strips along the north and west divides, and the southwest basin the strip along the south divide. No cell straddles a divide, but a cell on one side of it can be built from the mesh of the basin on the other side, so properties are assigned to a basin's cells by where their centers lie, not by the mesh each cell came from.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{join.pdf}
+  \caption{Two basins meshed separately and joined along their divide, with a fault on cell faces in the north basin. \textit{A}, the meshes of the south and north basins, with the points Triangle added on the divide and given to both basins. \textit{B}, the Voronoi grid of the joined mesh, whose cells straddle the divide and have the fault on their faces}
+  \label{fig:join}
+\end{figure}
+
+\section{Adding Layers}
+
+A grid is given layers from the elevations of the land surface and of the bases of the hydrogeologic units. The first two subsections describe the layers of every model; the others describe wells screened across layers, lakes, layers with grids of their own, and elevations revised after the grid is built.
+
+\subsection*{Layers and DISU}
+
+A DISV model has the same horizontal grid in each layer. The vertex discretization (DISV) takes the top of each cell and the bottom of each cell in each layer, and an IDOMAIN value for each cell in each layer, which marks it active (1), outside the model (0), or a vertical pass-through cell ($-1$), through which the cells above and below it are connected as if it were not there. triangle-utils takes the same elevations and IDOMAIN values and gives the DISV input and the DISU input of the same layers. In DISU each active cell is a node, numbered layer by layer, with its top, bottom, and area. A node is connected to the active cells beside it in its layer by the connections described in Connections for DISU. It is connected to the active cells above and below it, through any pass-through cells between, by a vertical connection. The distance (CL12) of that connection is half the node's thickness, and the area (HWVA) of that connection is the cell's area, as MODFLOW 6 connects the layers of DISV. A cell outside the model breaks the vertical connection. MODFLOW 6 does not take pass-through cells in DISU, so they are left out of the nodes, and the DISV and DISU of the same layers give the same heads.
+
+\subsection*{Elevations and the Valley's Layers}
+
+Elevations are often known at points, such as the land surface from a digital elevation model or the base of a unit from boreholes. triangle-utils interpolates values given at the mesh's vertices linearly to each cell's center, over the triangle that contains it; a Voronoi cell is centered on a vertex and takes that vertex's value. A cell's top is the bottom of the cell above it, as in MODFLOW. A layer whose bottom is not below the surface above it is reported as an error, with the cell and layer, unless a minimum thickness is given. Interpolated surfaces of a unit that pinches out can produce such a layer. When a minimum thickness is given, an active cell thinner than the minimum becomes a pass-through cell, so the units above and below the cell are connected through it. Where the cell's bottom is above its top, the bottom is set to the top, so the cell has no thickness and the cell below does not overlap the cells above. The thickness of a cell outside the model or given as pass-through is not checked, but its bottom, which is the top of the cell below, must not be above its top.
+
+The valley is given three layers (fig.~\ref{fig:layers}), after the synthetic valley of \citet{hughes2024flopy}. The land surface rises from \rivermouth~m at the river's mouth along the streams and up the valley's sides, over a ridge \ridgeheight~m high across the middle of the valley, which the river cuts through in a gap, and falls \lakedepth~m into a basin that follows the lake's shore; it reaches \landsurfacemax~m. An upper aquifer extends from the land surface to \upperbottom~m; a clay below it is \claythickness~m thick at the west boundary and thins to nothing \clayedge~m east of it; and the base of the lower aquifer dips from about \baseeast~m at the east boundary to about \basewest~m at the west, with a gentle relief along the valley. The land surface, the clay's base, and the aquifer's base are given at the mesh's vertices. With a minimum thickness of \minimumthickness~m, \passthroughcells\ cells of the clay pass flow between the aquifers. The DISV grid has \disvcells\ cells in its three layers; the DISU grid has \disunodes\ nodes, one for each active cell, and \disuconnections\ connections, counting each node's entry for itself.
+
+\codelead
+The surfaces are calculated at the mesh's vertices (\excerptlines{surfaces} of valley.py) and interpolated to the cell centers, and the grid is layered; the DISV and DISU input is given in the form FloPy's packages take, used as \texttt{flopy.mf6.ModflowGwfdisv(model, **disv)}:
+
+\excerpt{layers}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{layers.pdf}
+  \caption{Layers of the Voronoi grid of the example valley (fig.~\ref{fig:voronoi}), with the streams, the lake's shore, and the line of section A--A$'$ at y = \sectiony~m. \textit{A}, the land surface, the top of the upper aquifer, with contours every \contourinterval~m. \textit{B}, the thickness of the clay, the second layer, and the cells thinner than \minimumthickness~m, which become pass-through cells. \textit{C}, the base of the lower aquifer. \textit{D}, the three layers along section A--A$'$, through the lake's basin; each column is a cell the section crosses, as wide as the length of section in it, and the pass-through cells of the clay are too thin to show}
+  \label{fig:layers}
+\end{figure}
+
+\subsection*{Multi-Aquifer Wells}
+
+A well screened across several layers, as in the multi-aquifer well (MAW) package of MODFLOW~6 \citep{modflow6gwf}, exchanges water with the cell of each layer its screen is open to, through a conductance that, for most of the package's conductance equations, depends on the length of screen in the cell. For a line given with elevations, such as a screen or a horizontal well, the layers' \texttt{cells\_along\_line} gives the cells of each layer it passes through, with the length of line in each and the DISU node of each cell, or $-1$ for a cell that is not active; \texttt{cells\_at\_points} gives the layer, cell, and node of points given with elevations. The cells are given as layer and cell for DISV or as node for DISU, numbered from zero as FloPy numbers them or from one as in MODFLOW input files. A line crosses into the next layer at each bottom, and parts above the land surface or below the last bottom are left out. If each of the valley's wells were screened from \screentop~m to \screenbottom~m, the screen of the second well, where the clay is thickest, would be open to \screenupper~m of the upper aquifer, \screenclay~m of the clay, and \screenlower~m of the lower aquifer; the other two wells are east of the clay's edge, so their screens would be open to the two aquifers only. The screens' cells are found from the layers (\excerptlines{screens} of valley.py):
+
+\excerpt{screens}{valley.py}
+
+\subsection*{Lakes}
+
+A lake represented by the lake (LAK) package of MODFLOW~6 \citep{modflow6gwf} takes the place of the cells it occupies, which are removed from the model (IDOMAIN 0), and is connected to the aquifer beside and beneath it. A horizontal connection joins the lake to each aquifer cell across its shore, with the width of the faces that cell shares with the lake's cells and the distance from its center to them. A vertical connection joins each of the lake's cells to the first active cell below it. The lake exchanges water with the aquifer through these connections, so the widths and distances of the horizontal connections, with the lakebed leakance, set the leakage across the shore. With the shore as a face polygon (fig.~\ref{fig:faces}), the lake's cells are those centered inside it, and \texttt{barrier\_pairs()} of the closed shore gives each lake cell and aquifer cell that share a face on it, the lake's cell first, since the shore runs counterclockwise. The grid's connections give the width of each face and the distance to it. An aquifer cell with more than one face on the shore gets one connection, with the faces' total width and their width-weighted distance. If the face grid were layered as the valley is, with the lake's cells removed from the upper aquifer, the lake would have \lakehorizontal\ horizontal connections, together \shorelength~m wide, the length of the shore, and \lakevertical\ vertical connections to the clay. The lake then extends down to the base of the upper aquifer; a shallower lake would need a layer of its own. The lake's connections are found from the layered face grid (\excerptlines{lake} of valley.py):
+
+\excerpt{lake}{valley.py}
+
+\subsection*{Layers With Their Own Grids}
+
+The hydraulic gradient is steepest near a pumping well, and most in the layers its screen is open to, so those layers may need smaller cells than the layers above them. Each layer can have its own grid, of the same kind in every layer: triangles over triangles, or Voronoi cells over Voronoi cells. A cell is connected to each cell of the layers above and below that overlaps it, through the area they share, so these layers are for DISU only, since DISV has the same cells in every layer. A confining unit that pinches out is represented as in layers of one grid: an active cell thinner than the minimum thickness becomes a pass-through cell, and a cell connects through the pass-through cells below it to the active cells beyond, through the area all of them share. As for layers of one grid (Layers and DISU), the pass-through cells are left out of the DISU nodes, since neither MODFLOW~6 nor MODFLOW-USG takes them in DISU, and the distance of a connection through them is half of each node's thickness. MODFLOW-USG needs at least one active cell in each layer, so a layer whose cells are all pass-through or outside the model is removed or made thicker.
+
+Triangles are made smaller by splitting them into four at the midpoints of their sides, once or more, near the feature. Every smaller triangle then lies inside one triangle of a layer split fewer times, and a triangle beside a split one takes the midpoint of their shared side as a corner, so it shares a face with each smaller triangle beside it. Voronoi cells cannot be split this way and remain Voronoi cells, so each Voronoi layer is the Voronoi grid of its own mesh, such as the mesh refined around the well, and its cells overlap those of the layers above and below wherever their polygons share area. Every Voronoi layer must cover the same model area, so the meshes are built from the same boundary; a cell under no cell of the layer above is an error. The square of the gallery (appendix~\ref{appendix:gallery}) has three layers of each kind (fig.~\ref{fig:splitlayers}). Its triangles are not split in the upper layer, split once within \splitouter~m of the well in the middle layer, and split twice within \splitinner~m and once to \splitouter~m in the lower layer (fig.~\ref{fig:gallery}\textit{I}), \triangleuppercells, \trianglemiddlecells, and \trianglelowercells\ cells. Its Voronoi layers are the Voronoi grid of gallery panel~\textit{B} over the grid of panel~\textit{D}, refined around the well, twice, \voronoiuppercells, \voronoimiddlecells, and \voronoilowercells\ cells.
+
+The center of a cell is not directly below the center of a cell above it that it overlaps, except where the two are centered on the same point, so the head difference between them misrepresents the vertical gradient wherever the head also varies horizontally. Ghost nodes correct this as they do for horizontal connections (Ghost-Node Correction): for each such vertical connection, a ghost node in the larger cell, directly above or below the other cell's center, takes its head from the larger cell's and two cells near it in its layer, or, where the larger cell's neighbors cannot give it, a ghost node in the other cell does so the other way. The triangles' layers have \trianglevertical\ vertical ghost nodes and \trianglehorizontal\ horizontal ones, and the Voronoi layers \voronoivertical\ vertical ones and none horizontal, \triangleleftout\ and \voronoileftout\ left out. Simulations of a flow whose head varies linearly in all three directions, in MODFLOW~6, MODFLOW-USG, and MODFLOW-USG-Transport \citep{panday2025usgtransport}, reproduce the exact heads on layers of either kind with the ghost nodes, and not without them.
+
+\codelead
+Three layers of the triangles of gallery panel~\textit{A} are split around the well, and the Voronoi grids of panels~\textit{B} and~\textit{D} are layered, and their DISU input and ghost nodes follow as for layers of one grid:
+
+\excerpt{splitlayers}{gallery.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{split_layers.pdf}
+  \caption{Three layers of the gallery's square (appendix~\ref{appendix:gallery}) with their own grids near the well. \textit{A}--\textit{C}, triangles: the upper layer not split, the middle layer split once within \splitouter~m of the well, and the lower layer split twice within \splitinner~m and once to \splitouter~m. \textit{D}--\textit{F}, Voronoi cells: the Voronoi grid of the mesh over the Voronoi grid of the mesh refined around the well, twice. The dots are the centers each vertical ghost node is placed over or under, in the cell of the layer above or below that holds it}
+  \label{fig:splitlayers}
+\end{figure}
+
+\subsection*{Revised Elevations}
+
+The elevations of a model often change after its grid is built, as a land surface or a geologic model is revised or a calibration adjusts layer thicknesses. Changing TOP and BOT in a model's DISU input leaves the vertical distances (CL12) at their old values, so the vertical conductance between layers no longer matches the new thicknesses. Where a cell becomes thinner or thicker than the minimum thickness, the nodes and their connections also stay as they were, without warning, so a cell that has pinched out is still active, and a cell that has thickened is still a pass-through cell. \texttt{with\_elevations} rebuilds the layers of the same grid from a new top and new bottoms, with the IDOMAIN and minimum thickness given to \texttt{tu.layer\_grid}; changes made to IDOMAIN after the layers were built are not carried over. A cell that the new elevations make thinner than the minimum becomes a pass-through cell, and a cell that they make thick enough is active again. The DISV and DISU input follows the new elevations. Raising the clay's base by \clayraise~m, as a revision of the valley's geologic model might, leaves \revisedpassthrough\ cells of the clay passing flow between the aquifers, rather than \passthroughcells, and the DISU grid with \revisednodes\ nodes (\excerptlines{revised} of valley.py):
+
+\excerpt{revised}{valley.py}
+
+\section{Checking and Correcting the Flow Between Cells}
+
+MODFLOW calculates the flow between two cells from the difference in head between their centers. That flow is exact for a uniform gradient when the line between the centers is perpendicular to the cells' shared face, and most accurate where the gradient varies when that line also crosses the face at its middle (fig.~\ref{fig:obtuse}). Two examples run in MODFLOW~6 show how the grid and the correction change the simulated heads.
 
 \subsection*{Connections for DISU}
 
@@ -276,40 +573,11 @@ The connections are calculated from the grid:
   \label{fig:connections}
 \end{figure}
 
-\subsection*{Ghost-Node Correction}
-
-In a triangle grid centered on centroids, the head difference between two centers misrepresents the gradient across their face wherever the line between the centers is not perpendicular to it, so even a uniform flow is calculated with an error. The ghost-node correction (GNC) package of MODFLOW 6 and MODFLOW-USG removes that error (fig.~\ref{fig:connections}\textit{A}). For each such face, the head of one of the two cells is replaced by the head at a ghost node. The ghost node is a point in that cell, on the line through the other cell's center perpendicular to the face, and as far from the face as the cell's own center. Its head is interpolated from the heads of the cell and of two cells that share a corner with the cell. A uniform gradient is then represented exactly across every face. triangle-utils gives one ghost node for each such face between active cells in each layer. It chooses the cell and the two contributing cells that leave the most weight on the cell's own head. That choice keeps the equations close to those without correction and lets MODFLOW 6 converge on large grids. The triangles of the valley's mesh, in its three layers, have \trianglefaces\ faces between active cells and \ghostnodes\ ghost nodes; a Voronoi grid needs none. The correction can be applied implicitly, in the matrix of the flow equations, or explicitly, on their right-hand side with the heads of the previous outer iteration (the EXPLICIT option of MODFLOW 6, and ISYMGNCn of 1 in MODFLOW-USG). The implicit form makes the matrix nonsymmetric, which in MODFLOW 6 needs the BICGSTAB linear accelerator, but usually converges in fewer outer iterations. The GNC files triangle-utils writes use the implicit form only; to apply the correction explicitly, add EXPLICIT to the OPTIONS block of a MODFLOW 6 GNC file, or set ISYMGNCn to 1 in a MODFLOW-USG one.
-
-\codelead
-The ghost nodes are found from the layers of the triangle grid:
-
-\excerpt{ghostnodes}{valley.py}
-
-\subsection*{Hybrid Grid}
-
-A hybrid grid centers cells on the streams and wells, where heads are wanted on the feature itself, and uses the triangles as cells elsewhere, which can match the grid of another model (fig.~\ref{fig:hybrid}). It is built from the conforming Delaunay mesh refined and then improved toward right triangles, so that few triangles are obtuse (\hybridobtuse\ remain). \hybridfeatures\ vertices get Voronoi cells: the vertices of the streams and the wells' rings, and those within \hybriddistance~m of them. An obtuse triangle's circumcenter is outside it, so the vertices of the obtuse triangles beside the Voronoi cells get Voronoi cells too. The valley's hybrid grid has \hybridvoronoi\ Voronoi cells. Each triangle with a Voronoi cell's vertex gives up the part of the triangle nearest that vertex, up to the midpoints of the vertex's two edges. Where a triangle has two such vertices, the parts it gives up extend to its circumcenter. In both cases each pair of cells shares one straight face. The rest of the triangle is one cell, centered on its centroid. The valley's hybrid grid has \hybridbetween\ of these cells between the Voronoi cells and the \hybridtriangles\ triangle cells, \hybridcells\ cells in all.
-
-\codelead
-The hybrid grid is built from the improved mesh and the vertices of the features:
-
-\excerpt{hybrid}{valley.py}
-
-The flow between two Voronoi cells is calculated exactly, as in the Voronoi grid. The flow through the cells between the Voronoi cells and the triangles needs ghost-node correction, as does the flow between the triangles, which are centered on their centroids. In the valley's three layers, the hybrid grid has \hybridghostnodes\ ghost nodes:
-
-\excerpt{hybridghostnodes}{valley.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{hybrid_grid.pdf}
-  \caption{Hybrid grid of the example valley, with Voronoi cells along the streams and around the wells, triangle cells elsewhere, and the cells between them, with the windows of panels \textit{B}--\textit{D} (boxes). \textit{A}, the valley. \textit{B}, around a well. \textit{C}, at the confluence. \textit{D}, on the lake's shore}
-  \label{fig:hybrid}
-\end{figure}
-
 \subsection*{Grid Quality}
 
-The flow MODFLOW~6 calculates between two cells is exact for a uniform gradient when the line joining their centers is perpendicular to their shared face, and is most accurate where the gradient varies when that line also crosses the face at its midpoint. triangle-utils reports how far each grid departs from both, so a modeler can tell where the flow needs ghost-node correction or the XT3D formulation, and whether the cells change size abruptly. For each cell, it gives the smallest angle inside the cell and the cell's area. For each face, it gives the ratio of the larger cell's area to the smaller's; the angle between the line joining the centers and the normal to the face (fig.~\ref{fig:connections}); and the distance from the face's midpoint to where that line crosses the face, as a fraction of the distance between the centers. It also counts the faces the line misses, crossing beyond an end, as it does across the short Voronoi face of an edge opposite an obtuse angle; such a face is short, so little water crosses it. The valley's Voronoi grid has \qualityvoronoimissed\ of these faces, the hybrid grid \qualityhybridmissed, and the triangles \qualitytrianglesmissed.
+triangle-utils reports how far each grid departs from the two conditions above, so a modeler can tell where the flow needs ghost-node correction or the XT3D formulation, and whether the cells change size abruptly. For each cell, it gives the smallest angle inside the cell and the cell's area. For each face, it gives the ratio of the larger cell's area to the smaller's; the angle between the line joining the centers and the normal to the face (fig.~\ref{fig:connections}); and the distance from the face's midpoint to where that line crosses the face, as a fraction of the distance between the centers. It also counts the faces the line misses, crossing beyond an end, as it does across the short Voronoi face of an edge opposite an obtuse angle; such a face is short, so little water crosses it. The valley's Voronoi grid has \qualityvoronoimissed\ of these faces, \qualityvoronoimissedpercent\ percent of its faces, the hybrid grid \qualityhybridmissed, and the triangles \qualitytrianglesmissed.
 
-The angle is 0 at every face of a Voronoi grid, apart from rounding, and of a grid of triangles centered on circumcenters (fig.~\ref{fig:quality}). Over the valley's faces, it averages \qualityhybridmean\ degrees in the hybrid grid, at most \qualityhybridlargest, and \qualitytrianglesmean\ degrees in the triangles of the improved mesh centered on their centroids, at most \qualitytriangleslargest. Within 10 degrees of perpendicular are \qualityhybridwithin\ percent of the hybrid grid's faces and \qualitytriangleswithin\ percent of the triangles'. The largest ratio of the areas of two connected cells is \qualityvoronoiratio\ in the Voronoi grid, where the cells shrink toward the wells, and \qualityhybridratio\ in the hybrid grid.
+The angle is 0, to the precision of the calculation, at every face of a Voronoi grid and of a grid of triangles centered on circumcenters (fig.~\ref{fig:quality}). Over the valley's faces, it averages \qualityhybridmean\ degrees in the hybrid grid, at most \qualityhybridlargest, and \qualitytrianglesmean\ degrees in the triangles of the improved mesh centered on their centroids, at most \qualitytriangleslargest. The line is within 10 degrees of perpendicular at \qualityhybridwithin\ percent of the hybrid grid's faces and \qualitytriangleswithin\ percent of the triangles'. The largest ratio of the areas of two connected cells is \qualityvoronoiratio\ in the Voronoi grid, where the cells shrink toward the wells, and \qualityhybridratio\ in the hybrid grid.
 
 \codelead
 The quality of each grid is reported from the grid:
@@ -319,195 +587,29 @@ The quality of each grid is reported from the grid:
 \begin{figure}[htbp]
   \centering
   \includegraphics{quality.pdf}
-  \caption{Angle between the line joining two cells' centers (dots) and the normal to their shared face, the largest over each cell's faces, at the confluence (fig.~\ref{fig:voronoi}\textit{C}). \textit{A}, the Voronoi grid. \textit{B}, the hybrid grid. \textit{C}, the triangles of the improved mesh, centered on their centroids. \textit{D}, the share of faces in the whole valley within each angle of perpendicular}
+  \caption{Angle between the line joining two cells' centers (dots) and the normal to their shared face, the largest over each cell's faces, at the confluence (fig.~\ref{fig:voronoi}\textit{C}). \textit{A}, the Voronoi grid. \textit{B}, the hybrid grid. \textit{C}, the triangles of the improved mesh, centered on their centroids. \textit{D}, the percentage of faces in the whole valley within each angle of perpendicular}
   \label{fig:quality}
 \end{figure}
 
-\subsection*{Structured and Merged Grids}
+\subsection*{Ghost-Node Correction}
 
-A grid can also start from a structured model, as when a regional model with rows and columns is refined around a well or a stream. \texttt{tu.structured\_grid} takes the column widths (DELR) and row widths (DELC) of the model's DIS, and the coordinates of its lower left corner, and gives its rectangles as cells, numbered row by row from the top as MODFLOW numbers them, or each rectangle divided into two or four triangles. \texttt{tu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction or XT3D. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid cannot fill a hole in another grid as it is; triangles centered on their centroids can.
+In a triangle grid centered on centroids, the head difference between two centers misrepresents the gradient across their face wherever the line between the centers is not perpendicular to it, so even a uniform flow is calculated with an error. The ghost-node correction (GNC) package of MODFLOW 6 \citep{modflow6gwf} and MODFLOW-USG \citep{panday2013modflowusg} removes that error (fig.~\ref{fig:connections}\textit{A}). For each such face, the head of one of the two cells is replaced by the head at a ghost node. The ghost node is a point in that cell, on the line through the other cell's center perpendicular to the face, and as far from the face as the cell's own center. Its head is interpolated from the heads of the cell and of two cells that share a corner with the cell. A uniform gradient is then represented exactly across every face. triangle-utils gives one ghost node for each such face between active cells in each layer. It chooses the cell and the two contributing cells that leave the most weight on the cell's own head. That choice keeps the equations close to those without correction and lets MODFLOW 6 converge on large grids. The triangles of the valley's mesh, in its three layers, have \trianglefaces\ faces between active cells and \ghostnodes\ ghost nodes; a Voronoi grid needs none.
 
-The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallery}\textit{K}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. The model checks of triangle-utils give the exact head of a uniform flow on such a grid with ghost nodes or XT3D.
+Anisotropic horizontal hydraulic conductivity is a separate matter from the grid. Where the conductivity is anisotropic, the flow across a face whose normal is not along a principal direction of the conductivity also depends on the hydraulic gradient along the face, which the head difference between the two cell centers does not measure, on any grid; ghost nodes do not correct it, and the XT3D formulation of MODFLOW~6's Node Property Flow (NPF) package \citep{provost2017xt3d} represents it.
 
-\codelead
-The structured grid of the square, with the hole selected out of it and the triangles merged in:
-
-\excerpt{mergedgrid}{gallery.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{merged_grid.pdf}
-  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with the triangles of a finer mesh in a hole around the well, within \mergedwindow~m of it. The rectangles beside the hole take the triangles' corners on their sides}
-  \label{fig:mergedgrid}
-\end{figure}
-
-\section{Mapping Rivers, Boundaries, and Wells to Cells}
-
-The Streamflow-Routing (SFR) package of MODFLOW 6 needs the reaches of a river: the cells the river passes through, in order, with the length of river in each. The General-Head Boundary (GHB) package and other boundary packages need the cells along a boundary with the length of boundary in each; the length sets the conductance of each cell's connection to the boundary. The Well (WEL) and Multi-Aquifer Well (MAW) packages need the cell of each well. triangle-utils finds these cells in a triangle or Voronoi grid. For a line given by its points, such as a river, it finds the cells along the line. For the segments of a mesh with a marker, such as the valley's boundary, it finds the cells on the segments, in the order the segments were digitized. For each point, such as a well, it finds the cell containing the point or, where the point is on a face or corner, the cell there with the closest center, the lowest-numbered on a tie. A cell the line passes through twice appears twice along it; a part of a line along a face two cells share, as a river along a triangle's edge, is in the cell on the line's left, or, with \texttt{both\_sides}, in both cells, marked as shared. A river, drain, or general-head boundary along such a face can then be given to both cells, with the same stage and bottom and its conductance split between them.
-
-A river network is often digitized as several lines, as a polyline shapefile gives it, with a line for each stream. Each line is added to the geometry with the same spacing and marker, and the cells along each are found in turn, so each stream's reaches are in order from its first point to its last. The valley's tributary enters across the east boundary and joins the river at the river's second bend from the north. The point the two lines share becomes one vertex of the mesh, and so the center of one cell. That cell holds a reach of each stream and is where the tributary's last reach flows into the river in the SFR package's connections. The cells on the segments with the streams' marker are the same cells, but they come back in three chains that break where the streams meet: the river above the confluence, the river below it, and the tributary. Stream reaches are found with the cells along each stream's line, and the cells on marked segments are used for boundaries, which do not branch.
-
-Figure~\ref{fig:features} shows the cells of the streams and the boundary in the Voronoi grid of Figure~\ref{fig:voronoi}. The river's \riverlength~m pass through \rivercells\ cells and the tributary's \tributarylength~m through \tributarycells\ cells, each centered on the stream's vertices, and the boundary's \boundarylength~m through \boundarycells\ cells. A boundary cell's length is half the distance to the boundary vertex on each side of its own. Each well is the center of its ring, a vertex of the mesh, so its cell is centered on the well. In a triangle grid, the same vertex is a corner of the triangles around it, so a well is on the corner of a cell rather than at its center. A hybrid grid with Voronoi cells around the wells' rings centers each well's cell on the well. In the example of a pumping well, the hybrid grid reduces the largest head error near the well from \wftrianglesinside~m to \wfhybridinside~m (fig.~\ref{fig:wellflow}).
+ The correction can be applied implicitly, in the matrix of the flow equations, or explicitly, on their right-hand side with the heads of the previous outer iteration (the EXPLICIT option of MODFLOW 6, and ISYMGNCn of 1 in MODFLOW-USG). The implicit form makes the matrix nonsymmetric, which in MODFLOW 6 needs the BICGSTAB linear accelerator, but usually converges in fewer outer iterations. The GNC files triangle-utils writes use the implicit form only; the correction is applied explicitly by adding EXPLICIT to the OPTIONS block of a MODFLOW 6 GNC file, or by setting ISYMGNCn to 1 in a MODFLOW-USG one.
 
 \codelead
-Each stream's cells are found from its own line, the boundary's from the segments of the mesh with the boundary's marker, and the wells' from their points:
+The ghost nodes are found from the layers of the triangle grid:
 
-\excerpt{features}{valley.py}
+\excerpt{ghostnodes}{valley.py}
 
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{features.pdf}
-  \caption{Cells of the streams, the boundary, and the wells in the Voronoi grid of the example valley (fig.~\ref{fig:voronoi}), with the windows of panels \textit{B}--\textit{D} (boxes). Each stream's cells alternate in color along it. \textit{A}, the valley. \textit{B}, at the confluence, where the tributary's last cell is one of the river's. \textit{C}, on the boundary at the valley's west corner. \textit{D}, around a well}
-  \label{fig:features}
-\end{figure}
-
-\section{Lines and Polygons on Cell Faces}
-
-A fault that is a barrier to flow is represented in MODFLOW 6 by the Horizontal Flow Barrier (HFB) package, which lowers the conductance between pairs of cells that share a face. Water then crosses the fault only through those faces, so the fault has to lie on them, but a line added to the geometry lies on vertices of the mesh, which are the centers of Voronoi cells, so its cells straddle it and no chain of faces follows it. The same holds for a lake's shore or the edge of a zone: each cell along it is partly inside and partly outside. A face line or face polygon puts such a feature on the faces of a Voronoi grid instead, as \citet{mohamed2024centroidal} did for faults. It is not a segment, but is divided into pieces no longer than a given spacing, or up to 1.4 spacings beside a sharp corner, and a pair of vertices is placed across the middle of each piece, mirrored across it. Each vertex of a pair is $1/\sqrt{2}$ of the spacing from both ends of its piece, so the four vertices around each piece end are equally far from it, and the end is a corner of the Voronoi cells, on the line. Where the two vertices inside a corner would meet or cross, as at a corner of 90 degrees or less, the edges share one, and beyond each end of an open line, another vertex stops the faces at the end. An end on the model boundary, an outer edge of the polygons, as where a fault runs to it, gets no vertex beyond it; an end on an edge inside the domain is too near a segment. Instead, the line's last piece meets the edge at a right angle, the polygon's points near the end are removed, and two vertices on the edge, mirrored across the line, take their place. The faces then run to the boundary, and the two boundary cells either side of the end are an HFB pair. A line that meets the edge at a slant turns square to it one spacing from the edge, with a warning of how far its faces are from the given line (fig.~\ref{fig:boundaryend}); its last segment needs at least two spacings, and its next point at least one spacing from the edge, for the turn. Open face lines that share an end meet there, as where three zones or subdomains meet (fig.~\ref{fig:junction}). The junction gets no vertex beyond it. Instead, each line's first piece is one piece, aimed at the line's first point two spacings from the junction, with any nearer points dropped, and its pair is as far from the junction as every other pair is from its piece ends, so the junction is a corner of the cells around it. Each pair is at most 45 degrees from its line, less where a neighboring line is near, so the lines must meet at least 50 degrees apart, and they must have the same spacing. A line's turn to the boundary must be at least two spacings from a junction and must not change the line's direction there, as it does on a line of two points that meets the boundary at a slant. A line that ends on the middle of another is not treated as a junction. The free vertices that Triangle adds near the feature would pull the faces off it, so after meshing they are removed and the rest meshed again without refinement. That can leave small angles beside the feature. Meshing fails, saying where, if a face line or polygon leaves the faces, as where it comes within about two spacings of another, a segment, or a point, or the given line has a corner under 35 degrees. A line digitized with uneven spacing often has a segment too short for the pieces of the corners at its ends, so points are dropped, each the end of a short segment nearer the line without it, until every segment has room, and where that leaves a corner under 35 degrees, that corner is dropped too. A warning gives how far the faces, which follow the simplified line, are from the given one. In figure~\ref{fig:simplified}, a fault digitized with \joggedgiven\ points and a spacing of \joggedspacing~m is simplified to \joggedkept\ points, and its faces are up to \joggeddistance~m from the given line. The mesh is not refined or improved afterward, which would move or add vertices near it.
-
-Figure~\ref{fig:faces} shows the valley's Voronoi grid with a fault between the river and the tributary as a face line, and the lake's shore as a face polygon, with pieces of up to \faultspacing~m along the fault and \lakespacing~m along the shore, longer only beside the shore's sharpest corners. The fault's \faultlength~m and the shore's \shorelength~m lie on faces for their whole length. The grid has \facecells\ cells, \facelakecells\ of them centered in the lake. The fault separates \hfbpairs\ pairs of connected cells, whose shared faces are the fault, and \texttt{barrier\_pairs()} gives them for the HFB package. It pairs two cells when the line between their centers crosses the fault an odd number of times, so in a triangle or hybrid grid it gives a continuous barrier on faces that zigzag along the line. For layers, \texttt{Layers.barrier\_pairs()} gives the pairs of active cells in each layer, and their \texttt{hfbdata()} the input of FloPy's HFB package. Since the shore is not a segment, the lake is not a region of the mesh, and its cells are those centered inside it.
-
-\codelead
-The geometry is that of the valley, with the lake's shore and the fault added as face features and no region for the lake:
-
-\excerpt{faces}{valley.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{face_grid.pdf}
-  \caption{Voronoi grid of the example valley with a fault and the lake's shore on its faces, with the windows of panels \textit{B}--\textit{D} (boxes). The faces of the HFB's cell pairs are drawn along the fault, and the lake's cells are those centered inside its shore. \textit{A}, the valley. \textit{B}, at the fault's bend. \textit{C}, at the fault's end, where its faces stop. \textit{D}, at a corner of the lake's shore. The cell centers (dots) are the vertices of the mesh}
-  \label{fig:faces}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{simplified_fault.pdf}
-  \caption{A fault digitized with a jog whose segments are too short for the corners at their ends. \textit{A}, the given fault and the simplified fault that its faces follow. \textit{B}, the Voronoi grid, whose faces lie on the simplified fault}
-  \label{fig:simplified}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{boundary_end.pdf}
-  \caption{Faults that end on the model boundary, with the faces of their HFB cell pairs. \textit{A}, the example valley's fault, which meets the south boundary at a right angle. \textit{B}, a fault with a spacing of \slantedspacing~m that meets a boundary at a slant; its last piece turns square to the boundary, and its faces are up to \slanteddistance~m from the given fault}
-  \label{fig:boundaryend}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{junction.pdf}
-  \caption{Face lines with a spacing of \junctionspacing~m that meet at a junction, with each cell shaded by the zone between the lines that its center is in. \textit{A}, three zones. \textit{B}, four lines, two of them 60 degrees apart, whose pairs turn toward their lines. No cell straddles a line, and the junction is a corner of the cells around it}
-  \label{fig:junction}
-\end{figure}
-
-\section{Joining Meshes}
-
-A regional model can be meshed basin by basin and the meshes joined, as when basins are meshed by different people or one basin of an existing model is meshed again with new features. \texttt{tu.join} joins the meshes along the basin divides. The two meshes on either side of a divide must have the same points along it, and the joined mesh must be Delaunay, so that the line between the centers of neighboring Voronoi cells crosses their shared face at a right angle, as the flow between cells in MODFLOW~6 assumes; each basin is therefore meshed conforming Delaunay (\texttt{conforming\_delaunay=True}) from the same points along its divides. To meet the area limit and minimum angle, Triangle adds points on a divide in one basin that the basin across it does not have; each is given to both basins, and both are meshed again until neither adds any. \texttt{tu.join} reports a point on a divide in one basin only, basins that overlap, and a joined mesh that is not Delaunay. The script basins.py (appendix~\ref{appendix:listings}) divides a rectangle into a south and a north basin along a winding divide with a point every \joinspacing~m, \joingiven\ points in all, puts a fault on cell faces in the north basin with a spacing of \joinfaultspacing~m, and joins the basins' meshes:
-
-\excerpt{basins}{basins.py}
-
-\noindent Triangle adds \joinadded\ points on the divide, which take \joinrounds\ rounds of meshing to settle, and the meshes of \joinsouth\ and \joinnorth\ vertices join into one of \joinvertices\ vertices, whose Voronoi grid has \joincells\ cells (fig.~\ref{fig:join}). Cells along the divide straddle it, as they straddle any line inside one mesh, so flow across a surface-water divide, which a groundwater divide need not follow, is simulated as it is anywhere else in the model. The fault lies on cell faces in the joined grid, so its cells are HFB pairs as in a grid meshed whole; any fault or other face line inside one basin does, provided the basin is meshed with it each time points are exchanged. A face line that crosses a divide is not supported. Meshing the whole model area at once is usually faster than meshing its basins and exchanging points on the divides: for one subdomain of the conterminous United States meshed by its four HUC4 basins with a spacing of 250~m, the basins took 24 times as long as one mesh of the subdomain.
-
-Where a divide should lie on cell faces, so that the cells on either side of it are HFB pairs or belong wholly to one zone, with no cell straddling it, the basins are joined with their divides on faces. \texttt{tu.basin\_geometries} takes the basins, which share the points of their common edges, the divides, and the spacing of the divides' pieces, and gives each basin's geometry. Given \texttt{None} for the divides, as here, it takes them to be the edges two basins share, from each junction or the outer boundary to the next, so basins read from a shapefile, such as hydrologic units, need no divides drawn separately. Each basin's geometry is built as follows: its boundary runs through the pairs of points that put the divides on faces, as for a face line (Lines and Polygons on Cell Faces), the junctions included. The strip of cells along a divide, whose faces are the divide, is built in the lowest-numbered basin beside it: its boundary runs along the pairs of points on the other basin's side, and the pairs on its own side are inside it. Each basin's features are added to its geometry, and each basin is meshed with \texttt{boundary\_points=False}, so Triangle adds no point on its boundary and no points are exchanged between basins. The outer boundary has points only at the divides' spacing, so the maximum area and minimum angle must be ones that triangles of that spacing can meet; with a smaller maximum area, the basins are still meshed, but the triangles along the outer boundary stay larger than the limit and those beside them have angles smaller than the minimum. The script gallery.py (appendix~\ref{appendix:listings}) joins the three basins of the gallery (appendix~\ref{appendix:gallery}) this way:
-
-\excerpt{basinfaces}{gallery.py}
-
-\noindent The joined grid has \galleryfacecells\ cells, and the divides lie on its faces from end to end, with the junction a corner of the cells around it (fig.~\ref{fig:gallery}\textit{H}). The northwest basin, the lowest numbered, takes the strips along the north and west divides, and the southwest basin the strip along the south divide. No cell straddles a divide, but a cell on one side of it can be built from the mesh of the basin on the other side, so properties are assigned to a basin's cells by where their centers lie, not by the mesh each cell came from.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{join.pdf}
-  \caption{Two basins meshed separately and joined along their divide, with a fault on cell faces in the north basin. \textit{A}, the meshes of the south and north basins, with the points Triangle added on the divide and given to both basins. \textit{B}, the Voronoi grid of the joined mesh, whose cells straddle the divide and have the fault on their faces}
-  \label{fig:join}
-\end{figure}
-
-\section{Adding Layers}
-
-\subsection*{Layers and DISU}
-
-A MODFLOW 6 model is layered with the same horizontal grid in each layer. The vertex discretization (DISV) takes the top of each cell and the bottom of each cell in each layer, and an IDOMAIN value for each cell in each layer, which marks it active, outside the model (0), or a vertical pass-through cell ($-1$), through which the cells above and below it are connected as if it were not there. triangle-utils takes the same arrays and returns them for DISV, with the DISU arrays of the same layers. In DISU each active cell is a node, numbered layer by layer, with its top, bottom, and area. A node is connected to the active cells beside it in its layer by the connections of Figure~\ref{fig:connections}. It is connected to the active cells above and below it, through any pass-through cells between, by a vertical connection. The distance (CL12) of that connection is half the node's thickness, and the area (HWVA) of that connection is the cell's area, as MODFLOW 6 connects the layers of DISV. A cell outside the model breaks the vertical connection. MODFLOW 6 does not take pass-through cells in DISU, so they are left out of the nodes, and the DISV and DISU of the same layers give the same heads.
-
-\subsection*{Elevations and the Valley's Layers}
-
-Elevations are often known at points, such as the land surface from a digital elevation model or the base of a unit from boreholes. triangle-utils interpolates values given at the mesh's vertices linearly to each cell's center, over the triangle that contains it; a Voronoi cell is centered on a vertex and takes that vertex's value. A cell's top is the bottom of the cell above it, as in MODFLOW. A layer whose bottom is not below the surface above it is an error that names the cell and layer, unless a minimum thickness is given. Interpolated surfaces of a unit that pinches out can produce such a layer. When a minimum thickness is given, an active cell thinner than the minimum becomes a pass-through cell, so the units above and below the cell are connected through it. Where the cell's bottom is above its top, the bottom is moved up to the top, so the cell below does not overlap the cells above. The thickness of a cell outside the model or given as pass-through is not checked, but its bottom, which is the top of the cell below, must not be above its top.
-
-The valley is given three layers (fig.~\ref{fig:layers}), after the synthetic valley of \citet{hughes2024flopy}. The land surface rises from \rivermouth~m at the river's mouth along the streams and up the valley's sides, over a ridge \ridgeheight~m high across the middle of the valley, which the river cuts through in a gap, and falls \lakedepth~m into a basin that follows the lake's shore; it reaches \landsurfacemax~m. An upper aquifer extends from the land surface to \upperbottom~m; a clay below it is \claythickness~m thick at the west boundary and thins to nothing \clayedge~m east of it; and the base of the lower aquifer dips from about \baseeast~m at the east boundary to about \basewest~m at the west, with a gentle relief along the valley. The land surface, the clay's base, and the aquifer's base are given at the mesh's vertices. With a minimum thickness of \minimumthickness~m, \passthroughcells\ cells of the clay pass flow between the aquifers. The DISV grid has \disvcells\ cells in its three layers; the DISU grid has \disunodes\ nodes, one for each active cell, and \disuconnections\ entries in its connection arrays, a node's connection to itself included.
-
-\codelead
-The surfaces are calculated at the mesh's vertices (\excerptlines{surfaces} of valley.py) and interpolated to the cell centers, and the grid is layered; the DISV and DISU arrays are returned as the arguments of FloPy's packages, used as \texttt{flopy.mf6.ModflowGwfdisv(model, **disv)}:
-
-\excerpt{layers}{valley.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{layers.pdf}
-  \caption{Layers of the Voronoi grid of the example valley (fig.~\ref{fig:voronoi}), with the streams, the lake's shore, and the line of section A--A$'$ at y = \sectiony~m. \textit{A}, the land surface, the top of the upper aquifer, with contours every \contourinterval~m. \textit{B}, the thickness of the clay, the second layer, and the cells thinner than \minimumthickness~m, which become pass-through cells. \textit{C}, the base of the lower aquifer. \textit{D}, the three layers along section A--A$'$, through the lake's basin; each column is a cell the section crosses, as wide as the length of section in it, and the pass-through cells of the clay are too thin to show}
-  \label{fig:layers}
-\end{figure}
-
-\subsection*{Revised Elevations}
-
-The elevations of a model often change after its grid is built, as a land surface or a geologic model is revised or a calibration adjusts layer thicknesses. Changing TOP and BOT in a model's DISU input leaves the vertical distances (CL12) at their old values, so the vertical conductance between layers no longer matches the new thicknesses. Where a cell becomes thinner or thicker than the minimum thickness, the nodes and their connections also stay as they were, without warning, so a cell that has pinched out is still active, and a cell that has thickened is still a pass-through cell. \texttt{with\_elevations} rebuilds the layers of the same grid from a new top and new bottoms, with the IDOMAIN and minimum thickness given to \texttt{tu.layer\_grid}; an IDOMAIN changed afterward, in FloPy for example, is not used. A cell that the new elevations make thinner than the minimum becomes a pass-through cell, and a cell that they make thick enough is active again. The DISV and DISU arrays follow the new elevations. If a revision of the valley's geologic model raised the clay's base by \clayraise~m (\excerptlines{revised} of valley.py),
-
-\excerpt{revised}{valley.py}
-
-\noindent \revisedpassthrough\ cells of the clay would pass flow between the aquifers, rather than \passthroughcells, and the DISU grid would have \revisednodes\ nodes.
-
-\subsection*{Multi-Aquifer Wells}
-
-A well screened across several layers, as in the multi-aquifer well (MAW) package of MODFLOW~6 \citep{modflow6gwf}, exchanges water with the cell of each layer its screen is open to, through a conductance that, for most of the package's conductance equations, depends on the length of screen in the cell. For a line given with elevations, such as a screen or a horizontal well, the layers' \texttt{cells\_along\_line} gives the cells of each layer it passes through, with the length of line in each and the DISU node of each cell, or $-1$ for a cell that is not active; \texttt{cells\_at\_points} gives the layer, cell, and node of points given with elevations. The \texttt{cellids} method of either result gives the cells as the DISV cellids (layer, cell) or the DISU cellids (node) that FloPy takes, numbered from zero, or from one as in MODFLOW's input files. A line crosses into the next layer at each bottom, and parts above the land surface or below the last bottom are left out. If each of the valley's wells were screened from \screentop~m to \screenbottom~m (\excerptlines{screens} of valley.py),
-
-\excerpt{screens}{valley.py}
-
-\noindent the screen of the second well, where the clay is thickest, would be open to \screenupper~m of the upper aquifer, \screenclay~m of the clay, and \screenlower~m of the lower aquifer; the other two wells are east of the clay's edge, so their screens would be open to the two aquifers only.
-
-\subsection*{Lakes}
-
-A lake represented by the lake (LAK) package of MODFLOW~6 \citep{modflow6gwf} takes the place of the cells it occupies, which are removed from the model (IDOMAIN 0), and is connected to the aquifer beside and beneath it. A horizontal connection joins the lake to each aquifer cell across its shore, with the width of the faces that cell shares with the lake's cells and the distance from its center to them. A vertical connection joins each of the lake's cells to the first active cell below it. The lake exchanges water with the aquifer through these connections, so the widths and distances of the horizontal connections, with the lakebed leakance, set the leakage across the shore. With the shore as a face polygon (fig.~\ref{fig:faces}), the lake's cells are those centered inside it, and \texttt{barrier\_pairs()} of the closed shore gives each lake cell and aquifer cell that share a face on it, the lake's cell first, since the shore runs counterclockwise. The grid's connections give the width of each face and the distance to it. An aquifer cell with more than one face on the shore gets one connection, with the faces' total width and their width-weighted distance. If the face grid were layered as the valley is, with the lake's cells removed from the upper aquifer (\excerptlines{lake} of valley.py),
-
-\excerpt{lake}{valley.py}
-
-\noindent the lake would have \lakehorizontal\ horizontal connections, together \shorelength~m wide, the length of the shore, and \lakevertical\ vertical connections to the clay. The lake then extends down to the base of the upper aquifer; a shallower lake would need a layer of its own.
-
-\subsection*{Layers With Their Own Grids}
-
-The head changes fastest near a pumping well, and most in the layers its screen is open to, so those layers may need smaller cells than the layers above them. Each layer can have its own grid, of the same kind in every layer: triangles over triangles, or Voronoi cells over Voronoi cells. A cell is connected to each cell of the layers above and below that overlaps it, through the area they share, so these layers are for DISU only, since DISV has the same cells in every layer. A confining unit that pinches out is represented as in layers of one grid: an active cell thinner than the minimum thickness becomes a pass-through cell, and a cell connects through the pass-through cells below it to the active cells beyond, through the area all of them share. As for layers of one grid (Layers and DISU), the pass-through cells are left out of the DISU nodes, since neither MODFLOW~6 nor MODFLOW-USG takes them in DISU, and the distance of a connection through them is half of each node's thickness, and MODFLOW-USG needs at least one active cell in each layer.
-
-Triangles are made smaller by splitting them into four at the midpoints of their sides, once or more, near the feature. Every smaller triangle then lies inside one triangle of a layer split fewer times, and a triangle beside a split one takes the midpoint of their shared side as a corner, so it shares a face with each smaller triangle beside it. Voronoi cells cannot be split this way and remain Voronoi cells, so each Voronoi layer is the Voronoi grid of its own mesh, such as the mesh refined around the well, and its cells overlap those of the layers above and below wherever their polygons share area. Every Voronoi layer must cover the same model area, so the meshes are built from the same boundary; a cell under no cell of the layer above is an error. The square of the gallery (appendix~\ref{appendix:gallery}) has three layers of each kind (fig.~\ref{fig:splitlayers}). Its triangles are not split in the upper layer, split once within \splitouter~m of the well in the middle layer, and split twice within \splitinner~m and once to \splitouter~m in the lower layer (fig.~\ref{fig:gallery}\textit{I}), \triangleuppercells, \trianglemiddlecells, and \trianglelowercells\ cells. Its Voronoi layers are the Voronoi grid of gallery panel~\textit{B} over the grid of panel~\textit{D}, refined around the well, twice, \voronoiuppercells, \voronoimiddlecells, and \voronoilowercells\ cells.
-
-The center of a cell is not directly below the center of a cell above it that it overlaps, except where the two are centered on the same point, so the head difference between them misrepresents the vertical gradient wherever the head also varies horizontally. Ghost nodes correct this as they do for horizontal connections: for each such vertical connection, a ghost node in the larger cell, directly above or below the other cell's center, takes its head from the larger cell's and two cells near it in its layer, or, where the larger cell's neighbors cannot give it, a ghost node in the other cell does so the other way. The triangles' layers have \trianglevertical\ vertical ghost nodes and \trianglehorizontal\ horizontal ones, and the Voronoi layers \voronoivertical\ vertical ones and none horizontal, \triangleleftout\ and \voronoileftout\ left out. The model checks of triangle-utils give the exact head of a flow that varies linearly in all three directions on layers of either kind with the ghost nodes, in MODFLOW~6, MODFLOW-USG, and MODFLOW-USG-Transport, and miss it without them.
-
-\codelead
-Three layers of the triangles of gallery panel~\textit{A} are split around the well, and the Voronoi grids of panels~\textit{B} and~\textit{D} are layered, and their DISU arguments and ghost nodes follow as for layers of one grid:
-
-\excerpt{splitlayers}{gallery.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{split_layers.pdf}
-  \caption{Three layers of the gallery's square (appendix~\ref{appendix:gallery}) with their own grids near the well. \textit{A}--\textit{C}, triangles: the upper layer not split, the middle layer split once within \splitouter~m of the well, and the lower layer split twice within \splitinner~m and once to \splitouter~m. \textit{D}--\textit{F}, Voronoi cells: the Voronoi grid of the mesh over the Voronoi grid of the mesh refined around the well, twice. The dots are the centers each vertical ghost node is placed over or under, in the cell of the layer above or below that holds it}
-  \label{fig:splitlayers}
-\end{figure}
-
-\subsection*{Grids in a GIS and in 3D}
-
-A grid is checked most easily where its cells can be seen with the other data of a model. \texttt{tu.write\_geojson} writes a grid's cells as polygons to a GeoJSON file, which a GIS reads, each with its cell number, its center, its attributes, and any values given for each cell, in the grid's coordinates. \texttt{tu.write\_vtk} writes the active cells of layers, of one grid or with their own grids, as prisms between their tops and bottoms to a VTK file, which ParaView reads, with values given for each active cell or for each cell of each layer, such as heads. The commands \texttt{disv} and \texttt{disu} write the same files with \texttt{-J} and \texttt{-K}. The valley's grid and its layers, with each cell's thickness (\excerptlines{gisvtk} of valley.py), give \vtknodes\ prisms (fig.~\ref{fig:valleyvtk}):
-
-\excerpt{gisvtk}{valley.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{valley_vtk.pdf}
-  \caption{The prisms of the valley's three layers in a block \vtkwindow~m on a side at the confluence (fig.~\ref{fig:voronoi}\textit{C}), read back from the VTK file, with depths drawn \vtkexaggeration\ times; a pass-through cell of the clay is not a prism. A GIS and ParaView draw the same files}
-  \label{fig:valleyvtk}
-\end{figure}
-
-\section{Example: Uniform Flow Through Triangles}
+\subsection*{Example: Uniform Flow Through Triangles}
 Uniform flow has an exact solution, so any difference in the simulated heads or flow directions comes from the grid and shows what the ghost-node correction changes. An aquifer \uflength~m long, \ufwidth~m wide, and \ufthickness~m thick has a hydraulic conductivity of \ufconductivity~meters per day (m/d). The aquifer is held at heads of \ufwesthead~m at its west end and \ufeasthead~m at its east end. The exact heads fall linearly from west to east, the flow is everywhere parallel to the x axis, and \ufexactinflow~cubic meters per day (m$^3$/d) enter at the west end. Its mesh, with triangles of no more than \ufarea~m$^2$, is refined to a maximum angle of \ufrefineangle\ degrees and improved toward \ufimproveangle\ degrees, and its \uftriangles\ triangles, centered on their centroids, are the cells of a MODFLOW 6 model; the triangles with a side on either end are held at the exact head at their centers. The script uniform\_flow.py (appendix~\ref{appendix:listings}) builds the grid and its ghost nodes:
 
 \excerpt{uniformgrid}{uniform_flow.py}
 
-\noindent and runs the model without and with them, the GNC package being one more package of the model:
+\noindent The model is run without and with the GNC package:
 
 \excerpt{uniformrun}{uniform_flow.py}
 
@@ -520,8 +622,8 @@ Without the correction, the flow in a triangle turns as much as \ufnonedirection
   \label{fig:uniformflow}
 \end{figure}
 
-\section{Example: Drawdown Around a Pumping Well}
-Drawdown is steepest near a pumping well, so the simulated heads there depend on where the well is in its cell. A well at the center of a circular aquifer \wfradius~m in radius, \wfthickness~m thick, with a hydraulic conductivity of \wfconductivity~m/d, pumps \wfrate~m$^3$/d, and the cells at the aquifer's edge are held at the heads of the Thiem solution, in which drawdown decreases with the logarithm of distance from the well \citep{thiem1906}. The mesh has a ring \wfringradius~m in radius with \wfringpoints\ points around the well, in which triangles are no larger than \wfringarea~m$^2$. Its triangles are conforming Delaunay triangles with no angle smaller than \wfminimumangle\ degrees, refined to a maximum angle of \wfrefineangle\ degrees and improved toward \wfimproveangle\ degrees. The script well\_flow.py (appendix~\ref{appendix:listings}) builds two grids from that one mesh. The first is its \wftrianglescells\ triangles, centered on their centroids. The second is a hybrid grid of \wfhybridcells\ cells, with Voronoi cells for the ring's vertices and those within \wfhybriddistance~m of them:
+\subsection*{Example: Drawdown Around a Pumping Well}
+The hydraulic gradient is steepest near a pumping well, so the simulated heads there depend on where the well is in its cell. A well at the center of a circular aquifer \wfradius~m in radius, \wfthickness~m thick, with a hydraulic conductivity of \wfconductivity~m/d, pumps \wfrate~m$^3$/d, and the cells at the aquifer's edge are held at the heads of the Thiem solution, in which drawdown decreases with the logarithm of distance from the well \citep{thiem1906}. The mesh has a ring \wfringradius~m in radius with \wfringpoints\ points around the well, in which triangles are no larger than \wfringarea~m$^2$. Its triangles are conforming Delaunay triangles with no angle smaller than \wfminimumangle\ degrees, refined to a maximum angle of \wfrefineangle\ degrees and improved toward \wfimproveangle\ degrees. The script well\_flow.py (appendix~\ref{appendix:listings}) builds two grids from that one mesh. The first is its \wftrianglescells\ triangles, centered on their centroids. The second is a hybrid grid of \wfhybridcells\ cells, with Voronoi cells for the ring's vertices and those within \wfhybriddistance~m of them:
 
 \excerpt{wellgrids}{well_flow.py}
 
@@ -529,7 +631,7 @@ Drawdown is steepest near a pumping well, so the simulated heads there depend on
 
 \excerpt{wellrun}{well_flow.py}
 
-The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfcorner\ triangles and is placed in the one whose center is closest, \wfcornerdistance~m from the well (fig.~\ref{fig:wellflow}\textit{A}). The model takes the well's water from that cell, so the drawdown is centered off the well. In the cells centered inside the ring other than the well's, where the Thiem drawdown is more than \wfringdrawdown~m, the heads differ from the Thiem heads by as much as \wftrianglesinside~m. In the cells centered on and beyond the ring, the heads differ by as much as \wftrianglesoutside~m. In the hybrid grid the well is at its cell's center (fig.~\ref{fig:wellflow}\textit{B}), and the heads are within \wfhybridinside~m of the Thiem heads inside the ring and \wfhybridoutside~m on and beyond it. The well's own cell is left out of both, since the Thiem head at the well is unbounded. To center a well's cell on the well, build a hybrid grid with Voronoi cells for the vertices of the well's ring, as for the valley's wells, rather than using the triangles as cells.
+The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfcorner\ triangles and is placed in the one whose center is closest, \wfcornerdistance~m from the well (fig.~\ref{fig:wellflow}\textit{A}). The model takes the well's water from that cell, so the drawdown is centered off the well. In the cells centered inside the ring other than the well's, where the Thiem drawdown is more than \wfringdrawdown~m, the heads differ from the Thiem heads by as much as \wftrianglesinside~m. In the cells centered on and beyond the ring, the heads differ by as much as \wftrianglesoutside~m. In the hybrid grid the well is at its cell's center (fig.~\ref{fig:wellflow}\textit{B}), and the heads are within \wfhybridinside~m of the Thiem heads inside the ring and \wfhybridoutside~m on and beyond it. The well's own cell is left out of both comparisons, since the Thiem head at the well is unbounded. A well's cell is centered on the well in a hybrid grid with Voronoi cells for the vertices of the well's ring, as for the valley's wells.
 
 \begin{figure}[htbp]
   \centering
@@ -538,48 +640,26 @@ The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfc
   \label{fig:wellflow}
 \end{figure}
 
-\subsection*{Refining Where the Heads Change Fastest}
+\subsection*{Before Running the Model}
 
-A mesh can also be refined where the heads of a model run change fastest. Given the heads at the mesh's vertices, each triangle's area is limited so the head, varying linearly across the triangle, changes by about a given amount, or less, across it: the limit is the area of an equilateral triangle across which the head changes by that amount at the triangle's hydraulic gradient, no smaller than a smallest area, and no larger than the triangle's own limit. The heads at the new vertices are not known until the model is run again, so each refinement is one pass. The aquifer is meshed coarsely, without the ring, with the well at a vertex, and run as a Voronoi grid of \fieldcoarsecells\ cells, whose cells are the mesh's vertices, so the simulated heads are the heads at the vertices. The mesh is refined so the head changes by about \fieldchange~m, or less, across a triangle, with no triangle smaller than \fieldsmallest~m$^2$, and run again; for comparison, the coarse mesh is also refined everywhere, with a largest area that gives about as many triangles as the mesh refined by the heads:
+Before a model is run, its grid is checked in four ways; a model with anisotropic horizontal hydraulic conductivity also needs XT3D, on any grid (Ghost-Node Correction). The largest angles of the mesh show whether refining and improving removed the obtuse triangles (fig.~\ref{fig:angles}), and the \texttt{check} command confirms that the triangles of a mesh read from files have a positive area and that each neighbor is the triangle across its edge. The quality of the grid (Grid Quality) shows where the line between two cell centers departs from the normal to their face, which calls for ghost nodes, and where neighboring cells differ greatly in area, which calls for a more gradual change in the spacings and area limits. The cells found for the rivers, boundaries, and wells, and the grid and its layers drawn in a GIS or in 3D (Grids in a GIS and in 3D), show whether each feature is in the cells intended and whether the layers follow the hydrogeologic units. After the model runs, its heads show where the hydraulic gradient is steepest, and the mesh can be refined there (Refining the Grid From a Model Run).
 
-\excerpt{fieldrefine}{well_flow.py}
+\subsection*{A Recommended Path}
 
-\noindent Refining by the heads puts the smaller cells near the well, where the drawdown is steepest (fig.~\ref{fig:fieldrefinement}). Beyond \fielddistance~m of the well, which leaves out the cells whose heads depend on how the well is placed in its cell, the heads of the coarse grid differ from the Thiem heads by as much as \fieldcoarselargest~m. Those of the grid refined by the heads, \fieldheadscells\ cells, differ by as much as \fieldheadslargest~m, and those of the grid refined everywhere, with about the same number of cells, \fielduniformcells, by as much as \fielduniformlargest~m. The grid refined everywhere has the smaller root-mean-square error, \fielduniformrms~mm against \fieldheadsrms~mm, so refining by the heads reduces the largest error at the cost of a larger root-mean-square error.
+For most models, the grid is a Voronoi grid of a mesh generated and refined with conforming Delaunay triangles, with a ring at each pumping well, the streams and the model boundary as lines and polygons of the mesh, and faults and lake shores on cell faces where they bound flow; smoothing toward a centroidal Voronoi grid moves each cell's center toward its middle. Such a grid needs no ghost nodes. A grid of triangles or a hybrid grid is refined to a maximum angle of about 100 degrees, improved toward 90 degrees, and run with its ghost nodes.
 
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{field_refinement.pdf}
-  \caption{Simulated head minus the Thiem head in the Voronoi cells more than \fielddistance~m from a well pumping from a circular aquifer, within \fieldwindow~m of it in x and y. \textit{A}, the coarse grid, run first. \textit{B}, the grid of the mesh refined so the coarse run's head changes by about \fieldchange~m, or less, across a triangle. \textit{C}, the grid of the coarse mesh refined everywhere to about as many cells as \textit{B}}
-  \label{fig:fieldrefinement}
-\end{figure}
+\section{Writing the Model Input}
 
-\section{Example: Refining the Valley by Its Heads and Land Surface}
-
-A model of the whole valley shows where its heads change fastest, which is where its cells should be smallest. The valley's Voronoi grid of \vmcells\ cells and its three layers, from the section on layers, are run as a steady MODFLOW~6 model. The streams are rivers (RIV) with their stage \vmstagedepth~m below the land surface, the lake's cells in the upper aquifer are held at a stage of \vmstage~m, each of the three wells pumps \vmrate~m$^3$/d from the cells of its screen, in proportion to the length of screen in each, and \vmrecharge~m/d of recharge falls on the valley (\excerptlines{vmrun} of valley\_model.py). The cells of the clay thinner than the minimum thickness pass water between the aquifers. The heads and the land surface change fastest in different places, so the mesh is refined by both: each triangle's area is limited, as for the pumping well, so the head of the upper aquifer changes by about \vmchange~m, or less, across it, and again so the land surface changes by about \vmlandchange~m, or less, with no triangle smaller than \vmsmallest~m$^2$; the smaller of the two limits is kept, and the refined grid is run again:
-
-\excerpt{vmrefine}{valley_model.py}
-
-\noindent The heads exceed their limit in \vmheadspercent~percent of the first mesh's triangles and the land surface in \vmlandpercent~percent, both in only \vmbothpercent~percent. Of the triangles the heads limit, \vmheadsshore~percent are within \vmnear~m of the lake's shore, where the water table falls into the lake, against \vmallshore~percent of all triangles. The land surface refines the ridge, where \vmridgepercent~percent of the added vertices are, within \vmridgewidth~m of its crest, and the lake's basin. Only \vmwellpercent~percent of the added vertices are within \vmnear~m of a well, whose ring already has small triangles. The refined grid has \vmrefinedcells\ cells (fig.~\ref{fig:valleymodel}). There is no exact solution to compare with, so the runs are compared with each other: refining changes the head of the upper aquifer at the first run's cells by at most \vmlargest~m, and \vmlargestshore~percent of the cells that change by more than half that are within \vmnear~m of the lake's shore. Another pass, from the refined run's heads, would refine the mesh further only where they still change by more than \vmchange~m across a triangle; the land surface, known everywhere, needs no further run.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{valley_model.pdf}
-  \caption{The upper aquifer of a steady model of the example valley, with the streams, the lake's shore, and the wells. \textit{A}, the heads of the Voronoi grid of the valley's mesh, with contours every \vminterval~m. \textit{B}, the Voronoi grid of the mesh refined so those heads change by about \vmchange~m, or less, and the land surface by about \vmlandchange~m, or less, across a triangle. \textit{C}, the head of the refined grid's run minus the first run's, at the first run's cells}
-  \label{fig:valleymodel}
-\end{figure}
-
-\section{Using triangle-utils}
-
-triangle-utils is used from Python, from the command line, and from C, C++, and Fortran programs through its C interface, declared in triangle\_utils.h. Until its first release, it is built from its repository with pixi: \texttt{pixi run setup} and \texttt{pixi run build} build the program, the library, and its header, the Python module in the repository's python folder uses that library, and \texttt{pixi run wheel} builds a wheel of the module with the library inside it, which \texttt{pip install} installs. From the first release, the module will be installed with \texttt{pip install triangle-utils}, or \texttt{pip install triangle-utils[gis]} to read features from a GIS with geopandas. Table~\ref{tab:reference} lists each capability of this guide with its Python function, its C function, and its command.
+The DISV and DISU input, and the ghost nodes, are given in the form FloPy's packages take (Adding Layers), and the command line writes them as files. Table~\ref{tab:reference} lists each capability of this guide with its Python function, its C function, and its command.
 
 \begin{sidewaystable}
   \centering
-  \caption{The capabilities of triangle-utils, with their Python functions, C functions, and commands. A dash means the capability is not available that way}
+  \caption{The tasks of triangle-utils, with their Python functions, C functions, and commands. A dash means the task cannot be done that way}
   \label{tab:reference}
   \small
   \begin{tabular}{llll}
     \hline
-    Capability & Python & C & Command \\
+    Task & Python & C & Command \\
     \hline
     Build the geometry & \texttt{tu.Geometry} & \texttt{triangle\_utils\_geometry\_create} & .poly file \\
     Generate a mesh & \texttt{tu.generate} & \texttt{triangle\_utils\_mesh\_generate} & \texttt{generate} \\
@@ -599,7 +679,7 @@ triangle-utils is used from Python, from the command line, and from C, C++, and 
     Values at cell centers & \texttt{tu.values\_at\_centers} & \texttt{triangle\_utils\_grid\_vertex\_values} & \texttt{disv -t}, \texttt{-b} \\
     Write a DISV file & \texttt{tu.write\_disv} & \texttt{triangle\_utils\_grid\_write\_disv} & \texttt{disv} \\
     Layers & \texttt{tu.layer\_grid} & \texttt{triangle\_utils\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
-    Refine by a field & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
+    Refine by heads or another surface & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
     Structured grid & \texttt{tu.structured\_grid} & \texttt{triangle\_utils\_grid\_structured} & --- \\
     Grid for a GIS & \texttt{tu.write\_geojson} & \texttt{triangle\_utils\_grid\_write\_geojson} & \texttt{disv -J}, \texttt{disu -J} \\
     Layers in 3D & \texttt{tu.write\_vtk} & \texttt{triangle\_utils\_write\_vtk} & \texttt{disv -K}, \texttt{disu -K} \\
@@ -617,9 +697,11 @@ triangle-utils is used from Python, from the command line, and from C, C++, and 
   \end{tabular}
 \end{sidewaystable}
 
-The \texttt{triangle-utils} program reads and writes the files of Triangle. The \texttt{generate} command meshes the segments, vertices, holes, and regions of a .poly file. The \texttt{refine} command refines the mesh in a .node file and an .ele file; it also reads the segments of a .poly file and the area of each triangle in an .area file, if those files exist. The \texttt{improve} command moves the vertices of a mesh in those files, and the \texttt{check} command checks a mesh. The \texttt{disv} command writes the mesh's Voronoi grid, or its triangles, with the layers, as a MODFLOW 6 DISV file; the \texttt{disu} command writes the same layers as a MODFLOW 6 or MODFLOW-USG DISU file. The \texttt{quality} command prints the quality of the same grid and, with \texttt{-o}, writes each cell's to a file. The \texttt{cells} command prints the cells of the grid that contain points, or that a line or the segments with a marker pass through. The \texttt{layer-cells} command prints the layer, cell, and DISU node of points and lines given with elevations, in the layers that \texttt{disv} and \texttt{disu} build from the same options. With \texttt{-n}, \texttt{disv} and \texttt{disu} also write the grid's ghost nodes to a GNC file. With \texttt{-s} for each layer, \texttt{disu} gives each layer its own grid, the triangles split the number of times given for each cell, and with \texttt{-L} for each layer, the Voronoi grid of the layer's own mesh. A vertex with marker 1 in a .node file, as \texttt{generate} writes for the points of the .poly file, such as wells, stays in place. The \texttt{generate} command also meshes the features of shapefiles (\texttt{-f}, with their points as regions with \texttt{-r}), each value a number or a field, and the \texttt{cells} and \texttt{layer-cells} commands read lines and points from shapefiles as well, with their elevations for \texttt{layer-cells}.
+\subsection*{The Command Line}
 
-The top of the cells and the bottom of each layer, given from the top down, are each a number or a file of values. A file has one value for each cell or one for each vertex of the mesh; values at vertices are interpolated to the cell centers as in the section on layers. An IDOMAIN for each layer, given as a number or a file with one value for each cell, and a minimum thickness are optional. The \texttt{disu} command also writes the layer and cell of each node, for placing wells and boundaries in the nodes. In the MODFLOW-USG file \citep{panday2013modflowusg}, the area of a horizontal face is its width times the mean thickness of the two cells, since MODFLOW-USG takes an area where MODFLOW~6 takes a width. The file has one steady-state stress period; a transient model replaces the period. MODFLOW-USG-Transport reads the same file. Where flow passes through thin cells, MODFLOW-USG takes the LPF or BCF layer settings of the lower cell from the layer just below the upper cell. These settings include whether VKA is a vertical hydraulic conductivity or the ratio of horizontal to vertical hydraulic conductivity (LAYVKA). The layers above and below thin cells should have the same settings.
+The \texttt{triangle-utils} program reads and writes the files of Triangle: a .poly file holds the points of the features and the segments between them, with their markers, holes, and regions; a .node file the vertices of a mesh, an .ele file its triangles, and an .area file a largest area for each triangle. The \texttt{generate} command meshes the segments, vertices, holes, and regions of a .poly file. The \texttt{refine} command refines the mesh in a .node file and an .ele file; it also reads the segments of a .poly file and the area of each triangle in an .area file, if those files exist. The \texttt{improve} command moves the vertices of a mesh in those files, and the \texttt{check} command checks a mesh. The \texttt{disv} command writes the mesh's Voronoi grid, its triangles, or a hybrid grid, with the layers, as a MODFLOW 6 DISV file; the \texttt{disu} command writes the same grids and layers as a MODFLOW 6 or MODFLOW-USG DISU file. The \texttt{quality} command prints the quality of the same grid and, with \texttt{-o}, writes each cell's to a file. The \texttt{cells} command prints the cells of the grid that contain points, or that a line or the segments with a marker pass through. The \texttt{layer-cells} command prints the layer, cell, and DISU node of points and lines given with elevations, in the layers that \texttt{disv} and \texttt{disu} build from the same options. With \texttt{-n}, \texttt{disv} and \texttt{disu} also write the grid's ghost nodes to a GNC file. With \texttt{-s} for each layer, \texttt{disu} gives each layer its own grid, the triangles split the number of times given for each cell, and with \texttt{-L} for each layer, the Voronoi grid of the layer's own mesh. A vertex with marker 1 in a .node file, as \texttt{generate} writes for the points of the .poly file, such as wells, stays in place. The \texttt{generate} command also meshes the features of shapefiles (\texttt{-f}, with their points as regions with \texttt{-r}), each value a number or a field, and the \texttt{cells} and \texttt{layer-cells} commands read lines and points from shapefiles as well, with their elevations for \texttt{layer-cells}.
+
+The top of the cells and the bottom of each layer, given from the top down, are each a number or a file of values. A file has one value for each cell or one for each vertex of the mesh; values at vertices are interpolated to the cell centers as in the section on layers. An IDOMAIN for each layer, given as a number or a file with one value for each cell, and a minimum thickness are optional. The \texttt{disu} command also writes the layer and cell of each node, for placing wells and boundaries in the nodes. In the MODFLOW-USG file \citep{panday2013modflowusg}, the area of a horizontal face is its width times the mean thickness of the two cells, since MODFLOW-USG takes an area where MODFLOW~6 takes a width. The file has one steady-state stress period; for a transient model, the period is replaced with the model's stress periods. MODFLOW-USG-Transport reads the same file. Where a cell is connected through pass-through cells to a cell two or more layers below, MODFLOW-USG applies to the lower cell the LPF or BCF settings of the layer directly below the upper cell, including whether VKA is a vertical hydraulic conductivity or a ratio of horizontal to vertical hydraulic conductivity (LAYVKA); the layers above and below a pinched-out unit should have the same settings.
 
 \codelead
 The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley's boundary, streams, lake, wells, and region points to valley.poly, the points of each stream and of the wells to river.txt, tributary.txt, and wells.txt, one point to a line, and the second well's screen, with its elevations, to screen.txt, and, with \texttt{-{}-surfaces}, the surfaces of valley.py at the vertices of a mesh; the commands
@@ -627,6 +709,51 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \VerbatimInput[fontsize=\small]{valley_commands.txt}
 
 \noindent write the valley's files, mesh the valley with points every \boundaryspacing~m along all its segments and conforming Delaunay triangles (\texttt{-D}), refine and improve the mesh, check the improved mesh, write the Voronoi grid of the refined mesh to valley.2.disv, print its quality, write the valley's three surfaces at the refined mesh's vertices to land.txt, clay.txt, and base.txt, write the layers of the section on layers, from those surfaces, to valley.2.disu for MODFLOW~6 (\texttt{-f usg} for MODFLOW-USG), print the cells of each stream, the boundary, and the wells, and print the layer, cell, and node of each part of the second well's screen. Each command writes its mesh to files named as Triangle names them, valley.1 for valley and valley.2 for valley.1; \texttt{triangle-utils generate -h}, \texttt{refine -h}, \texttt{improve -h}, \texttt{check -h}, \texttt{disv -h}, \texttt{disu -h}, \texttt{quality -h}, \texttt{cells -h}, and \texttt{layer-cells -h} list the options of each.
+
+\subsection*{Grids in a GIS and in 3D}
+
+A grid is checked most easily where its cells can be seen with the other data of a model. \texttt{tu.write\_geojson} writes a grid's cells as polygons to a GeoJSON file, which a GIS reads, each with its cell number, its center, its attributes, and any values given for each cell, in the grid's coordinates. \texttt{tu.write\_vtk} writes the active cells of layers, of one grid or with their own grids, as prisms between their tops and bottoms to a VTK file, which ParaView reads, with values given for each active cell or for each cell of each layer, such as heads. The commands \texttt{disv} and \texttt{disu} write the same files with \texttt{-J} and \texttt{-K}. The valley's grid and its layers, with each cell's thickness (\excerptlines{gisvtk} of valley.py), give \vtknodes\ prisms (fig.~\ref{fig:valleyvtk}):
+
+\excerpt{gisvtk}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{valley_vtk.pdf}
+  \caption{The valley's three layers as blocks between each cell's top and bottom, in a block \vtkwindow~m on a side at the confluence (fig.~\ref{fig:voronoi}\textit{C}), with depths drawn \vtkexaggeration\ times; a pass-through cell of the clay is not a prism. A GIS and ParaView draw the same files}
+  \label{fig:valleyvtk}
+\end{figure}
+
+\section{Refining the Grid From a Model Run}
+
+\subsection*{Refining Where the Hydraulic Gradient Is Steepest}
+
+A mesh can also be refined where the hydraulic gradient of a model run is steepest. Given the heads at the mesh's vertices, each triangle's area is limited so the head, varying linearly across the triangle, changes by about a given amount, or less, across it: the limit is the area of an equilateral triangle across which the head changes by that amount at the triangle's hydraulic gradient, no smaller than a smallest area, and no larger than the triangle's own limit. The heads at the new vertices are not known until the model is run again, so each refinement is one pass. The circular aquifer of the pumping-well example is meshed coarsely, without the ring, with the well at a vertex, and run as a Voronoi grid of \fieldcoarsecells\ cells, whose cell centers are the mesh's vertices, so the simulated heads are the heads at the vertices. The mesh is refined so the head changes by about \fieldchange~m, or less, across a triangle, with no triangle smaller than \fieldsmallest~m$^2$, and run again; for comparison, the coarse mesh is also refined everywhere, with a largest area that gives about as many triangles as the mesh refined by the heads:
+
+\excerpt{fieldrefine}{well_flow.py}
+
+\noindent Refining by the heads puts the smaller cells near the well, where the hydraulic gradient is steepest (fig.~\ref{fig:fieldrefinement}). Beyond \fielddistance~m of the well, which leaves out the cells whose heads depend on how the well is placed in its cell, the heads of the coarse grid differ from the Thiem heads by as much as \fieldcoarselargest~m. Those of the grid refined by the heads, \fieldheadscells\ cells, differ by as much as \fieldheadslargest~m, and those of the grid refined everywhere, with about the same number of cells, \fielduniformcells, by as much as \fielduniformlargest~m. The grid refined everywhere has the smaller root-mean-square error, \fielduniformrms~mm compared to \fieldheadsrms~mm, so refining by the heads reduces the largest error and increases the root-mean-square error.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{field_refinement.pdf}
+  \caption{Absolute difference between the simulated head and the Thiem head in the Voronoi cells more than \fielddistance~m from a well pumping from a circular aquifer, within \fieldwindow~m of it in x and y. \textit{A}, the coarse grid, run first. \textit{B}, the grid of the mesh refined so the coarse run's head changes by about \fieldchange~m, or less, across a triangle. \textit{C}, the grid of the coarse mesh refined everywhere to about as many cells as \textit{B}}
+  \label{fig:fieldrefinement}
+\end{figure}
+
+\subsection*{Example: Refining the Valley by Its Heads and Land Surface}
+
+A model of the whole valley shows where its hydraulic gradient is steepest, which is where its cells should be smallest. The valley's Voronoi grid of \vmcells\ cells and its three layers, from the section on layers, are run as a steady-state MODFLOW~6 model. The streams are rivers (RIV) with their stage \vmstagedepth~m below the land surface, the lake's cells in the upper aquifer are held at a stage of \vmstage~m, each of the three wells pumps \vmrate~m$^3$/d from the cells of its screen, in proportion to the length of screen in each, and recharge of \vmrecharge~m/d is applied to the upper aquifer (\excerptlines{vmrun} of valley\_model.py). The cells of the clay thinner than the minimum thickness pass water between the aquifers. The heads and the land surface are steepest in different places, so the mesh is refined by both: each triangle's area is limited, as for the pumping well, so the head of the upper aquifer changes by about \vmchange~m, or less, across it, and again so the land surface changes by about \vmlandchange~m, or less, with no triangle smaller than \vmsmallest~m$^2$; the smaller of the two limits is kept, and the refined grid is run again:
+
+\excerpt{vmrefine}{valley_model.py}
+
+\noindent The heads exceed their limit in \vmheadspercent~percent of the first mesh's triangles and the land surface in \vmlandpercent~percent, both in only \vmbothpercent~percent. Of the triangles the heads limit, \vmheadsshore~percent are within \vmnear~m of the lake's shore, where the water table slopes toward the lake, compared to \vmallshore~percent of all triangles. The land surface refines the ridge, where \vmridgepercent~percent of the added vertices are, within \vmridgewidth~m of its crest, and the lake's basin. Only \vmwellpercent~percent of the added vertices are within \vmnear~m of a well, whose ring already has small triangles. The refined grid has \vmrefinedcells\ cells (fig.~\ref{fig:valleymodel}). There is no exact solution to compare with, so the runs are compared with each other: refining changes the head of the upper aquifer at the first run's cells by at most \vmlargest~m, and \vmlargestshore~percent of the cells that change by more than half that are within \vmnear~m of the lake's shore. Another pass, from the refined run's heads, would refine the mesh further only where they still change by more than \vmchange~m across a triangle; the land surface, known everywhere, needs no further run.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{valley_model.pdf}
+  \caption{The upper aquifer of a steady-state model of the example valley, with the streams, the lake's shore, and the wells. \textit{A}, the heads of the Voronoi grid of the valley's mesh, with contours every \vminterval~m. \textit{B}, the Voronoi grid of the mesh refined so those heads change by about \vmchange~m, or less, and the land surface by about \vmlandchange~m, or less, across a triangle. \textit{C}, the head of the refined grid's run minus the first run's, at the first run's cells}
+  \label{fig:valleymodel}
+\end{figure}
 
 \REFSECTION
 \bibliographystyle{usgs}
@@ -636,19 +763,28 @@ The script valley\_files.py (appendix~\ref{appendix:listings}) writes the valley
 \APPENDIX{Gallery of Grids}{}
 \label{appendix:gallery}
 
-A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; fig.~\ref{fig:gallery}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides run through cell centers in the Voronoi grids (panels~\textit{B}, \textit{C}, \textit{D}, and \textit{G}), along cell corners where the cells are triangles (panels~\textit{A} and \textit{E}), and on cell faces in panels~\textit{F} and \textit{H}; in panels~\textit{G} and \textit{H}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells. In panel~\textit{H}, the basins are meshed separately and joined with the divides on cell faces. Panel~\textit{I} is the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids), panel~\textit{J} the Voronoi grid of panel~\textit{B}'s mesh refined where the well's drawdown, from the Thiem equation in place of heads from a model run, changes fastest (Refining Where the Heads Change Fastest), panel~\textit{K} the square as rectangles with a finer grid of triangles in a hole around the well (Structured and Merged Grids), and panel~\textit{L} the Voronoi grid of a mesh generated without conforming Delaunay triangles, with a point every \galleryboundaryspacing~m on the boundary, after the \gallerymovednodes\ vertices opposite its obtuse triangles there are moved onto it (Voronoi Grid).
+A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; fig.~\ref{fig:gallery}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. The fault and the divides run through cell centers in the Voronoi grids (panels~\textit{B}, \textit{C}, \textit{D}, and \textit{G}), along cell corners where the cells are triangles (panels~\textit{A} and \textit{E}), and on cell faces in panels~\textit{F} and \textit{H}; in panels~\textit{G} and \textit{H}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid but the grid of triangles (panel~\textit{A}), where they are on corners of the cells. In panel~\textit{H}, the basins are meshed separately and joined with the divides on cell faces.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics{gallery.pdf}
-  \caption{Grids of one example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, grid of the triangles of the mesh refined and improved toward 90 degrees, as when a model must match the grid of another (Grid of Triangles, and Improving a Mesh). \textit{B}, Voronoi grid, with the stream, well, divides, and fault on cell centers, where heads are wanted on a feature (Voronoi Grid, in Building a Grid for MODFLOW~6). \textit{C}, the same grid smoothed (Lloyd's algorithm), so each cell's center is nearer its centroid (Centroidal Voronoi Grid). \textit{D}, Voronoi grid with smaller cells in a ring around the well, where drawdown is steepest (The Example Valley, in Generating a Mesh); the ring combines with any of the other options. \textit{E}, hybrid grid of the improved mesh, with Voronoi cells along the stream and around the well and triangles elsewhere (Hybrid Grid). \textit{F}, the fault and the divides on cell faces, for a horizontal flow barrier or zones whose cells do not straddle a boundary (Lines and Polygons on Cell Faces). \textit{G}, the grid of panel~\textit{B} built by meshing the basins separately and joining them, with the divides through cell centers, as when one basin of a model is meshed again with new features (Joining Meshes). \textit{H}, the grid of panel~\textit{F} built by meshing the basins separately and joining them, with the divides and the fault on cell faces, so the cells on either side of a divide are HFB pairs or zone boundaries without straddling cells (Joining Meshes). \textit{L}, Voronoi grid of a mesh that is not conforming Delaunay, after the vertices opposite its obtuse triangles on the boundary are moved onto it, so every cell along the boundary is centered on it (Voronoi Grid)}
+  \caption{Grids of one example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, grid of the triangles of the mesh refined and improved toward 90 degrees, as when a model must match the grid of another (Grid of Triangles, and Improving a Mesh). \textit{B}, Voronoi grid, with the stream, well, divides, and fault on cell centers, where heads are wanted on a feature (Voronoi Grid, in Building the Grid). \textit{C}, the same grid smoothed (Lloyd's algorithm), so each cell's center is nearer its centroid (Centroidal Voronoi Grid). \textit{D}, Voronoi grid with smaller cells in a ring around the well, where the hydraulic gradient is steepest (The Example Valley, in Generating a Mesh); the ring combines with any of the other options. \textit{E}, hybrid grid of the improved mesh, with Voronoi cells along the stream and around the well and triangles elsewhere (Hybrid Grid). \textit{F}, the fault and the divides on cell faces, for a horizontal flow barrier or zones whose cells do not straddle a boundary (Lines and Polygons on Cell Faces). \textit{G}, the grid of panel~\textit{B} built by meshing the basins separately and joining them, with the divides through cell centers, as when one basin of a model is meshed again with new features (Joining Meshes). \textit{H}, the grid of panel~\textit{F} built by meshing the basins separately and joining them, with the divides and the fault on cell faces, so the cells on either side of a divide are HFB pairs or zone boundaries without straddling cells (Joining Meshes). \textit{I}, the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids). \textit{J}, the Voronoi grid of panel~\textit{B}'s mesh refined where the well's drawdown is steepest (Refining Where the Hydraulic Gradient Is Steepest). \textit{K}, the square as rectangles, with triangles in a hole around the well (Structured and Merged Grids). \textit{L}, Voronoi grid of a mesh that is not conforming Delaunay, after the vertices opposite its obtuse triangles on the boundary are moved onto it, so every cell along the boundary is centered on it (Voronoi Grid)}
   \label{fig:gallery}
 \end{figure}
+
+\APPENDIX{Installing triangle-utils}{}
+\label{appendix:install}
+
+triangle-utils is used from Python, from the command line, and from C, C++, and Fortran programs through its C interface, declared in triangle\_utils.h. Until its first release, it is built from its repository with pixi: \texttt{pixi run setup} and \texttt{pixi run build} build the program, the library, and its header, the Python module in the repository's python folder uses that library, and \texttt{pixi run wheel} builds a wheel of the module with the library inside it, which \texttt{pip install} installs. From the first release, the module will be installed with \texttt{pip install triangle-utils}, or \texttt{pip install triangle-utils[gis]} to read features from a GIS with geopandas.
+
+\subsection*{Triangle and Its Terms of Use}
+
+Triangle generates triangular meshes in which no angle is smaller than a specified limit \citep{shewchuk2002delaunay}. triangle-utils builds Triangle from the MODFLOW-ORG/triangle repository, which distributes Triangle with the changes needed to build it on current compilers and to report its errors. Triangle is copyrighted by its author and may be distributed only free of charge, with its copyright notice and with its source code available; distributing it as part of a commercial system requires an arrangement with the author. These terms apply to every program and library built from triangle-utils, since each contains Triangle. The code of triangle-utils itself is dedicated to the public domain under Creative Commons CC0 1.0. The command \texttt{triangle-utils --license} prints both.
 
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6. The tests run valley.py, valley\_gis.py where geopandas is installed, basins.py, gallery.py, uniform\_flow.py and well\_flow.py where MODFLOW~6 is installed, and the commands of the command-line example on the files valley\_files.py writes.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
 
 \subsection*{valley.py}
 

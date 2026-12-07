@@ -86,7 +86,7 @@ Layers layer_grid(const Grid & grid, int layer_count, const std::vector<double> 
             if (minimum_thickness > 0.0 && thickness < minimum_thickness)
             {
                 layers.idomain[i] = -1;
-                // a crossing bottom moves up to the top, so the cell below
+                // a crossing bottom is set to the top, so the cell below
                 // does not overlap the cells above
                 if (thickness < 0.0) layers.bottoms[i] = above;
             }
