@@ -912,7 +912,8 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
 /* The layers split into the submodels of a MODFLOW 6 simulation, given the
    submodel of each cell of the grid, numbered from 0; a cell is in its
    submodel in every layer. An error if a submodel number is negative or
-   not below the cell count, or a submodel has no cells. *submodels is NULL after a failure. */
+   not below the cell count, or a submodel has no cells. *submodels is NULL
+   after a failure. */
 int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_count,
                                 const int * models, TriangleUtilsSubmodels ** submodels);
 

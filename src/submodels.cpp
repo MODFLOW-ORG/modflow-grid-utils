@@ -102,7 +102,8 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
                             layers.cell_count));
     const std::size_t values = static_cast<std::size_t>(layers.layer_count) * cell_count;
     if (layers.layer_count < 1 || layers.top.size() != cell_count ||
-        layers.bottoms.size() != values || layers.idomain.size() != values)
+        layers.bottoms.size() != values || layers.idomain.size() != values ||
+        (!layers.given_idomain.empty() && layers.given_idomain.size() != values))
         throw Error(message("the layers' values do not match ", layers.layer_count, " layers of ",
                             cell_count, " cells"));
     int model_count = 0;
