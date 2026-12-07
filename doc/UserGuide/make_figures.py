@@ -720,7 +720,7 @@ def lloyd_figure(windows):
         styles.heading(
             ax=ax, letter="D", heading="Offsets of the cells inside the valley"
         )
-        styles.xlabel(ax=ax, label="Sweeps")
+        styles.xlabel(ax=ax, label="Smoothing passes")
         styles.ylabel(ax=ax, label="Centroid offset, dimensionless")
         styles.graph_legend(ax=ax, loc="center right")
     save(fig, "lloyd.pdf")
@@ -1766,14 +1766,14 @@ def quality_figure(windows):
         ax = axd["D"]
         for name, report in quality.items():
             angles = np.sort(report.nonorthogonal_angles)
-            share = np.arange(1, len(angles) + 1) / len(angles)
+            share = 100.0 * np.arange(1, len(angles) + 1) / len(angles)
             ax.plot(angles, share, color=colors[name], ls=styles_of[name], label=name)
         # below 0, so the Voronoi grid's faces, all at 0, show
         ax.set_xlim(-0.5, QUALITY_LIMIT)
-        ax.set_ylim(0.0, 1.0)
+        ax.set_ylim(0.0, 100.0)
         styles.heading(ax=ax, letter="D", heading="Faces of the whole valley")
         styles.xlabel(ax=ax, label="Angle from perpendicular, in degrees")
-        styles.ylabel(ax=ax, label="Share of faces\nwithin the angle")
+        styles.ylabel(ax=ax, label="Faces within the\nangle, in percent")
         styles.graph_legend(ax=ax, loc="lower right")
     save(fig, "quality.pdf")
     plt.close(fig)
@@ -2729,7 +2729,11 @@ def valley_model_figure(runs):
         )
         for letter, heading in zip(
             "ABC",
-            ("Heads of the first run", "Refined by both fields", "Change in head"),
+            (
+                "Heads of the first run",
+                "Refined by heads and land surface",
+                "Change in head",
+            ),
             strict=True,
         ):
             ax = axd[letter]
@@ -2833,7 +2837,7 @@ def field_refinement_figure(runs):
                 ax.tick_params(labelleft=False)
         styles.ylabel(ax=axd["A"], label="y, in meters")
         bar = fig.colorbar(shading, ax=list(axd.values()), location="right", shrink=0.8)
-        bar.set_label("Head error, in meters")
+        bar.set_label("Absolute difference from\nthe Thiem head, in meters")
         save(fig, "field_refinement.pdf")
         plt.close(fig)
     rms = {
@@ -3115,6 +3119,12 @@ def main():
                 ("ratio", f"{report.area_ratios.max():.1f}"),
                 ("offset", f"{report.face_offsets.max():.2f}"),
                 ("missed", f"{report.missed_faces:,}"),
+                (
+                    "missedpercent",
+                    # the angles are listed from both cells of each face, the
+                    # missed faces once
+                    f"{200 * report.missed_faces / len(report.nonorthogonal_angles):.0f}",
+                ),
             )
         },
         "lloydsweeps": LLOYD_SWEEPS,
