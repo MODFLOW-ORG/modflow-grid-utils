@@ -84,7 +84,9 @@ TEST(Join, SquaresShareASeam)
     {
         const auto & ends = joined.segments[segment];
         if (joined.vertices[ends[0]].x == 1.0 && joined.vertices[ends[1]].x == 1.0)
+        {
             EXPECT_EQ(joined.segment_markers[segment], 1);
+        }
     }
 }
 
@@ -214,7 +216,9 @@ TEST(Join, KeepsValues)
     {
         const auto & ends = joined.segments[segment];
         if (joined.vertices[ends[0]].x == 1.0 && joined.vertices[ends[1]].x == 1.0)
+        {
             EXPECT_EQ(joined.segment_markers[segment], 3);
+        }
     }
 }
 

@@ -27,7 +27,8 @@ shapelib_lib = static_library(
   'shapelib/dbfopen.c',
   'shapelib/safileio.c',
   'shapelib/shpopen.c',
-  c_args: c.get_supported_arguments(compile_args),
+  c_args: c.get_supported_arguments(compile_args + ['-Wno-stringop-overflow']) +
+  ['-D_CRT_SECURE_NO_WARNINGS'],
   override_options: ['warning_level=0'],
 )
 

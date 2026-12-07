@@ -140,7 +140,9 @@ TEST(Refine, AreaLimitsKeepBoundarySegmentsAndAttributes)
     {
         const Point & first = refined.vertices[refined.segments[segment][0]];
         if (first.y == 0.0 && refined.vertices[refined.segments[segment][1]].y == 0.0)
+        {
             EXPECT_EQ(refined.segment_markers[segment], 2);
+        }
     }
 
     // a maximum area for every triangle

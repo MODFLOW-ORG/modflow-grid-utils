@@ -117,10 +117,10 @@ Grid structured_grid(const std::vector<double> & delr, const std::vector<double>
     const std::size_t columns = delr.size(), rows = delc.size();
     const std::size_t pieces =
         parts == RectangleParts::WHOLE ? 1 : (parts == RectangleParts::TWO ? 2 : 4);
-    const double cells = static_cast<double>(rows) * static_cast<double>(columns);
+    const double count = static_cast<double>(rows) * static_cast<double>(columns);
     const double vertices = static_cast<double>(rows + 1) * static_cast<double>(columns + 1) +
-                            (parts == RectangleParts::FOUR ? cells : 0.0);
-    if (std::max(cells * pieces, vertices) > static_cast<double>(std::numeric_limits<int>::max()))
+                            (parts == RectangleParts::FOUR ? count : 0.0);
+    if (std::max(count * pieces, vertices) > static_cast<double>(std::numeric_limits<int>::max()))
         throw Error(message(rows, " rows of ", columns, " columns are too many cells"));
     std::vector<double> xs{x_origin}, ys;
     for (const double width : delr) xs.push_back(xs.back() + width);

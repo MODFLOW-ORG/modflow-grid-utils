@@ -675,9 +675,9 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                         const double t = (px * dx + py * dy) / (length * length);
                         return t >= 0.0 && t <= 1.0 ? t : -1.0;
                     };
-                    const double first = along(u), second = along(w);
-                    if (length == 0.0 || first < 0.0 || second < 0.0) continue;
-                    rises = second > first ? 1 : -1;
+                    const double from_u = along(u), from_w = along(w);
+                    if (length == 0.0 || from_u < 0.0 || from_w < 0.0) continue;
+                    rises = from_w > from_u ? 1 : -1;
                     break;
                 }
             }

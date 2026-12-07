@@ -385,15 +385,23 @@ TEST(Grid, VoronoiCellsTakeTheAttributeOfMostOfTheirArea)
         const Point & c = grid.centers[cell];
         const bool inside = c.x > 6.0 && c.x < 8.5 && c.y > 6.0 && c.y < 8.5;
         const bool outside = c.x < 6.0 || c.x > 8.5 || c.y < 6.0 || c.y > 8.5;
-        if (inside) EXPECT_EQ(grid.attributes[cell], LAKE);
-        if (outside) EXPECT_EQ(grid.attributes[cell], AQUIFER);
+        if (inside)
+        {
+            EXPECT_EQ(grid.attributes[cell], LAKE);
+        }
+        if (outside)
+        {
+            EXPECT_EQ(grid.attributes[cell], AQUIFER);
+        }
         if (grid.attributes[cell] == LAKE) lake++;
     }
     EXPECT_GT(lake, 0);
     // a cell on the shore's corner is mostly outside the lake
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         if (grid.centers[cell].x == 6.0 && grid.centers[cell].y == 6.0)
+        {
             EXPECT_EQ(grid.attributes[cell], AQUIFER);
+        }
 }
 
 // A square lattice of n by n squares, each in two triangles, whose vertices

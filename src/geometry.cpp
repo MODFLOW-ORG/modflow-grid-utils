@@ -846,11 +846,11 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         {
             const double half = middle / pieces / 2.0;
             const double along = start + (2 * piece + 1) * half;
-            const double offset = std::sqrt(radius * radius - half * half);
+            const double height = std::sqrt(radius * radius - half * half);
             const Point m = at(along);
-            vertices.insert(vertices.end(), {{m.x - offset * u.y, m.y + offset * u.x},
-                                             {m.x + offset * u.y, m.y - offset * u.x}});
-            checks.push_back({m, offset});
+            vertices.insert(vertices.end(), {{m.x - height * u.y, m.y + height * u.x},
+                                             {m.x + height * u.y, m.y - height * u.x}});
+            checks.push_back({m, height});
             checks.push_back({at(along + half), radius});
         }
         if (sharp[i1]) vertices.push_back(mirror(shared[i1], a, u));
@@ -1826,9 +1826,9 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         for (const Face & face : faces)
             for (const Point & vertex : face.vertices)
             {
-                bool found = false;
-                near.visit(vertex, tolerance, [&](double) { found = true; });
-                if (!found)
+                bool covered = false;
+                near.visit(vertex, tolerance, [&](double) { covered = true; });
+                if (!covered)
                     throw Error(message(face.what, " ", face.item, " is outside the mesh near (",
                                         vertex.x, ", ", vertex.y,
                                         "), outside the polygons or inside a hole"));
