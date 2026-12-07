@@ -131,40 +131,47 @@ TEST(Submodels, ConnectionsAreHeldOnce)
 
 TEST(Submodels, ExchangesKeepTheFaces)
 {
-    const Split split = split_case(2);
-    const auto submodels =
-        split_layers(split.grid, split.connections, split.layers, split.model_of_cell);
-    ASSERT_EQ(submodels.exchanges.size(), 1u);
-    const auto & exchange = submodels.exchanges[0];
-    const auto & west = submodels.models[0];
-    const auto & east = submodels.models[1];
-    const std::size_t count = split.grid.cells.size();
-    ASSERT_GT(exchange.cells1.size(), 0u);
-    for (std::size_t i = 0; i < exchange.cells1.size(); i++)
+    for (const int model_count : {2, 3})
     {
-        const int layer = exchange.cells1[i] / west.layers.cell_count;
-        EXPECT_EQ(exchange.cells2[i] / east.layers.cell_count, layer);
-        const int cell = west.cells[exchange.cells1[i] % west.layers.cell_count];
-        const int other = east.cells[exchange.cells2[i] % east.layers.cell_count];
-        EXPECT_GT(split.layers.idomain[layer * count + cell], 0);
-        EXPECT_GT(split.layers.idomain[layer * count + other], 0);
-        EXPECT_EQ(west.disu.cells[exchange.nodes1[i]], exchange.cells1[i]);
-        EXPECT_EQ(east.disu.cells[exchange.nodes2[i]], exchange.cells2[i]);
-        // the whole grid's face, from each side
-        bool found = false;
-        for (int j = split.connections.offsets[cell]; j < split.connections.offsets[cell + 1]; j++)
-            if (split.connections.cells[j] == other)
+        const Split split = split_case(model_count);
+        const auto submodels =
+            split_layers(split.grid, split.connections, split.layers, split.model_of_cell);
+        const std::size_t count = split.grid.cells.size();
+        for (const auto & exchange : submodels.exchanges)
+        {
+            const auto & first = submodels.models[exchange.first];
+            const auto & second = submodels.models[exchange.second];
+            ASSERT_GT(exchange.cells1.size(), 0u);
+            for (std::size_t i = 0; i < exchange.cells1.size(); i++)
             {
-                found = true;
-                EXPECT_EQ(exchange.distances1[i], split.connections.distances[j]);
-                EXPECT_EQ(exchange.widths[i], split.connections.widths[j]);
-                EXPECT_EQ(exchange.angles[i], split.connections.angles[j]);
+                const int layer = exchange.cells1[i] / first.layers.cell_count;
+                EXPECT_EQ(exchange.cells2[i] / second.layers.cell_count, layer);
+                const int cell = first.cells[exchange.cells1[i] % first.layers.cell_count];
+                const int other = second.cells[exchange.cells2[i] % second.layers.cell_count];
+                EXPECT_EQ(split.model_of_cell[cell], exchange.first);
+                EXPECT_EQ(split.model_of_cell[other], exchange.second);
+                EXPECT_GT(split.layers.idomain[layer * count + cell], 0);
+                EXPECT_GT(split.layers.idomain[layer * count + other], 0);
+                EXPECT_EQ(first.disu.cells[exchange.nodes1[i]], exchange.cells1[i]);
+                EXPECT_EQ(second.disu.cells[exchange.nodes2[i]], exchange.cells2[i]);
+                // the whole grid's face, from each side
+                bool found = false;
+                for (int j = split.connections.offsets[cell];
+                     j < split.connections.offsets[cell + 1]; j++)
+                    if (split.connections.cells[j] == other)
+                    {
+                        found = true;
+                        EXPECT_EQ(exchange.distances1[i], split.connections.distances[j]);
+                        EXPECT_EQ(exchange.widths[i], split.connections.widths[j]);
+                        EXPECT_EQ(exchange.angles[i], split.connections.angles[j]);
+                    }
+                EXPECT_TRUE(found);
+                for (int j = split.connections.offsets[other];
+                     j < split.connections.offsets[other + 1]; j++)
+                    if (split.connections.cells[j] == cell)
+                        EXPECT_EQ(exchange.distances2[i], split.connections.distances[j]);
             }
-        EXPECT_TRUE(found);
-        for (int j = split.connections.offsets[other]; j < split.connections.offsets[other + 1];
-             j++)
-            if (split.connections.cells[j] == cell)
-                EXPECT_EQ(exchange.distances2[i], split.connections.distances[j]);
+        }
     }
 }
 
@@ -238,6 +245,12 @@ TEST(Submodels, BadSubmodelsAreErrors)
     EXPECT_NE(
         error_message([&] { split_layers(split.grid, split.connections, split.layers, models); })
             .find("numbered from 0"),
+        std::string::npos);
+    models = split.model_of_cell;
+    models[0] = static_cast<int>(models.size());
+    EXPECT_NE(
+        error_message([&] { split_layers(split.grid, split.connections, split.layers, models); })
+            .find("but the grid has"),
         std::string::npos);
     models = split.model_of_cell;
     for (int & model : models)

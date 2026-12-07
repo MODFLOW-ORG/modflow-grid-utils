@@ -2146,7 +2146,8 @@ def test_submodels(library):
                 library.triangle_utils_submodels_free(submodels)
             for bad, message in (
                 ((-1, 0), b"numbered from 0"),
-                ((0, 2), b"submodel 1 has no cells"),
+                ((0, 2), b"but the grid has 2 cells"),
+                ((1, 1), b"submodel 0 has no cells"),
             ):
                 result = not_null(SUBMODELS_POINTER)
                 status = library.triangle_utils_layers_split(

@@ -43,7 +43,10 @@ Cases:
   - test_submodels_run : the layers of test_layers_run split into three
                          submodels joined by GWF-GWF exchanges, across a
                          pass-through band and inactive cells, give the
-                         whole model's heads in DISV and DISU.
+                         whole model's heads in DISV and DISU, and so do
+                         flat layers with the inactive cells, with
+                         anisotropic conductivity at an angle by XT3D in the
+                         models and the exchanges.
   - test_submodel_ghost_nodes_run : triangles on their centroids in two
                          layers, split into three submodels with ghost nodes
                          in each and, explicit, on each exchange, give the
@@ -271,11 +274,24 @@ def test_disu_runs(tmp_path):
     np.testing.assert_allclose(disv_discharge, discharge, atol=1e-7)
 
 
-def run_layers(workspace, layers, disu, dis_file=None):
+def npf(model, xt3d):
+    """The NPF package of the layered models: isotropic horizontal
+    conductivity, or with xt3d, conductivity 0.3 across a direction 30
+    degrees from the x axis, by XT3D, which needs ANGLDEGX."""
+    if xt3d:
+        flopy.mf6.ModflowGwfnpf(
+            model, k=1.0, k22=0.3, k33=0.1, angle1=30.0, xt3doptions=True
+        )
+    else:
+        flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+
+
+def run_layers(workspace, layers, disu, dis_file=None, xt3d=False):
     """The heads of a steady model of the layers, in DISV or DISU, with a
     fixed head at the west end of the top layer and the east end of the
     bottom layer, as an array of layer by cell (nan where there is no node);
-    FloPy's DISV or DISU file is replaced by dis_file if given."""
+    FloPy's DISV or DISU file is replaced by dis_file if given; with xt3d,
+    the horizontal conductivity is anisotropic, at an angle, by XT3D."""
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
     flopy.mf6.ModflowIms(
@@ -285,14 +301,15 @@ def run_layers(workspace, layers, disu, dis_file=None):
         rcloserecord=[1e-10, "strict"],
         outer_maximum=50,
         inner_maximum=2000,
-        linear_acceleration="cg",
+        # XT3D makes the matrix nonsymmetric
+        linear_acceleration="bicgstab" if xt3d else "cg",
     )
     model = flopy.mf6.ModflowGwf(simulation, modelname="layers")
     if disu:
         flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
     else:
         flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
-    flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+    npf(model, xt3d)
     flopy.mf6.ModflowGwfic(model, strt=0.5)
     x = layers.grid.centers[:, 0]
     bottom = len(layers.botm) - 1
@@ -688,10 +705,11 @@ def test_hybrid_grid_uniform_flow(tmp_path):
         assert inflow == pytest.approx(gradient * WIDTH, abs=1e-7)
 
 
-def run_submodels(workspace, submodels, disu):
+def run_submodels(workspace, submodels, disu, xt3d=False):
     """The heads of the model of run_layers split into submodels joined by
     GWF-GWF exchanges, in DISV or DISU, as an array of layer by cell of each
-    submodel (nan where there is no node)."""
+    submodel (nan where there is no node); with xt3d, as run_layers, and the
+    exchanges use XT3D too."""
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
     flopy.mf6.ModflowIms(
@@ -710,7 +728,7 @@ def run_submodels(workspace, submodels, disu):
             flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
         else:
             flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
-        flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+        npf(model, xt3d)
         flopy.mf6.ModflowGwfic(model, strt=0.5)
         x = layers.grid.centers[:, 0]
         bottom = len(layers.botm) - 1
@@ -739,6 +757,7 @@ def run_submodels(workspace, submodels, disu):
             exgmnameb=f"part{exchange.second}",
             nexg=len(exchange.cl1),
             auxiliary=["ANGLDEGX"],
+            xt3d=xt3d,
             exchangedata=exchange.exchangedata(discretization),
         )
     simulation.write_simulation(silent=True)
@@ -771,12 +790,22 @@ def test_submodels_run(tmp_path):
     submodels = layers.split(models)
     assert len(submodels.models) == 3
     assert len(submodels.exchanges) == 3
+    # with XT3D, MODFLOW 6's interface model does not give the whole model's
+    # heads where cell thickness varies along an exchange (6.9.0.dev0), so the
+    # XT3D runs have flat layers, with the inactive patch
+    flat = tu.layer_grid(grid, 10.0, [5.0, 3.0, 0.0], idomain)
     for disu in (False, True):
-        expected = run_layers(tmp_path / f"whole{disu}", layers, disu=disu)
-        parts = run_submodels(tmp_path / f"parts{disu}", submodels, disu)
-        for part, cells in zip(parts, submodels.cells, strict=True):
-            np.testing.assert_array_equal(np.isnan(part), np.isnan(expected[:, cells]))
-            np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
+        for xt3d, case in ((False, layers), (True, flat)):
+            name = f"{disu}{xt3d}"
+            expected = run_layers(tmp_path / f"whole{name}", case, disu, xt3d=xt3d)
+            parts = run_submodels(
+                tmp_path / f"parts{name}", case.split(models), disu, xt3d
+            )
+            for part, cells in zip(parts, submodels.cells, strict=True):
+                np.testing.assert_array_equal(
+                    np.isnan(part), np.isnan(expected[:, cells])
+                )
+                np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
 
 
 def test_submodel_ghost_nodes_run(tmp_path):

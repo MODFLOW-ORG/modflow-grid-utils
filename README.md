@@ -285,12 +285,17 @@ MODFLOW 6 simulation, given the submodel of each cell, a cell being in its
 submodel in every layer: each submodel's layers, from
 `triangle_utils_submodels_layers()`, have their own grid, connections, and
 DISU data, and `triangle_utils_submodels_exchange()` gives the GWF-GWF
-exchange of each pair of submodels with a connection, with CL1, CL2, HWVA,
-and ANGLDEGX from the whole grid, so the submodels give the whole model's
-heads. In Python, the layers' `split()` gives each submodel's layers and
-cells, and each exchange's `exchangedata()` gives the rows of FloPy's
-GWF-GWF package. Each exchange connection has a ghost node where its centers
-are not on the face's normal, from
+exchange of each pair of submodels with active cells in the same layer that
+share a face, with CL1, CL2, HWVA, and ANGLDEGX from the whole grid, so the
+submodels give the whole model's heads. In Python, the layers' `split()`
+gives each submodel's layers and cells, and each exchange's `exchangedata()`
+gives the rows of FloPy's GWF-GWF package. The submodels keep the whole
+grid's coordinates, so each takes the whole model's XORIGIN, YORIGIN, and
+ANGROT, if any. The split is for MODFLOW 6, whose multi-model simulations
+MODFLOW-USG does not have. With XT3D, MODFLOW 6's interface model gives the
+whole model's heads across an exchange only where cell thickness does not
+vary along it (6.9.0.dev0). Each exchange connection has a ghost node where
+its centers are not on the face's normal, from
 `triangle_utils_submodels_exchange_ghost_nodes()`: in the first submodel's
 cell, interpolated from two of that submodel's cells, as MODFLOW 6's
 exchange GNC requires, with an entry for every connection; in Python, each
