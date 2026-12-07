@@ -16,8 +16,12 @@
 
 #include "error.hpp"
 #include "geometry.hpp"
+#include "helpers.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
+using test_helpers::length_on;
+using test_helpers::on_segment;
 
 namespace
 {
@@ -56,30 +60,6 @@ double smallest_angle(const Mesh & mesh, std::size_t triangle)
     return smallest;
 }
 
-// Whether a point lies on the segment from start to end.
-bool on_segment(const Point & point, const Point & start, const Point & end)
-{
-    const double dx = end.x - start.x, dy = end.y - start.y;
-    const double length = std::hypot(dx, dy);
-    const double cross = (point.x - start.x) * dy - (point.y - start.y) * dx;
-    const double along = ((point.x - start.x) * dx + (point.y - start.y) * dy) / length;
-    return std::abs(cross) / length < TOLERANCE && along > -TOLERANCE && along < length + TOLERANCE;
-}
-
-// The length of the mesh's segments that lie on the line from start to end.
-double length_on(const Mesh & mesh, const Point & start, const Point & end)
-{
-    double length = 0.0;
-    for (const auto & segment : mesh.segments)
-    {
-        const Point & first = mesh.vertices[segment[0]];
-        const Point & second = mesh.vertices[segment[1]];
-        if (on_segment(first, start, end) && on_segment(second, start, end))
-            length += std::hypot(second.x - first.x, second.y - first.y);
-    }
-    return length;
-}
-
 // Check the properties every generated mesh has, including that each segment
 // is an edge of a triangle.
 void check_mesh(const Mesh & mesh, double area)
@@ -100,19 +80,6 @@ void check_mesh(const Mesh & mesh, double area)
     for (const auto & corners : mesh.triangles) used.insert(corners.begin(), corners.end());
     EXPECT_EQ(used.size(), mesh.vertices.size());
     EXPECT_NEAR(total_area(mesh), area, TOLERANCE * area);
-}
-
-template <typename Action> std::string error_message(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
 }
 
 } // namespace

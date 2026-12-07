@@ -23,30 +23,18 @@
 #include "ghost_nodes.hpp"
 #include "grid.hpp"
 #include "layers.hpp"
+#include "helpers.hpp"
+#include "meshes.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
+using test_meshes::plane;
+using test_meshes::rectangle_mesh;
 
 namespace
 {
 
 constexpr double TOLERANCE = 1e-9;
-
-// A rectangle meshed with conforming Delaunay triangles.
-Mesh rectangle_mesh()
-{
-    Geometry geometry;
-    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 4.0}, {0.0, 4.0}}, 0.0, 1});
-    MeshOptions options;
-    options.maximum_area = 1.0;
-    options.minimum_angle = 28.0;
-    options.conforming_delaunay = true;
-    return generate_mesh(geometry, options);
-}
-
-double plane(const Point & p)
-{
-    return 10.0 + 0.3 * p.x - 0.2 * p.y;
-}
 
 // Two acute triangles sharing a side, centered on their centroids or their
 // circumcenters.
@@ -112,20 +100,6 @@ double corrected_head(const Grid & grid, const std::map<std::pair<int, int>, Gho
         sum += row->second.weights[j] *
                (plane(grid.centers[row->second.contributors[j] % cell_count]) - head);
     return sum;
-}
-
-// The message of the Error an action throws, or "" if it throws none.
-template <typename Action> std::string error_of(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
 }
 
 } // namespace
@@ -271,10 +245,10 @@ TEST(GhostNodes, ErrorsGiveTheReason)
     const Grid grid = triangle_grid(rectangle_mesh(), TriangleCenter::CENTROID);
     const Connections connections = connect_cells(grid);
     const Grid other = two_triangles(true);
-    EXPECT_NE(error_of([&] { layer_ghost_nodes(grid, connections, flat_layers(other, 1)); })
+    EXPECT_NE(error_message([&] { layer_ghost_nodes(grid, connections, flat_layers(other, 1)); })
                   .find("the layers have 2 cells, but the grid has"),
               std::string::npos);
-    EXPECT_NE(error_of([&] { layer_ghost_nodes(other, connections, flat_layers(other, 1)); })
+    EXPECT_NE(error_message([&] { layer_ghost_nodes(other, connections, flat_layers(other, 1)); })
                   .find("the connections do not match the grid's 2 cells"),
               std::string::npos);
     // the middle cell's connection back to the first made a second one to
@@ -282,7 +256,7 @@ TEST(GhostNodes, ErrorsGiveTheReason)
     const Grid three = three_cells(0.45);
     Connections one_way = connect_cells(three);
     one_way.cells[one_way.offsets[1]] = 2;
-    EXPECT_EQ(error_of([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
+    EXPECT_EQ(error_message([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
               "cell 0 connects to cell 1, but cell 1 does not connect to it");
     // the first cell's only connection removed
     one_way = connect_cells(three);
@@ -290,6 +264,6 @@ TEST(GhostNodes, ErrorsGiveTheReason)
         values->erase(values->begin());
     one_way.cells.erase(one_way.cells.begin());
     for (std::size_t cell = 1; cell < one_way.offsets.size(); cell++) one_way.offsets[cell]--;
-    EXPECT_EQ(error_of([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
+    EXPECT_EQ(error_message([&] { layer_ghost_nodes(three, one_way, flat_layers(three, 1)); }),
               "cell 1 connects to cell 0, but cell 0 does not connect to it");
 }

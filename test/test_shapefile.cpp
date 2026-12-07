@@ -20,8 +20,10 @@
 #include "geometry.hpp"
 #include "shapefile.hpp"
 #include "shapelib/shapefil.h"
+#include "helpers.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
 
 namespace
 {
@@ -120,20 +122,6 @@ FeatureValues fields(const std::string & marker, const std::string & spacing,
     return {{marker, 0.0}, {spacing, 0.0}, {attribute, 0.0}, {"", area_limit}};
 }
 
-// The message of the Error an action throws, or "" if it throws none.
-template <typename Action> std::string error_of(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
-}
-
 } // namespace
 
 TEST(Shapefile, PolygonsHolesAndValues)
@@ -208,15 +196,15 @@ TEST(Shapefile, FieldErrors)
 {
     const Folder folder("fields");
     const std::string name = write_polygons(folder);
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("missing", "", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("missing", "", "", 0.0)); }),
               "the marker field missing is not in the .dbf file");
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("", "flag", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("", "flag", "", 0.0)); }),
               "the spacing field flag is not a number or text field");
     // a marker from the double field, 0.5, is not a whole number
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("spacing", "", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("spacing", "", "", 0.0)); }),
               "the marker field spacing in row 0 is 0.5, not a whole number");
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("", "", "", nan)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("", "", "", nan)); }),
               "area limit is not a finite number");
 
     // text that is not a number, and a missing value in a row with a shape
@@ -224,16 +212,16 @@ TEST(Shapefile, FieldErrors)
     DBFWriteStringAttribute(dbf, 2, ATTRIBUTE, "clay");
     DBFWriteNULLAttribute(dbf, 0, SPACING);
     DBFClose(dbf);
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("", "", "zone", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("", "", "zone", 0.0)); }),
               "the attribute field zone in row 2 is \"clay\", not a number");
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("", "spacing", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("", "spacing", "", 0.0)); }),
               "the spacing field spacing in row 0 has no value");
 
     // a marker beyond an int, a field twice, and fewer rows than shapes
     dbf = DBFOpen((name + ".dbf").c_str(), "rb+");
     DBFWriteDoubleAttribute(dbf, 0, SPACING, 3e9);
     DBFClose(dbf);
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("spacing", "", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("spacing", "", "", 0.0)); }),
               "the marker field spacing in row 0 is 3e+09, outside the range of a marker, "
               "-2147483647 to 2147483647");
     // numeric fields that are not wholly numbers, which atof read in part
@@ -242,7 +230,7 @@ TEST(Shapefile, FieldErrors)
         dbf = DBFOpen((name + ".dbf").c_str(), "rb+");
         DBFWriteAttributeDirectly(dbf, 0, SPACING, text);
         DBFClose(dbf);
-        EXPECT_EQ(error_of([&] { read_shapefile(name, fields("", "spacing", "", 0.0)); }),
+        EXPECT_EQ(error_message([&] { read_shapefile(name, fields("", "spacing", "", 0.0)); }),
                   std::string("the spacing field spacing in row 0 is \"") + text +
                       "\", not a number");
     }
@@ -256,20 +244,20 @@ TEST(Shapefile, FieldErrors)
     DBFAddField(dbf, "zone", FTDouble, 10, 2);
     DBFWriteDoubleAttribute(dbf, 0, 0, 1.0);
     DBFClose(dbf);
-    EXPECT_EQ(error_of([&] { read_shapefile(twice, fields("", "", "zone", 0.0)); })
+    EXPECT_EQ(error_message([&] { read_shapefile(twice, fields("", "", "zone", 0.0)); })
                   .find("the .dbf file of "),
               0u);
-    EXPECT_NE(error_of([&] { read_shapefile(twice, fields("", "", "zone", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(twice, fields("", "", "zone", 0.0)); })
                   .find(" has 1 rows, but the shapefile has 2 shapes"),
               std::string::npos);
 
     // without the .dbf file, a field cannot be read, but numbers can
     std::filesystem::remove(name + ".dbf");
-    EXPECT_EQ(error_of([&] { read_shapefile(name, fields("marker", "", "", 0.0)); })
+    EXPECT_EQ(error_message([&] { read_shapefile(name, fields("marker", "", "", 0.0)); })
                   .find("cannot open the .dbf file of "),
               0u);
     EXPECT_EQ(read_shapefile(name, fields("", "", "", 0.0)).size(), 4u);
-    EXPECT_EQ(error_of([&] { read_shapefile(folder / "none", fields("", "", "", 0.0)); })
+    EXPECT_EQ(error_message([&] { read_shapefile(folder / "none", fields("", "", "", 0.0)); })
                   .find("cannot open the shapefile "),
               0u);
 }
@@ -347,7 +335,7 @@ TEST(Shapefile, Multipatch)
     file = SHPCreate(triangles.c_str(), SHPT_MULTIPATCH);
     write_shape(file, SHPT_MULTIPATCH, {{{0, 0}, {1, 0}, {0, 1}, {1, 1}}}, {SHPP_TRISTRIP});
     SHPClose(file);
-    EXPECT_EQ(error_of([&] { read_shapefile(triangles, fields("", "", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(triangles, fields("", "", "", 0.0)); }),
               "shape 0 of " + triangles +
                   " is a multipatch of triangles; convert it to polygons, for example with "
                   "ogr2ogr -nlt MULTIPOLYGON");
@@ -412,22 +400,22 @@ TEST(Shapefile, GeographicCoordinatesAreAnError)
               "UNIT[\"Meter\",1.0]]");
     EXPECT_EQ(read_shapefile(points + ".shp", fields("", "", "", 0.0)).size(), 1u);
     write_prj("GEOGCS[\"GCS_WGS_1984\",DATUM[\"D_WGS_1984\"],UNIT[\"Degree\",0.0174532925]]");
-    EXPECT_EQ(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); }),
+    EXPECT_EQ(error_message([&] { read_shapefile(points, fields("", "", "", 0.0)); }),
               "the coordinates of " + points +
                   " are geographic (GCS_WGS_1984), in degrees; project them to a coordinate "
                   "system in feet or meters");
     // a lowercase keyword, in a compound system with a height
     write_prj("compd_cs[\"with height\",geogcs[\"NAD83\"],VERT_CS[\"NAVD88\"]]");
-    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (NAD83)"),
               std::string::npos);
     // a bound system's source, and a compound system's unnamed first part
     write_prj("BOUNDCRS[SOURCECRS[GEOGCRS[\"WGS 84\"]],TARGETCRS[GEOGCRS[\"x\"]]]");
-    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (WGS 84)"),
               std::string::npos);
     write_prj("COMPOUNDCRS[\"a\",GEOGCRS[],VERTCRS[\"v\"]]");
-    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (GEOGCRS)"),
               std::string::npos);
     // a .prj without its shapefile cannot be opened
@@ -435,21 +423,21 @@ TEST(Shapefile, GeographicCoordinatesAreAnError)
         std::ofstream prj(folder / "alone.prj");
         prj << "GEOGCS[\"GCS_WGS_1984\"]";
     }
-    EXPECT_NE(error_of([&] { read_shapefile(folder / "alone", fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(folder / "alone", fields("", "", "", 0.0)); })
                   .find("cannot open the shapefile"),
               std::string::npos);
     write_prj("GEOGCS[]");
-    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (GEOGCS)"),
               std::string::npos);
     // UTF-16, and a name given with the .dbf's extension, as shapelib takes it
     write_prj(std::string("\xFF\xFEG\0E\0O\0G\0C\0S\0[\0\"\0W\0\"\0]\0", 24));
-    EXPECT_NE(error_of([&] { read_shapefile(points + ".dbf", fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(points + ".dbf", fields("", "", "", 0.0)); })
                   .find("are geographic (W)"),
               std::string::npos);
     // WKT 2, after a byte-order mark and white space
     write_prj("\xEF\xBB\xBF\n GEOGCRS[\"WGS 84\",DATUM[\"World Geodetic System 1984\"]]");
-    EXPECT_NE(error_of([&] { read_shapefile(points, fields("", "", "", 0.0)); })
+    EXPECT_NE(error_message([&] { read_shapefile(points, fields("", "", "", 0.0)); })
                   .find("are geographic (WGS 84)"),
               std::string::npos);
 }

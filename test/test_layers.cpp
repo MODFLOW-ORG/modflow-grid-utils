@@ -18,44 +18,18 @@
 #include "geometry.hpp"
 #include "grid.hpp"
 #include "layers.hpp"
+#include "helpers.hpp"
+#include "meshes.hpp"
 
 using namespace triangle_utils;
+using test_helpers::error_message;
+using test_meshes::plane;
+using test_meshes::rectangle_mesh;
 
 namespace
 {
 
 constexpr double TOLERANCE = 1e-9;
-
-// A rectangle meshed with conforming Delaunay triangles.
-Mesh rectangle_mesh()
-{
-    Geometry geometry;
-    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 4.0}, {0.0, 4.0}}, 0.0, 1});
-    MeshOptions options;
-    options.maximum_area = 1.0;
-    options.minimum_angle = 28.0;
-    options.conforming_delaunay = true;
-    return generate_mesh(geometry, options);
-}
-
-double plane(const Point & p)
-{
-    return 10.0 + 0.3 * p.x - 0.2 * p.y;
-}
-
-// The message of the Error an action throws, or "" if it throws none.
-template <typename Action> std::string error_of(Action && action)
-{
-    try
-    {
-        action();
-    }
-    catch (const Error & error)
-    {
-        return error.what();
-    }
-    return "";
-}
 
 double cell_area(const Grid & grid, int cell)
 {
@@ -91,15 +65,15 @@ TEST(Layers, ValuesAtCentersFollowALinearField)
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         EXPECT_EQ(at_centers[cell], values[grid.sources[cell]]);
 
-    EXPECT_NE(error_of([&] { values_at_centers(grid, mesh, {1.0}); }).find("values"),
+    EXPECT_NE(error_message([&] { values_at_centers(grid, mesh, {1.0}); }).find("values"),
               std::string::npos);
     values[0] = NAN;
-    EXPECT_NE(error_of([&] { values_at_centers(grid, mesh, values); }).find("not finite"),
+    EXPECT_NE(error_message([&] { values_at_centers(grid, mesh, values); }).find("not finite"),
               std::string::npos);
     Grid outside = grid;
     outside.centers[3] = {20.0, 2.0};
     values[0] = 0.0;
-    EXPECT_NE(error_of([&] { values_at_centers(outside, mesh, values); })
+    EXPECT_NE(error_message([&] { values_at_centers(outside, mesh, values); })
                   .find("the center of cell 3 is outside the mesh"),
               std::string::npos);
 }
@@ -116,20 +90,23 @@ TEST(Layers, ElevationsAreChecked)
     EXPECT_EQ(layers.layer_count, 2);
     EXPECT_EQ(layers.idomain, std::vector<int>(2 * n, 1));
 
-    EXPECT_NE(error_of([&] { layer_grid(grid, 0, top, bottoms, {}, 0.0); }).find("layer count"),
-              std::string::npos);
-    EXPECT_NE(error_of([&] { layer_grid(grid, 3, top, bottoms, {}, 0.0); }).find("bottom values"),
-              std::string::npos);
-    EXPECT_NE(error_of([&] { layer_grid(grid, 2, {1.0}, bottoms, {}, 0.0); }).find("top values"),
-              std::string::npos);
-    EXPECT_NE(error_of([&] { layer_grid(grid, 2, top, bottoms, {1}, 0.0); }).find("idomain"),
-              std::string::npos);
     EXPECT_NE(
-        error_of([&] { layer_grid(grid, 2, top, bottoms, {}, -1.0); }).find("minimum thickness"),
+        error_message([&] { layer_grid(grid, 0, top, bottoms, {}, 0.0); }).find("layer count"),
         std::string::npos);
+    EXPECT_NE(
+        error_message([&] { layer_grid(grid, 3, top, bottoms, {}, 0.0); }).find("bottom values"),
+        std::string::npos);
+    EXPECT_NE(
+        error_message([&] { layer_grid(grid, 2, {1.0}, bottoms, {}, 0.0); }).find("top values"),
+        std::string::npos);
+    EXPECT_NE(error_message([&] { layer_grid(grid, 2, top, bottoms, {1}, 0.0); }).find("idomain"),
+              std::string::npos);
+    EXPECT_NE(error_message([&] { layer_grid(grid, 2, top, bottoms, {}, -1.0); })
+                  .find("minimum thickness"),
+              std::string::npos);
     auto infinite = bottoms;
     infinite[n + 2] = INFINITY;
-    EXPECT_NE(error_of([&] { layer_grid(grid, 2, top, infinite, {}, 0.0); })
+    EXPECT_NE(error_message([&] { layer_grid(grid, 2, top, infinite, {}, 0.0); })
                   .find("the bottom of cell 2 in layer 1 is not finite"),
               std::string::npos);
 
@@ -138,7 +115,7 @@ TEST(Layers, ElevationsAreChecked)
     auto crossing = bottoms;
     crossing[n + 2] = 6.0;
     crossing[n + 4] = 5.0;
-    EXPECT_NE(error_of([&] { layer_grid(grid, 2, top, crossing, {}, 0.0); })
+    EXPECT_NE(error_message([&] { layer_grid(grid, 2, top, crossing, {}, 0.0); })
                   .find("cell 2 in layer 1 has a top of 5 and a bottom of 6"),
               std::string::npos);
     // not if the cells are inactive
@@ -180,12 +157,13 @@ TEST(Layers, ElevationsAreChecked)
     // error, but not in the last layer
     std::vector<int> given(3 * n, 1);
     given[n + 1] = -1;
-    EXPECT_NE(error_of([&] { layer_grid(grid, 3, top, three, given, 0.0); })
+    EXPECT_NE(error_message([&] { layer_grid(grid, 3, top, three, given, 0.0); })
                   .find("cell 1 in layer 1 is not active but has a bottom of 7 above its top of 5"),
               std::string::npos);
     given[n + 1] = 0;
-    EXPECT_NE(error_of([&] { layer_grid(grid, 3, top, three, given, 0.0); }).find("not active"),
-              std::string::npos);
+    EXPECT_NE(
+        error_message([&] { layer_grid(grid, 3, top, three, given, 0.0); }).find("not active"),
+        std::string::npos);
     auto last = three;
     last[n + 1] = 3.0;
     last[2 * n + 1] = 9.0;
@@ -344,7 +322,7 @@ TEST(Layers, NewElevationsRelayerTheGrid)
     EXPECT_EQ(layer_disu(grid, connections, restored).nodes,
               layer_disu(grid, connections, layers).nodes);
 
-    EXPECT_EQ(error_of([&] { layers_with_elevations(grid, layers, top, top); }),
+    EXPECT_EQ(error_message([&] { layers_with_elevations(grid, layers, top, top); }),
               "3 layers of " + std::to_string(n) + " cells need " + std::to_string(3 * n) +
                   " bottom values, not " + std::to_string(n));
 }
