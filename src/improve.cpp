@@ -162,6 +162,26 @@ bool same_values(const Mesh & mesh, int first, int second)
            mesh.triangle_area_limits[first] == mesh.triangle_area_limits[second];
 }
 
+// The vertices that stay: on segments, given as fixed, or where triangles
+// with different attributes or area limits meet, which marks the edge of a
+// region even without a segment.
+std::vector<bool> fixed_vertices(const Mesh & mesh)
+{
+    std::vector<bool> fixed(mesh.vertices.size(), false);
+    for (const auto & segment : mesh.segments) fixed[segment[0]] = fixed[segment[1]] = true;
+    for (const int vertex : mesh.fixed_vertices) fixed[vertex] = true;
+    std::vector<int> first(mesh.vertices.size(), -1);
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        for (const int vertex : mesh.triangles[triangle])
+        {
+            if (first[vertex] < 0)
+                first[vertex] = static_cast<int>(triangle);
+            else if (!same_values(mesh, first[vertex], static_cast<int>(triangle)))
+                fixed[vertex] = true;
+        }
+    return fixed;
+}
+
 // Whether the edge of a triangle opposite a corner is not a segment, joins
 // triangles of the same values, and is not locally Delaunay.
 bool flippable(const Mesh & mesh, const std::set<std::pair<int, int>> & segments,
@@ -429,27 +449,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     check_overlap(mesh);
 
     Mesh result = mesh;
-    std::set<std::pair<int, int>> segments;
-    std::vector<bool> fixed(result.vertices.size(), false);
-    for (const auto & segment : result.segments)
-    {
-        segments.insert(std::minmax(segment[0], segment[1]));
-        fixed[segment[0]] = fixed[segment[1]] = true;
-    }
-    for (const int vertex : result.fixed_vertices) fixed[vertex] = true;
-    // a vertex where triangles with different attributes or area limits meet,
-    // which marks the edge of a region even without a segment
-    {
-        std::vector<int> first(result.vertices.size(), -1);
-        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
-            for (const int vertex : result.triangles[triangle])
-            {
-                if (first[vertex] < 0)
-                    first[vertex] = static_cast<int>(triangle);
-                else if (!same_values(result, first[vertex], static_cast<int>(triangle)))
-                    fixed[vertex] = true;
-            }
-    }
+    auto segments = segment_keys(result);
+    auto fixed = fixed_vertices(result);
     const auto boundary = on_boundary(result);
     // the edges a Voronoi grid needs the angle opposite of at most 90 degrees,
     // so the circumcenter stays in the mesh: segments and the boundary
@@ -743,25 +744,8 @@ Mesh move_to_boundary(const Mesh & mesh)
     check_triangles(mesh);
     check_overlap(mesh);
     Mesh result = mesh;
-    std::set<std::pair<int, int>> segments;
-    for (const auto & segment : result.segments)
-        segments.insert(std::minmax(segment[0], segment[1]));
-    // the vertices that stay: on segments, given as fixed, or where regions
-    // meet, as for improving
-    std::vector<bool> fixed(result.vertices.size(), false);
-    for (const auto & segment : result.segments) fixed[segment[0]] = fixed[segment[1]] = true;
-    for (const int vertex : result.fixed_vertices) fixed[vertex] = true;
-    {
-        std::vector<int> first(result.vertices.size(), -1);
-        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
-            for (const int vertex : result.triangles[triangle])
-            {
-                if (first[vertex] < 0)
-                    first[vertex] = static_cast<int>(triangle);
-                else if (!same_values(result, first[vertex], static_cast<int>(triangle)))
-                    fixed[vertex] = true;
-            }
-    }
+    auto segments = segment_keys(result);
+    auto fixed = fixed_vertices(result);
     const std::size_t count = static_cast<std::size_t>(result.triangle_attribute_count);
     // each pass moves the vertices opposite obtuse boundary edges, each of
     // which then stays on the boundary, so the passes end

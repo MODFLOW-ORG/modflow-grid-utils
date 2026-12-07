@@ -62,6 +62,17 @@ constexpr double SHARED_MAXIMUM_ANGLE = 170.0;
 // taken to be on a straight run and dropped
 constexpr double STRAIGHT_ANGLE = 0.01;
 
+// Whether a line goes on straight at a corner between the points before and
+// after it.
+bool straight(const Point & before, const Point & corner, const Point & after)
+{
+    const double ax = corner.x - before.x, ay = corner.y - before.y;
+    const double bx = after.x - corner.x, by = after.y - corner.y;
+    const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+    return la > 0.0 && lb > 0.0 &&
+           (ax * bx + ay * by) / (la * lb) > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0);
+}
+
 // the distance from a face line or polygon, in radii of its vertex pairs,
 // within which other free vertices are removed; the pairs are one radius
 // from the line's piece ends
@@ -664,10 +675,7 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         const Point & a = p[(i + m - 1) % m];
         const Point & c = p[i];
         const Point & b = p[(i + 1) % m];
-        const double ax = c.x - a.x, ay = c.y - a.y, bx = b.x - c.x, by = b.y - c.y;
-        const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
-        if (la > 0.0 && lb > 0.0 && !bend(c) &&
-            (ax * bx + ay * by) / (la * lb) > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
+        if (!bend(c) && straight(a, c, b))
             p.erase(p.begin() + static_cast<std::ptrdiff_t>(i));
         else
             i++;
@@ -1468,13 +1476,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                     const Point & before = corners[(k + m - 1) % m];
                     const Point & after = corners[(k + 1) % m];
                     // a point where the edge goes on straight is not a corner
-                    const double ax = corner.x - before.x, ay = corner.y - before.y;
-                    const double bx = after.x - corner.x, by = after.y - corner.y;
-                    const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
-                    if (la > 0.0 && lb > 0.0 &&
-                        (ax * bx + ay * by) / (la * lb) >
-                            std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
-                        continue;
+                    if (straight(before, corner, after)) continue;
                     if (std::hypot(corner.x - end.x, corner.y - end.y) < clear)
                         throw Error(message(face.what, " ", face.item, " ends on polygon ", polygon,
                                             " within ", clear, " of its corner (", corner.x, ", ",
@@ -1758,9 +1760,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
     bool removes = false;
     // the polygons' edges are segments, so one triangle tests each patch the
     // segments enclose, and the rest of the patch is reached across edges
-    std::set<std::pair<int, int>> segment_edges;
-    for (const auto & segment : mesh.segments)
-        segment_edges.insert(std::minmax(segment[0], segment[1]));
+    const auto segment_edges = segment_keys(mesh);
     // Triangle's neighbors (n switch), each opposite its corner
     std::vector<std::array<int, 3>> found;
     if (mesh.neighbors.size() != mesh.triangles.size()) found = find_neighbors(mesh);

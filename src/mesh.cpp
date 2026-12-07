@@ -408,4 +408,11 @@ void check_neighbors(const Mesh & mesh)
     }
 }
 
+std::set<std::pair<int, int>> segment_keys(const Mesh & mesh)
+{
+    std::set<std::pair<int, int>> keys;
+    for (const auto & segment : mesh.segments) keys.insert(std::minmax(segment[0], segment[1]));
+    return keys;
+}
+
 } // namespace triangle_utils
