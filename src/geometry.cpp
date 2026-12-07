@@ -1003,16 +1003,10 @@ std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
     // the chains' extents overlap
     const auto overlap = [](const std::vector<Point> & first, const std::vector<Point> & second)
     {
-        const auto box = [](const std::vector<Point> & chain)
-        {
-            std::array<double, 4> result{HUGE_VAL, HUGE_VAL, -HUGE_VAL, -HUGE_VAL};
-            for (const Point & point : chain)
-                result = {std::min(result[0], point.x), std::min(result[1], point.y),
-                          std::max(result[2], point.x), std::max(result[3], point.y)};
-            return result;
-        };
-        const auto one = box(first), two = box(second);
-        return one[0] <= two[2] && two[0] <= one[2] && one[1] <= two[3] && two[1] <= one[3];
+        const auto [low_one, high_one] = bounds(first);
+        const auto [low_two, high_two] = bounds(second);
+        return low_one.x <= high_two.x && low_two.x <= high_one.x && low_one.y <= high_two.y &&
+               low_two.y <= high_one.y;
     };
     // the middles of a chain's edges, which tell where it goes when it only
     // touches another chain at vertices
@@ -1023,7 +1017,7 @@ std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
         {
             const Point & a = chain[index];
             const Point & b = chain[(index + 1) % chain.size()];
-            result.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+            result.push_back(midpoint(a, b));
         }
         return result;
     };
@@ -1121,7 +1115,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
     {
         const Point & a = mesh.vertices[segment[0]];
         const Point & b = mesh.vertices[segment[1]];
-        middles.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+        middles.push_back(midpoint(a, b));
     }
     const auto by_x = [](const Point & a, const Point & b) { return a.x < b.x; };
     std::sort(vertices.begin(), vertices.end(), by_x);

@@ -271,8 +271,7 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
             if (on && k + 1 < points.size() &&
                 !(edge_uses.contains(std::minmax(key(point), key(points[k + 1]))) &&
                   edge_uses.at(std::minmax(key(point), key(points[k + 1]))) == 2))
-                on = on_shared(
-                    {0.5 * (point.x + points[k + 1].x), 0.5 * (point.y + points[k + 1].y)});
+                on = on_shared(midpoint(point, points[k + 1]));
             if (!on)
                 throw Error(message("divide ", divide, " near (", point.x, ", ", point.y,
                                     ") is not on an edge two basins share"));
