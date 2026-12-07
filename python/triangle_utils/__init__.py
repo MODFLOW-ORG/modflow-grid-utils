@@ -1784,7 +1784,11 @@ class Layers:
         own grid, and each pair of submodels with active cells in the same
         layer that share a face has an Exchange for FloPy's ModflowGwfgwf.
         Raises Error if a submodel number is negative or not below the cell
-        count, or a submodel has no cells."""
+        count, or a submodel has no cells.
+
+        The submodels keep the grid's coordinates, so each takes the whole
+        model's XORIGIN, YORIGIN, and ANGROT, if any. The split is for
+        MODFLOW 6; MODFLOW-USG has no multi-model simulations."""
         values, value_pointer = _ints(_integers(np.ravel(models), "models"))
         api = _api()
         handle = self._handle()

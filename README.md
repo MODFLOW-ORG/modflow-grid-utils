@@ -289,8 +289,12 @@ exchange of each pair of submodels with active cells in the same layer that
 share a face, with CL1, CL2, HWVA, and ANGLDEGX from the whole grid, so the
 submodels give the whole model's heads. In Python, the layers' `split()`
 gives each submodel's layers and cells, and each exchange's `exchangedata()`
-gives the rows of FloPy's GWF-GWF package. Ghost nodes across exchanges are
-not given yet.
+gives the rows of FloPy's GWF-GWF package. The submodels keep the whole
+grid's coordinates, so each takes the whole model's XORIGIN, YORIGIN, and
+ANGROT, if any. The split is for MODFLOW 6, whose multi-model simulations
+MODFLOW-USG does not have. With XT3D, MODFLOW 6's interface model gives the
+whole model's heads across an exchange only where cell thickness does not
+vary along it (6.9.0.dev0). Ghost nodes across exchanges are not given yet.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them
