@@ -187,7 +187,7 @@ EXCERPTS = {
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
-    "holes": ("gallery.py", "def hole_grid(", "hole_grids ="),
+    "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),

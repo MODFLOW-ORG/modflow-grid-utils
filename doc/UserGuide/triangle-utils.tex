@@ -214,7 +214,7 @@ In Python, with the module imported as \texttt{tu} (\texttt{import triangle\_uti
 A hole polygon removes an area inside the model, such as a quarry, an island, or an area outside the aquifer, and the cells along its edge are centered on it, as they are along the outer boundary, so its marker gives the cells a boundary package needs (fig.~\ref{fig:holes}). Hole polygons that overlap, as when two layers of a GIS overlap, remove their union, with no cells left between their edges. A hole polygon that crosses the model boundary removes its part inside the model, and its marker marks the part of the boundary it makes, so those cells can take a condition of their own. A hole polygon inside another removes nothing more. Meshing gives a warning for each hole polygon that crosses the boundary or another hole polygon, and for each that lies inside another, so a digitizing error is not taken for intent. The square of the gallery (appendix~\ref{appendix:gallery}) with each arrangement of holes has \holesseparatecells, \holesoverlappingcells, \holescrossingcells, and \holesnestedcells\ cells.
 
 \codelead
-Each arrangement of holes is meshed with the square, and the warnings kept (\excerptlines{holes} of gallery.py):
+The square and the hole polygons of each arrangement are added to a geometry, with a marker for each, and meshed as the square is:
 
 \excerpt{holes}{gallery.py}
 

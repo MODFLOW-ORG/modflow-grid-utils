@@ -394,13 +394,19 @@ HOLES = {
 }
 
 
-def hole_grid(holes):
-    """The Voronoi grid of the square with holes, its mesh, and the
-    warnings meshing gives."""
+# the square with each arrangement of holes
+hole_geometries = {}
+for name, holes in HOLES.items():
     geometry = tu.Geometry()
     geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=SQUARE_MARKER)
     for points, marker in holes:
         geometry.add_hole_polygon(points, spacing=SPACING, marker=marker)
+    hole_geometries[name] = geometry
+
+
+def hole_grid(geometry):
+    """The Voronoi grid of a geometry, its mesh, and the warnings meshing
+    gives."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         hole_mesh = tu.generate(
@@ -412,4 +418,4 @@ def hole_grid(holes):
     return tu.voronoi(hole_mesh), hole_mesh, [str(w.message) for w in caught]
 
 
-hole_grids = {name: hole_grid(holes) for name, holes in HOLES.items()}
+hole_grids = {name: hole_grid(geometry) for name, geometry in hole_geometries.items()}
