@@ -1,4 +1,5 @@
-// Plane geometry of points: midpoints, angles, circumcenters, and areas.
+// Plane geometry of points: midpoints, cross products, angles, circumcenters,
+// and areas.
 
 #ifndef TRIANGLE_UTILS_PLANE_HPP
 #define TRIANGLE_UTILS_PLANE_HPP
