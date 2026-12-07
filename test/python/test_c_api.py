@@ -78,11 +78,11 @@ Cases:
   - test_submodels    : two layers of two cells split into one cell each give
                          two submodels of two nodes and one exchange of a
                          connection in each layer, with the whole face's
-                         distances, width, and angle; a negative submodel, a
-                         submodel without cells, and a submodel or exchange
-                         that does not exist are errors, a wrong count and
-                         null pointers invalid arguments, and the result is
-                         null.
+                         distances, width, and angle; a negative submodel,
+                         one not below the cell count, a submodel without
+                         cells, and a submodel or exchange that does not
+                         exist are errors, a wrong count and null pointers
+                         invalid arguments, and the result is null.
   - test_layer_cells   : points and a line with elevations in two layers of
                          two cells, one inactive, give their cells in the
                          layers and the nodes of those cells, -1 outside;
@@ -2126,7 +2126,8 @@ def test_submodels(library):
                 library.triangle_utils_submodels_free(submodels)
             for bad, message in (
                 ((-1, 0), b"numbered from 0"),
-                ((0, 2), b"submodel 1 has no cells"),
+                ((0, 2), b"but the grid has 2 cells"),
+                ((1, 1), b"submodel 0 has no cells"),
             ):
                 result = not_null(SUBMODELS_POINTER)
                 status = library.triangle_utils_layers_split(
