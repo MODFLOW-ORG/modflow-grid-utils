@@ -63,6 +63,8 @@ typedef struct TriangleUtilsLayers TriangleUtilsLayers;
 /* Layers with their own grids, triangles split to nest or Voronoi grids;
    free with triangle_utils_layer_grids_free(). */
 typedef struct TriangleUtilsLayerGrids TriangleUtilsLayerGrids;
+/* Layers split into submodels with the exchanges between them; free with
+   triangle_utils_submodels_free(). */
 typedef struct TriangleUtilsSubmodels TriangleUtilsSubmodels;
 
 /* Features read from a GIS file, one for each part of each shape; free them
@@ -909,8 +911,9 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
 
 /* The layers split into the submodels of a MODFLOW 6 simulation, given the
    submodel of each cell of the grid, numbered from 0; a cell is in its
-   submodel in every layer. An error if a submodel number is negative or a
-   submodel has no cells. *submodels is NULL after a failure. */
+   submodel in every layer. An error if a submodel number is negative or
+   not below the cell count, or a submodel has no cells. *submodels is NULL
+   after a failure. */
 int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_count,
                                 const int * models, TriangleUtilsSubmodels ** submodels);
 
@@ -918,7 +921,7 @@ int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_cou
 void triangle_utils_submodels_free(TriangleUtilsSubmodels * submodels);
 
 /* The number of submodels, and of exchanges, one for each pair of
-   submodels with a connection between them. */
+   submodels with active cells in the same layer that share a face. */
 int triangle_utils_submodels_count(const TriangleUtilsSubmodels * submodels, int * model_count,
                                    int * exchange_count);
 

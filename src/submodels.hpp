@@ -51,13 +51,15 @@ struct Exchange
 struct Submodels
 {
     std::vector<Submodel> models;
-    // one for each pair of submodels with a connection, in order of the pair
+    // one for each pair of submodels with active cells in the same layer
+    // that share a face, in order of the pair
     std::vector<Exchange> exchanges;
 };
 
 // Split layers of a grid into submodels, given the submodel of each cell,
 // numbered from 0; a cell is in its submodel in every layer. Throws Error
-// if the sizes do not match or a submodel has no cells.
+// if the sizes do not match, a submodel number is negative or not below the
+// cell count, or a submodel has no cells.
 Submodels split_layers(const Grid & grid, const Connections & connections, const Layers & layers,
                        const std::vector<int> & model_of_cell);
 

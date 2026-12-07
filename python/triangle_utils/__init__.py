@@ -1731,7 +1731,8 @@ class Submodels:
     # each submodel's layers, and the whole grid's cell of each of its cells
     models: list
     cells: list
-    # one for each pair of submodels with a connection between them
+    # one for each pair of submodels with active cells in the same layer that
+    # share a face
     exchanges: list
 
 
@@ -1780,9 +1781,14 @@ class Layers:
         """The layers split into the submodels of a MODFLOW 6 simulation,
         given the submodel of each cell of the grid, numbered from 0; a cell
         is in its submodel in every layer. Each submodel's layers have their
-        own grid, and each pair of submodels with a connection between them
-        has an Exchange for FloPy's ModflowGwfgwf. Raises Error if a
-        submodel number is negative or a submodel has no cells."""
+        own grid, and each pair of submodels with active cells in the same
+        layer that share a face has an Exchange for FloPy's ModflowGwfgwf.
+        Raises Error if a submodel number is negative or not below the cell
+        count, or a submodel has no cells.
+
+        The submodels keep the grid's coordinates, so each takes the whole
+        model's XORIGIN, YORIGIN, and ANGROT, if any. The split is for
+        MODFLOW 6; MODFLOW-USG has no multi-model simulations."""
         values, value_pointer = _ints(_integers(np.ravel(models), "models"))
         api = _api()
         handle = self._handle()

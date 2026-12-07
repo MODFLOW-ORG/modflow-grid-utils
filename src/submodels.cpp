@@ -100,12 +100,22 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
                             model_of_cell.size(), ", the connections ",
                             connections.offsets.size() - 1, ", and the layers ",
                             layers.cell_count));
+    const std::size_t values = static_cast<std::size_t>(layers.layer_count) * cell_count;
+    if (layers.layer_count < 1 || layers.top.size() != cell_count ||
+        layers.bottoms.size() != values || layers.idomain.size() != values ||
+        (!layers.given_idomain.empty() && layers.given_idomain.size() != values))
+        throw Error(message("the layers' values do not match ", layers.layer_count, " layers of ",
+                            cell_count, " cells"));
     int model_count = 0;
     for (std::size_t cell = 0; cell < cell_count; cell++)
     {
         if (model_of_cell[cell] < 0)
             throw Error(message("cell ", cell, " has submodel ", model_of_cell[cell],
                                 ", but submodels are numbered from 0"));
+        // no more submodels than cells can each have one
+        if (static_cast<std::size_t>(model_of_cell[cell]) >= cell_count)
+            throw Error(message("cell ", cell, " has submodel ", model_of_cell[cell],
+                                ", but the grid has ", cell_count, " cells"));
         model_count = std::max(model_count, model_of_cell[cell] + 1);
     }
 
