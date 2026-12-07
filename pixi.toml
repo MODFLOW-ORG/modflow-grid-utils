@@ -55,8 +55,9 @@ check-models = { cmd = "python test/python/model_checks.py", env = { PYTHONPATH 
 # by default (Linux). -O1 with frame pointers, as the AddressSanitizer
 # documentation recommends
 sanitize = { cmd = "rm -rf builddir-sanitize && meson setup -Db_sanitize=address,undefined -Db_lundef=false -Ddebug=true -Doptimization=1 \"-Dc_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-Dcpp_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" builddir-sanitize && meson compile -C builddir-sanitize && meson test -C builddir-sanitize --print-errorlogs", env = { ASAN_OPTIONS = "halt_on_error=1", UBSAN_OPTIONS = "print_stacktrace=1:halt_on_error=1" } }
-# the lines and branches of the library the tests run, in a text summary
-# and coverage/index.html; gcovr.cfg leaves out shapelib and the tests
+# the lines of the library the tests run, in a text summary and
+# coverage/index.html, with gcc or clang (not MSVC); gcovr.cfg leaves out
+# shapelib and the tests
 coverage = { cmd = "rm -rf builddir-coverage coverage && meson setup -Db_coverage=true -Ddebug=true -Doptimization=0 builddir-coverage && meson compile -C builddir-coverage && meson test -C builddir-coverage --print-errorlogs && mkdir coverage && gcovr --root . --object-directory builddir-coverage --txt --html-details coverage/index.html" }
 # the improve tests built with the thread sanitizer, which fail on a data race
 # between the threads of a sweep

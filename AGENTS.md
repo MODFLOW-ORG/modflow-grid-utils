@@ -45,9 +45,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   and run time with `pixi run check-models`, after `pixi run build`; a
   program that is not installed is skipped
 - **Report the coverage** of the library by the tests (#106): `pixi run
-  coverage`, which builds in `builddir-coverage`, runs the tests, and prints
-  each file's lines covered, with the lines by file in
-  `coverage/index.html`; `gcovr.cfg` leaves out shapelib and the tests
+  coverage`, with gcc or clang (not MSVC) and no build first, which builds
+  in `builddir-coverage`, runs the tests, and prints each file's lines
+  covered, with the lines by file in `coverage/index.html`; `gcovr.cfg`
+  leaves out shapelib and the tests
 - **Show a refactoring leaves results bit-for-bit identical** (#106): hash
   the guide's results on `main` with `pixi run result-hashes --output
   before.json`, after `pixi run build` and `pixi run -e doc build-guide`,
