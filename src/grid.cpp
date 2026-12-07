@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "error.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -34,41 +35,6 @@ constexpr double AREA_FRACTION = 1e-9;
 // largest coordinate, and the most points along the segments
 constexpr double SQUARE_FRACTION = 1e-12;
 constexpr double MAXIMUM_POINTS = 1e6;
-
-Point midpoint(const Point & a, const Point & b)
-{
-    return {0.5 * (a.x + b.x), 0.5 * (a.y + b.y)};
-}
-
-// The angle at a between b and c, in degrees.
-double angle(const Point & a, const Point & b, const Point & c)
-{
-    const double ux = b.x - a.x, uy = b.y - a.y, vx = c.x - a.x, vy = c.y - a.y;
-    return std::atan2(std::abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180.0 / std::numbers::pi;
-}
-
-Point circumcenter(const Point & a, const Point & b, const Point & c)
-{
-    // relative to a, which keeps large coordinates from losing precision
-    const double bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-    const double twice = 2.0 * (bx * cy - by * cx);
-    const double b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
-    return {a.x + (cy * b2 - by * c2) / twice, a.y + (bx * c2 - cx * b2) / twice};
-}
-
-// Twice the signed area of a polygon, positive when counterclockwise.
-double twice_area(const std::vector<Point> & polygon)
-{
-    double sum = 0.0;
-    // relative to the first corner, so large coordinates keep their digits
-    for (std::size_t i = 1; i + 1 < polygon.size(); i++)
-    {
-        const double ax = polygon[i].x - polygon[0].x, ay = polygon[i].y - polygon[0].y;
-        const double bx = polygon[i + 1].x - polygon[0].x, by = polygon[i + 1].y - polygon[0].y;
-        sum += ax * by - bx * ay;
-    }
-    return sum;
-}
 
 // An angle in degrees with enough digits to show how far it is from a limit.
 std::string degrees(double value)
@@ -92,7 +58,7 @@ std::vector<std::array<double, 3>> opposite_sums(const Mesh & mesh,
         for (int corner = 0; corner < 3; corner++)
         {
             const int b = t[(corner + 1) % 3], c = t[(corner + 2) % 3];
-            const double opposite = angle(v[t[corner]], v[b], v[c]);
+            const double opposite = angle_at(v[t[corner]], v[b], v[c]);
             const int neighbor = neighbors[triangle][corner];
             if (neighbor == NO_NEIGHBOR)
             {
@@ -102,7 +68,7 @@ std::vector<std::array<double, 3>> opposite_sums(const Mesh & mesh,
             const auto & n = mesh.triangles[neighbor];
             int across = 0;
             while (n[across] == b || n[across] == c) across++;
-            sums[triangle][corner] = opposite + angle(v[n[across]], v[b], v[c]);
+            sums[triangle][corner] = opposite + angle_at(v[n[across]], v[b], v[c]);
         }
     }
     return sums;
@@ -211,7 +177,7 @@ bool holds(const Mesh & mesh, std::size_t triangle, const Point & p)
     {
         const Point & a = mesh.vertices[t[corner]];
         const Point & b = mesh.vertices[t[(corner + 1) % 3]];
-        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) < 0.0) return false;
+        if (cross(a, b, p) < 0.0) return false;
     }
     return true;
 }
@@ -244,9 +210,9 @@ void grow_past_obtuse(const Mesh & mesh, const std::vector<std::array<int, 3>> &
             // obtuse past the right angles whose circumcenter is joined to
             // the edge's midpoint
             for (int corner = 0; corner < 3; corner++)
-                obtuse = obtuse ||
-                         2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) >
-                             180.0 + ANGLE_TOLERANCE;
+                obtuse = obtuse || 2.0 * angle_at(v[t[corner]], v[t[(corner + 1) % 3]],
+                                                  v[t[(corner + 2) % 3]]) >
+                                       180.0 + ANGLE_TOLERANCE;
             if (!obtuse) continue;
             // one marked vertex is cut off across its corner, which needs
             // no circumcenter
@@ -358,8 +324,9 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
                             neighbor == NO_NEIGHBOR ? edge_point[triangle][corner] : neighbor);
             // a right triangle's circumcenter is the midpoint of its edge
             if (hybrid && neighbor != NO_NEIGHBOR &&
-                std::abs(2.0 * angle(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) -
-                         180.0) <= ANGLE_TOLERANCE)
+                std::abs(
+                    2.0 * angle_at(v[t[corner]], v[t[(corner + 1) % 3]], v[t[(corner + 2) % 3]]) -
+                    180.0) <= ANGLE_TOLERANCE)
                 merged.join(static_cast<int>(triangle), middle_point[triangle][corner]);
         }
     }

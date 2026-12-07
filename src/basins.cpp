@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "error.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -69,15 +70,6 @@ double distance_to(const Point & point, const std::vector<Point> & line)
     return nearest;
 }
 
-// The circumcenter of a triangle.
-Point circumcenter(const Point & a, const Point & b, const Point & c)
-{
-    const double bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-    const double d = 2.0 * (bx * cy - by * cx);
-    const double b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
-    return {a.x + (cy * b2 - by * c2) / d, a.y + (bx * c2 - cx * b2) / d};
-}
-
 // The basin's points counterclockwise, without a closing repeat.
 std::vector<Point> counterclockwise(const Chain & basin, std::size_t item)
 {
@@ -89,16 +81,10 @@ std::vector<Point> counterclockwise(const Chain & basin, std::size_t item)
         throw Error(message("basin ", item, " has ", points.size(),
                             " points, but at least 3 are "
                             "needed"));
-    double area = 0.0;
-    for (std::size_t k = 0; k < points.size(); k++)
-    {
-        const Point & a = points[k];
-        const Point & b = points[(k + 1) % points.size()];
-        if (!std::isfinite(a.x) || !std::isfinite(a.y))
+    for (const Point & point : points)
+        if (!std::isfinite(point.x) || !std::isfinite(point.y))
             throw Error(message("basin ", item, " has a coordinate that is not finite"));
-        const Point & o = points[0];
-        area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
-    }
+    const double area = twice_area(points);
     if (area == 0.0) throw Error(message("basin ", item, " has no area"));
     if (area < 0.0) std::reverse(points.begin(), points.end());
     return points;

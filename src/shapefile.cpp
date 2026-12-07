@@ -19,6 +19,7 @@
 
 #include "error.hpp"
 #include "shapelib/shapefil.h"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -214,18 +215,6 @@ void check_projection(const std::string & name)
                         system.empty() ? keyword : system,
                         "), in degrees; project them to a coordinate system in feet or "
                         "meters"));
-}
-
-// Twice the signed area of a ring, positive if counterclockwise.
-double twice_area(const std::vector<Point> & ring)
-{
-    // relative to the first point, so a small ring far from the origin keeps
-    // its sign
-    double sum = 0.0;
-    for (std::size_t i = 1; i + 1 < ring.size(); i++)
-        sum += (ring[i].x - ring[0].x) * (ring[i + 1].y - ring[0].y) -
-               (ring[i + 1].x - ring[0].x) * (ring[i].y - ring[0].y);
-    return sum;
 }
 
 // The points of a part of a shape, and their elevations if it has them.

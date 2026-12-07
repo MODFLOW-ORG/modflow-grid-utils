@@ -22,6 +22,7 @@
 
 #include "error.hpp"
 #include "run_triangle.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -930,8 +931,8 @@ crossing(const std::vector<Point> & first, const std::vector<Point> & second,
               [](const Segment & a, const Segment & b) { return a.a.x < b.a.x; });
     const auto side = [](const Point & a, const Point & b, const Point & c)
     {
-        const double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        return (cross > 0.0) - (cross < 0.0);
+        const double twice = cross(a, b, c);
+        return (twice > 0.0) - (twice < 0.0);
     };
     for (std::size_t one = 0; one < segments.size(); one++)
         for (std::size_t two = one + 1;

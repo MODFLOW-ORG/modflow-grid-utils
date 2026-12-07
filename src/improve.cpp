@@ -15,6 +15,7 @@
 
 #include "error.hpp"
 #include "parallel.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -45,27 +46,6 @@ constexpr std::size_t ITEMS_PER_THREAD = 2048;
 // does not depend on the threads, so neither does the sum
 constexpr std::size_t OFFSET_CHUNK = 4096;
 
-// Twice the signed area of the triangle a, b, c.
-double cross(const Point & a, const Point & b, const Point & c)
-{
-    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-// The angle in degrees at a between b and c.
-double angle_at(const Point & a, const Point & b, const Point & c)
-{
-    const double ux = b.x - a.x, uy = b.y - a.y, vx = c.x - a.x, vy = c.y - a.y;
-    return std::atan2(std::abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180.0 / std::numbers::pi;
-}
-
-Point circumcenter_of(const Point & a, const Point & b, const Point & c)
-{
-    const double bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-    const double d = 2.0 * (bx * cy - by * cx);
-    const double b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
-    return {a.x + (cy * b2 - by * c2) / d, a.y + (bx * c2 - cx * b2) / d};
-}
-
 // The centroid and area of the Voronoi cell of a vertex inside the mesh, the
 // polygon of its triangles' circumcenters in order around it; false if the
 // polygon has no positive area.
@@ -81,7 +61,7 @@ bool voronoi_cell(const Mesh & mesh, int vertex, std::span<const int> triangles,
         const Point & b = mesh.vertices[t[1]];
         const Point & c = mesh.vertices[t[2]];
         const double mx = (a.x + b.x + c.x) / 3.0 - here.x, my = (a.y + b.y + c.y) / 3.0 - here.y;
-        corners.emplace_back(std::atan2(my, mx), circumcenter_of(a, b, c));
+        corners.emplace_back(std::atan2(my, mx), circumcenter(a, b, c));
     }
     std::sort(corners.begin(), corners.end(),
               [](const auto & one, const auto & other) { return one.first < other.first; });

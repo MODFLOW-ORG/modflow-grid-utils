@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "error.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -27,13 +28,6 @@ constexpr double DELAUNAY_MARGIN = 1e-9;
 // the distance off a seam edge, as a fraction of its length or coordinates,
 // within which a vertex is on it
 constexpr double ON_EDGE_FRACTION = 1e-14;
-
-// The angle in degrees at a between b and c.
-double angle_at(const Point & a, const Point & b, const Point & c)
-{
-    const double ux = b.x - a.x, uy = b.y - a.y, vx = c.x - a.x, vy = c.y - a.y;
-    return std::atan2(std::abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180.0 / std::numbers::pi;
-}
 
 // The root of a vertex in a union of vertices, halving the path.
 std::size_t root_of(std::vector<std::size_t> & parent, std::size_t vertex)

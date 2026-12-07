@@ -9,6 +9,7 @@
 
 #include "error.hpp"
 #include "features.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -19,18 +20,7 @@ namespace
 // The area of a cell.
 double cell_area(const Grid & grid, std::size_t cell)
 {
-    const auto & corners = grid.cells[cell];
-    // relative to the first corner, so the area of a small cell far from the
-    // origin keeps its precision
-    const Point & origin = grid.vertices[corners[0]];
-    double sum = 0.0;
-    for (std::size_t i = 1; i + 1 < corners.size(); i++)
-    {
-        const Point & a = grid.vertices[corners[i]];
-        const Point & b = grid.vertices[corners[i + 1]];
-        sum += (a.x - origin.x) * (b.y - origin.y) - (b.x - origin.x) * (a.y - origin.y);
-    }
-    return 0.5 * std::abs(sum);
+    return 0.5 * std::abs(twice_area(grid.vertices, grid.cells[cell]));
 }
 
 void check_finite(const std::vector<double> & values, const char * name)
