@@ -30,6 +30,7 @@ from ._library import (
     MESH_POINTER,
     NO_BOUNDARY_POINTS,
     OK,
+    SUBMODELS_POINTER,
     TriangleUtilsWarning,
     load,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "Connections",
     "Disu",
     "Error",
+    "Exchange",
     "Feature",
     "Geometry",
     "GhostNodes",
@@ -52,6 +54,7 @@ __all__ = [
     "LayerGrids",
     "Layers",
     "Mesh",
+    "Submodels",
     "TriangleUtilsWarning",
     "barrier_pairs",
     "basin_geometries",
@@ -1680,6 +1683,59 @@ class GhostNodes:
 
 
 @dataclass(eq=False)
+class Exchange:
+    """The GWF-GWF exchange between two submodels, first < second: a
+    connection for each face an active cell of one shares with an active
+    cell of the other in the same layer; indices are zero based."""
+
+    first: int
+    second: int
+    # each connection's layer, and its cell and DISU node in each submodel
+    layers: np.ndarray
+    cells1: np.ndarray
+    cells2: np.ndarray
+    nodes1: np.ndarray
+    nodes2: np.ndarray
+    # CL1 and CL2, the distance from each cell's center to the face, HWVA,
+    # the face's width, and ANGLDEGX, the direction of its normal out of the
+    # first submodel's cell
+    cl1: np.ndarray
+    cl2: np.ndarray
+    hwva: np.ndarray
+    angldegx: np.ndarray
+
+    def exchangedata(self, discretization="disv", one_based=False):
+        """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
+        ["ANGLDEGX"]: for each connection, the cellid of its cell in each
+        submodel, (layer, cell) for "disv" or (node,) for "disu", IHC (1,
+        horizontal), CL1, CL2, HWVA, and ANGLDEGX."""
+        first = _cellids(
+            self.layers, self.cells1, self.nodes1, discretization, one_based
+        )
+        second = _cellids(
+            self.layers, self.cells2, self.nodes2, discretization, one_based
+        )
+        return [
+            (a, b, 1, float(c1), float(c2), float(w), float(angle))
+            for a, b, c1, c2, w, angle in zip(
+                first, second, self.cl1, self.cl2, self.hwva, self.angldegx, strict=True
+            )
+        ]
+
+
+@dataclass(eq=False)
+class Submodels:
+    """Layers of a grid split into the submodels of a MODFLOW 6 simulation,
+    each with its own grid, and the exchanges between them."""
+
+    # each submodel's layers, and the whole grid's cell of each of its cells
+    models: list
+    cells: list
+    # one for each pair of submodels with a connection between them
+    exchanges: list
+
+
+@dataclass(eq=False)
 class Layers:
     """Layers of a grid, each with the grid's cells, with their DISV and DISU
     data; indices are zero based."""
@@ -1719,6 +1775,113 @@ class Layers:
         return layer_grid(
             self.grid, top, botm, self.given_idomain, self.minimum_thickness
         )
+
+    def split(self, models):
+        """The layers split into the submodels of a MODFLOW 6 simulation,
+        given the submodel of each cell of the grid, numbered from 0; a cell
+        is in its submodel in every layer. Each submodel's layers have their
+        own grid, and each pair of submodels with a connection between them
+        has an Exchange for FloPy's ModflowGwfgwf. Raises Error if a
+        submodel number is negative or a submodel has no cells."""
+        values, value_pointer = _ints(_integers(np.ravel(models), "models"))
+        api = _api()
+        handle = self._handle()
+        try:
+            result = SUBMODELS_POINTER()
+            _check(
+                api.triangle_utils_layers_split(
+                    handle, values.size, value_pointer, ctypes.byref(result)
+                )
+            )
+        finally:
+            api.triangle_utils_layers_free(handle)
+        try:
+            model_count = ctypes.c_int()
+            exchange_count = ctypes.c_int()
+            _check(
+                api.triangle_utils_submodels_count(
+                    result, ctypes.byref(model_count), ctypes.byref(exchange_count)
+                )
+            )
+            submodels = Submodels([], [], [])
+            for model in range(model_count.value):
+                count = ctypes.c_int()
+                _check(
+                    api.triangle_utils_submodels_cells(
+                        result, model, ctypes.byref(count), None
+                    )
+                )
+                cells, cell_pointer = _ints(np.zeros(count.value))
+                _check(
+                    api.triangle_utils_submodels_cells(
+                        result, model, ctypes.byref(count), cell_pointer
+                    )
+                )
+                grid = GRID_POINTER()
+                _check(
+                    api.triangle_utils_submodels_grid(result, model, ctypes.byref(grid))
+                )
+                try:
+                    sub_grid = _grid_from_handle(grid)
+                finally:
+                    api.triangle_utils_grid_free(grid)
+                submodels.cells.append(cells)
+                submodels.models.append(
+                    layer_grid(
+                        sub_grid,
+                        self.top[cells],
+                        self.botm[:, cells],
+                        self.given_idomain[:, cells],
+                        self.minimum_thickness,
+                    )
+                )
+            for exchange in range(exchange_count.value):
+                first = ctypes.c_int()
+                second = ctypes.c_int()
+                count = ctypes.c_int()
+                _check(
+                    api.triangle_utils_submodels_exchange_count(
+                        result,
+                        exchange,
+                        ctypes.byref(first),
+                        ctypes.byref(second),
+                        ctypes.byref(count),
+                    )
+                )
+                n = count.value
+                ints = [_ints(np.zeros(n)) for _ in range(4)]
+                doubles = [_doubles(np.zeros(n)) for _ in range(4)]
+                _check(
+                    api.triangle_utils_submodels_exchange(
+                        result,
+                        exchange,
+                        n,
+                        *(pointer for _, pointer in ints),
+                        *(pointer for _, pointer in doubles),
+                    )
+                )
+                cells1, cells2, nodes1, nodes2 = (array for array, _ in ints)
+                cl1, cl2, hwva, angldegx = (array for array, _ in doubles)
+                count1 = len(submodels.cells[first.value])
+                count2 = len(submodels.cells[second.value])
+                submodels.exchanges.append(
+                    Exchange(
+                        first.value,
+                        second.value,
+                        (cells1 // count1).astype(np.intc),
+                        (cells1 % count1).astype(np.intc),
+                        (cells2 % count2).astype(np.intc),
+                        nodes1,
+                        nodes2,
+                        cl1,
+                        cl2,
+                        hwva,
+                        angldegx,
+                    )
+                )
+            return submodels
+        finally:
+            api.triangle_utils_submodels_free(result)
 
     def cells_at_points(self, points):
         """The cells in the layers of (x, y, z) points, such as well screens'

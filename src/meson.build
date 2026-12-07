@@ -55,6 +55,7 @@ core_lib = static_library(
   'run_triangle.cpp',
   'shapefile.cpp',
   'structured.cpp',
+  'submodels.cpp',
   dependencies: [triangle_dep, dependency('threads')],
   link_with: shapelib_lib,
 )

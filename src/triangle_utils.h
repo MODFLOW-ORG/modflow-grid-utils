@@ -63,6 +63,7 @@ typedef struct TriangleUtilsLayers TriangleUtilsLayers;
 /* Layers with their own grids, triangles split to nest or Voronoi grids;
    free with triangle_utils_layer_grids_free(). */
 typedef struct TriangleUtilsLayerGrids TriangleUtilsLayerGrids;
+typedef struct TriangleUtilsSubmodels TriangleUtilsSubmodels;
 
 /* Features read from a GIS file, one for each part of each shape; free them
    with triangle_utils_features_free(). */
@@ -905,6 +906,49 @@ int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
    for each ghost node, ordered by layer. */
 int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
                                       int * cells, double * weights);
+
+/* The layers split into the submodels of a MODFLOW 6 simulation, given the
+   submodel of each cell of the grid, numbered from 0; a cell is in its
+   submodel in every layer. An error if a submodel number is negative or a
+   submodel has no cells. *submodels is NULL after a failure. */
+int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_count,
+                                const int * models, TriangleUtilsSubmodels ** submodels);
+
+/* Free submodels; NULL is ignored. */
+void triangle_utils_submodels_free(TriangleUtilsSubmodels * submodels);
+
+/* The number of submodels, and of exchanges, one for each pair of
+   submodels with a connection between them. */
+int triangle_utils_submodels_count(const TriangleUtilsSubmodels * submodels, int * model_count,
+                                   int * exchange_count);
+
+/* A submodel's layers, with its own grid, numbered from 0; free them with
+   triangle_utils_layers_free(). *layers is NULL after a failure. */
+int triangle_utils_submodels_layers(const TriangleUtilsSubmodels * submodels, int model,
+                                    TriangleUtilsLayers ** layers);
+
+/* A submodel's grid, its cells numbered from 0; free it with
+   triangle_utils_grid_free(). *grid is NULL after a failure. */
+int triangle_utils_submodels_grid(const TriangleUtilsSubmodels * submodels, int model,
+                                  TriangleUtilsGrid ** grid);
+
+/* The number of a submodel's cells, and the grid's cell of each. cells may
+   be NULL to get the count first. */
+int triangle_utils_submodels_cells(const TriangleUtilsSubmodels * submodels, int model,
+                                   int * cell_count, int * cells);
+
+/* An exchange's two submodels, first < second, and its number of
+   connections. */
+int triangle_utils_submodels_exchange_count(const TriangleUtilsSubmodels * submodels, int exchange,
+                                            int * first, int * second, int * count);
+
+/* An exchange's connections: each one's cell in each submodel's layers
+   (layer * cell_count + cell) and DISU node, CL1 and CL2, HWVA, and
+   ANGLDEGX out of the first submodel's cell, for GWF-GWF EXCHANGEDATA. */
+int triangle_utils_submodels_exchange(const TriangleUtilsSubmodels * submodels, int exchange,
+                                      int count, int * cells1, int * cells2, int * nodes1,
+                                      int * nodes2, double * distances1, double * distances2,
+                                      double * widths, double * angles);
 
 /* A grid's cells with each triangle split levels[cell] times, into four
    at its edges' midpoints each time, so every part lies inside one cell of

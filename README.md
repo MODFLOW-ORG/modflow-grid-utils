@@ -280,6 +280,16 @@ center normal to the face, with two contributing cells and their weights,
 so the flow of a linear head is exact. A Voronoi grid needs none. In
 Python, the layers' `ghost_nodes()` gives them, and its `gncdata()` gives
 the rows of FloPy's GNC package.
+`triangle_utils_layers_split()` splits layers into the submodels of a
+MODFLOW 6 simulation, given the submodel of each cell, a cell being in its
+submodel in every layer: each submodel's layers, from
+`triangle_utils_submodels_layers()`, have their own grid, connections, and
+DISU data, and `triangle_utils_submodels_exchange()` gives the GWF-GWF
+exchange of each pair of submodels with a connection, with CL1, CL2, HWVA,
+and ANGLDEGX from the whole grid, so the submodels give the whole model's
+heads. In Python, the layers' `split()` gives each submodel's layers and
+cells, and each exchange's `exchangedata()` gives the rows of FloPy's
+GWF-GWF package. Ghost nodes across exchanges are not given yet.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them
