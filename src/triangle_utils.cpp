@@ -3,6 +3,7 @@
 #include "triangle_utils.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -171,6 +172,33 @@ void check_count(int count, const char * name)
     }
 }
 
+// Copy points out as x and y in turn.
+void put_points(const std::vector<triangle_utils::Point> & points, double * xy)
+{
+    for (std::size_t point = 0; point < points.size(); point++)
+    {
+        xy[2 * point] = points[point].x;
+        xy[2 * point + 1] = points[point].y;
+    }
+}
+
+// Copy tuples of N integers out, one after another.
+template <std::size_t N>
+void put_tuples(const std::vector<std::array<int, N>> & tuples, int * values)
+{
+    for (std::size_t tuple = 0; tuple < tuples.size(); tuple++)
+        for (std::size_t i = 0; i < N; i++) values[N * tuple + i] = tuples[tuple][i];
+}
+
+// Copy count tuples of N integers in, one after another.
+template <std::size_t N> std::vector<std::array<int, N>> take_tuples(int count, const int * values)
+{
+    std::vector<std::array<int, N>> tuples(static_cast<std::size_t>(count));
+    for (std::size_t tuple = 0; tuple < tuples.size(); tuple++)
+        for (std::size_t i = 0; i < N; i++) tuples[tuple][i] = values[N * tuple + i];
+    return tuples;
+}
+
 } // namespace
 
 // C linkage comes from the declarations in triangle_utils.h
@@ -289,15 +317,7 @@ int triangle_utils_mesh_create(int vertex_count, const double * vertex_xy, int t
                         "vertex ", vertex, " has a coordinate that is not finite"));
                 }
             }
-            auto & triangles = created->mesh.triangles;
-            triangles.resize(static_cast<std::size_t>(triangle_count));
-            for (std::size_t triangle = 0; triangle < triangles.size(); triangle++)
-            {
-                for (std::size_t corner = 0; corner < 3; corner++)
-                {
-                    triangles[triangle][corner] = triangle_corners[3 * triangle + corner];
-                }
-            }
+            created->mesh.triangles = take_tuples<3>(triangle_count, triangle_corners);
             triangle_utils::check_sizes(created->mesh);
             triangle_utils::check_triangles(created->mesh);
             *mesh = created.release();
@@ -320,14 +340,7 @@ int triangle_utils_mesh_set_neighbors(TriangleUtilsMesh * mesh, int triangle_cou
             }
             if (triangle_count > 0) check_pointer(neighbors, "neighbor");
             triangle_utils::Mesh checked = mesh->mesh;
-            checked.neighbors.resize(static_cast<std::size_t>(triangle_count));
-            for (std::size_t triangle = 0; triangle < checked.neighbors.size(); triangle++)
-            {
-                for (std::size_t corner = 0; corner < 3; corner++)
-                {
-                    checked.neighbors[triangle][corner] = neighbors[3 * triangle + corner];
-                }
-            }
+            checked.neighbors = take_tuples<3>(triangle_count, neighbors);
             triangle_utils::check_neighbors(checked);
             mesh->mesh.neighbors = std::move(checked.neighbors);
         });
@@ -391,6 +404,16 @@ std::vector<triangle_utils::Point> copy_points(int point_count, const double * p
     return points;
 }
 
+// Copy values out, after checking the caller's count of them and pointer.
+template <typename T>
+void put_values(const std::vector<T> & values, int count, T * out, const char * count_name,
+                const char * pointer_name, const char * owner)
+{
+    check_matches(count, values.size(), count_name, owner);
+    if (count > 0) check_pointer(out, pointer_name);
+    std::copy(values.begin(), values.end(), out);
+}
+
 } // namespace
 
 int triangle_utils_mesh_vertices(const TriangleUtilsMesh * mesh, int vertex_count,
@@ -402,11 +425,7 @@ int triangle_utils_mesh_vertices(const TriangleUtilsMesh * mesh, int vertex_coun
             check_pointer(mesh, "mesh");
             check_matches(vertex_count, mesh->mesh.vertices.size(), "vertex");
             if (vertex_count > 0) check_pointer(vertex_xy, "vertex coordinate");
-            for (std::size_t vertex = 0; vertex < mesh->mesh.vertices.size(); vertex++)
-            {
-                vertex_xy[2 * vertex] = mesh->mesh.vertices[vertex].x;
-                vertex_xy[2 * vertex + 1] = mesh->mesh.vertices[vertex].y;
-            }
+            put_points(mesh->mesh.vertices, vertex_xy);
         });
 }
 
@@ -419,14 +438,7 @@ int triangle_utils_mesh_triangles(const TriangleUtilsMesh * mesh, int triangle_c
             check_pointer(mesh, "mesh");
             check_matches(triangle_count, mesh->mesh.triangles.size(), "triangle");
             if (triangle_count > 0) check_pointer(triangle_corners, "triangle corner");
-            for (std::size_t triangle = 0; triangle < mesh->mesh.triangles.size(); triangle++)
-            {
-                for (std::size_t corner = 0; corner < 3; corner++)
-                {
-                    triangle_corners[3 * triangle + corner] =
-                        mesh->mesh.triangles[triangle][corner];
-                }
-            }
+            put_tuples(mesh->mesh.triangles, triangle_corners);
         });
 }
 
@@ -449,10 +461,8 @@ int triangle_utils_mesh_triangle_attributes(const TriangleUtilsMesh * mesh, int 
         [&]
         {
             check_pointer(mesh, "mesh");
-            check_matches(value_count, mesh->mesh.triangle_attributes.size(), "attribute value");
-            if (value_count > 0) check_pointer(attributes, "attribute");
-            std::copy(mesh->mesh.triangle_attributes.begin(), mesh->mesh.triangle_attributes.end(),
-                      attributes);
+            put_values(mesh->mesh.triangle_attributes, value_count, attributes, "attribute value",
+                       "attribute", "mesh");
         });
 }
 
@@ -467,13 +477,7 @@ int triangle_utils_mesh_neighbors(const TriangleUtilsMesh * mesh, int triangle_c
             if (mesh->mesh.neighbors.size() != mesh->mesh.triangles.size())
                 throw triangle_utils::Error("the mesh has no neighbors");
             if (triangle_count > 0) check_pointer(neighbors, "neighbor");
-            for (std::size_t triangle = 0; triangle < mesh->mesh.neighbors.size(); triangle++)
-            {
-                for (std::size_t corner = 0; corner < 3; corner++)
-                {
-                    neighbors[3 * triangle + corner] = mesh->mesh.neighbors[triangle][corner];
-                }
-            }
+            put_tuples(mesh->mesh.neighbors, neighbors);
         });
 }
 
@@ -1084,9 +1088,7 @@ int triangle_utils_mesh_set_given_segments(TriangleUtilsMesh * mesh, int segment
             check_count(segment_count, "given segment");
             if (segment_count > 0) check_pointer(ends, "given segment end");
             triangle_utils::Mesh checked = mesh->mesh;
-            checked.given_segments.clear();
-            for (int segment = 0; segment < segment_count; segment++)
-                checked.given_segments.push_back({ends[2 * segment], ends[2 * segment + 1]});
+            checked.given_segments = take_tuples<2>(segment_count, ends);
             triangle_utils::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
@@ -1112,11 +1114,7 @@ int triangle_utils_mesh_given_segments(const TriangleUtilsMesh * mesh, int segme
             check_pointer(mesh, "mesh");
             check_matches(segment_count, mesh->mesh.given_segments.size(), "given segment");
             if (segment_count > 0) check_pointer(ends, "given segment end");
-            for (std::size_t segment = 0; segment < mesh->mesh.given_segments.size(); segment++)
-            {
-                ends[2 * segment] = mesh->mesh.given_segments[segment][0];
-                ends[2 * segment + 1] = mesh->mesh.given_segments[segment][1];
-            }
+            put_tuples(mesh->mesh.given_segments, ends);
         });
 }
 
@@ -1359,11 +1357,7 @@ int triangle_utils_grid_vertices(const TriangleUtilsGrid * grid, int vertex_coun
             check_pointer(grid, "grid");
             check_matches(vertex_count, grid->grid.vertices.size(), "vertex", "grid");
             if (vertex_count > 0) check_pointer(vertex_xy, "vertex coordinate");
-            for (std::size_t vertex = 0; vertex < grid->grid.vertices.size(); vertex++)
-            {
-                vertex_xy[2 * vertex] = grid->grid.vertices[vertex].x;
-                vertex_xy[2 * vertex + 1] = grid->grid.vertices[vertex].y;
-            }
+            put_points(grid->grid.vertices, vertex_xy);
         });
 }
 
@@ -1396,11 +1390,7 @@ int triangle_utils_grid_centers(const TriangleUtilsGrid * grid, int cell_count, 
             check_pointer(grid, "grid");
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (cell_count > 0) check_pointer(center_xy, "center coordinate");
-            for (std::size_t cell = 0; cell < grid->grid.centers.size(); cell++)
-            {
-                center_xy[2 * cell] = grid->grid.centers[cell].x;
-                center_xy[2 * cell + 1] = grid->grid.centers[cell].y;
-            }
+            put_points(grid->grid.centers, center_xy);
         });
 }
 
@@ -1451,9 +1441,8 @@ int triangle_utils_grid_attributes(const TriangleUtilsGrid * grid, int value_cou
         [&]
         {
             check_pointer(grid, "grid");
-            check_matches(value_count, grid->grid.attributes.size(), "attribute value", "grid");
-            if (value_count > 0) check_pointer(attributes, "attribute");
-            std::copy(grid->grid.attributes.begin(), grid->grid.attributes.end(), attributes);
+            put_values(grid->grid.attributes, value_count, attributes, "attribute value",
+                       "attribute", "grid");
         });
 }
 
@@ -2070,6 +2059,86 @@ const triangle_utils::GhostNodes & layers_ghost_nodes(const TriangleUtilsLayers 
 
 } // namespace
 
+namespace
+{
+
+// Copy a DISU grid's nodes out.
+void put_disu_nodes(const triangle_utils::Disu & d, int node_count, int * cells, double * top,
+                    double * bottom, double * area)
+{
+    check_matches(node_count, d.cells.size(), "node", "layers");
+    if (node_count > 0)
+    {
+        check_pointer(cells, "cell");
+        check_pointer(top, "top");
+        check_pointer(bottom, "bottom");
+        check_pointer(area, "area");
+    }
+    std::copy(d.cells.begin(), d.cells.end(), cells);
+    std::copy(d.top.begin(), d.top.end(), top);
+    std::copy(d.bottom.begin(), d.bottom.end(), bottom);
+    std::copy(d.area.begin(), d.area.end(), area);
+}
+
+// Copy a DISU grid's connections out.
+void put_disu_connections(const triangle_utils::Disu & d, int node_count, int * offsets,
+                          int connection_count, int * nodes, int * directions, double * distances,
+                          double * widths, double * angles)
+{
+    check_matches(node_count, d.cells.size(), "node", "layers");
+    check_matches(connection_count, d.nodes.size(), "connection", "layers");
+    check_pointer(offsets, "offset");
+    if (connection_count > 0)
+    {
+        check_pointer(nodes, "node");
+        check_pointer(directions, "direction");
+        check_pointer(distances, "distance");
+        check_pointer(widths, "width");
+        check_pointer(angles, "angle");
+    }
+    std::copy(d.offsets.begin(), d.offsets.end(), offsets);
+    std::copy(d.nodes.begin(), d.nodes.end(), nodes);
+    std::copy(d.directions.begin(), d.directions.end(), directions);
+    std::copy(d.distances.begin(), d.distances.end(), distances);
+    std::copy(d.widths.begin(), d.widths.end(), widths);
+    std::copy(d.angles.begin(), d.angles.end(), angles);
+}
+
+// Copy the count of ghost nodes, and of those left out, out.
+void put_ghost_node_count(const triangle_utils::GhostNodes & g, int * ghost_node_count,
+                          int * left_out)
+{
+    if (g.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw triangle_utils::Error(
+            triangle_utils::message(g.nodes.size(), " ghost nodes are too many"));
+    *ghost_node_count = static_cast<int>(g.nodes.size());
+    *left_out = g.left_out;
+}
+
+// Copy the ghost nodes out.
+void put_ghost_nodes(const triangle_utils::GhostNodes & g, int ghost_node_count, int * cells,
+                     double * weights)
+{
+    check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
+    if (ghost_node_count > 0)
+    {
+        check_pointer(cells, "cell");
+        check_pointer(weights, "weight");
+    }
+    for (std::size_t i = 0; i < g.nodes.size(); i++)
+    {
+        const auto & node = g.nodes[i];
+        cells[4 * i] = node.cell;
+        cells[4 * i + 1] = node.other;
+        cells[4 * i + 2] = node.contributors[0];
+        cells[4 * i + 3] = node.contributors[1];
+        weights[2 * i] = node.weights[0];
+        weights[2 * i + 1] = node.weights[1];
+    }
+}
+
+} // namespace
+
 void triangle_utils_layers_free(TriangleUtilsLayers * layers)
 {
     delete layers;
@@ -2106,10 +2175,8 @@ int triangle_utils_layers_idomain(const TriangleUtilsLayers * layers, int value_
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & values = layers->layers.idomain;
-            check_matches(value_count, values.size(), "idomain value", "layers");
-            if (value_count > 0) check_pointer(idomain, "idomain");
-            std::copy(values.begin(), values.end(), idomain);
+            put_values(layers->layers.idomain, value_count, idomain, "idomain value", "idomain",
+                       "layers");
         });
 }
 
@@ -2120,10 +2187,8 @@ int triangle_utils_layers_bottoms(const TriangleUtilsLayers * layers, int value_
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & values = layers->layers.bottoms;
-            check_matches(value_count, values.size(), "bottom value", "layers");
-            if (value_count > 0) check_pointer(bottoms, "bottom");
-            std::copy(values.begin(), values.end(), bottoms);
+            put_values(layers->layers.bottoms, value_count, bottoms, "bottom value", "bottom",
+                       "layers");
         });
 }
 
@@ -2150,19 +2215,7 @@ int triangle_utils_layers_disu_nodes(const TriangleUtilsLayers * layers, int nod
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & d = layers_disu(layers);
-            check_matches(node_count, d.cells.size(), "node", "layers");
-            if (node_count > 0)
-            {
-                check_pointer(cells, "cell");
-                check_pointer(top, "top");
-                check_pointer(bottom, "bottom");
-                check_pointer(area, "area");
-            }
-            std::copy(d.cells.begin(), d.cells.end(), cells);
-            std::copy(d.top.begin(), d.top.end(), top);
-            std::copy(d.bottom.begin(), d.bottom.end(), bottom);
-            std::copy(d.area.begin(), d.area.end(), area);
+            put_disu_nodes(layers_disu(layers), node_count, cells, top, bottom, area);
         });
 }
 
@@ -2238,24 +2291,8 @@ int triangle_utils_layers_disu_connections(const TriangleUtilsLayers * layers, i
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & d = layers_disu(layers);
-            check_matches(node_count, d.cells.size(), "node", "layers");
-            check_matches(connection_count, d.nodes.size(), "connection", "layers");
-            check_pointer(offsets, "offset");
-            if (connection_count > 0)
-            {
-                check_pointer(nodes, "node");
-                check_pointer(directions, "direction");
-                check_pointer(distances, "distance");
-                check_pointer(widths, "width");
-                check_pointer(angles, "angle");
-            }
-            std::copy(d.offsets.begin(), d.offsets.end(), offsets);
-            std::copy(d.nodes.begin(), d.nodes.end(), nodes);
-            std::copy(d.directions.begin(), d.directions.end(), directions);
-            std::copy(d.distances.begin(), d.distances.end(), distances);
-            std::copy(d.widths.begin(), d.widths.end(), widths);
-            std::copy(d.angles.begin(), d.angles.end(), angles);
+            put_disu_connections(layers_disu(layers), node_count, offsets, connection_count, nodes,
+                                 directions, distances, widths, angles);
         });
 }
 
@@ -2268,12 +2305,7 @@ int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
             check_pointer(layers, "layers");
             check_pointer(ghost_node_count, "ghost node count");
             check_pointer(left_out, "left-out count");
-            const auto & g = layers_ghost_nodes(layers);
-            if (g.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-                throw triangle_utils::Error(
-                    triangle_utils::message(g.nodes.size(), " ghost nodes are too many"));
-            *ghost_node_count = static_cast<int>(g.nodes.size());
-            *left_out = g.left_out;
+            put_ghost_node_count(layers_ghost_nodes(layers), ghost_node_count, left_out);
         });
 }
 
@@ -2284,23 +2316,7 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & g = layers_ghost_nodes(layers);
-            check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
-            if (ghost_node_count > 0)
-            {
-                check_pointer(cells, "cell");
-                check_pointer(weights, "weight");
-            }
-            for (std::size_t i = 0; i < g.nodes.size(); i++)
-            {
-                const auto & node = g.nodes[i];
-                cells[4 * i] = node.cell;
-                cells[4 * i + 1] = node.other;
-                cells[4 * i + 2] = node.contributors[0];
-                cells[4 * i + 3] = node.contributors[1];
-                weights[2 * i] = node.weights[0];
-                weights[2 * i + 1] = node.weights[1];
-            }
+            put_ghost_nodes(layers_ghost_nodes(layers), ghost_node_count, cells, weights);
         });
 }
 
@@ -2629,10 +2645,7 @@ int triangle_utils_layer_grids_idomain(const TriangleUtilsLayerGrids * layers, i
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & values = layers->layers.idomain;
-            check_matches(value_count, values.size(), "value", "layers");
-            if (value_count > 0) check_pointer(idomain, "idomain");
-            std::copy(values.begin(), values.end(), idomain);
+            put_values(layers->layers.idomain, value_count, idomain, "value", "idomain", "layers");
         });
 }
 
@@ -2643,10 +2656,7 @@ int triangle_utils_layer_grids_bottoms(const TriangleUtilsLayerGrids * layers, i
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & values = layers->layers.bottom;
-            check_matches(value_count, values.size(), "value", "layers");
-            if (value_count > 0) check_pointer(bottoms, "bottom");
-            std::copy(values.begin(), values.end(), bottoms);
+            put_values(layers->layers.bottom, value_count, bottoms, "value", "bottom", "layers");
         });
 }
 
@@ -2657,10 +2667,7 @@ int triangle_utils_layer_grids_top(const TriangleUtilsLayerGrids * layers, int v
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & values = layers->layers.top;
-            check_matches(value_count, values.size(), "value", "layers");
-            if (value_count > 0) check_pointer(top, "top");
-            std::copy(values.begin(), values.end(), top);
+            put_values(layers->layers.top, value_count, top, "value", "top", "layers");
         });
 }
 
@@ -2686,19 +2693,7 @@ int triangle_utils_layer_grids_disu_nodes(const TriangleUtilsLayerGrids * layers
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & d = layer_grids_disu(layers);
-            check_matches(node_count, d.cells.size(), "node", "layers");
-            if (node_count > 0)
-            {
-                check_pointer(cells, "cell");
-                check_pointer(top, "top");
-                check_pointer(bottom, "bottom");
-                check_pointer(area, "area");
-            }
-            std::copy(d.cells.begin(), d.cells.end(), cells);
-            std::copy(d.top.begin(), d.top.end(), top);
-            std::copy(d.bottom.begin(), d.bottom.end(), bottom);
-            std::copy(d.area.begin(), d.area.end(), area);
+            put_disu_nodes(layer_grids_disu(layers), node_count, cells, top, bottom, area);
         });
 }
 
@@ -2711,24 +2706,8 @@ int triangle_utils_layer_grids_disu_connections(const TriangleUtilsLayerGrids * 
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & d = layer_grids_disu(layers);
-            check_matches(node_count, d.cells.size(), "node", "layers");
-            check_matches(connection_count, d.nodes.size(), "connection", "layers");
-            check_pointer(offsets, "offset");
-            if (connection_count > 0)
-            {
-                check_pointer(nodes, "node");
-                check_pointer(directions, "direction");
-                check_pointer(distances, "distance");
-                check_pointer(widths, "width");
-                check_pointer(angles, "angle");
-            }
-            std::copy(d.offsets.begin(), d.offsets.end(), offsets);
-            std::copy(d.nodes.begin(), d.nodes.end(), nodes);
-            std::copy(d.directions.begin(), d.directions.end(), directions);
-            std::copy(d.distances.begin(), d.distances.end(), distances);
-            std::copy(d.widths.begin(), d.widths.end(), widths);
-            std::copy(d.angles.begin(), d.angles.end(), angles);
+            put_disu_connections(layer_grids_disu(layers), node_count, offsets, connection_count,
+                                 nodes, directions, distances, widths, angles);
         });
 }
 
@@ -2741,12 +2720,7 @@ int triangle_utils_layer_grids_ghost_node_count(const TriangleUtilsLayerGrids * 
             check_pointer(layers, "layers");
             check_pointer(ghost_node_count, "ghost node count");
             check_pointer(left_out, "left-out count");
-            const auto & g = layer_grids_ghost_nodes(layers);
-            if (g.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-                throw triangle_utils::Error(
-                    triangle_utils::message(g.nodes.size(), " ghost nodes are too many"));
-            *ghost_node_count = static_cast<int>(g.nodes.size());
-            *left_out = g.left_out;
+            put_ghost_node_count(layer_grids_ghost_nodes(layers), ghost_node_count, left_out);
         });
 }
 
@@ -2757,22 +2731,6 @@ int triangle_utils_layer_grids_ghost_nodes(const TriangleUtilsLayerGrids * layer
         [&]
         {
             check_pointer(layers, "layers");
-            const auto & g = layer_grids_ghost_nodes(layers);
-            check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
-            if (ghost_node_count > 0)
-            {
-                check_pointer(cells, "cell");
-                check_pointer(weights, "weight");
-            }
-            for (std::size_t i = 0; i < g.nodes.size(); i++)
-            {
-                const auto & node = g.nodes[i];
-                cells[4 * i] = node.cell;
-                cells[4 * i + 1] = node.other;
-                cells[4 * i + 2] = node.contributors[0];
-                cells[4 * i + 3] = node.contributors[1];
-                weights[2 * i] = node.weights[0];
-                weights[2 * i + 1] = node.weights[1];
-            }
+            put_ghost_nodes(layer_grids_ghost_nodes(layers), ghost_node_count, cells, weights);
         });
 }
