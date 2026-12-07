@@ -3109,6 +3109,7 @@ def main():
         **{
             f"quality{name.lower()}{key}": value
             for name, report in quality.items()
+            for faces in (report.nonorthogonal_angles.size,)
             for key, value in (
                 ("mean", f"{report.nonorthogonal_angles.mean():.1f}"),
                 ("largest", f"{report.nonorthogonal_angles.max():.1f}"),
@@ -3119,12 +3120,9 @@ def main():
                 ("ratio", f"{report.area_ratios.max():.1f}"),
                 ("offset", f"{report.face_offsets.max():.2f}"),
                 ("missed", f"{report.missed_faces:,}"),
-                (
-                    "missedpercent",
-                    # the angles are listed from both cells of each face, the
-                    # missed faces once
-                    f"{200 * report.missed_faces / len(report.nonorthogonal_angles):.0f}",
-                ),
+                # the angles are listed from both cells of each face, the
+                # missed faces once
+                ("missedpercent", f"{200 * report.missed_faces / faces:.0f}"),
             )
         },
         "lloydsweeps": LLOYD_SWEEPS,
