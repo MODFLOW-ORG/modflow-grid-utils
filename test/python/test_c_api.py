@@ -35,10 +35,11 @@ Cases:
                          wrong counts, a bad center, and null pointers are
                          invalid arguments, and the grid is null.
   - test_grid_create   : a grid from arrays maps a line to its cells, warns
-                         of a line beyond it, and a
-                         line along their face to both, marked shared; bad
-                         offsets and null pointers are invalid arguments, and
-                         the result is null.
+                         of a line beyond it, maps a line along the cells'
+                         face to both, marked shared, or without the option
+                         to the left cell only, and a line of one point is
+                         an error; bad offsets and null pointers are invalid
+                         arguments, and the result is null.
   - test_barrier_pairs : a line across the face of two cells pairs them, the
                          left first; a count mismatch and null pointers are
                          invalid arguments, and a failure leaves the result
@@ -139,9 +140,10 @@ from triangle_utils._library import (
 )
 
 
-def not_null():
-    """A mesh pointer that is not null, to check that a failure resets it."""
-    return ctypes.cast(ctypes.c_void_p(1), MESH_POINTER)
+def not_null(pointer_type=MESH_POINTER):
+    """A pointer that is not null, a mesh's unless another type is given, to
+    check that a failure resets it."""
+    return ctypes.cast(ctypes.c_void_p(1), pointer_type)
 
 
 def create_mesh(library, vertex_xy, triangle_corners):
@@ -468,7 +470,7 @@ def test_grid(library):
             lambda grid: library.triangle_utils_mesh_voronoi(mesh, grid),
             lambda grid: library.triangle_utils_mesh_triangle_grid(mesh, 1, grid),
         ):
-            grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+            grid = not_null(GRID_POINTER)
             assert build(ctypes.byref(grid)) == OK
             try:
                 counts = [ctypes.c_int(-1) for _ in range(3)]
@@ -537,13 +539,13 @@ def test_grid(library):
         library.triangle_utils_grid_counts(grid, *[ctypes.byref(c) for c in counts])
         library.triangle_utils_grid_free(grid)
         assert counts[1].value == 5
-        grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+        grid = not_null(GRID_POINTER)
         status = library.triangle_utils_mesh_triangle_grid(mesh, 2, ctypes.byref(grid))
         assert status == INVALID_ARGUMENT
         assert not grid
         assert b"the center is 2" in library.triangle_utils_last_error()
         assert library.triangle_utils_mesh_voronoi(mesh, None) == INVALID_ARGUMENT
-        grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+        grid = not_null(GRID_POINTER)
         status = library.triangle_utils_mesh_voronoi(None, ctypes.byref(grid))
         assert status == INVALID_ARGUMENT
         assert not grid
@@ -557,7 +559,7 @@ def test_grid_create(library):
     offsets = (ctypes.c_int * 3)(0, 4, 8)
     corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
     centers = (ctypes.c_double * 4)(0.25, 0.5, 0.75, 0.5)
-    grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+    grid = not_null(GRID_POINTER)
     status = library.triangle_utils_grid_create(
         6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
     )
@@ -565,7 +567,7 @@ def test_grid_create(library):
     try:
         # a line beyond the square warns, until the next call
         outside = (ctypes.c_double * 4)(2, 0.5, 3, 0.5)
-        result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+        result = not_null(CELL_LENGTHS_POINTER)
         status = library.triangle_utils_grid_line_cells(
             grid, 2, outside, ctypes.byref(result)
         )
@@ -585,7 +587,7 @@ def test_grid_create(library):
         )
         assert library.triangle_utils_warning_count() == 0
         line = (ctypes.c_double * 4)(0, 0.5, 1, 0.5)
-        result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+        result = not_null(CELL_LENGTHS_POINTER)
         status = library.triangle_utils_grid_line_cells(
             grid, 2, line, ctypes.byref(result)
         )
@@ -625,7 +627,7 @@ def test_grid_create(library):
             assert status == INVALID_ARGUMENT
         finally:
             library.triangle_utils_cell_lengths_free(result)
-        result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+        result = not_null(CELL_LENGTHS_POINTER)
         status = library.triangle_utils_grid_line_cells(
             grid, 1, line, ctypes.byref(result)
         )
@@ -689,7 +691,7 @@ def test_grid_create(library):
     finally:
         library.triangle_utils_grid_free(grid)
     bad = (ctypes.c_int * 3)(0, 4, 7)
-    grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+    grid = not_null(GRID_POINTER)
     status = library.triangle_utils_grid_create(
         6, xy, 2, bad, 8, corners, centers, ctypes.byref(grid)
     )
@@ -713,7 +715,7 @@ def connect(library, centers):
     )
     assert status == OK
     try:
-        result = ctypes.cast(ctypes.c_void_p(1), CONNECTIONS_POINTER)
+        result = not_null(CONNECTIONS_POINTER)
         status = library.triangle_utils_grid_connections(grid, ctypes.byref(result))
         return status, result
     finally:
@@ -777,7 +779,7 @@ def test_barrier_pairs(library):
     offsets = (ctypes.c_int * 3)(0, 4, 8)
     corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
     centers = (ctypes.c_double * 4)(0.25, 0.5, 0.75, 0.5)
-    grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+    grid = not_null(GRID_POINTER)
     assert (
         library.triangle_utils_grid_create(
             6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
@@ -787,7 +789,7 @@ def test_barrier_pairs(library):
     try:
         # up the face, so the cell at x < 0.5 is on the left
         line = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
-        result = ctypes.cast(ctypes.c_void_p(1), CELL_PAIRS_POINTER)
+        result = not_null(CELL_PAIRS_POINTER)
         status = library.triangle_utils_grid_barrier_pairs(
             grid, 2, line, ctypes.byref(result)
         )
@@ -821,7 +823,7 @@ def test_barrier_pairs(library):
             )
         finally:
             library.triangle_utils_cell_pairs_free(result)
-        result = ctypes.cast(ctypes.c_void_p(1), CELL_PAIRS_POINTER)
+        result = not_null(CELL_PAIRS_POINTER)
         status = library.triangle_utils_grid_barrier_pairs(
             grid, 1, line, ctypes.byref(result)
         )
@@ -891,7 +893,7 @@ def test_connections(library):
     assert b"the center of cell 0 is not on its side" in (
         library.triangle_utils_last_error()
     )
-    result = ctypes.cast(ctypes.c_void_p(1), CONNECTIONS_POINTER)
+    result = not_null(CONNECTIONS_POINTER)
     status = library.triangle_utils_grid_connections(None, ctypes.byref(result))
     assert status == INVALID_ARGUMENT
     assert not result
@@ -917,7 +919,7 @@ def make_layers(library, grid, bottoms, minimum_thickness=0.0, idomain=None):
     top = (ctypes.c_double * 2)(10.0, 10.0)
     bottom_values = (ctypes.c_double * 4)(*bottoms)
     domain = None if idomain is None else (ctypes.c_int * 4)(*idomain)
-    layers = ctypes.cast(ctypes.c_void_p(1), LAYERS_POINTER)
+    layers = not_null(LAYERS_POINTER)
     status = library.triangle_utils_grid_layers(
         grid, 2, 2, top, bottom_values, domain, minimum_thickness, ctypes.byref(layers)
     )
@@ -1001,7 +1003,7 @@ def test_split_layers(library):
         layer_levels = (ctypes.c_int * 4)(0, 0, 1, 0)
         top = (ctypes.c_double * 2)(10.0, 10.0)
         bottoms = (ctypes.c_double * 7)(5.0, 5.0, 0, 0, 0, 0, 0)
-        layers = ctypes.cast(ctypes.c_void_p(1), LAYER_GRIDS_POINTER)
+        layers = not_null(LAYER_GRIDS_POINTER)
         status = library.triangle_utils_grid_split_layers(
             grid,
             2,
@@ -1103,7 +1105,7 @@ def test_split_layers(library):
                 )
                 == INVALID_ARGUMENT
             )
-            grid_out = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+            grid_out = not_null(GRID_POINTER)
             status = library.triangle_utils_layer_grids_grid(
                 layers, 2, ctypes.byref(grid_out)
             )
@@ -1404,7 +1406,7 @@ def test_layers(library):
 
         top = (ctypes.c_double * 2)(10.0, 10.0)
         bottoms = (ctypes.c_double * 4)(5, 5, 0, 0)
-        layers = ctypes.cast(ctypes.c_void_p(1), LAYERS_POINTER)
+        layers = not_null(LAYERS_POINTER)
         for arguments in (
             (grid, 2, 3, top, bottoms, None, 0.0),
             (grid, 0, 2, top, bottoms, None, 0.0),
@@ -1433,7 +1435,7 @@ def test_layers(library):
         # its connections, made here, are kept for the new layers
         assert len(disu(library, layers)["cells"]) == 4
         top = (ctypes.c_double * 2)(10.0, 10.0)
-        result = ctypes.cast(ctypes.c_void_p(1), LAYERS_POINTER)
+        result = not_null(LAYERS_POINTER)
         try:
             thin = (ctypes.c_double * 4)(5, 5, 0, 4.95)
             status = library.triangle_utils_layers_with_elevations(
@@ -1471,7 +1473,7 @@ def test_layers(library):
             # a bottom that is not finite, as triangle_utils_grid_layers
             # reports it
             crossing = (ctypes.c_double * 4)(5, math.nan, 0, 0)
-            result = ctypes.cast(ctypes.c_void_p(1), LAYERS_POINTER)
+            result = not_null(LAYERS_POINTER)
             status = library.triangle_utils_layers_with_elevations(
                 layers, 2, top, 4, crossing, ctypes.byref(result)
             )
@@ -1549,7 +1551,7 @@ def test_layer_cells(library):
 
             # down through the first cell, then across into the second
             line = (ctypes.c_double * 9)(0.25, 0.5, 12, 0.25, 0.5, 4, 0.75, 0.5, 4)
-            result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+            result = not_null(CELL_LENGTHS_POINTER)
             status = library.triangle_utils_layers_line_cells(
                 layers, 3, line, ctypes.byref(result)
             )
@@ -1575,7 +1577,7 @@ def test_layer_cells(library):
                 ((layers, 1, line), ERROR),
                 ((layers, 3, None), INVALID_ARGUMENT),
             ):
-                result = ctypes.cast(ctypes.c_void_p(1), CELL_LENGTHS_POINTER)
+                result = not_null(CELL_LENGTHS_POINTER)
                 status = library.triangle_utils_layers_line_cells(
                     *arguments, ctypes.byref(result)
                 )
@@ -1615,7 +1617,7 @@ def test_hybrid_grid(library):
         middle = (ctypes.c_int * 1)(4)
         # the triangles centered on their centroids
         centroid = 0
-        grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+        grid = not_null(GRID_POINTER)
         status = library.triangle_utils_mesh_hybrid_grid(
             mesh, 1, middle, centroid, ctypes.byref(grid)
         )
@@ -1644,7 +1646,7 @@ def test_hybrid_grid(library):
             (mesh, 1, None, centroid),
             (mesh, 1, middle, 2),
         ):
-            grid = ctypes.cast(ctypes.c_void_p(1), GRID_POINTER)
+            grid = not_null(GRID_POINTER)
             status = library.triangle_utils_mesh_hybrid_grid(
                 *arguments, ctypes.byref(grid)
             )

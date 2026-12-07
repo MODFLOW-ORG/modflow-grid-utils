@@ -21,10 +21,10 @@ Cases:
                          DISV and DISU.
   - test_layer_files_run : the DISV and DISU files the disv and disu commands
                          write for those layers, lowered below the heads,
-                         from files of values, give
-                         the heads of the Python module's layers, and so does
-                         the MODFLOW-USG DISU file in mfusg and mfusgt, where
-                         installed (pixi run get-mfusg).
+                         from files of values, give the heads of the Python
+                         module's layers, and so does the MODFLOW-USG DISU
+                         file in mfusg and mfusgt, where installed (pixi run
+                         get-mfusg).
   - test_ghost_nodes_run : a triangle grid on centroids, without ghost nodes,
                          misses the linear head; with the Python module's
                          ghost nodes, or the GNC files disv and disu write
@@ -155,8 +155,30 @@ def add_disu(model, vertices, cell2d, connections):
     )
 
 
+def run_program(*arguments):
+    """Run the command-line program, failing the test if it fails."""
+    program = os.environ["TRIANGLE_UTILS_PROGRAM"]
+    return subprocess.run([program, *arguments], check=True, capture_output=True)
+
+
+def box_mesh(tmp_path, area):
+    """Write the box as box.poly, mesh it with the command line with
+    triangles of at most an area, and return the mesh's base, box.1."""
+    (tmp_path / "box.poly").write_text(
+        f"4 2 0 0\n1 0 0\n2 {LENGTH} 0\n3 {LENGTH} {WIDTH}\n4 0 {WIDTH}\n"
+        "4 0\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n0\n"
+    )
+    base = str(tmp_path / "box")
+    run_program("generate", "-a", str(area), "-q", "28", "-D", base)
+    return f"{base}.1"
+
+
+def linear_head(x):
+    return WEST_HEAD + (EAST_HEAD - WEST_HEAD) * x / LENGTH
+
+
 def check_linear(centers, heads):
-    expected = WEST_HEAD + (EAST_HEAD - WEST_HEAD) * centers[:, 0] / LENGTH
+    expected = linear_head(centers[:, 0])
     np.testing.assert_allclose(heads, expected, atol=1e-8)
 
 
@@ -172,17 +194,8 @@ def test_voronoi_grid_runs(tmp_path):
 
 
 def test_disv_file_runs(tmp_path):
-    (tmp_path / "box.poly").write_text(
-        f"4 2 0 0\n1 0 0\n2 {LENGTH} 0\n3 {LENGTH} {WIDTH}\n4 0 {WIDTH}\n"
-        "4 0\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n0\n"
-    )
-    program = os.environ["TRIANGLE_UTILS_PROGRAM"]
-    base = str(tmp_path / "box")
-    for arguments in (
-        ("generate", "-a", "0.2", "-q", "28", "-D", base),
-        ("disv", f"{base}.1"),
-    ):
-        subprocess.run([program, *arguments], check=True, capture_output=True)
+    base = box_mesh(tmp_path, 0.2)[: -len(".1")]
+    run_program("disv", f"{base}.1")
     # the grid as the file gives it, for FloPy, whose own DISV file is replaced
     # by the program's
     vertices, cell2d, block = [], [], None
@@ -359,25 +372,12 @@ def read_mesh(base):
 
 
 def test_layer_files_run(tmp_path):
-    (tmp_path / "box.poly").write_text(
-        f"4 2 0 0\n1 0 0\n2 {LENGTH} 0\n3 {LENGTH} {WIDTH}\n4 0 {WIDTH}\n"
-        "4 0\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n0\n"
-    )
-    program = os.environ["TRIANGLE_UTILS_PROGRAM"]
-    base = str(tmp_path / "box")
-    subprocess.run(
-        [program, "generate", "-a", "0.2", "-q", "28", "-D", base],
-        check=True,
-        capture_output=True,
-    )
-    base += ".1"
+    base = box_mesh(tmp_path, 0.2)
     mesh = read_mesh(base)
     grid = tu.voronoi(mesh)
     options = layer_options(tmp_path, mesh, grid)
     for command in ("disv", "disu"):
-        subprocess.run(
-            [program, command, *options, base], check=True, capture_output=True
-        )
+        run_program(command, *options, base)
     top, botm, idomain = lowered_layers(mesh, grid)
     top = tu.values_at_centers(grid, mesh, top)
     layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
@@ -390,11 +390,7 @@ def test_layer_files_run(tmp_path):
     for program_name in ("mfusg", "mfusgt"):
         if shutil.which(program_name) is None:
             continue
-        subprocess.run(
-            [program, "disu", "-f", "usg", "-o", f"{base}.usg", *options, base],
-            check=True,
-            capture_output=True,
-        )
+        run_program("disu", "-f", "usg", "-o", f"{base}.usg", *options, base)
         heads = run_usg(
             tmp_path / program_name, layers, f"{base}.usg.disu", program_name
         )
@@ -516,10 +512,6 @@ def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
     )
 
 
-def linear_head(x):
-    return WEST_HEAD + (EAST_HEAD - WEST_HEAD) * x / LENGTH
-
-
 def end_cells(grid):
     """The cells with a side on the west or east end."""
     return [
@@ -583,18 +575,7 @@ def run_usg_triangles(workspace, layers, disu_file, gnc_file, program_name):
 
 
 def test_ghost_nodes_run(tmp_path):
-    (tmp_path / "box.poly").write_text(
-        f"4 2 0 0\n1 0 0\n2 {LENGTH} 0\n3 {LENGTH} {WIDTH}\n4 0 {WIDTH}\n"
-        "4 0\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n0\n"
-    )
-    program = os.environ["TRIANGLE_UTILS_PROGRAM"]
-    base = str(tmp_path / "box")
-    subprocess.run(
-        [program, "generate", "-a", "0.05", "-q", "28", "-D", base],
-        check=True,
-        capture_output=True,
-    )
-    base += ".1"
+    base = box_mesh(tmp_path, 0.05)
     grid = tu.triangle_grid(read_mesh(base), "centroid")
     layers = tu.layer_grid(grid, 1.0, [0.0])
     expected = linear_head(grid.centers[:, 0])
@@ -607,9 +588,7 @@ def test_ghost_nodes_run(tmp_path):
     np.testing.assert_allclose(heads, expected, atol=1e-8)
     options = ["-g", "centroid", "-n", "-t", "1", "-b", "0"]
     for command in ("disv", "disu"):
-        subprocess.run(
-            [program, command, *options, base], check=True, capture_output=True
-        )
+        run_program(command, *options, base)
         disu = command == "disu"
         heads = run_triangles(
             tmp_path / command,
@@ -622,11 +601,7 @@ def test_ghost_nodes_run(tmp_path):
     for program_name in ("mfusg", "mfusgt"):
         if shutil.which(program_name) is None:
             continue
-        subprocess.run(
-            [program, "disu", "-f", "usg", "-o", f"{base}.usg", *options, base],
-            check=True,
-            capture_output=True,
-        )
+        run_program("disu", "-f", "usg", "-o", f"{base}.usg", *options, base)
         heads = run_usg_triangles(
             tmp_path / program_name,
             layers,
