@@ -517,6 +517,14 @@ int check_command(const std::vector<std::string> & arguments)
     return EXIT_OK;
 }
 
+// The text as a number, if it is a finite one; otherwise it is a name.
+bool parse_number(const std::string & text, double & value)
+{
+    char * end = nullptr;
+    value = std::strtod(text.c_str(), &end);
+    return !text.empty() && end == text.c_str() + text.size() && std::isfinite(value);
+}
+
 // A command's arguments: options as -x value, --name value, or --name=value,
 // flags, and the other arguments.
 class Options
@@ -573,9 +581,8 @@ public:
     double number()
     {
         const std::string text = value();
-        char * end = nullptr;
-        const double result = std::strtod(text.c_str(), &end);
-        if (text.empty() || end != text.c_str() + text.size() || !std::isfinite(result))
+        double result = 0.0;
+        if (!parse_number(text, result))
             throw UsageError(triangle_utils::message(m_command, ": ", m_option,
                                                      " needs a number, not \"", text, "\""));
         return result;
@@ -822,6 +829,18 @@ MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vert
 
 std::vector<double> read_numbers(const std::string & name);
 
+// Print the count of a mesh's triangles with an angle over a maximum, if one
+// is given.
+void print_angles_over(const TriangleUtilsMesh * mesh, double maximum_angle)
+{
+    if (maximum_angle > 0.0)
+    {
+        int over = 0;
+        check_status(triangle_utils_mesh_count_angles_over(mesh, maximum_angle, &over));
+        std::cout << "; " << over << " with an angle over " << maximum_angle << " degrees";
+    }
+}
+
 int refine_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
@@ -903,12 +922,7 @@ int refine_command(const std::vector<std::string> & arguments)
     const MeshHandle result(refined);
     write_mesh(result.get(), output_base, vertices.first_number, {});
     std::cout << output_base << ": " << mesh_summary(result.get());
-    if (maximum_angle > 0.0)
-    {
-        int over = 0;
-        check_status(triangle_utils_mesh_count_angles_over(result.get(), maximum_angle, &over));
-        std::cout << "; " << over << " with an angle over " << maximum_angle << " degrees";
-    }
+    print_angles_over(result.get(), maximum_angle);
     std::cout << "\n";
     return EXIT_OK;
 }
@@ -992,12 +1006,7 @@ int improve_command(const std::vector<std::string> & arguments)
         std::cout << "; centroid offsets, mean " << mean_before << " to " << mean << ", largest "
                   << largest_before << " to " << largest;
     }
-    if (maximum_angle > 0.0)
-    {
-        int over = 0;
-        check_status(triangle_utils_mesh_count_angles_over(result.get(), maximum_angle, &over));
-        std::cout << "; " << over << " with an angle over " << maximum_angle << " degrees";
-    }
+    print_angles_over(result.get(), maximum_angle);
     std::cout << "\n";
     return EXIT_OK;
 }
@@ -1209,14 +1218,6 @@ std::vector<double> read_numbers(const std::string & name)
     return numbers;
 }
 
-// The text as a number, if it is a finite one; otherwise it is a name.
-bool parse_number(const std::string & text, double & value)
-{
-    char * end = nullptr;
-    value = std::strtod(text.c_str(), &end);
-    return !text.empty() && end == text.c_str() + text.size() && std::isfinite(value);
-}
-
 // The layers as the options give them: the top, and each layer's bottom and
 // idomain, each a number or a file.
 struct LayerOptions
@@ -1351,6 +1352,74 @@ int pass_through_count(const std::vector<int> & idomain)
         std::count_if(idomain.begin(), idomain.end(), [](int value) { return value < 0; }));
 }
 
+// Write text to a file, opened only once the text is in full, so an error
+// leaves the file as it was.
+void write_text_file(const std::string & name, const std::string & text, const char * what)
+{
+    std::ofstream file = open_output(name);
+    file << text;
+    close_output(file, what);
+}
+
+// Write a DISU file in a format, mf6 or usg.
+void write_disu_file(const std::string & name, const triangle_utils::DisuFile & disu,
+                     const std::string & format)
+{
+    std::ostringstream text;
+    if (format == "mf6")
+        triangle_utils::write_disu(text, disu);
+    else
+        triangle_utils::write_usg_disu(text, disu);
+    write_text_file(name, text.str(), "the DISU file");
+}
+
+// Write a GNC file of count ghost nodes, in a format, and say so.
+void write_gnc_file(const std::string & name, const triangle_utils::GncFile & gnc,
+                    const std::string & format, int count, int left_out)
+{
+    std::ostringstream text;
+    if (format == "usg")
+        triangle_utils::write_usg_gnc(text, gnc);
+    else
+        triangle_utils::write_gnc(text, gnc);
+    write_text_file(name, text.str(), "the GNC file");
+    std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
+}
+
+// Get the DISU nodes of layers into disu with the C API's count and nodes
+// functions; return the count of connections.
+template <typename Layers, typename Count, typename Nodes>
+int get_disu_nodes(triangle_utils::DisuFile & disu, const Layers * layers, Count count, Nodes nodes)
+{
+    int node_count = 0, connection_count = 0;
+    check_status(count(layers, &node_count, &connection_count));
+    const std::size_t size = static_cast<std::size_t>(node_count);
+    disu.node_cells.resize(size);
+    disu.top.resize(size);
+    disu.bottom.resize(size);
+    disu.area.resize(size);
+    check_status(nodes(layers, node_count, disu.node_cells.data(), disu.top.data(),
+                       disu.bottom.data(), disu.area.data()));
+    return connection_count;
+}
+
+// Get the DISU connections of layers into disu, after its nodes.
+template <typename Layers, typename Connections>
+void get_disu_connections(triangle_utils::DisuFile & disu, const Layers * layers,
+                          int connection_count, Connections connections)
+{
+    const std::size_t size = static_cast<std::size_t>(connection_count);
+    disu.offsets.resize(disu.node_cells.size() + 1);
+    disu.nodes.resize(size);
+    disu.directions.resize(size);
+    disu.distances.resize(size);
+    disu.widths.resize(size);
+    disu.angles.resize(size);
+    check_status(connections(layers, static_cast<int>(disu.node_cells.size()), disu.offsets.data(),
+                             connection_count, disu.nodes.data(), disu.directions.data(),
+                             disu.distances.data(), disu.widths.data(), disu.angles.data()));
+}
+
 // Write the ghost nodes of the layers to <output>.gnc, with DISV cellids, or
 // DISU nodes for MODFLOW 6 (mf6) or MODFLOW-USG (usg), and say how many; with
 // none, write no file.
@@ -1386,16 +1455,7 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
         gnc.cellid_size = 1;
         for (const int cell : cells) gnc.cellids.push_back(nodes[cell]);
     }
-    // written in full before the file is opened, so an error leaves it as it was
-    std::ostringstream text;
-    if (format == "usg")
-        triangle_utils::write_usg_gnc(text, gnc);
-    else
-        triangle_utils::write_gnc(text, gnc);
-    std::ofstream file = open_output(name);
-    file << text.str();
-    close_output(file, "the GNC file");
-    std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
+    write_gnc_file(name, gnc, format, count, left_out);
 }
 
 // Write a grid's cells to a GeoJSON file, for a GIS, and say so.
@@ -1434,6 +1494,22 @@ void write_vtk_file(const std::string & name, const triangle_utils::GridCells & 
         offsets.data(), static_cast<int>(corners.size()), corners.data(), top.data(), bottom.data(),
         2, names, static_cast<int>(values.size()), values.data()));
     std::cout << name << ": " << nodes << " active cells as prisms, for viewing in 3D\n";
+}
+
+// Write DISU nodes as prisms to a VTK file, each node's cell numbered
+// layer * cell_count + cell in a grid of cell_count cells.
+void write_layers_vtk_file(const std::string & name, const triangle_utils::GridCells & cells,
+                           const std::vector<int> & node_cells, int cell_count,
+                           const std::vector<double> & top, const std::vector<double> & bottom)
+{
+    std::vector<int> polygon_of, layers, layer_cells;
+    for (const int cell : node_cells)
+    {
+        polygon_of.push_back(cell % cell_count);
+        layers.push_back(cell / cell_count);
+        layer_cells.push_back(cell % cell_count);
+    }
+    write_vtk_file(name, cells, polygon_of, top, bottom, layers, layer_cells);
 }
 
 int disv_command(const std::vector<std::string> & arguments)
@@ -1491,12 +1567,9 @@ int disv_command(const std::vector<std::string> & arguments)
     disv.top = std::move(built.top);
     disv.bottoms = std::move(built.bottoms);
     disv.idomain = std::move(built.idomain);
-    // written in full before the file is opened, so an error leaves it as it was
     std::ostringstream text;
     triangle_utils::write_disv(text, disv);
-    std::ofstream disv_file = open_output(output_base + ".disv");
-    disv_file << text.str();
-    close_output(disv_file, "the DISV file");
+    write_text_file(output_base + ".disv", text.str(), "the DISV file");
     write_cells(output_base, grid_options.name, data, vertices.first_number);
 
     std::cout << output_base << ".disv: " << cell_count << " cells and "
@@ -1508,23 +1581,11 @@ int disv_command(const std::vector<std::string> & arguments)
     if (geojson) write_geojson_file(output_base + ".geojson", grid.get());
     if (vtk)
     {
-        int node_count = 0, connection_count = 0;
-        check_status(
-            triangle_utils_layers_disu_count(built.layers.get(), &node_count, &connection_count));
-        const std::size_t nodes = static_cast<std::size_t>(node_count);
-        std::vector<int> node_cells(nodes);
-        std::vector<double> top(nodes), bottom(nodes), area(nodes);
-        check_status(triangle_utils_layers_disu_nodes(built.layers.get(), node_count,
-                                                      node_cells.data(), top.data(), bottom.data(),
-                                                      area.data()));
-        std::vector<int> polygon_of, layers, cells;
-        for (const int cell : node_cells)
-        {
-            polygon_of.push_back(cell % cell_count);
-            layers.push_back(cell / cell_count);
-            cells.push_back(cell % cell_count);
-        }
-        write_vtk_file(output_base + ".vtu", disv.grid, polygon_of, top, bottom, layers, cells);
+        triangle_utils::DisuFile disu;
+        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
+                       triangle_utils_layers_disu_nodes);
+        write_layers_vtk_file(output_base + ".vtu", disv.grid, disu.node_cells, cell_count,
+                              disu.top, disu.bottom);
     }
     return EXIT_OK;
 }
@@ -1722,36 +1783,14 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         }
         disu.layer_offsets.push_back(static_cast<int>(disu.grid.cells.size()));
     }
-    int node_count = 0, connection_count = 0;
-    check_status(
-        triangle_utils_layer_grids_disu_count(layers.get(), &node_count, &connection_count));
-    const std::size_t nodes = static_cast<std::size_t>(node_count);
-    const std::size_t connections = static_cast<std::size_t>(connection_count);
-    disu.node_cells.resize(nodes);
-    disu.top.resize(nodes);
-    disu.bottom.resize(nodes);
-    disu.area.resize(nodes);
-    check_status(triangle_utils_layer_grids_disu_nodes(layers.get(), node_count,
-                                                       disu.node_cells.data(), disu.top.data(),
-                                                       disu.bottom.data(), disu.area.data()));
-    disu.offsets.resize(nodes + 1);
-    disu.nodes.resize(connections);
-    disu.directions.resize(connections);
-    disu.distances.resize(connections);
-    disu.widths.resize(connections);
-    disu.angles.resize(connections);
-    check_status(triangle_utils_layer_grids_disu_connections(
-        layers.get(), node_count, disu.offsets.data(), connection_count, disu.nodes.data(),
-        disu.directions.data(), disu.distances.data(), disu.widths.data(), disu.angles.data()));
-    // written in full before the file is opened, so an error leaves it as it was
-    std::ostringstream text;
-    if (format == "mf6")
-        triangle_utils::write_disu(text, disu);
-    else
-        triangle_utils::write_usg_disu(text, disu);
-    std::ofstream disu_file = open_output(output_base + ".disu");
-    disu_file << text.str();
-    close_output(disu_file, "the DISU file");
+    const int connection_count =
+        get_disu_nodes(disu, layers.get(), triangle_utils_layer_grids_disu_count,
+                       triangle_utils_layer_grids_disu_nodes);
+    get_disu_connections(disu, layers.get(), connection_count,
+                         triangle_utils_layer_grids_disu_connections);
+    const int node_count = static_cast<int>(disu.node_cells.size());
+    const std::size_t nodes = disu.node_cells.size();
+    write_disu_file(output_base + ".disu", disu, format);
 
     // each node's layer, its cell in the layer's grid, and the grid's cell
     // that holds it, numbered from 1
@@ -1825,15 +1864,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         node_of[disu.node_cells[node]] = static_cast<int>(node);
     gnc.cellid_size = 1;
     for (const int cell : cells) gnc.cellids.push_back(node_of[cell]);
-    std::ostringstream gnc_text;
-    if (format == "usg")
-        triangle_utils::write_usg_gnc(gnc_text, gnc);
-    else
-        triangle_utils::write_gnc(gnc_text, gnc);
-    std::ofstream gnc_file = open_output(name);
-    gnc_file << gnc_text.str();
-    close_output(gnc_file, "the GNC file");
-    std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
+    write_gnc_file(name, gnc, format, count, left_out);
 }
 
 int disu_command(const std::vector<std::string> & arguments)
@@ -1940,37 +1971,15 @@ int disu_command(const std::vector<std::string> & arguments)
 
     triangle_utils::DisuFile disu;
     disu.layer_count = built.layer_count;
-    int node_count = 0, connection_count = 0;
-    check_status(
-        triangle_utils_layers_disu_count(built.layers.get(), &node_count, &connection_count));
-    const std::size_t nodes = static_cast<std::size_t>(node_count);
-    const std::size_t connections = static_cast<std::size_t>(connection_count);
-    disu.node_cells.resize(nodes);
-    disu.top.resize(nodes);
-    disu.bottom.resize(nodes);
-    disu.area.resize(nodes);
-    check_status(triangle_utils_layers_disu_nodes(built.layers.get(), node_count,
-                                                  disu.node_cells.data(), disu.top.data(),
-                                                  disu.bottom.data(), disu.area.data()));
-    disu.offsets.resize(nodes + 1);
-    disu.nodes.resize(connections);
-    disu.directions.resize(connections);
-    disu.distances.resize(connections);
-    disu.widths.resize(connections);
-    disu.angles.resize(connections);
-    check_status(triangle_utils_layers_disu_connections(
-        built.layers.get(), node_count, disu.offsets.data(), connection_count, disu.nodes.data(),
-        disu.directions.data(), disu.distances.data(), disu.widths.data(), disu.angles.data()));
+    const int connection_count =
+        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
+                       triangle_utils_layers_disu_nodes);
+    get_disu_connections(disu, built.layers.get(), connection_count,
+                         triangle_utils_layers_disu_connections);
+    const int node_count = static_cast<int>(disu.node_cells.size());
+    const std::size_t nodes = disu.node_cells.size();
     disu.grid = std::move(data.cells);
-    // written in full before the file is opened, so an error leaves it as it was
-    std::ostringstream text;
-    if (format == "mf6")
-        triangle_utils::write_disu(text, disu);
-    else
-        triangle_utils::write_usg_disu(text, disu);
-    std::ofstream disu_file = open_output(output_base + ".disu");
-    disu_file << text.str();
-    close_output(disu_file, "the DISU file");
+    write_disu_file(output_base + ".disu", disu, format);
     write_cells(output_base, grid_options.name, data, vertices.first_number);
 
     // each node's layer and cell, numbered from 1
@@ -1990,15 +1999,8 @@ int disu_command(const std::vector<std::string> & arguments)
     if (geojson) write_geojson_file(output_base + ".geojson", grid.get());
     if (vtk)
     {
-        std::vector<int> polygon_of, layers, cells;
-        for (const int cell : disu.node_cells)
-        {
-            polygon_of.push_back(cell % cell_count);
-            layers.push_back(cell / cell_count);
-            cells.push_back(cell % cell_count);
-        }
-        write_vtk_file(output_base + ".vtu", disu.grid, polygon_of, disu.top, disu.bottom, layers,
-                       cells);
+        write_layers_vtk_file(output_base + ".vtu", disu.grid, disu.node_cells, cell_count,
+                              disu.top, disu.bottom);
     }
     return EXIT_OK;
 }
