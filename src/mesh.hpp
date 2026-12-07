@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstddef>
+#include <set>
+#include <utility>
 #include <vector>
 
 #include "triangle_status.h"
@@ -102,6 +104,9 @@ std::vector<std::array<int, 3>> find_neighbors(const Mesh & mesh);
 // opposite the corner, the two run along the edge the same way, or an edge
 // is shared by more than two triangles; assumes check_triangles passes.
 void check_neighbors(const Mesh & mesh);
+
+// The ends of each segment, the lower first.
+std::set<std::pair<int, int>> segment_keys(const Mesh & mesh);
 
 } // namespace triangle_utils
 

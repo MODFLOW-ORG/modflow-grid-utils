@@ -67,21 +67,39 @@ template <typename G> void check_cells(const G & grid)
                                     ", but the grid has ", grid.vertices.size(), " vertices"));
 }
 
-// Write values as a CONSTANT if all the same, or INTERNAL, plus added.
+// Write values plus added as a CONSTANT if all the same, or as the internal
+// array header and the values, each header and line of values indented.
 template <typename T>
-void write_values(std::ostream & output, std::span<const T> values, T added = 0)
+void write_array(std::ostream & output, std::span<const T> values, T added,
+                 const char * header_indent, const char * internal, const char * value_indent)
 {
     if (!values.empty() &&
         std::all_of(values.begin(), values.end(), [&](T value) { return value == values[0]; }))
     {
-        output << "    CONSTANT " << exact<T>(values[0] + added) << "\n";
+        output << header_indent << "CONSTANT " << exact<T>(values[0] + added) << "\n";
         return;
     }
-    output << "    INTERNAL\n";
+    output << header_indent << internal << "\n";
     for (std::size_t i = 0; i < values.size(); i++)
-        output << (i % VALUES_PER_LINE == 0 ? "      " : " ") << exact<T>(values[i] + added)
+        output << (i % VALUES_PER_LINE == 0 ? value_indent : " ") << exact<T>(values[i] + added)
                << (i % VALUES_PER_LINE == VALUES_PER_LINE - 1 || i + 1 == values.size() ? "\n"
                                                                                         : "");
+}
+
+// Write values as a MODFLOW 6 array, plus added.
+template <typename T>
+void write_values(std::ostream & output, std::span<const T> values, T added = 0)
+{
+    write_array(output, values, added, "    ", "INTERNAL", "      ");
+}
+
+// The connections of each node.
+std::vector<int> connection_counts(const DisuFile & disu)
+{
+    std::vector<int> iac(disu.node_cells.size());
+    for (std::size_t node = 0; node < iac.size(); node++)
+        iac[node] = disu.offsets[node + 1] - disu.offsets[node];
+    return iac;
 }
 
 template <typename G> void write_vertices(std::ostream & output, const G & grid)
@@ -163,17 +181,7 @@ std::string layers_description(const DisuFile & disu)
 template <typename T>
 void write_usg_values(std::ostream & output, std::span<const T> values, T added = 0)
 {
-    if (!values.empty() &&
-        std::all_of(values.begin(), values.end(), [&](T value) { return value == values[0]; }))
-    {
-        output << "CONSTANT " << exact<T>(values[0] + added) << "\n";
-        return;
-    }
-    output << "INTERNAL 1 (FREE) -1\n";
-    for (std::size_t i = 0; i < values.size(); i++)
-        output << (i % VALUES_PER_LINE == 0 ? "" : " ") << exact<T>(values[i] + added)
-               << (i % VALUES_PER_LINE == VALUES_PER_LINE - 1 || i + 1 == values.size() ? "\n"
-                                                                                        : "");
+    write_array(output, values, added, "", "INTERNAL 1 (FREE) -1", "");
 }
 
 } // namespace
@@ -242,9 +250,7 @@ void write_disu(std::ostream & output, const DisuFile & disu)
     check_disu(disu);
     const std::size_t node_count = disu.node_cells.size();
     const std::size_t connection_count = disu.nodes.size();
-    std::vector<int> iac(node_count);
-    for (std::size_t node = 0; node < node_count; node++)
-        iac[node] = disu.offsets[node + 1] - disu.offsets[node];
+    const std::vector<int> iac = connection_counts(disu);
 
     output << "# MODFLOW 6 DISU written by triangle-utils, " << layers_description(disu) << "\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
@@ -295,9 +301,7 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
     for (std::size_t layer = 0; layer < layer_nodes.size(); layer++)
         if (layer_nodes[layer] == 0)
             throw Error(message("layer ", layer, " has no active cells, which MODFLOW-USG needs"));
-    std::vector<int> iac(node_count);
-    for (std::size_t node = 0; node < node_count; node++)
-        iac[node] = disu.offsets[node + 1] - disu.offsets[node];
+    const std::vector<int> iac = connection_counts(disu);
     // FAHL is a face's area; MODFLOW-USG divides a horizontal one by the
     // mean thickness of its two nodes
     std::vector<double> face_areas(connection_count);

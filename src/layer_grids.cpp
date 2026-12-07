@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "error.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -27,17 +28,7 @@ constexpr double COVER_TOLERANCE = 1e-6;
 // The area of a polygon, by the corners of a grid.
 double polygon_area(const Grid & grid, const std::vector<int> & corners)
 {
-    // relative to the first corner, so a small cell far from the origin
-    // keeps its precision
-    const Point & origin = grid.vertices[corners[0]];
-    double sum = 0.0;
-    for (std::size_t i = 1; i + 1 < corners.size(); i++)
-    {
-        const Point & a = grid.vertices[corners[i]];
-        const Point & b = grid.vertices[corners[i + 1]];
-        sum += (a.x - origin.x) * (b.y - origin.y) - (b.x - origin.x) * (a.y - origin.y);
-    }
-    return 0.5 * std::abs(sum);
+    return 0.5 * std::abs(twice_area(grid.vertices, corners));
 }
 
 // The vertices of a split grid, each point once.
@@ -53,7 +44,7 @@ public:
     // The vertex at the midpoint of two vertices, added if new.
     int midpoint(int a, int b)
     {
-        const Point m{0.5 * (points_[a].x + points_[b].x), 0.5 * (points_[a].y + points_[b].y)};
+        const Point m = triangle_utils::midpoint(points_[a], points_[b]);
         const auto [found, added] =
             index_.emplace(std::make_pair(m.x, m.y), static_cast<int>(points_.size()));
         if (added) points_.push_back(m);
@@ -269,11 +260,6 @@ constexpr double OVERLAP_FRACTION = 1e-9;
 
 using Triangle = std::array<Point, 3>;
 
-double cross(const Point & a, const Point & b, const Point & c)
-{
-    return (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-}
-
 // The triangles of a polygon, counterclockwise, relative to an origin.
 std::vector<Triangle> triangulate(const Grid & grid, const std::vector<int> & corners,
                                   const Point & origin)
@@ -287,16 +273,10 @@ std::vector<Triangle> triangulate(const Grid & grid, const std::vector<int> & co
     while (points.size() > 1 && points.front().x == points.back().x &&
            points.front().y == points.back().y)
         points.pop_back();
-    double twice_area = 0.0, scale = 0.0;
-    for (std::size_t i = 0; i < points.size(); i++)
-    {
-        const Point & a = points[i];
-        const Point & b = points[(i + 1) % points.size()];
-        const Point & o = points[0];
-        twice_area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
+    double scale = 0.0;
+    for (const Point & a : points)
         scale = std::max({scale, std::abs(a.x - points[0].x), std::abs(a.y - points[0].y)});
-    }
-    if (twice_area < 0.0) std::reverse(points.begin(), points.end());
+    if (twice_area(points) < 0.0) std::reverse(points.begin(), points.end());
     // a corner whose sides turn by less than this is on a straight side
     const double straight = 1e-12 * scale * scale;
     std::vector<int> left(points.size());
@@ -372,15 +352,7 @@ std::vector<Point> clip(std::vector<Point> polygon, const Triangle & b)
 // The area of a counterclockwise polygon, 0 if it is not.
 double area_of(const std::vector<Point> & polygon)
 {
-    double twice_area = 0.0;
-    for (std::size_t i = 0; i < polygon.size(); i++)
-    {
-        const Point & s = polygon[i];
-        const Point & e = polygon[(i + 1) % polygon.size()];
-        const Point & o = polygon[0];
-        twice_area += (s.x - o.x) * (e.y - o.y) - (e.x - o.x) * (s.y - o.y);
-    }
-    return 0.5 * std::max(twice_area, 0.0);
+    return 0.5 * std::max(twice_area(polygon), 0.0);
 }
 
 // The area two counterclockwise triangles share.

@@ -9,6 +9,7 @@
 #include <numbers>
 
 #include "connections.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -43,16 +44,9 @@ GridQuality grid_quality(const Grid & grid)
         while (corners.size() > 1 && corners.front().x == corners.back().x &&
                corners.front().y == corners.back().y)
             corners.pop_back();
-        double twice_area = 0.0;
-        for (std::size_t i = 0; i < corners.size(); i++)
-        {
-            const Point & a = corners[i];
-            const Point & b = corners[(i + 1) % corners.size()];
-            const Point & o = corners[0];
-            twice_area += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
-        }
-        const double sign = twice_area > 0.0 ? 1.0 : -1.0;
-        quality.areas[cell] = 0.5 * std::abs(twice_area);
+        const double twice = twice_area(corners);
+        const double sign = twice > 0.0 ? 1.0 : -1.0;
+        quality.areas[cell] = 0.5 * std::abs(twice);
         double smallest = 360.0;
         for (std::size_t i = 0; i < corners.size(); i++)
         {

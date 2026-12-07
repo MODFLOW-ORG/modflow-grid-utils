@@ -15,6 +15,7 @@
 
 #include "error.hpp"
 #include "parallel.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -45,27 +46,6 @@ constexpr std::size_t ITEMS_PER_THREAD = 2048;
 // does not depend on the threads, so neither does the sum
 constexpr std::size_t OFFSET_CHUNK = 4096;
 
-// Twice the signed area of the triangle a, b, c.
-double cross(const Point & a, const Point & b, const Point & c)
-{
-    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-}
-
-// The angle in degrees at a between b and c.
-double angle_at(const Point & a, const Point & b, const Point & c)
-{
-    const double ux = b.x - a.x, uy = b.y - a.y, vx = c.x - a.x, vy = c.y - a.y;
-    return std::atan2(std::abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180.0 / std::numbers::pi;
-}
-
-Point circumcenter_of(const Point & a, const Point & b, const Point & c)
-{
-    const double bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-    const double d = 2.0 * (bx * cy - by * cx);
-    const double b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
-    return {a.x + (cy * b2 - by * c2) / d, a.y + (bx * c2 - cx * b2) / d};
-}
-
 // The centroid and area of the Voronoi cell of a vertex inside the mesh, the
 // polygon of its triangles' circumcenters in order around it; false if the
 // polygon has no positive area.
@@ -81,7 +61,7 @@ bool voronoi_cell(const Mesh & mesh, int vertex, std::span<const int> triangles,
         const Point & b = mesh.vertices[t[1]];
         const Point & c = mesh.vertices[t[2]];
         const double mx = (a.x + b.x + c.x) / 3.0 - here.x, my = (a.y + b.y + c.y) / 3.0 - here.y;
-        corners.emplace_back(std::atan2(my, mx), circumcenter_of(a, b, c));
+        corners.emplace_back(std::atan2(my, mx), circumcenter(a, b, c));
     }
     std::sort(corners.begin(), corners.end(),
               [](const auto & one, const auto & other) { return one.first < other.first; });
@@ -180,6 +160,26 @@ bool same_values(const Mesh & mesh, int first, int second)
             return false;
     return mesh.triangle_area_limits.empty() ||
            mesh.triangle_area_limits[first] == mesh.triangle_area_limits[second];
+}
+
+// The vertices that stay: on segments, given as fixed, or where triangles
+// with different attributes or area limits meet, which marks the edge of a
+// region even without a segment.
+std::vector<bool> fixed_vertices(const Mesh & mesh)
+{
+    std::vector<bool> fixed(mesh.vertices.size(), false);
+    for (const auto & segment : mesh.segments) fixed[segment[0]] = fixed[segment[1]] = true;
+    for (const int vertex : mesh.fixed_vertices) fixed[vertex] = true;
+    std::vector<int> first(mesh.vertices.size(), -1);
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        for (const int vertex : mesh.triangles[triangle])
+        {
+            if (first[vertex] < 0)
+                first[vertex] = static_cast<int>(triangle);
+            else if (!same_values(mesh, first[vertex], static_cast<int>(triangle)))
+                fixed[vertex] = true;
+        }
+    return fixed;
 }
 
 // Whether the edge of a triangle opposite a corner is not a segment, joins
@@ -449,27 +449,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     check_overlap(mesh);
 
     Mesh result = mesh;
-    std::set<std::pair<int, int>> segments;
-    std::vector<bool> fixed(result.vertices.size(), false);
-    for (const auto & segment : result.segments)
-    {
-        segments.insert(std::minmax(segment[0], segment[1]));
-        fixed[segment[0]] = fixed[segment[1]] = true;
-    }
-    for (const int vertex : result.fixed_vertices) fixed[vertex] = true;
-    // a vertex where triangles with different attributes or area limits meet,
-    // which marks the edge of a region even without a segment
-    {
-        std::vector<int> first(result.vertices.size(), -1);
-        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
-            for (const int vertex : result.triangles[triangle])
-            {
-                if (first[vertex] < 0)
-                    first[vertex] = static_cast<int>(triangle);
-                else if (!same_values(result, first[vertex], static_cast<int>(triangle)))
-                    fixed[vertex] = true;
-            }
-    }
+    auto segments = segment_keys(result);
+    auto fixed = fixed_vertices(result);
     const auto boundary = on_boundary(result);
     // the edges a Voronoi grid needs the angle opposite of at most 90 degrees,
     // so the circumcenter stays in the mesh: segments and the boundary
@@ -763,25 +744,8 @@ Mesh move_to_boundary(const Mesh & mesh)
     check_triangles(mesh);
     check_overlap(mesh);
     Mesh result = mesh;
-    std::set<std::pair<int, int>> segments;
-    for (const auto & segment : result.segments)
-        segments.insert(std::minmax(segment[0], segment[1]));
-    // the vertices that stay: on segments, given as fixed, or where regions
-    // meet, as for improving
-    std::vector<bool> fixed(result.vertices.size(), false);
-    for (const auto & segment : result.segments) fixed[segment[0]] = fixed[segment[1]] = true;
-    for (const int vertex : result.fixed_vertices) fixed[vertex] = true;
-    {
-        std::vector<int> first(result.vertices.size(), -1);
-        for (std::size_t triangle = 0; triangle < result.triangles.size(); triangle++)
-            for (const int vertex : result.triangles[triangle])
-            {
-                if (first[vertex] < 0)
-                    first[vertex] = static_cast<int>(triangle);
-                else if (!same_values(result, first[vertex], static_cast<int>(triangle)))
-                    fixed[vertex] = true;
-            }
-    }
+    auto segments = segment_keys(result);
+    auto fixed = fixed_vertices(result);
     const std::size_t count = static_cast<std::size_t>(result.triangle_attribute_count);
     // each pass moves the vertices opposite obtuse boundary edges, each of
     // which then stays on the boundary, so the passes end

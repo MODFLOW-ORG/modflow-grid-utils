@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "error.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -261,11 +262,8 @@ void check_sizes(const Mesh & mesh)
 double signed_area(const Mesh & mesh, std::size_t triangle)
 {
     const auto & corners = mesh.triangles[triangle];
-    const Point & first = mesh.vertices[corners[0]];
-    const Point & second = mesh.vertices[corners[1]];
-    const Point & third = mesh.vertices[corners[2]];
-    return 0.5 * ((second.x - first.x) * (third.y - first.y) -
-                  (third.x - first.x) * (second.y - first.y));
+    return 0.5 *
+           cross(mesh.vertices[corners[0]], mesh.vertices[corners[1]], mesh.vertices[corners[2]]);
 }
 
 double total_area(const Mesh & mesh)
@@ -408,6 +406,13 @@ void check_neighbors(const Mesh & mesh)
                                     " overlap along edge ", first, "-", second));
         }
     }
+}
+
+std::set<std::pair<int, int>> segment_keys(const Mesh & mesh)
+{
+    std::set<std::pair<int, int>> keys;
+    for (const auto & segment : mesh.segments) keys.insert(std::minmax(segment[0], segment[1]));
+    return keys;
 }
 
 } // namespace triangle_utils

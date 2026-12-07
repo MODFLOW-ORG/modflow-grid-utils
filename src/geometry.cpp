@@ -22,6 +22,7 @@
 
 #include "error.hpp"
 #include "run_triangle.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -60,6 +61,29 @@ constexpr double SHARED_MAXIMUM_ANGLE = 170.0;
 // the turn, in degrees, under which a point of a face line or polygon is
 // taken to be on a straight run and dropped
 constexpr double STRAIGHT_ANGLE = 0.01;
+
+// The lowest and highest coordinates of points.
+std::pair<Point, Point> bounds(const std::vector<Point> & points)
+{
+    Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
+    for (const Point & point : points)
+    {
+        low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+        high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+    }
+    return {low, high};
+}
+
+// Whether a line goes on straight at a corner between the points before and
+// after it.
+bool straight(const Point & before, const Point & corner, const Point & after)
+{
+    const double ax = corner.x - before.x, ay = corner.y - before.y;
+    const double bx = after.x - corner.x, by = after.y - corner.y;
+    const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
+    return la > 0.0 && lb > 0.0 &&
+           (ax * bx + ay * by) / (la * lb) > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0);
+}
 
 // the distance from a face line or polygon, in radii of its vertex pairs,
 // within which other free vertices are removed; the pairs are one radius
@@ -663,10 +687,7 @@ std::vector<Point> face_vertices(const Chain & chain, bool closed, const char * 
         const Point & a = p[(i + m - 1) % m];
         const Point & c = p[i];
         const Point & b = p[(i + 1) % m];
-        const double ax = c.x - a.x, ay = c.y - a.y, bx = b.x - c.x, by = b.y - c.y;
-        const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
-        if (la > 0.0 && lb > 0.0 && !bend(c) &&
-            (ax * bx + ay * by) / (la * lb) > std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
+        if (!bend(c) && straight(a, c, b))
             p.erase(p.begin() + static_cast<std::ptrdiff_t>(i));
         else
             i++;
@@ -930,8 +951,8 @@ crossing(const std::vector<Point> & first, const std::vector<Point> & second,
               [](const Segment & a, const Segment & b) { return a.a.x < b.a.x; });
     const auto side = [](const Point & a, const Point & b, const Point & c)
     {
-        const double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        return (cross > 0.0) - (cross < 0.0);
+        const double twice = cross(a, b, c);
+        return (twice > 0.0) - (twice < 0.0);
     };
     for (std::size_t one = 0; one < segments.size(); one++)
         for (std::size_t two = one + 1;
@@ -982,16 +1003,10 @@ std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
     // the chains' extents overlap
     const auto overlap = [](const std::vector<Point> & first, const std::vector<Point> & second)
     {
-        const auto box = [](const std::vector<Point> & chain)
-        {
-            std::array<double, 4> result{HUGE_VAL, HUGE_VAL, -HUGE_VAL, -HUGE_VAL};
-            for (const Point & point : chain)
-                result = {std::min(result[0], point.x), std::min(result[1], point.y),
-                          std::max(result[2], point.x), std::max(result[3], point.y)};
-            return result;
-        };
-        const auto one = box(first), two = box(second);
-        return one[0] <= two[2] && two[0] <= one[2] && one[1] <= two[3] && two[1] <= one[3];
+        const auto [low_one, high_one] = bounds(first);
+        const auto [low_two, high_two] = bounds(second);
+        return low_one.x <= high_two.x && low_two.x <= high_one.x && low_one.y <= high_two.y &&
+               low_two.y <= high_one.y;
     };
     // the middles of a chain's edges, which tell where it goes when it only
     // touches another chain at vertices
@@ -1002,7 +1017,7 @@ std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
         {
             const Point & a = chain[index];
             const Point & b = chain[(index + 1) % chain.size()];
-            result.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+            result.push_back(midpoint(a, b));
         }
         return result;
     };
@@ -1100,7 +1115,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
     {
         const Point & a = mesh.vertices[segment[0]];
         const Point & b = mesh.vertices[segment[1]];
-        middles.push_back({0.5 * (a.x + b.x), 0.5 * (a.y + b.y)});
+        middles.push_back(midpoint(a, b));
     }
     const auto by_x = [](const Point & a, const Point & b) { return a.x < b.x; };
     std::sort(vertices.begin(), vertices.end(), by_x);
@@ -1111,12 +1126,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
     const auto meets =
         [&](const std::vector<Point> & sorted, const std::vector<Point> & chain, bool closed)
     {
-        Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-        for (const Point & point : chain)
-        {
-            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-        }
+        const auto [low, high] = bounds(chain);
         auto it = std::lower_bound(sorted.begin(), sorted.end(), Point{low.x - reach, 0.0}, by_x);
         for (; it != sorted.end() && it->x <= high.x + reach; ++it)
         {
@@ -1388,12 +1398,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
             std::vector<Point> line, boundary;
             const std::vector<Point> vertices =
                 face_vertices(chain, closed, what, item, checks, line, ends, boundary);
-            Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-            for (const Point & point : line)
-            {
-                low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-                high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-            }
+            const auto [low, high] = bounds(line);
             faces.push_back({line, closed, chain.spacing / std::sqrt(2.0), what, item, checks,
                              vertices, low, high, boundary, on_boundary, end_polygons});
         }
@@ -1421,12 +1426,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                                     divide.corner_radii[corner], ", but it must be positive"));
             checks.push_back({divide.corners[corner], divide.corner_radii[corner]});
         }
-        Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-        for (const Point & point : divide.line)
-        {
-            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-        }
+        const auto [low, high] = bounds(divide.line);
         faces.push_back({divide.line,
                          false,
                          divide.radius,
@@ -1467,13 +1467,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                     const Point & before = corners[(k + m - 1) % m];
                     const Point & after = corners[(k + 1) % m];
                     // a point where the edge goes on straight is not a corner
-                    const double ax = corner.x - before.x, ay = corner.y - before.y;
-                    const double bx = after.x - corner.x, by = after.y - corner.y;
-                    const double la = std::hypot(ax, ay), lb = std::hypot(bx, by);
-                    if (la > 0.0 && lb > 0.0 &&
-                        (ax * bx + ay * by) / (la * lb) >
-                            std::cos(STRAIGHT_ANGLE * std::numbers::pi / 180.0))
-                        continue;
+                    if (straight(before, corner, after)) continue;
                     if (std::hypot(corner.x - end.x, corner.y - end.y) < clear)
                         throw Error(message(face.what, " ", face.item, " ends on polygon ", polygon,
                                             " within ", clear, " of its corner (", corner.x, ", ",
@@ -1757,9 +1751,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
     bool removes = false;
     // the polygons' edges are segments, so one triangle tests each patch the
     // segments enclose, and the rest of the patch is reached across edges
-    std::set<std::pair<int, int>> segment_edges;
-    for (const auto & segment : mesh.segments)
-        segment_edges.insert(std::minmax(segment[0], segment[1]));
+    const auto segment_edges = segment_keys(mesh);
     // Triangle's neighbors (n switch), each opposite its corner
     std::vector<std::array<int, 3>> found;
     if (mesh.neighbors.size() != mesh.triangles.size()) found = find_neighbors(mesh);

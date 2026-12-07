@@ -8,6 +8,7 @@
 
 #include "error.hpp"
 #include "shortest.hpp"
+#include "plane.hpp"
 
 namespace triangle_utils
 {
@@ -67,21 +68,6 @@ std::string xml_attribute(const std::string & text)
             escaped += c;
     }
     return escaped;
-}
-
-// Twice a polygon's signed area, positive when counterclockwise.
-double twice_area(const std::vector<Point> & vertices, const std::vector<int> & polygon)
-{
-    // from the first corner, so large coordinates do not round the sign away
-    const Point & o = vertices[polygon[0]];
-    double sum = 0.0;
-    for (std::size_t i = 1; i + 1 < polygon.size(); i++)
-    {
-        const Point & a = vertices[polygon[i]];
-        const Point & b = vertices[polygon[i + 1]];
-        sum += (a.x - o.x) * (b.y - o.y) - (b.x - o.x) * (a.y - o.y);
-    }
-    return sum;
 }
 
 void check_values(const CellValues & values, std::size_t cell_count)
