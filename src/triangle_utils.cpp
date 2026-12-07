@@ -2453,6 +2453,31 @@ int triangle_utils_submodels_exchange_count(const TriangleUtilsSubmodels * submo
         });
 }
 
+int triangle_utils_submodels_exchange_ghost_nodes(const TriangleUtilsSubmodels * submodels,
+                                                  int exchange, int count, int * cells,
+                                                  double * weights, int * left_out)
+{
+    return call(
+        [&]
+        {
+            const auto & e = exchange_of(submodels, exchange);
+            check_matches(count, e.ghost_cells.size(), "connection", "exchange");
+            check_pointer(left_out, "left-out count");
+            if (count > 0)
+            {
+                check_pointer(cells, "contributing cell");
+                check_pointer(weights, "weight");
+            }
+            for (std::size_t i = 0; i < e.ghost_cells.size(); i++)
+                for (std::size_t k = 0; k < 2; k++)
+                {
+                    cells[2 * i + k] = e.ghost_cells[i][k];
+                    weights[2 * i + k] = e.ghost_weights[i][k];
+                }
+            *left_out = e.ghost_left_out;
+        });
+}
+
 int triangle_utils_submodels_exchange(const TriangleUtilsSubmodels * submodels, int exchange,
                                       int count, int * cells1, int * cells2, int * nodes1,
                                       int * nodes2, double * distances1, double * distances2,

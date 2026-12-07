@@ -454,6 +454,10 @@ SIGNATURES = {
             ctypes.POINTER(INT),
         ],
     ),
+    "submodels_exchange_ghost_nodes": (
+        INT,
+        [SUBMODELS_POINTER, INT, INT, INT_ARRAY, DOUBLE_ARRAY, ctypes.POINTER(INT)],
+    ),
     "submodels_exchange": (
         INT,
         [SUBMODELS_POINTER, INT, INT] + [INT_ARRAY] * 4 + [DOUBLE_ARRAY] * 4,

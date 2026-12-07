@@ -4,6 +4,8 @@
 #define TRIANGLE_UTILS_GHOST_NODES_HPP
 
 #include <array>
+#include <functional>
+#include <optional>
 #include <vector>
 
 #include "connections.hpp"
@@ -34,6 +36,18 @@ struct GhostNodes
     // or extrapolate
     int left_out = 0;
 };
+
+// The cells that share a corner with each cell, in increasing order.
+std::vector<std::vector<int>> cells_around(const Grid & grid);
+
+// The ghost node of a cell's connection, the index connection of its
+// connections, in the cell, interpolated from two of the usable cells, in
+// increasing order, that active accepts: none if the line between the centers
+// is normal to the face, and contributors of -1 if no two can interpolate it.
+std::optional<GhostNode> connection_ghost_node(const Grid & grid, const Connections & connections,
+                                               int cell, int connection,
+                                               const std::vector<int> & usable,
+                                               const std::function<bool(int)> & active);
 
 // The ghost nodes of the horizontal connections between active cells whose
 // centers are not on a line normal to their face, one for each. Throws Error

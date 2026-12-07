@@ -289,7 +289,16 @@ exchange of each pair of submodels with a connection, with CL1, CL2, HWVA,
 and ANGLDEGX from the whole grid, so the submodels give the whole model's
 heads. In Python, the layers' `split()` gives each submodel's layers and
 cells, and each exchange's `exchangedata()` gives the rows of FloPy's
-GWF-GWF package. Ghost nodes across exchanges are not given yet.
+GWF-GWF package. Each exchange connection has a ghost node where its centers
+are not on the face's normal, from
+`triangle_utils_submodels_exchange_ghost_nodes()`: in the first submodel's
+cell, interpolated from two of that submodel's cells, as MODFLOW 6's
+exchange GNC requires, with an entry for every connection; in Python, each
+exchange's `gncdata()` gives the rows of FloPy's GNC package for the
+exchange, and each submodel's layers give its own ghost nodes. MODFLOW 6
+takes ghost nodes on an exchange only in a serial run without XT3D, and in
+6.9.0.dev0 gives the exact head of a linear flow with them EXPLICIT but not
+implicit.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them
