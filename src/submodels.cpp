@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "error.hpp"
+#include "ghost_nodes.hpp"
 
 namespace triangle_utils
 {
@@ -150,6 +151,12 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
         for (std::size_t node = 0; node < model.disu.cells.size(); node++)
             node_of[m][model.disu.cells[node]] = static_cast<int>(node);
     }
+    // the cells around each cell in its own submodel, from which its ghost
+    // nodes on an exchange are interpolated
+    std::vector<std::vector<int>> usable = cells_around(grid);
+    for (std::size_t cell = 0; cell < cell_count; cell++)
+        std::erase_if(usable[cell],
+                      [&](int other) { return model_of_cell[other] != model_of_cell[cell]; });
     std::map<std::pair<int, int>, Exchange> exchanges;
     for (int layer = 0; layer < layers.layer_count; layer++)
         for (std::size_t cell = 0; cell < cell_count; cell++)
@@ -178,6 +185,22 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
                     connections.distances[connections.offsets[other] + (back - begin)]);
                 exchange.widths.push_back(connections.widths[i]);
                 exchange.angles.push_back(connections.angles[i]);
+                const auto ghost = connection_ghost_node(
+                    grid, connections, static_cast<int>(cell), i, usable[cell],
+                    [&](int around) { return layers.idomain[at + around] > 0; });
+                std::array<int, 2> ghost_cells{-1, -1};
+                std::array<double, 2> ghost_weights{0.0, 0.0};
+                if (ghost && ghost->contributors[0] >= 0)
+                {
+                    const int count1 = result.models[first].layers.cell_count;
+                    for (int k = 0; k < 2; k++)
+                        ghost_cells[k] = layer * count1 + local[ghost->contributors[k]];
+                    ghost_weights = ghost->weights;
+                }
+                else if (ghost)
+                    exchange.ghost_left_out++;
+                exchange.ghost_cells.push_back(ghost_cells);
+                exchange.ghost_weights.push_back(ghost_weights);
             }
     for (auto & [pair, exchange] : exchanges) result.exchanges.push_back(std::move(exchange));
     return result;

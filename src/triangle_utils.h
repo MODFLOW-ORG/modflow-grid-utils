@@ -953,6 +953,16 @@ int triangle_utils_submodels_exchange(const TriangleUtilsSubmodels * submodels, 
                                       int * nodes2, double * distances1, double * distances2,
                                       double * widths, double * angles);
 
+/* An exchange's ghost nodes, one for each connection, in the first
+   submodel's cell, as MODFLOW 6's exchange GNC takes them: for each, its two
+   contributing cells in that submodel's layers (layer * cell_count + cell),
+   or -1 where the connection needs none or no two of that submodel's active
+   cells interpolate it, and their two weights; left_out is the number that
+   need one but have none. */
+int triangle_utils_submodels_exchange_ghost_nodes(const TriangleUtilsSubmodels * submodels,
+                                                  int exchange, int count, int * cells,
+                                                  double * weights, int * left_out);
+
 /* A grid's cells with each triangle split levels[cell] times, into four
    at its edges' midpoints each time, so every part lies inside one cell of
    a grid split fewer times; a cell beside a split one takes the midpoints

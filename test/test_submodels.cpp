@@ -1,16 +1,20 @@
 // Tests splitting layers into submodels: each cell is in one submodel in
 // every layer, the submodels' DISU data and the exchanges between them hold
 // every connection of the whole layers once, each exchange connection has
-// the whole grid's distances, width, and angle, and bad submodel numbers
-// are errors.
+// the whole grid's distances, width, and angle, the ghost nodes of an
+// exchange of triangles are in its first submodel's cells and give a linear
+// head exactly, and bad submodel numbers are errors.
 
+#include <algorithm>
 #include <cstddef>
+#include <numbers>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "connections.hpp"
+#include "geometry.hpp"
 #include "grid.hpp"
 #include "helpers.hpp"
 #include "layers.hpp"
@@ -169,6 +173,62 @@ TEST(Submodels, ExchangesKeepTheFaces)
             }
         }
     }
+}
+
+TEST(Submodels, ExchangeGhostNodesInterpolateALinearHead)
+{
+    // triangles on their centroids, whose connections need ghost nodes
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {10.0, 0.0}, {10.0, 4.0}, {0.0, 4.0}}, 0.0, 1});
+    MeshOptions options;
+    options.maximum_area = 0.2;
+    options.minimum_angle = 28.0;
+    const Grid grid = triangle_grid(generate_mesh(geometry, options), TriangleCenter::CENTROID);
+    const Connections connections = connect_cells(grid);
+    const std::size_t count = grid.cells.size();
+    std::vector<double> bottoms(2 * count, 0.0);
+    std::fill(bottoms.begin(), bottoms.begin() + count, 1.0);
+    const Layers two = layer_grid(grid, 2, std::vector<double>(count, 2.0), bottoms, {}, 0.0);
+    std::vector<int> model_of_cell;
+    for (const Point & center : grid.centers)
+        model_of_cell.push_back(center.x < 5.0 ? 0 : (center.y > 2.0 ? 2 : 1));
+    const auto submodels = split_layers(grid, connections, two, model_of_cell);
+    const auto head = [](const Point & p) { return 3.0 - 0.2 * p.x + 0.1 * p.y; };
+    std::size_t corrected = 0;
+    for (const auto & exchange : submodels.exchanges)
+    {
+        EXPECT_EQ(exchange.ghost_left_out, 0);
+        ASSERT_EQ(exchange.ghost_cells.size(), exchange.cells1.size());
+        const auto & first = submodels.models[exchange.first];
+        const auto & second = submodels.models[exchange.second];
+        for (std::size_t i = 0; i < exchange.cells1.size(); i++)
+        {
+            if (exchange.ghost_cells[i][0] < 0) continue;
+            corrected++;
+            const int n = first.layers.cell_count;
+            const int layer = exchange.cells1[i] / n;
+            const Point & center = first.grid.centers[exchange.cells1[i] % n];
+            const Point & other =
+                second.grid.centers[exchange.cells2[i] % second.layers.cell_count];
+            double ghost =
+                (1.0 - exchange.ghost_weights[i][0] - exchange.ghost_weights[i][1]) * head(center);
+            for (int k = 0; k < 2; k++)
+            {
+                // a cell of the first submodel, in the connection's layer
+                EXPECT_EQ(exchange.ghost_cells[i][k] / n, layer);
+                ghost += exchange.ghost_weights[i][k] *
+                         head(first.grid.centers[exchange.ghost_cells[i][k] % n]);
+            }
+            // on the line through the other center normal to the face, as far
+            // from it as the cell's own center
+            const double angle = exchange.angles[i] * std::numbers::pi / 180.0;
+            const double between = exchange.distances1[i] + exchange.distances2[i];
+            const Point at{other.x - between * std::cos(angle),
+                           other.y - between * std::sin(angle)};
+            EXPECT_NEAR(ghost, head(at), 1e-9);
+        }
+    }
+    EXPECT_GT(corrected, 0u);
 }
 
 TEST(Submodels, BadSubmodelsAreErrors)

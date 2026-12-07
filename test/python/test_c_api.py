@@ -75,14 +75,15 @@ Cases:
                          connected has layers, and an error for DISU; new
                          elevations make a thin cell pass-through, and the
                          first elevations restore it.
-  - test_submodels    : two layers of two cells split into one cell each give
-                         two submodels of two nodes and one exchange of a
-                         connection in each layer, with the whole face's
-                         distances, width, and angle; a negative submodel,
-                         one not below the cell count, a submodel without
-                         cells, and a submodel or exchange that does not
-                         exist are errors, a wrong count and null pointers
-                         invalid arguments, and the result is null.
+  - test_submodels    : two layers of two cells split into one cell each
+                         give two submodels of two nodes and one exchange of
+                         a connection in each layer, with the whole face's
+                         distances, width, and angle, and no ghost nodes, its
+                         centers being on the face's normal; a negative
+                         submodel, one not below the cell count, a submodel
+                         without cells, and a submodel or exchange that does
+                         not exist are errors, a wrong count and null
+                         pointers invalid arguments, and the result is null.
   - test_layer_cells   : points and a line with elevations in two layers of
                          two cells, one inactive, give their cells in the
                          layers and the nodes of those cells, -1 outside;
@@ -2105,6 +2106,25 @@ def test_submodels(library):
                 assert list(doubles[3]) == [0.0, 0.0]
                 status = library.triangle_utils_submodels_exchange(
                     submodels, 0, 3, *ints, *doubles
+                )
+                assert status == INVALID_ARGUMENT
+                # the centers are on the face's normal, so no ghost nodes
+                ghosts = (ctypes.c_int * 4)()
+                weights = (ctypes.c_double * 4)(1, 1, 1, 1)
+                left_out = ctypes.c_int(-1)
+                status = library.triangle_utils_submodels_exchange_ghost_nodes(
+                    submodels, 0, 2, ghosts, weights, ctypes.byref(left_out)
+                )
+                assert status == OK
+                assert list(ghosts) == [-1] * 4
+                assert list(weights) == [0.0] * 4
+                assert left_out.value == 0
+                status = library.triangle_utils_submodels_exchange_ghost_nodes(
+                    submodels, 0, 3, ghosts, weights, ctypes.byref(left_out)
+                )
+                assert status == INVALID_ARGUMENT
+                status = library.triangle_utils_submodels_exchange_ghost_nodes(
+                    submodels, 0, 2, ghosts, weights, None
                 )
                 assert status == INVALID_ARGUMENT
                 for model in (-1, 2):

@@ -4,6 +4,7 @@
 #ifndef TRIANGLE_UTILS_SUBMODELS_HPP
 #define TRIANGLE_UTILS_SUBMODELS_HPP
 
+#include <array>
 #include <vector>
 
 #include "connections.hpp"
@@ -45,6 +46,14 @@ struct Exchange
     std::vector<double> distances2;
     std::vector<double> widths;
     std::vector<double> angles;
+    // each connection's ghost node, which MODFLOW 6 puts in the first
+    // submodel's cell: its two contributing cells in that submodel's layers,
+    // or -1 where the connection needs none or no two of that submodel's
+    // active cells interpolate it, and their weights
+    std::vector<std::array<int, 2>> ghost_cells;
+    std::vector<std::array<double, 2>> ghost_weights;
+    // the connections that need a ghost node but have none
+    int ghost_left_out = 0;
 };
 
 // Layers of a grid split into submodels.

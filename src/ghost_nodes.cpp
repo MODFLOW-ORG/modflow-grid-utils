@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numbers>
 #include <optional>
 #include <tuple>
@@ -47,7 +48,8 @@ struct Pair
     double smallest = 0.0;
 };
 
-// The cells that share a corner with each cell, in increasing order.
+} // namespace
+
 std::vector<std::vector<int>> cells_around(const Grid & grid)
 {
     std::vector<std::vector<int>> at_vertex(grid.vertices.size());
@@ -66,6 +68,9 @@ std::vector<std::vector<int>> cells_around(const Grid & grid)
     }
     return around;
 }
+
+namespace
+{
 
 // The pairs of cells around a cell whose centers, with the cell's, make a
 // triangle that holds a point or is near it.
@@ -140,6 +145,40 @@ std::vector<Pair> connection_pairs(const Grid & grid, const std::vector<std::vec
 }
 
 } // namespace
+
+std::optional<GhostNode> connection_ghost_node(const Grid & grid, const Connections & connections,
+                                               int cell, int connection,
+                                               const std::vector<int> & usable,
+                                               const std::function<bool(int)> & active)
+{
+    const int other = connections.cells[connection];
+    int back = connections.offsets[other];
+    while (back < connections.offsets[other + 1] && connections.cells[back] != cell) back++;
+    if (back == connections.offsets[other + 1])
+        throw Error(message("cell ", cell, " connects to cell ", other, ", but cell ", other,
+                            " does not connect to it"));
+    const double angle = connections.angles[connection] * std::numbers::pi / 180.0;
+    const double nx = std::cos(angle), ny = std::sin(angle);
+    const Point & center = grid.centers[cell];
+    const Point & other_center = grid.centers[other];
+    const double apart = (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
+    if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[connection]) return std::nullopt;
+    const double between = connections.distances[connection] + connections.distances[back];
+    // on the line through the other center normal to the face, as far from it
+    // as the cell's own center
+    const Point ghost{other_center.x - between * nx, other_center.y - between * ny};
+    auto pairs = pairs_around(grid, cell, usable, ghost);
+    sort_pairs(pairs);
+    GhostNode node{cell, other, {-1, -1}, {0.0, 0.0}};
+    for (const Pair & pair : pairs)
+        if (active(pair.first) && active(pair.second))
+        {
+            node.contributors = {pair.first, pair.second};
+            node.weights = pair.weights;
+            break;
+        }
+    return node;
+}
 
 GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                              const Layers & layers)

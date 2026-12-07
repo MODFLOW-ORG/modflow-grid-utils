@@ -294,7 +294,16 @@ grid's coordinates, so each takes the whole model's XORIGIN, YORIGIN, and
 ANGROT, if any. The split is for MODFLOW 6, whose multi-model simulations
 MODFLOW-USG does not have. With XT3D, MODFLOW 6's interface model gives the
 whole model's heads across an exchange only where cell thickness does not
-vary along it (6.9.0.dev0). Ghost nodes across exchanges are not given yet.
+vary along it (6.9.0.dev0). Each exchange connection has a ghost node where
+its centers are not on the face's normal, from
+`triangle_utils_submodels_exchange_ghost_nodes()`: in the first submodel's
+cell, interpolated from two of that submodel's cells, as MODFLOW 6's
+exchange GNC requires, with an entry for every connection; in Python, each
+exchange's `gncdata()` gives the rows of FloPy's GNC package for the
+exchange, and each submodel's layers give its own ghost nodes. MODFLOW 6
+takes ghost nodes on an exchange only in a serial run without XT3D, and in
+6.9.0.dev0 gives the exact head of a linear flow with them EXPLICIT but not
+implicit.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them

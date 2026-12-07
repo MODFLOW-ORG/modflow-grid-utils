@@ -1703,6 +1703,15 @@ class Exchange:
     cl2: np.ndarray
     hwva: np.ndarray
     angldegx: np.ndarray
+    # each connection's ghost node, in the first submodel's cell, as MODFLOW
+    # 6's exchange GNC takes it: its two contributing cells and their DISU
+    # nodes in that submodel, shape (connection count, 2), -1 where it needs
+    # none or no two of the submodel's active cells interpolate it, and their
+    # weights; and the number that need one but have none
+    ghost_cells: np.ndarray
+    ghost_nodes: np.ndarray
+    ghost_weights: np.ndarray
+    ghost_left_out: int
 
     def exchangedata(self, discretization="disv", one_based=False):
         """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
@@ -1721,6 +1730,39 @@ class Exchange:
                 first, second, self.cl1, self.cl2, self.hwva, self.angldegx, strict=True
             )
         ]
+
+    def gncdata(self, discretization="disv", one_based=False):
+        """The gncdata of FloPy's ModflowGwfgnc for the exchange, with
+        numalphaj=2: a row for each connection, in the order of
+        exchangedata(), as MODFLOW 6 requires, with the cellids of its cell
+        in the first submodel, where the ghost node is, and in the second,
+        then of its two contributing cells in the first submodel, and their
+        weights; a connection without a ghost node has contributing cellids
+        of zero in MODFLOW's numbering and weights of 0."""
+        first = _cellids(
+            self.layers, self.cells1, self.nodes1, discretization, one_based
+        )
+        second = _cellids(
+            self.layers, self.cells2, self.nodes2, discretization, one_based
+        )
+        # MODFLOW's dummy cellid of zeros, whatever the numbering
+        dummy = -1 if not one_based else 0
+        rows = []
+        for i, (a, b) in enumerate(zip(first, second, strict=True)):
+            if self.ghost_cells[i, 0] < 0:
+                cellid = (dummy, dummy) if discretization == "disv" else (dummy,)
+                rows.append((a, b, cellid, cellid, 0.0, 0.0))
+                continue
+            contributors = _cellids(
+                [self.layers[i]] * 2,
+                self.ghost_cells[i],
+                self.ghost_nodes[i],
+                discretization,
+                one_based,
+            )
+            weights = self.ghost_weights[i]
+            rows.append((a, b, *contributors, float(weights[0]), float(weights[1])))
+        return rows
 
 
 @dataclass(eq=False)
@@ -1870,6 +1912,23 @@ class Layers:
                 cl1, cl2, hwva, angldegx = (array for array, _ in doubles)
                 count1 = len(submodels.cells[first.value])
                 count2 = len(submodels.cells[second.value])
+                ghosts, ghost_pointer = _ints(np.zeros((n, 2)))
+                weights, weight_pointer = _doubles(np.zeros((n, 2)))
+                left_out = ctypes.c_int()
+                _check(
+                    api.triangle_utils_submodels_exchange_ghost_nodes(
+                        result,
+                        exchange,
+                        n,
+                        ghost_pointer,
+                        weight_pointer,
+                        ctypes.byref(left_out),
+                    )
+                )
+                first_nodes = submodels.models[first.value].nodes.ravel()
+                ghost_nodes = np.where(
+                    ghosts >= 0, first_nodes[np.maximum(ghosts, 0)], -1
+                ).astype(np.intc)
                 submodels.exchanges.append(
                     Exchange(
                         first.value,
@@ -1883,6 +1942,10 @@ class Layers:
                         cl2,
                         hwva,
                         angldegx,
+                        np.where(ghosts >= 0, ghosts % count1, -1).astype(np.intc),
+                        ghost_nodes,
+                        weights,
+                        left_out.value,
                     )
                 )
             return submodels

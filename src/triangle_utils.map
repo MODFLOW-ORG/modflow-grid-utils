@@ -95,6 +95,7 @@
     triangle_utils_submodels_cells;
     triangle_utils_submodels_exchange_count;
     triangle_utils_submodels_exchange;
+    triangle_utils_submodels_exchange_ghost_nodes;
     triangle_utils_layers_with_elevations;
     triangle_utils_shapefile_read;
     triangle_utils_features_free;
