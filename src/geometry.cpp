@@ -62,6 +62,18 @@ constexpr double SHARED_MAXIMUM_ANGLE = 170.0;
 // taken to be on a straight run and dropped
 constexpr double STRAIGHT_ANGLE = 0.01;
 
+// The lowest and highest coordinates of points.
+std::pair<Point, Point> bounds(const std::vector<Point> & points)
+{
+    Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
+    for (const Point & point : points)
+    {
+        low = {std::min(low.x, point.x), std::min(low.y, point.y)};
+        high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+    }
+    return {low, high};
+}
+
 // Whether a line goes on straight at a corner between the points before and
 // after it.
 bool straight(const Point & before, const Point & corner, const Point & after)
@@ -1120,12 +1132,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
     const auto meets =
         [&](const std::vector<Point> & sorted, const std::vector<Point> & chain, bool closed)
     {
-        Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-        for (const Point & point : chain)
-        {
-            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-        }
+        const auto [low, high] = bounds(chain);
         auto it = std::lower_bound(sorted.begin(), sorted.end(), Point{low.x - reach, 0.0}, by_x);
         for (; it != sorted.end() && it->x <= high.x + reach; ++it)
         {
@@ -1397,12 +1404,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
             std::vector<Point> line, boundary;
             const std::vector<Point> vertices =
                 face_vertices(chain, closed, what, item, checks, line, ends, boundary);
-            Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-            for (const Point & point : line)
-            {
-                low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-                high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-            }
+            const auto [low, high] = bounds(line);
             faces.push_back({line, closed, chain.spacing / std::sqrt(2.0), what, item, checks,
                              vertices, low, high, boundary, on_boundary, end_polygons});
         }
@@ -1430,12 +1432,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
                                     divide.corner_radii[corner], ", but it must be positive"));
             checks.push_back({divide.corners[corner], divide.corner_radii[corner]});
         }
-        Point low{HUGE_VAL, HUGE_VAL}, high{-HUGE_VAL, -HUGE_VAL};
-        for (const Point & point : divide.line)
-        {
-            low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-            high = {std::max(high.x, point.x), std::max(high.y, point.y)};
-        }
+        const auto [low, high] = bounds(divide.line);
         faces.push_back({divide.line,
                          false,
                          divide.radius,
