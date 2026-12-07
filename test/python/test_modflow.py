@@ -40,6 +40,10 @@ Cases:
                          elsewhere, misses the uniform flow without ghost
                          nodes, and gives it, in DISV and DISU, with the
                          ghost nodes of its triangles and the cells between.
+  - test_submodels_run : the layers of test_layers_run split into three
+                         submodels joined by GWF-GWF exchanges, across a
+                         pass-through band and inactive cells, give the
+                         whole model's heads in DISV and DISU.
 """
 
 import itertools
@@ -159,6 +163,15 @@ def run_program(*arguments):
     """Run the command-line program, failing the test if it fails."""
     program = os.environ["TRIANGLE_UTILS_PROGRAM"]
     return subprocess.run([program, *arguments], check=True, capture_output=True)
+
+
+def box_mesh_python():
+    """The box meshed through the Python module, as the models here mesh it."""
+    geometry = tu.Geometry()
+    geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
+    return tu.generate(
+        geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
+    )
 
 
 def box_mesh(tmp_path, area):
@@ -669,3 +682,94 @@ def test_hybrid_grid_uniform_flow(tmp_path):
         np.testing.assert_allclose(heads, linear_head(grid.centers[:, 0]), atol=1e-8)
         np.testing.assert_allclose(discharge[interior], exact, atol=1e-6)
         assert inflow == pytest.approx(gradient * WIDTH, abs=1e-7)
+
+
+def run_submodels(workspace, submodels, disu):
+    """The heads of the model of run_layers split into submodels joined by
+    GWF-GWF exchanges, in DISV or DISU, as an array of layer by cell of each
+    submodel (nan where there is no node)."""
+    simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(
+        simulation,
+        outer_dvclose=1e-12,
+        inner_dvclose=1e-12,
+        rcloserecord=[1e-10, "strict"],
+        outer_maximum=50,
+        inner_maximum=2000,
+        linear_acceleration="bicgstab",
+    )
+    models = []
+    for number, layers in enumerate(submodels.models):
+        model = flopy.mf6.ModflowGwf(simulation, modelname=f"part{number}")
+        if disu:
+            flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
+        else:
+            flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
+        flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+        flopy.mf6.ModflowGwfic(model, strt=0.5)
+        x = layers.grid.centers[:, 0]
+        bottom = len(layers.botm) - 1
+        fixed = []
+        for layer, cells, head in (
+            (0, np.flatnonzero(x == 0.0), WEST_HEAD),
+            (bottom, np.flatnonzero(x == LENGTH), EAST_HEAD),
+        ):
+            for cell in cells:
+                cellid = (layers.nodes[layer, cell],) if disu else (layer, cell)
+                fixed.append([cellid, head])
+        if fixed:
+            flopy.mf6.ModflowGwfchd(model, stress_period_data=fixed)
+        flopy.mf6.ModflowGwfoc(
+            model, head_filerecord=f"part{number}.hds", saverecord=[("HEAD", "ALL")]
+        )
+        models.append(model)
+    discretization = "disu" if disu else "disv"
+    for exchange in submodels.exchanges:
+        flopy.mf6.ModflowGwfgwf(
+            simulation,
+            exgtype="GWF6-GWF6",
+            pname=f"gwfgwf{exchange.first}{exchange.second}",
+            filename=f"part{exchange.first}_{exchange.second}.gwfgwf",
+            exgmnamea=f"part{exchange.first}",
+            exgmnameb=f"part{exchange.second}",
+            nexg=len(exchange.cl1),
+            auxiliary=["ANGLDEGX"],
+            exchangedata=exchange.exchangedata(discretization),
+        )
+    simulation.write_simulation(silent=True)
+    success, _ = simulation.run_simulation(silent=True)
+    assert success
+    result = []
+    for model, layers in zip(models, submodels.models, strict=True):
+        heads = model.output.head().get_data().ravel()
+        if disu:
+            part = np.full(layers.nodes.shape, np.nan)
+            part[layers.disu.layers, layers.disu.cells] = heads
+        else:
+            part = np.where(
+                layers.nodes >= 0, heads.reshape(layers.nodes.shape), np.nan
+            )
+        result.append(part)
+    return result
+
+
+def test_submodels_run(tmp_path):
+    mesh = box_mesh_python()
+    grid = tu.voronoi(mesh)
+    top, botm, idomain = lowered_layers(mesh, grid)
+    top = tu.values_at_centers(grid, mesh, top)
+    layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    x, y = grid.centers.T
+    # west, east, and a northeast patch, so a pass-through band, inactive
+    # cells, and a junction of three submodels lie on the splits
+    models = np.where(x < 5.0, 0, np.where(y > 2.0, 2, 1))
+    submodels = layers.split(models)
+    assert len(submodels.models) == 3
+    assert len(submodels.exchanges) == 3
+    for disu in (False, True):
+        expected = run_layers(tmp_path / f"whole{disu}", layers, disu=disu)
+        parts = run_submodels(tmp_path / f"parts{disu}", submodels, disu)
+        for part, cells in zip(parts, submodels.cells, strict=True):
+            np.testing.assert_array_equal(np.isnan(part), np.isnan(expected[:, cells]))
+            np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)

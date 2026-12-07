@@ -75,6 +75,14 @@ Cases:
                          connected has layers, and an error for DISU; new
                          elevations make a thin cell pass-through, and the
                          first elevations restore it.
+  - test_submodels    : two layers of two cells split into one cell each give
+                         two submodels of two nodes and one exchange of a
+                         connection in each layer, with the whole face's
+                         distances, width, and angle; a negative submodel, a
+                         submodel without cells, and a submodel or exchange
+                         that does not exist are errors, a wrong count and
+                         null pointers invalid arguments, and the result is
+                         null.
   - test_layer_cells   : points and a line with elevations in two layers of
                          two cells, one inactive, give their cells in the
                          layers and the nodes of those cells, -1 outside;
@@ -137,6 +145,7 @@ from triangle_utils._library import (
     LAYERS_POINTER,
     MESH_POINTER,
     OK,
+    SUBMODELS_POINTER,
 )
 
 
@@ -2032,3 +2041,112 @@ def test_checked_values(library, tmp_path):
                 library.triangle_utils_mesh_free(refined)
     finally:
         library.triangle_utils_mesh_free(mesh)
+
+
+def test_submodels(library):
+    grid = two_cells(library)
+    try:
+        status, layers = make_layers(library, grid, (5, 5, 0, 0))
+        assert status == OK
+        try:
+            models = (ctypes.c_int * 2)(0, 1)
+            submodels = not_null(SUBMODELS_POINTER)
+            status = library.triangle_utils_layers_split(
+                layers, 2, models, ctypes.byref(submodels)
+            )
+            assert status == OK
+            try:
+                counts = [ctypes.c_int(-1) for _ in range(2)]
+                status = library.triangle_utils_submodels_count(
+                    submodels, *[ctypes.byref(count) for count in counts]
+                )
+                assert status == OK
+                assert [count.value for count in counts] == [2, 1]
+                for model in (0, 1):
+                    count = ctypes.c_int(-1)
+                    cells = (ctypes.c_int * 1)()
+                    status = library.triangle_utils_submodels_cells(
+                        submodels, model, ctypes.byref(count), cells
+                    )
+                    assert status == OK
+                    assert (count.value, list(cells)) == (1, [model])
+                    part = not_null(LAYERS_POINTER)
+                    status = library.triangle_utils_submodels_layers(
+                        submodels, model, ctypes.byref(part)
+                    )
+                    assert status == OK
+                    try:
+                        assert disu(library, part)["cells"] == [0, 1]
+                    finally:
+                        library.triangle_utils_layers_free(part)
+                    part_grid = not_null(GRID_POINTER)
+                    status = library.triangle_utils_submodels_grid(
+                        submodels, model, ctypes.byref(part_grid)
+                    )
+                    assert status == OK
+                    library.triangle_utils_grid_free(part_grid)
+                ends = [ctypes.c_int(-1) for _ in range(3)]
+                status = library.triangle_utils_submodels_exchange_count(
+                    submodels, 0, *[ctypes.byref(end) for end in ends]
+                )
+                assert status == OK
+                assert [end.value for end in ends] == [0, 1, 2]
+                ints = [(ctypes.c_int * 2)() for _ in range(4)]
+                doubles = [(ctypes.c_double * 2)() for _ in range(4)]
+                status = library.triangle_utils_submodels_exchange(
+                    submodels, 0, 2, *ints, *doubles
+                )
+                assert status == OK
+                # a connection in each layer, each cell its submodel's only one
+                assert [list(values) for values in ints] == [[0, 1]] * 4
+                assert list(doubles[0]) == pytest.approx([0.25, 0.25])
+                assert list(doubles[1]) == pytest.approx([0.25, 0.25])
+                assert list(doubles[2]) == pytest.approx([1.0, 1.0])
+                assert list(doubles[3]) == [0.0, 0.0]
+                status = library.triangle_utils_submodels_exchange(
+                    submodels, 0, 3, *ints, *doubles
+                )
+                assert status == INVALID_ARGUMENT
+                for model in (-1, 2):
+                    part = not_null(LAYERS_POINTER)
+                    status = library.triangle_utils_submodels_layers(
+                        submodels, model, ctypes.byref(part)
+                    )
+                    assert status == INVALID_ARGUMENT
+                    assert not part
+                status = library.triangle_utils_submodels_exchange_count(
+                    submodels, 1, *[ctypes.byref(end) for end in ends]
+                )
+                assert status == INVALID_ARGUMENT
+                status = library.triangle_utils_submodels_count(
+                    None, *[ctypes.byref(count) for count in counts]
+                )
+                assert status == INVALID_ARGUMENT
+            finally:
+                library.triangle_utils_submodels_free(submodels)
+            for bad, message in (
+                ((-1, 0), b"numbered from 0"),
+                ((0, 2), b"submodel 1 has no cells"),
+            ):
+                result = not_null(SUBMODELS_POINTER)
+                status = library.triangle_utils_layers_split(
+                    layers, 2, (ctypes.c_int * 2)(*bad), ctypes.byref(result)
+                )
+                assert status == ERROR
+                assert not result
+                assert message in library.triangle_utils_last_error()
+            result = not_null(SUBMODELS_POINTER)
+            status = library.triangle_utils_layers_split(
+                layers, 3, models, ctypes.byref(result)
+            )
+            assert status == INVALID_ARGUMENT
+            assert not result
+            status = library.triangle_utils_layers_split(
+                layers, 2, None, ctypes.byref(result)
+            )
+            assert status == INVALID_ARGUMENT
+            library.triangle_utils_submodels_free(None)
+        finally:
+            library.triangle_utils_layers_free(layers)
+    finally:
+        library.triangle_utils_grid_free(grid)

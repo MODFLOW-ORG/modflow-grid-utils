@@ -41,6 +41,7 @@
 #include "refine.hpp"
 #include "shapefile.hpp"
 #include "structured.hpp"
+#include "submodels.hpp"
 #include "layer_grids.hpp"
 
 struct TriangleUtilsMesh
@@ -77,6 +78,11 @@ struct TriangleUtilsLayers
     mutable std::optional<triangle_utils::Connections> connections;
     mutable std::optional<triangle_utils::Disu> disu;
     mutable std::optional<triangle_utils::GhostNodes> ghost_nodes;
+};
+
+struct TriangleUtilsSubmodels
+{
+    triangle_utils::Submodels submodels;
 };
 
 struct TriangleUtilsLayerGrids
@@ -2317,6 +2323,165 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
         {
             check_pointer(layers, "layers");
             put_ghost_nodes(layers_ghost_nodes(layers), ghost_node_count, cells, weights);
+        });
+}
+
+int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_count,
+                                const int * models, TriangleUtilsSubmodels ** submodels)
+{
+    return call(
+        [&]
+        {
+            check_pointer(submodels, "submodels");
+            *submodels = nullptr;
+            check_pointer(layers, "layers");
+            check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
+            if (cell_count > 0) check_pointer(models, "submodel");
+            auto stored = std::make_unique<TriangleUtilsSubmodels>();
+            stored->submodels = triangle_utils::split_layers(
+                layers->grid, layers_connections(layers), layers->layers,
+                std::vector<int>(models, models + cell_count));
+            *submodels = stored.release();
+        });
+}
+
+void triangle_utils_submodels_free(TriangleUtilsSubmodels * submodels)
+{
+    delete submodels;
+}
+
+namespace
+{
+
+// The submodel numbered model, checked.
+const triangle_utils::Submodel & submodel(const TriangleUtilsSubmodels * submodels, int model)
+{
+    check_pointer(submodels, "submodels");
+    const auto & models = submodels->submodels.models;
+    if (model < 0 || static_cast<std::size_t>(model) >= models.size())
+        throw ArgumentError(
+            triangle_utils::message("submodel ", model, " is not one of the ", models.size()));
+    return models[model];
+}
+
+// The exchange numbered exchange, checked.
+const triangle_utils::Exchange & exchange_of(const TriangleUtilsSubmodels * submodels, int exchange)
+{
+    check_pointer(submodels, "submodels");
+    const auto & exchanges = submodels->submodels.exchanges;
+    if (exchange < 0 || static_cast<std::size_t>(exchange) >= exchanges.size())
+        throw ArgumentError(triangle_utils::message("exchange ", exchange, " is not one of the ",
+                                                    exchanges.size()));
+    return exchanges[exchange];
+}
+
+} // namespace
+
+int triangle_utils_submodels_count(const TriangleUtilsSubmodels * submodels, int * model_count,
+                                   int * exchange_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(submodels, "submodels");
+            check_pointer(model_count, "submodel count");
+            check_pointer(exchange_count, "exchange count");
+            *model_count = static_cast<int>(submodels->submodels.models.size());
+            *exchange_count = static_cast<int>(submodels->submodels.exchanges.size());
+        });
+}
+
+int triangle_utils_submodels_layers(const TriangleUtilsSubmodels * submodels, int model,
+                                    TriangleUtilsLayers ** layers)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            *layers = nullptr;
+            const auto & part = submodel(submodels, model);
+            auto stored = std::make_unique<TriangleUtilsLayers>();
+            stored->grid = part.grid;
+            stored->layers = part.layers;
+            stored->connections = part.connections;
+            stored->disu = part.disu;
+            *layers = stored.release();
+        });
+}
+
+int triangle_utils_submodels_grid(const TriangleUtilsSubmodels * submodels, int model,
+                                  TriangleUtilsGrid ** grid)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            *grid = nullptr;
+            const auto & part = submodel(submodels, model);
+            auto stored = std::make_unique<TriangleUtilsGrid>();
+            stored->grid = part.grid;
+            *grid = stored.release();
+        });
+}
+
+int triangle_utils_submodels_cells(const TriangleUtilsSubmodels * submodels, int model,
+                                   int * cell_count, int * cells)
+{
+    return call(
+        [&]
+        {
+            const auto & part = submodel(submodels, model);
+            check_pointer(cell_count, "cell count");
+            *cell_count = static_cast<int>(part.cells.size());
+            if (cells != nullptr) std::copy(part.cells.begin(), part.cells.end(), cells);
+        });
+}
+
+int triangle_utils_submodels_exchange_count(const TriangleUtilsSubmodels * submodels, int exchange,
+                                            int * first, int * second, int * count)
+{
+    return call(
+        [&]
+        {
+            const auto & e = exchange_of(submodels, exchange);
+            check_pointer(first, "first submodel");
+            check_pointer(second, "second submodel");
+            check_pointer(count, "connection count");
+            *first = e.first;
+            *second = e.second;
+            *count = static_cast<int>(e.cells1.size());
+        });
+}
+
+int triangle_utils_submodels_exchange(const TriangleUtilsSubmodels * submodels, int exchange,
+                                      int count, int * cells1, int * cells2, int * nodes1,
+                                      int * nodes2, double * distances1, double * distances2,
+                                      double * widths, double * angles)
+{
+    return call(
+        [&]
+        {
+            const auto & e = exchange_of(submodels, exchange);
+            check_matches(count, e.cells1.size(), "connection", "exchange");
+            if (count > 0)
+            {
+                check_pointer(cells1, "first cell");
+                check_pointer(cells2, "second cell");
+                check_pointer(nodes1, "first node");
+                check_pointer(nodes2, "second node");
+                check_pointer(distances1, "first distance");
+                check_pointer(distances2, "second distance");
+                check_pointer(widths, "width");
+                check_pointer(angles, "angle");
+            }
+            std::copy(e.cells1.begin(), e.cells1.end(), cells1);
+            std::copy(e.cells2.begin(), e.cells2.end(), cells2);
+            std::copy(e.nodes1.begin(), e.nodes1.end(), nodes1);
+            std::copy(e.nodes2.begin(), e.nodes2.end(), nodes2);
+            std::copy(e.distances1.begin(), e.distances1.end(), distances1);
+            std::copy(e.distances2.begin(), e.distances2.end(), distances2);
+            std::copy(e.widths.begin(), e.widths.end(), widths);
+            std::copy(e.angles.begin(), e.angles.end(), angles);
         });
 }
 

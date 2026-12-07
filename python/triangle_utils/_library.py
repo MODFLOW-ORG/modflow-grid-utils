@@ -48,6 +48,10 @@ class LayerGrids(ctypes.Structure):
     """The opaque split layers."""
 
 
+class Submodels(ctypes.Structure):
+    """The opaque submodels."""
+
+
 class Features(ctypes.Structure):
     """The opaque features."""
 
@@ -61,6 +65,7 @@ CONNECTIONS_POINTER = ctypes.POINTER(Connections)
 LAYERS_POINTER = ctypes.POINTER(Layers)
 LAYER_GRIDS_POINTER = ctypes.POINTER(LayerGrids)
 FEATURES_POINTER = ctypes.POINTER(Features)
+SUBMODELS_POINTER = ctypes.POINTER(Submodels)
 
 INT = ctypes.c_int
 DOUBLE = ctypes.c_double
@@ -427,6 +432,32 @@ SIGNATURES = {
         [LAYER_GRIDS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY],
     ),
     "layers_ghost_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY]),
+    "layers_split": (
+        INT,
+        [LAYERS_POINTER, INT, INT_ARRAY, ctypes.POINTER(SUBMODELS_POINTER)],
+    ),
+    "submodels_free": (None, [SUBMODELS_POINTER]),
+    "submodels_count": (
+        INT,
+        [SUBMODELS_POINTER, ctypes.POINTER(INT), ctypes.POINTER(INT)],
+    ),
+    "submodels_layers": (INT, [SUBMODELS_POINTER, INT, ctypes.POINTER(LAYERS_POINTER)]),
+    "submodels_grid": (INT, [SUBMODELS_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
+    "submodels_cells": (INT, [SUBMODELS_POINTER, INT, ctypes.POINTER(INT), INT_ARRAY]),
+    "submodels_exchange_count": (
+        INT,
+        [
+            SUBMODELS_POINTER,
+            INT,
+            ctypes.POINTER(INT),
+            ctypes.POINTER(INT),
+            ctypes.POINTER(INT),
+        ],
+    ),
+    "submodels_exchange": (
+        INT,
+        [SUBMODELS_POINTER, INT, INT] + [INT_ARRAY] * 4 + [DOUBLE_ARRAY] * 4,
+    ),
     "layers_point_cells": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
     "layers_line_cells": (
         INT,
