@@ -34,6 +34,7 @@ def rings(divide):
 
 
 def mesh_basin(ring, fault=None):
+    """A basin's conforming Delaunay mesh, with a fault on its faces if given."""
     geometry = tu.Geometry()
     geometry.add_polygon(ring, marker=1)
     if fault is not None:
@@ -60,9 +61,9 @@ def on_divide(points, divide):
 
 
 def join_basins(divide):
-    """The basins' meshes, joined, and the divide and rounds of meshing it
-    took: each basin is meshed, and the points Triangle adds on the divide
-    are given to both basins, until neither adds any."""
+    """The basins' meshes, their joined mesh, the settled divide, and the
+    rounds of meshing it took: each basin is meshed, and the points Triangle
+    adds on the divide are given to both basins, until neither adds any."""
     rounds = 0
     while True:
         rounds += 1

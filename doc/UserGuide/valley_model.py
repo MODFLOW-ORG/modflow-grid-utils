@@ -163,10 +163,13 @@ def head_changes(runs):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python valley_model.py <workspace>")
     workspace = Path(sys.argv[1])
     runs = refine_by_heads(workspace)
     change = head_changes(runs)
-    for name, (_, grid, heads) in runs.items():
+    for name in ("valley", "refined"):
+        _, grid, heads = runs[name]
         print(
             f"{name}: {len(grid.cells):,} cells, upper heads "
             f"{heads[0].min():.2f} to {heads[0].max():.2f} m"

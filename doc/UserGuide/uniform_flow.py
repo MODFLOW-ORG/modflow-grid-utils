@@ -98,11 +98,13 @@ def run(workspace, gnc):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python uniform_flow.py <workspace>")
     workspace = Path(sys.argv[1])
     results = {
         gnc: run(workspace / ("gnc" if gnc else "none"), gnc) for gnc in (False, True)
     }
-    for gnc, (heads, discharge, inflow) in results.items():
+    for gnc, (heads, _, inflow) in results.items():
         print(
             "with ghost nodes" if gnc else "without",
             f"head error {np.abs(heads - exact_heads).max():.2e} m,",
