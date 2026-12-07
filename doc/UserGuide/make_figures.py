@@ -615,8 +615,25 @@ def voronoi_figure(grid, mesh, windows):
 
 
 # the sweeps of Lloyd's algorithm drawn in the close-ups, and the window
-LLOYD_SHOWN = (0, 5, LLOYD_SWEEPS)
+LLOYD_SHOWN = (0, 1, LLOYD_SWEEPS)
 LLOYD_WINDOW = "C"
+# the side of the close-up of smoothing, in meters, small enough that each
+# cell's center and centroid can be told apart
+LLOYD_SIDE = 300.0
+
+
+def cell_centroids(grid):
+    """The centroid of each cell."""
+    centroids = np.empty((len(grid.cells), 2))
+    for index, cell in enumerate(grid.cells):
+        x, y = grid.vertices[cell].T
+        cross = x * np.roll(y, -1) - np.roll(x, -1) * y
+        area = 0.5 * cross.sum()
+        centroids[index] = (
+            ((x + np.roll(x, -1)) * cross).sum() / (6.0 * area),
+            ((y + np.roll(y, -1)) * cross).sum() / (6.0 * area),
+        )
+    return centroids
 
 
 def cell_offsets(grid, mesh):
@@ -672,12 +689,10 @@ def lloyd_figure(windows):
             for n in sweeps
         ]
     )
-    window = windows[LLOYD_WINDOW]
+    window = (*windows[LLOYD_WINDOW][:2], LLOYD_SIDE)
     with styles.USGSMap():
-        fig = plt.figure(figsize=(7.0, 5.4), layout="constrained")
-        axd = fig.subplot_mosaic(
-            [["A", "B", "C"], ["D", "D", "D"]], height_ratios=[1, 0.7]
-        )
+        fig = plt.figure(figsize=(7.0, 7.4), layout="constrained")
+        axd = fig.subplot_mosaic([["A", "B"], ["C", "D"]])
         limits = (0.0, 0.25)
         for letter, n in zip("ABC", LLOYD_SHOWN, strict=True):
             mesh_n = tu.improve(
@@ -694,23 +709,84 @@ def lloyd_figure(windows):
             )
             shading.set_clim(*limits)
             ax.add_collection(shading)
-            ax.plot(*grid_n.centers.T, marker=".", color="0.2", ms=1.0, ls="none")
+            # the centers before smoothing, from which the centers moved
+            if n:
+                ax.plot(
+                    *delaunay_refined.vertices.T,
+                    marker="o",
+                    color="0.6",
+                    ms=2.0,
+                    ls="none",
+                )
+            # each center joined to its cell's centroid, which smoothing
+            # moves it toward
+            centroids = cell_centroids(grid_n)
+            for center, centroid in zip(grid_n.centers, centroids):
+                ax.plot(*np.array([center, centroid]).T, color="black", lw=0.5)
+            ax.plot(
+                *centroids.T,
+                marker="o",
+                mfc="white",
+                mec="black",
+                mew=0.5,
+                ms=2.5,
+                ls="none",
+            )
+            ax.plot(*grid_n.centers.T, marker="o", color="black", ms=2.0, ls="none")
             draw_streams_and_lake(ax, mesh_n)
             ax.set_aspect("equal")
             zoom(ax, window)
             ax.xaxis.set_major_formatter(THOUSANDS)
             ax.yaxis.set_major_formatter(THOUSANDS)
-            heading = "Not smoothed" if n == 0 else f"{n} sweeps"
+            heading = (
+                "Not smoothed" if n == 0 else f"{n} pass" + ("es" if n > 1 else "")
+            )
             styles.heading(ax=ax, letter=letter, heading=heading)
-            styles.xlabel(ax=ax, label="x, in meters")
-            ax.tick_params(axis="x", labelrotation=30)
-            if letter != "A":
+            if letter == "C":
+                styles.xlabel(ax=ax, label="x, in meters")
+            else:
+                ax.set_xticklabels([])
+            if letter == "B":
                 ax.set_yticklabels([])
-        styles.ylabel(ax=axd["A"], label="y, in meters")
+            else:
+                styles.ylabel(ax=ax, label="y, in meters")
         bar = fig.colorbar(
-            shading, ax=[axd["A"], axd["B"], axd["C"]], location="right", shrink=0.8
+            shading, ax=[axd["A"], axd["B"]], location="right", shrink=0.8
         )
         bar.set_label("Centroid offset, dimensionless")
+        explanation(
+            fig,
+            [
+                plt.Line2D(
+                    [],
+                    [],
+                    color="black",
+                    marker="o",
+                    ms=3,
+                    ls="none",
+                    label="Cell center",
+                ),
+                plt.Line2D(
+                    [],
+                    [],
+                    color="black",
+                    marker="o",
+                    mfc="white",
+                    ms=3,
+                    ls="none",
+                    label="Cell centroid",
+                ),
+                plt.Line2D(
+                    [],
+                    [],
+                    color="0.6",
+                    marker="o",
+                    ms=3,
+                    ls="none",
+                    label="Cell center before smoothing",
+                ),
+            ],
+        )
     with styles.USGSPlot():
         ax = axd["D"]
         ax.plot(sweeps, mean, color="#1f78b4", label="Mean")
@@ -718,9 +794,7 @@ def lloyd_figure(windows):
         ax.plot(sweeps, full, color="#1f78b4", ls=":", label="Mean, full step")
         ax.set_xlim(0, LLOYD_SWEEPS)
         ax.set_ylim(0.0, None)
-        styles.heading(
-            ax=ax, letter="D", heading="Offsets of the cells inside the valley"
-        )
+        styles.heading(ax=ax, letter="D", heading="Offsets inside the valley")
         styles.xlabel(ax=ax, label="Smoothing passes")
         styles.ylabel(ax=ax, label="Centroid offset, dimensionless")
         styles.graph_legend(ax=ax, loc="center right")
@@ -3204,7 +3278,8 @@ def main():
         "lloydmeanafter": f"{lloyd_mean[-1]:.3f}",
         "lloydlargestbefore": f"{lloyd_largest[0]:.2f}",
         "lloydlargestafter": f"{lloyd_largest[-1]:.2f}",
-        "lloydmeanfive": f"{lloyd_mean[5]:.3f}",
+        "lloydmeanone": f"{lloyd_mean[1]:.3f}",
+        "lloydside": f"{LLOYD_SIDE:.0f}",
         "lloydfullmeanafter": f"{lloyd_full[-1]:.3f}",
         "lloydimprovedover": tu.count_angles_over(delaunay_improved, IMPROVE_ANGLE),
         "lloydsmoothedover": tu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
