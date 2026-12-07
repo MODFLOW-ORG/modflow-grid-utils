@@ -187,6 +187,7 @@ EXCERPTS = {
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
+    "holes": ("gallery.py", "def hole_grid(", "hole_grids ="),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),
@@ -2473,6 +2474,77 @@ def angles_figure(meshes):
         plt.close(fig)
 
 
+# the panels of the holes figure, and the color of the cells on each
+# marker's edge: the square's boundary and the first and second hole
+HOLE_PANELS = {
+    "A": ("separate", "Two separate holes"),
+    "B": ("overlapping", "Two holes that overlap"),
+    "C": ("crossing", "A hole that crosses the boundary"),
+    "D": ("nested", "A hole inside another"),
+}
+HOLE_COLORS = {1: "#b2df8a", 2: "#fdbf6f", 3: "#a6cee3"}
+
+
+def holes_figure():
+    """Voronoi grids of the gallery's square with holes, with the cells on
+    each hole's edge and on the boundary shaded by marker."""
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"], ["C", "D"]], figsize=(6.7, 6.9), layout="constrained"
+        )
+        for letter, (name, heading) in HOLE_PANELS.items():
+            ax = axd[letter]
+            grid, hole_mesh, _ = gallery.hole_grids[name]
+            for marker, color in HOLE_COLORS.items():
+                # a hole inside another is not meshed, so has no segments
+                if marker not in hole_mesh.segment_markers:
+                    continue
+                cells = np.unique(tu.cells_on_segments(grid, hole_mesh, marker).cells)
+                if cells.size:
+                    ax.add_collection(
+                        PolyCollection(
+                            [grid.vertices[grid.cells[c]] for c in cells],
+                            facecolors=color,
+                            edgecolors="none",
+                        )
+                    )
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors="none",
+                    edgecolors="0.35",
+                    linewidths=0.3,
+                )
+            )
+            for points, _ in gallery.HOLES[name]:
+                ring = np.array(points + points[:1])
+                ax.plot(*ring.T, color="black", lw=0.9, ls="--")
+            ax.plot(
+                *np.array(gallery.BOUNDARY + gallery.BOUNDARY[:1]).T,
+                color="black",
+                lw=0.9,
+            )
+            ax.set_xlim(-70.0, gallery.SIDE + 10.0)
+            ax.set_ylim(-70.0, gallery.SIDE + 10.0)
+            ax.set_aspect("equal")
+            styles.heading(ax=ax, letter=letter, heading=heading)
+        handles = [
+            plt.Line2D([], [], color="black", lw=0.9, label="Model boundary"),
+            plt.Line2D([], [], color="black", lw=0.9, ls="--", label="Hole polygon"),
+            Patch(facecolor=HOLE_COLORS[1], label="Cell on the boundary"),
+            Patch(facecolor=HOLE_COLORS[2], label="Cell on the first hole"),
+            Patch(facecolor=HOLE_COLORS[3], label="Cell on the second hole"),
+        ]
+        explanation(fig, handles, columns=3)
+        plain_axes(fig, frame=False)
+        save(fig, "holes.pdf")
+        plt.close(fig)
+    return {
+        f"holes{name}cells": f"{len(gallery.hole_grids[name][0].cells):,}"
+        for name in gallery.HOLES
+    }
+
+
 def cover_figure(mesh):
     """The cover image: the refined mesh of the valley in dark colors, under
     the white title, without axes."""
@@ -2998,6 +3070,7 @@ def main():
     voronoi_figure(grid, delaunay, windows)
     angles_figure({"Generated": mesh, "Refined": refined, "Improved": improved})
     obtuse_figure()
+    hole_values = holes_figure()
     workflow_figure()
     # each well is a vertex of the mesh, its ring's center, so its cell is
     # centered on it
@@ -3104,6 +3177,7 @@ def main():
         **vtk_values,
         **valley_model_values,
         **merged_values,
+        **hole_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",
         **{

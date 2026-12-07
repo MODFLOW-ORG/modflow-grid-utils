@@ -186,7 +186,7 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \section{Generating a Mesh}
 
-The mesh covers the polygons, without the area inside a hole polygon or anything in it. Its triangles have no area larger than a given largest area and no angle smaller than a given minimum angle of up to 34 degrees. A region's attribute, a zone number from which the model's hydraulic properties can be assigned, and its area limit apply only up to the polygons and lines around it, so where rivers and other lines divide the model area into parts, each part needs a region of its own; the example valley's river and tributary divide its aquifer into three. Hole polygons that overlap remove their union within the polygons, and a warning names a hole polygon that crosses the model boundary, and the hole polygons that cross or lie inside one another within the polygons; where a hole polygon crosses the boundary, its marker marks that part of the boundary.
+The mesh covers the polygons, without the area inside a hole polygon or anything in it. Its triangles have no area larger than a given largest area and no angle smaller than a given minimum angle of up to 34 degrees. A region's attribute, a zone number from which the model's hydraulic properties can be assigned, and its area limit apply only up to the polygons and lines around it, so where rivers and other lines divide the model area into parts, each part needs a region of its own; the example valley's river and tributary divide its aquifer into three.
 
 \subsection*{The Example Valley}
 
@@ -207,6 +207,22 @@ In Python, with the module imported as \texttt{tu} (\texttt{import triangle\_uti
   \includegraphics{generated_mesh.pdf}
   \caption{Mesh generated for the example valley, colored by region. \textit{A}, the valley, with the river and its tributary, the lake, the rings around the three wells, and the windows of panels \textit{B}--\textit{D} (boxes). \textit{B}, the mesh around the well at x = \wellx~m and y = \welly~m. The ring around each well gives it triangles of no more than \wellarea~m$^2$ while the triangles around the ring grow to the size of those in the aquifer. \textit{C}, the mesh at the confluence, whose triangles are smallest along the streams and grow away from them. \textit{D}, the mesh on the lake's shore, whose triangles are no larger than \lakearea~m$^2$ in the lake}
   \label{fig:generated}
+\end{figure}
+
+\subsection*{Holes in the Model Area}
+
+A hole polygon removes an area inside the model, such as a quarry, an island, or an area outside the aquifer, and the cells along its edge are centered on it, as they are along the outer boundary, so its marker gives the cells a boundary package needs (fig.~\ref{fig:holes}). Hole polygons that overlap, as when two layers of a GIS overlap, remove their union, with no cells left between their edges. A hole polygon that crosses the model boundary removes its part inside the model, and its marker marks the part of the boundary it makes, so those cells can take a condition of their own. A hole polygon inside another removes nothing more. Meshing gives a warning for each hole polygon that crosses the boundary or another hole polygon, and for each that lies inside another, so a digitizing error is not taken for intent. The square of the gallery (appendix~\ref{appendix:gallery}) with each arrangement of holes has \holesseparatecells, \holesoverlappingcells, \holescrossingcells, and \holesnestedcells\ cells.
+
+\codelead
+Each arrangement of holes is meshed with the square, and the warnings kept (\excerptlines{holes} of gallery.py):
+
+\excerpt{holes}{gallery.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{holes.pdf}
+  \caption{Voronoi grids of a square with hole polygons, with the cells on the boundary and on each hole's edge shaded by the hole's marker. \textit{A}, two separate holes. \textit{B}, two holes that overlap, which remove their union. \textit{C}, a hole that crosses the model boundary, whose marker marks the part of the boundary it makes. \textit{D}, a hole inside another, which removes nothing more}
+  \label{fig:holes}
 \end{figure}
 
 \subsection*{Choosing Spacings and Area Limits}
