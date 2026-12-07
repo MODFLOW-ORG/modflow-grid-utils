@@ -1352,9 +1352,6 @@ int pass_through_count(const std::vector<int> & idomain)
         std::count_if(idomain.begin(), idomain.end(), [](int value) { return value < 0; }));
 }
 
-// Write the ghost nodes of the layers to <output>.gnc, with DISV cellids, or
-// DISU nodes for MODFLOW 6 (mf6) or MODFLOW-USG (usg), and say how many; with
-// none, write no file.
 // Write text to a file, opened only once the text is in full, so an error
 // leaves the file as it was.
 void write_text_file(const std::string & name, const std::string & text, const char * what)
@@ -1423,6 +1420,9 @@ void get_disu_connections(triangle_utils::DisuFile & disu, const Layers * layers
                              disu.distances.data(), disu.widths.data(), disu.angles.data()));
 }
 
+// Write the ghost nodes of the layers to <output>.gnc, with DISV cellids, or
+// DISU nodes for MODFLOW 6 (mf6) or MODFLOW-USG (usg), and say how many; with
+// none, write no file.
 void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayers * layers,
                        int layer_count, int cell_count, const std::string & format)
 {
