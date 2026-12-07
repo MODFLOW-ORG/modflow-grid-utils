@@ -1386,8 +1386,8 @@ void write_gnc_file(const std::string & name, const triangle_utils::GncFile & gn
     std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
 }
 
-// Get the DISU nodes of layers into disu, by the C API's count and nodes
-// functions for them; the count of connections.
+// Get the DISU nodes of layers into disu with the C API's count and nodes
+// functions; return the count of connections.
 template <typename Layers, typename Count, typename Nodes>
 int get_disu_nodes(triangle_utils::DisuFile & disu, const Layers * layers, Count count, Nodes nodes)
 {
@@ -1496,8 +1496,8 @@ void write_vtk_file(const std::string & name, const triangle_utils::GridCells & 
     std::cout << name << ": " << nodes << " active cells as prisms, for viewing in 3D\n";
 }
 
-// Write the DISU nodes of layers of one grid of cell_count cells, each node's
-// cell numbered layer * cell_count + cell, as prisms to a VTK file.
+// Write DISU nodes as prisms to a VTK file, each node's cell numbered
+// layer * cell_count + cell in a grid of cell_count cells.
 void write_layers_vtk_file(const std::string & name, const triangle_utils::GridCells & cells,
                            const std::vector<int> & node_cells, int cell_count,
                            const std::vector<double> & top, const std::vector<double> & bottom)
