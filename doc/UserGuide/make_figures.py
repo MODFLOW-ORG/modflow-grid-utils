@@ -304,6 +304,16 @@ def zoom(ax, window):
     ax.set_ylim(y - 0.5 * side, y + 0.5 * side)
 
 
+def plain_axes(fig):
+    """Leave the coordinates off the panels of a figure that shows a concept
+    rather than a place, keeping each panel's frame."""
+    for ax in fig.axes:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+
+
 def explanation(fig, handles, columns=None):
     """The explanation below the panels, in one row unless the columns are
     given."""
@@ -895,6 +905,7 @@ def boundary_end_figure():
             ),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "boundary_end.pdf")
         plt.close(fig)
     return {
@@ -1088,6 +1099,7 @@ def boundary_nodes_figure():
             Patch(facecolor=NODES_MOVED_COLOR, label="Cell of a moved node"),
         ]
         explanation(fig, handles, columns=3)
+        plain_axes(fig)
         save(fig, "boundary_nodes.pdf")
         plt.close(fig)
     return {
@@ -1160,6 +1172,7 @@ def junction_figure():
             ),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "junction.pdf")
         plt.close(fig)
     return {"junctionspacing": f"{JUNCTION_SPACING:g}"}
@@ -1227,6 +1240,7 @@ def draw_join(meshes, grid, divide, name):
             )
         )
         explanation(fig, handles, columns=2)
+        plain_axes(fig)
         save(fig, name)
         plt.close(fig)
     return len(added)
@@ -1380,6 +1394,7 @@ def gallery_figure():
             frameon=False,
         )
         legend.get_title().set_fontweight("bold")
+        plain_axes(fig)
         save(fig, "gallery.pdf")
         plt.close(fig)
     return {
@@ -1446,6 +1461,7 @@ def merged_figure():
             well_handle(),
         ]
         explanation(fig, handles, columns=2)
+        plain_axes(fig)
         save(fig, "merged_grid.pdf")
         plt.close(fig)
     return {
@@ -1497,6 +1513,11 @@ def split_layers_figure():
                 )
                 ax.plot(*gallery.WELL, marker="o", color="black", ms=3.0, ls="none")
                 zoom(ax, (*gallery.WELL, SPLIT_WINDOW))
+                # the window is cut to the square, so no panel shows beyond it
+                x_low, y_low = grid.vertices.min(axis=0)
+                x_high, y_high = grid.vertices.max(axis=0)
+                ax.set_xlim(max(ax.get_xlim()[0], x_low), min(ax.get_xlim()[1], x_high))
+                ax.set_ylim(max(ax.get_ylim()[0], y_low), min(ax.get_ylim()[1], y_high))
                 ax.set_aspect("equal")
                 styles.heading(
                     ax=ax, letter=letters[layer], heading=f"{kind}, {headings[layer]}"
@@ -1532,6 +1553,7 @@ def split_layers_figure():
             well_handle(),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "split_layers.pdf")
         plt.close(fig)
     return values
@@ -1609,6 +1631,7 @@ def simplify_figure():
             ),
         ]
         explanation(fig, handles)
+        plain_axes(fig)
         save(fig, "simplified_fault.pdf")
         plt.close(fig)
     return {
@@ -2002,6 +2025,7 @@ def connections_figure(grid, triangles):
             ),
         ]
         explanation(fig, handles, columns=3)
+        plain_axes(fig)
         save(fig, "connections.pdf")
         plt.close(fig)
 
