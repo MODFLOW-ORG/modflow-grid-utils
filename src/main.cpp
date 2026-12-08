@@ -197,8 +197,10 @@ MODFLOW 6; <base> only names the output. The column and row widths are
 --delr and --delc, each <n>x<w> or a file, or are graded from features:
 --smallest over each point of --refine-points, on a cell's center, and
 across each line or polygon of --refine-lines, each a file of x and y or a
-shapefile, given as often as needed, growing by at most --growth (default
-1.2; a warning above 1.5) away from them up to --largest. Graded widths
+shapefile, given as often as needed, growing by at most --growth (over 1,
+default 1.2; a warning above 1.5) away from them up to --largest, where the
+room between features allows; features with too little room between them
+for two grown cells share one span of the smallest widths. Graded widths
 cover --x-length and --y-length from the origin, or the box of --domain,
 whose lower left corner is the origin unless --x-origin and --y-origin are
 given. With --domain, a file of x and y or a shapefile of polygons, whose

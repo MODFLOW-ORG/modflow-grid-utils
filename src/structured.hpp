@@ -47,8 +47,9 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
 
 // Widths of DIS columns or rows from start to end, the smallest width over
 // each feature, a point (low equal to high) on a cell's center or a line's
-// extent covered, growing by at most growth away from them up to largest.
-// Throws Error if the values are not finite and ordered, or growth is under
+// span covered, growing by at most growth away from them up to largest
+// where the room between features and ends allows.
+// Throws Error if the values are not finite and ordered, or growth is not over
 // 1; warns if growth is over 1.5.
 std::vector<double> graded_widths(double start, double end,
                                   const std::vector<std::pair<double, double>> & features,

@@ -606,8 +606,8 @@ int triangle_utils_grid_structured_domain(int column_count, const double * delr,
 
 /* Widths of DIS columns or rows from start to end, graded from the smallest
    width over each of feature_count features, from lows[i] to highs[i] (a
-   point where they are equal), growing by at most growth away from them up
-   to largest; see README.md. *width_count is the number of widths, and
+   point where they are equal), growing by at most growth (over 1) away from
+   them up to largest where the room between them allows; see README.md. *width_count is the number of widths, and
    widths, if not NULL, gets them, given room for capacity. */
 int triangle_utils_graded_widths(double start, double end, int feature_count, const double * lows,
                                  const double * highs, double smallest, double growth,

@@ -579,11 +579,12 @@ double largest_ratio(const std::vector<double> & widths, double before, double a
     return ratio;
 }
 
-// Widths filling a length beside features of the smallest width on the
-// side before, the side after, or both, growing away from them.
-std::vector<double> gap_widths(double length, bool fine_before, bool fine_after, double smallest,
-                               double growth, double largest)
+// Widths filling a length beside cells of the widths before and after it,
+// 0 for none, growing away from them.
+std::vector<double> gap_widths(double length, double before, double after, double growth,
+                               double largest)
 {
+    const bool fine_before = before > 0.0, fine_after = after > 0.0;
     if (!fine_before && !fine_after)
     {
         const double count = std::ceil(length / largest - WIDTH_ROUNDING);
@@ -591,8 +592,8 @@ std::vector<double> gap_widths(double length, bool fine_before, bool fine_after,
                                    length / std::max(count, 1.0));
     }
     std::vector<double> front, back;
-    double next_front = std::min(smallest * growth, largest);
-    double next_back = next_front;
+    double next_front = std::min(before * growth, largest);
+    double next_back = std::min(after * growth, largest);
     double sum = 0.0;
     // the next width from the side whose next is smaller
     const auto next = [&](bool & from_front)
@@ -627,7 +628,6 @@ std::vector<double> gap_widths(double length, bool fine_before, bool fine_after,
         for (double & width : widths) width *= factor;
         return widths;
     };
-    const double before = fine_before ? smallest : 0.0, after = fine_after ? smallest : 0.0;
     // the widths stretched to the length, or with one more and shrunk to it
     std::vector<double> stretched;
     if (sum > 0.0)
@@ -640,10 +640,46 @@ std::vector<double> gap_widths(double length, bool fine_before, bool fine_after,
     const double added = next(from_front);
     (from_front ? front : back).push_back(added);
     std::vector<double> shrunk = scaled(joined(front, back), length / (sum + added));
-    if (stretched.empty() ||
-        largest_ratio(shrunk, before, after) < largest_ratio(stretched, before, after))
-        return shrunk;
-    return stretched;
+    // equal widths as near the cells beside the gap as fit, none narrower
+    const double edge = std::max(before, after);
+    // and no wider than the largest
+    const double count = std::max({1.0, std::floor(length / edge + WIDTH_ROUNDING),
+                                   std::ceil(length / largest - WIDTH_ROUNDING)});
+    const std::vector<double> equal(static_cast<std::size_t>(count), length / count);
+    // a grown fill within the growth, no narrower than the cells beside it
+    // and no wider than the largest, the one whose neighboring widths differ
+    // least
+    const double narrowest = std::min(fine_before ? before : after, fine_after ? after : before);
+    const auto fits = [&](const std::vector<double> & widths)
+    {
+        return !widths.empty() &&
+               *std::min_element(widths.begin(), widths.end()) >=
+                   narrowest * (1.0 - WIDTH_ROUNDING) &&
+               *std::max_element(widths.begin(), widths.end()) <=
+                   largest * (1.0 + WIDTH_ROUNDING) &&
+               largest_ratio(widths, before, after) <= growth * (1.0 + WIDTH_ROUNDING);
+    };
+    // within the limits of width, by how much the neighboring widths differ
+    const auto bounded = [&](const std::vector<double> & widths)
+    {
+        return !widths.empty() &&
+               *std::min_element(widths.begin(), widths.end()) >=
+                   narrowest * (1.0 - WIDTH_ROUNDING) &&
+               *std::max_element(widths.begin(), widths.end()) <= largest * (1.0 + WIDTH_ROUNDING);
+    };
+    std::vector<double> best;
+    for (const auto * candidate : {&stretched, &shrunk})
+        if (fits(*candidate) && (best.empty() || largest_ratio(*candidate, before, after) <
+                                                     largest_ratio(best, before, after)))
+            best = *candidate;
+    if (!best.empty()) return best;
+    // none grows within the growth: the one that comes nearest
+    best = equal;
+    for (const auto * candidate : {&stretched, &shrunk})
+        if (bounded(*candidate) &&
+            largest_ratio(*candidate, before, after) < largest_ratio(best, before, after))
+            best = *candidate;
+    return best;
 }
 
 } // namespace
@@ -659,56 +695,96 @@ std::vector<double> graded_widths(double start, double end,
         throw Error(message("the smallest and largest widths are ", smallest, " and ", largest,
                             ", but they must be finite, the smallest over 0 and not over the "
                             "largest"));
-    if (!(growth >= 1.0 && std::isfinite(growth)))
-        throw Error(message("the growth is ", growth, ", but it must be finite and at least 1"));
+    if (!(growth > 1.0 && std::isfinite(growth)))
+        throw Error(message("the growth is ", growth, ", but it must be finite and over 1"));
     if (growth > LARGEST_ADVISED_GROWTH)
         warn("the growth ", growth, " is over ", LARGEST_ADVISED_GROWTH,
              ", so neighboring cells differ in size more than is usual for an accurate solution");
 
-    // each feature's fine span: a point's cell centered on it, a line's
-    // extent, at least one cell wide, within the extent
+    // each feature's span: whole cells of the smallest width centered on it,
+    // a point's one cell centered on the point
+    const auto whole = [&](double a, double b)
+    {
+        const double count = std::max(1.0, std::ceil((b - a) / smallest - WIDTH_ROUNDING));
+        const double middle = 0.5 * (a + b);
+        return std::pair<double, double>{middle - 0.5 * count * smallest,
+                                         middle + 0.5 * count * smallest};
+    };
     std::vector<std::pair<double, double>> spans;
     for (const auto & [low, high] : features)
     {
         if (!std::isfinite(low) || !std::isfinite(high) || high < low)
             throw Error(
                 message("the feature from ", low, " to ", high, " must be finite and increasing"));
-        double a = low, b = high;
-        if (b - a < smallest)
-        {
-            const double middle = 0.5 * (a + b);
-            a = middle - 0.5 * smallest;
-            b = middle + 0.5 * smallest;
-        }
-        a = std::max(a, start);
-        b = std::min(b, end);
-        if (b > a) spans.push_back({a, b});
+        const auto span = whole(low, high);
+        if (span.second > start && span.first < end) spans.push_back(span);
     }
     std::sort(spans.begin(), spans.end());
-    // spans less than the smallest width apart are one
+    // spans with no room for two grown cells between them are one, centered
+    // on both, which can reach the span before; a span past an end, or with
+    // no room for two grown cells before it, ends there, at least one cell
+    // wide
+    // the room two cells growing from the smallest need
+    const double room = smallest * growth * (1.0 + growth);
     std::vector<std::pair<double, double>> merged;
-    for (const auto & span : spans)
-        if (!merged.empty() && span.first - merged.back().second < smallest)
-            merged.back().second = std::max(merged.back().second, span.second);
-        else
+    bool changed = true;
+    while (changed)
+    {
+        changed = false;
+        merged.clear();
+        for (const auto & span : spans)
+        {
             merged.push_back(span);
-    // ends closer than the smallest width are taken in
-    if (!merged.empty() && merged.front().first - start < smallest) merged.front().first = start;
-    if (!merged.empty() && end - merged.back().second < smallest) merged.back().second = end;
+            while (merged.size() > 1 &&
+                   merged.back().first - merged[merged.size() - 2].second < room)
+            {
+                const double high =
+                    std::max(merged.back().second, merged[merged.size() - 2].second);
+                merged.pop_back();
+                merged.back() = whole(merged.back().first, high);
+                changed = true;
+            }
+        }
+        if (merged.empty()) break;
+        auto & front = merged.front();
+        if (front.first != start && front.first - start < room)
+        {
+            front.first = start;
+            front.second = std::min(end, std::max(front.second, start + smallest));
+            changed = true;
+        }
+        auto & back = merged.back();
+        if (back.second != end && end - back.second < room)
+        {
+            back.second = end;
+            back.first = std::max(start, std::min(back.first, end - smallest));
+            changed = true;
+        }
+        spans = merged;
+    }
 
     std::vector<double> widths;
-    const auto add = [&](const std::vector<double> & more)
-    { widths.insert(widths.end(), more.begin(), more.end()); };
-    double at = start;
+    double at = start, before = 0.0;
     for (std::size_t k = 0; k <= merged.size(); k++)
     {
         const double gap_end = k < merged.size() ? merged[k].first : end;
+        // the cells of the span, at least the smallest width
+        std::vector<double> cells;
+        if (k < merged.size())
+        {
+            const double length = merged[k].second - merged[k].first;
+            const double count = std::max(1.0, std::floor(length / smallest + WIDTH_ROUNDING));
+            cells.assign(static_cast<std::size_t>(count), length / count);
+        }
         if (gap_end > at)
-            add(gap_widths(gap_end - at, k > 0, k < merged.size(), smallest, growth, largest));
+        {
+            const auto gap = gap_widths(gap_end - at, before, cells.empty() ? 0.0 : cells.front(),
+                                        growth, largest);
+            widths.insert(widths.end(), gap.begin(), gap.end());
+        }
         if (k == merged.size()) break;
-        const double length = merged[k].second - merged[k].first;
-        const double count = std::max(1.0, std::ceil(length / smallest - WIDTH_ROUNDING));
-        add(std::vector<double>(static_cast<std::size_t>(count), length / count));
+        widths.insert(widths.end(), cells.begin(), cells.end());
+        before = cells.back();
         at = merged[k].second;
     }
     // the last width takes up the rounding, so the widths end at the end

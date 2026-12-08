@@ -310,6 +310,24 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
     // no features: the fewest widths of at most the largest
     EXPECT_EQ(graded_widths(0.0, 95.0, {}, 10.0, 1.3, 30.0), std::vector<double>(4, 23.75));
     EXPECT_THROW(graded_widths(0.0, 10.0, {}, 0.0, 1.3, 30.0), Error);
-    EXPECT_THROW(graded_widths(0.0, 10.0, {}, 1.0, 0.9, 30.0), Error);
+    EXPECT_THROW(graded_widths(0.0, 10.0, {}, 1.0, 1.0, 30.0), Error);
+    // a line not a whole number of the smallest widths, and points just past
+    // the ends: no width under the smallest, and the growth kept
+    for (const auto & features : std::vector<std::vector<std::pair<double, double>>>{
+             {{40.0, 41.01}}, {{104.99, 104.99}}, {{-4.99, -4.99}}, {{99.98, 115.0}}})
+    {
+        const std::vector<double> graded = graded_widths(0.0, 100.0, features, 1.0, 1.1, 10.0);
+        double sum = 0.0, ratio = 1.0;
+        for (std::size_t i = 0; i < graded.size(); i++)
+        {
+            EXPECT_GE(graded[i], 1.0 - 1e-9);
+            if (i > 0)
+                ratio =
+                    std::max(ratio, std::max(graded[i] / graded[i - 1], graded[i - 1] / graded[i]));
+            sum += graded[i];
+        }
+        EXPECT_LE(ratio, 1.1 + 1e-9);
+        EXPECT_NEAR(sum, 100.0, 1e-9);
+    }
     EXPECT_THROW(graded_widths(10.0, 0.0, {}, 1.0, 1.3, 30.0), Error);
 }
