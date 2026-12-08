@@ -2827,7 +2827,8 @@ def structured_grid(
 
 def graded_widths(start, end, features, smallest, growth, largest):
     """DIS column or row widths from start to end: the smallest width over
-    each feature, a coordinate for a point, centered in a cell, or a low
+    each feature, a coordinate for a point, centered in a cell unless it
+    shares a span with another feature or an end, or a low
     and high pair for a line's span, growing by at most growth (over 1)
     away from them up to largest, where the room between them allows. For
     DELC, give y and reverse the widths, since DELC runs from the top."""

@@ -311,6 +311,15 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
     EXPECT_EQ(graded_widths(0.0, 95.0, {}, 10.0, 1.3, 30.0), std::vector<double>(4, 23.75));
     EXPECT_THROW(graded_widths(0.0, 10.0, {}, 0.0, 1.3, 30.0), Error);
     EXPECT_THROW(graded_widths(0.0, 10.0, {}, 1.0, 1.0, 30.0), Error);
+    // a long gap grows to the largest, rather than staying at the smallest
+    // where the grown widths do not fill it exactly
+    for (const double end : {40.15, 472.31})
+    {
+        const std::vector<double> long_gap = graded_widths(0.0, end, {{0.5, 0.5}}, 1.0, 1.2, 100.0);
+        EXPECT_LT(long_gap.size(), 30u);
+        for (std::size_t i = 1; i < long_gap.size(); i++)
+            EXPECT_LE(long_gap[i] / long_gap[i - 1], 1.2 + 1e-9);
+    }
     // a line not a whole number of the smallest widths, and points just past
     // the ends: no width under the smallest, and the growth kept
     for (const auto & features : std::vector<std::vector<std::pair<double, double>>>{

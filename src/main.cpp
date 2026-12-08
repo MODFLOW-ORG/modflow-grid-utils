@@ -195,7 +195,8 @@ constexpr const char * DIS_USAGE = R"(usage: triangle-utils dis [options] <base>
 Write a grid of rows and columns, with its layers, to <output>.dis for
 MODFLOW 6; <base> only names the output. The column and row widths are
 --delr and --delc, each <n>x<w> or a file, or are graded from features:
---smallest over each point of --refine-points, on a cell's center, and
+--smallest over each point of --refine-points, on a cell's center unless
+it shares a span with a feature or an end, and
 across each line or polygon of --refine-lines, each a file of x and y or a
 shapefile, given as often as needed, growing by at most --growth (over 1,
 default 1.2; a warning above 1.5) away from them up to --largest, where the
@@ -1756,11 +1757,20 @@ struct RectangleOptions
             origin_given = true;
         }
         else if (options.is("--smallest", "--smallest"))
+        {
             smallest = options.number();
+            graded_options = true;
+        }
         else if (options.is("--growth", "--growth"))
+        {
             growth = options.number();
+            graded_options = true;
+        }
         else if (options.is("--largest", "--largest"))
+        {
             largest = options.number();
+            graded_options = true;
+        }
         else if (options.is("--refine-points", "--refine-points"))
             refine_points.push_back(options.value());
         else if (options.is("--refine-lines", "--refine-lines"))
@@ -1787,7 +1797,7 @@ struct RectangleOptions
     bool given() const { return given_options; }
 
     // whether the widths are graded from features rather than given
-    bool graded() const { return smallest != 0.0 || largest != 0.0; }
+    bool graded() const { return graded_options; }
 
     // Throw UsageError if the options do not give a grid of rectangles, or
     // also give a mesh's grid.
@@ -1830,6 +1840,7 @@ struct RectangleOptions
 
 private:
     bool given_options = false;
+    bool graded_options = false;
 };
 
 // The grid of rectangles the options give, its rectangles, and their

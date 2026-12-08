@@ -366,8 +366,8 @@ count as their union. When cutting, a polygon that crosses a rectangle more
 than once, leaving it in pieces, two polygons that cross one, or a hole
 inside one are errors. `triangle_utils_graded_widths()`, `graded_widths()`
 in Python, gives DIS widths from a start to an end: whole cells of the
-smallest width over each feature, a point centered in a cell or the span of
-a line, growing by at most the growth (over 1) away from them up to the
+smallest width over each feature, a point centered in a cell (unless it
+shares a span with another feature or an end) or the span of a line, growing by at most the growth (over 1) away from them up to the
 largest, with a warning for a growth over 1.5. Features, or a feature and
 an end, with too little room between them for two grown cells share one
 span; where a gap is still too short to grow across evenly, its cells are

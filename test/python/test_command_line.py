@@ -1253,6 +1253,24 @@ def test_dis(tmp_path):
     exchange = Path(f"{output}.1-2.gwfgwf").read_text()
     assert "  1 1 2 1 1 1 1 0.5 0.5 1 0\n" in exchange
     assert "XORIGIN 2" in Path(f"{output}.2.dis").read_text()
+    # split with the domain and the hole: IDOMAIN 0 there in each submodel
+    status, out, _ = run(
+        "dis",
+        "--delr",
+        "5x1",
+        "--delc",
+        "4x1",
+        "--domain",
+        str(tmp_path / "domain.txt"),
+        "--hole",
+        str(tmp_path / "hole.txt"),
+        "-P",
+        str(parts),
+        output,
+    )
+    assert status == 0
+    assert "rows.1.dis: 4 rows and 2 columns in 1 layer, 6 active cells" in out
+    assert "rows.2.dis: 4 rows and 3 columns in 1 layer, 6 active cells" in out
 
 
 def test_rectangle_errors(tmp_path):
