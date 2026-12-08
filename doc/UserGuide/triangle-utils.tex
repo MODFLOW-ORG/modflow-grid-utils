@@ -80,13 +80,13 @@
 \section*{Abstract}
 \addcontentsline{toc}{section}{Abstract}
 
-triangle-utils builds the unstructured grids of groundwater models, such as MODFLOW~6 \citep{modflow6gwf} and MODFLOW-USG \citep{panday2013modflowusg}, from the boundaries, rivers, lakes, faults, and wells of a model area. This guide follows the steps a modeler takes to build a grid for a DISV or DISU model. The model area is meshed with Triangle \citep{shewchuk1996triangle}, with triangles small where the hydraulic gradient is steepest, as around pumping wells, and the mesh is refined and improved, since a triangle with an angle over 90 degrees misplaces the head that the flow between cells is calculated from. A Voronoi grid, a grid of triangles, a hybrid of the two, or a structured grid merged with finer cells is built from the mesh; the cells of rivers, boundaries, and wells are found, faults and lake shores are put on cell faces, and meshes of separate basins are joined. The grid is given layers, of one grid or with grids of their own, and the flow between cells is checked and corrected with ghost nodes where the line between two cell centers is not perpendicular to their shared face. In a MODFLOW~6 simulation of uniform flow through triangles, the inflow is \ufnoneinflowerror\ percent too large without ghost nodes and equals the exact inflow with them, and around a pumping well a hybrid grid reduces the largest head error from \wftrianglesinside\ meters to \wfhybridinside\ meters. Each step is demonstrated on an example valley with a river, a lake, and three pumping wells.
+triangle-utils builds the grids of groundwater models, such as MODFLOW~6 \citep{modflow6gwf} and MODFLOW-USG \citep{panday2013modflowusg}, from the boundaries, rivers, lakes, faults, and wells of a model area. This guide follows the steps a modeler takes, from the simplest grid to the most flexible. Rows and columns, uniform or graded to be narrow at wells and streams, are written for a DIS model with the cells outside the model inactive, or for a DISV or DISU model without them; a quadtree splits the rectangles only near the features. For an unstructured grid, the model area is meshed with Triangle \citep{shewchuk1996triangle}, with triangles small where the hydraulic gradient is steepest, and the mesh is refined and improved, since a triangle with an angle over 90 degrees misplaces the head that the flow between cells is calculated from; a Voronoi grid, a grid of triangles, or a hybrid of the two is built from it, faults and lake shores can be put on cell faces, and meshes of separate basins joined. Rows and columns can also be cut to the model boundary or merged with finer cells. The cells of rivers, boundaries, and wells are found in any of these grids, and the grid is given layers, of one grid or with each layer refined on its own. The flow between cells is checked and corrected with ghost nodes wherever the line between two cell centers is not perpendicular to their shared face, as beside smaller cells of a quadtree, at cut cells, between triangles, and between layers with grids of their own. In a MODFLOW~6 simulation of uniform flow through triangles, the inflow is \ufnoneinflowerror\ percent too large without ghost nodes and equals the exact inflow with them, and around a pumping well a hybrid grid reduces the largest head error from \wftrianglesinside\ meters to \wfhybridinside\ meters. Each step is demonstrated on an example valley with a river, a lake, and three pumping wells.
 
 \section{Introduction}
 
 This guide describes triangle-utils version \tuversion, which is built with Triangle version \triangleversion\ from the MODFLOW-ORG/triangle repository, release \trianglerelease\ or later. triangle-utils contains Triangle, whose terms of use apply to every program built from it (appendix~\ref{appendix:install}).
 
-A groundwater model that uses a triangular or Voronoi grid needs a mesh whose triangles follow the model boundary and the features that control flow, such as rivers and lakes, and are small where heads change rapidly, such as near pumping wells. The shape of the triangles also affects how accurately the flow between cells is calculated. The flow between two cells of an unstructured grid is calculated from the head difference between the cell centers and is accurate when the line between the centers is perpendicular to the face the cells share and crosses it. In a triangular grid whose cell centers are the circumcenters of the triangles, the line between two centers is always perpendicular to the shared face. The circumcenter of a triangle with an angle over 90 degrees lies outside the triangle, so the cell center is outside its cell, and the line between the centers need not cross the face (fig.~\ref{fig:obtuse}).
+A groundwater model grid follows the model boundary and the features that control flow, such as rivers and lakes, and has small cells where heads change rapidly, such as near pumping wells. Rows and columns do so only as far as whole rows and columns can; a quadtree, cells cut to the boundary, and a triangular or Voronoi grid of a mesh follow the features more closely, but the shape of their cells affects how accurately the flow between cells is calculated. The flow between two cells is calculated from the head difference between the cell centers and is accurate when the line between the centers is perpendicular to the face the cells share and crosses it. In a triangular grid whose cell centers are the circumcenters of the triangles, the line between two centers is always perpendicular to the shared face. The circumcenter of a triangle with an angle over 90 degrees lies outside the triangle, so the cell center is outside its cell, and the line between the centers need not cross the face (fig.~\ref{fig:obtuse}).
 
 \begin{figure}[htbp]
   \centering
@@ -95,70 +95,74 @@ A groundwater model that uses a triangular or Voronoi grid needs a mesh whose tr
   \label{fig:obtuse}
 \end{figure}
 
-Where the line between two cell centers is not perpendicular to their shared face, as between triangles centered on their centroids, the ghost-node correction of MODFLOW~6 and MODFLOW-USG corrects the flow: the head of one of the two cells is replaced by the head at a ghost node, a point on the line through the other cell's center perpendicular to the face, interpolated from the heads of nearby cells. A Voronoi grid, whose lines between centers are perpendicular to the faces, needs none. triangle-utils gives the ghost nodes of every grid it builds (Ghost-Node Correction).
+Where the line between two cell centers is not perpendicular to their shared face, as between a rectangle and the smaller cells beside it, between a cut cell and its neighbor, or between triangles centered on their centroids, the ghost-node correction of MODFLOW~6 and MODFLOW-USG corrects the flow: the head of one of the two cells is replaced by the head at a ghost node, a point on the line through the other cell's center perpendicular to the face, interpolated from the heads of nearby cells. Rows and columns, and a Voronoi grid, whose lines between centers are perpendicular to the faces, need none. triangle-utils gives the ghost nodes of every grid it builds (Ghost-Node Correction).
 
 \section{Building a Model Grid, Step by Step}
 
-A grid for a MODFLOW~6 DISV or DISU model, or a MODFLOW-USG DISU model, is built in the steps of figure~\ref{fig:workflow}, and the sections of this guide follow them in turn. (1) The model area is described by its boundary and the features that control flow (Describing the Model Area). (2) Triangle meshes it, with triangles small near wells and along streams and no angle smaller than a minimum (Generating a Mesh). (3) The mesh is refined until few triangles have an angle much over 90 degrees (Refining a Mesh), and (4) improved by moving vertices, which removes most of the rest without adding cells (Improving a Mesh). (5) A grid is built from the mesh: a Voronoi grid, smoothed toward a centroidal one or not, the triangles, a hybrid of the two, or a structured grid merged with finer cells or fitted to the model area (Building the Grid); table~\ref{tab:grids} compares them. (6) The cells of rivers, boundaries, and wells are found for the stress packages (Mapping Rivers, Boundaries, and Wells to Cells), and faults and lake shores that must lie between cells are given as face lines and polygons with the features of step 1 (Lines and Polygons on Cell Faces). Basins meshed separately are joined before the grid is built (Joining Meshes). (7) The grid is given layers from the land surface and the bases of the units (Adding Layers). (8) The connections between cells are checked, and ghost nodes correct the flow where the line between two cell centers is not perpendicular to their shared face (Checking and Correcting the Flow Between Cells). (9) The DISV or DISU input, and the GNC input, are written (Writing the Model Input). Once the model runs, its heads show where cells should be smaller, and the mesh is refined by them and the later steps repeated (Refining the Grid From a Model Run). Not every grid takes every step: table~\ref{tab:paths} gives the steps of each kind.
+A grid for a MODFLOW~6 DIS, DISV, or DISU model, or a MODFLOW-USG DISU model, is built in the steps of figure~\ref{fig:workflow}, and the sections of this guide follow them in turn, from the simplest grid to the most flexible. (1) The model area is described by its boundary and the features that control flow (Describing the Model Area). (2) The grid is built along one of two paths. Rows and columns, uniform or graded to be narrow at wells and streams, are laid over the model area, and a quadtree splits them further only near the features (Grids of Rows and Columns). Or Triangle meshes the model area, with triangles small near wells and along streams (Generating a Mesh); the mesh is refined until few triangles have an angle much over 90 degrees (Refining a Mesh) and improved by moving vertices (Improving a Mesh), and a Voronoi grid, a grid of triangles, or a hybrid of the two is built from it (Grids of a Mesh), with faults and lake shores on cell faces where they must lie between cells (Lines and Polygons on Cell Faces) and separately meshed basins joined (Joining Meshes). Rows and columns can also be cut to the model boundary or merged with the triangles of a mesh (Cut and Merged Grids). (3) The cells of rivers, boundaries, and wells are found for the stress packages (Mapping Rivers, Boundaries, and Wells to Cells). (4) The grid is given layers from the land surface and the bases of the units, of one grid or each refined on its own (Adding Layers). (5) The connections between cells are checked, and ghost nodes correct the flow where the line between two cell centers is not perpendicular to their shared face, horizontally or between layers (Checking and Correcting the Flow Between Cells). (6) The DIS, DISV, or DISU input, and the GNC input, are written (Writing the Model Input). Once the model runs, its heads show where cells should be smaller, and the mesh is refined by them and the later steps repeated (Refining the Grid From a Model Run).
 
 \begin{figure}[htbp]
   \centering
   \includegraphics{workflow.pdf}
-  \caption{The steps of building a model grid, each with its Python functions (upper) and its command (lower). After a model run, the mesh can be refined where the simulated hydraulic gradient is steepest, and the later steps repeated}
+  \caption{The steps of building a model grid, each with its Python functions (upper) and its command (lower), with rows and columns (left) and a mesh (right) as the two paths of building the grid. The triangles of a mesh can fill a hole in rows and columns (dotted). After a model run, the mesh can be refined where the simulated hydraulic gradient is steepest, and the later steps repeated}
   \label{fig:workflow}
 \end{figure}
 
 \subsection*{Choosing a Grid}
 
-The kind of grid sets where MODFLOW calculates each cell's head and how accurately it calculates the flow between cells (table~\ref{tab:grids}). Every kind can be written for a MODFLOW~6 DISV or DISU model or a MODFLOW-USG DISU model, except layers with grids of their own, which are for DISU only (Layers With Their Own Grids). A Voronoi grid suits most models: its cells are centered on the streams, wells, and boundary, and the line between two centers is perpendicular to their shared face, so no correction is needed. An obtuse triangle has an angle over 90 degrees (fig.~\ref{fig:obtuse}); a triangle's centroid is the mean of its corners, and its circumcenter the center of the circle through them; a hybrid grid combines Voronoi cells and triangles (Hybrid Grid). A grid of triangles is used where the model must share its cells with an existing triangular-grid model, and a hybrid grid keeps Voronoi cells at the features and triangles elsewhere; both need ghost-node correction where triangles are centered on their centroids, and triangles centered on their circumcenters need none if no triangle is obtuse. Faults and lake shores that must lie between cells, rather than through them, are put on the faces of a Voronoi grid.
+The kind of grid sets where MODFLOW calculates each cell's head and how accurately it calculates the flow between cells (table~\ref{tab:grids}). Rows and columns are the simplest: the line between two centers is perpendicular to their shared face and crosses it at its middle, so no correction is needed, and graded rows and columns are written for a DIS model. Every other kind is written for a MODFLOW~6 DISV or DISU model or a MODFLOW-USG DISU model, except layers with grids of their own, which are for DISU only (Layers With Their Own Grids). A quadtree refines rows and columns only near the features, and a cell beside smaller ones needs ghost-node correction. A Voronoi grid suits most models that need cells to follow the features closely: its cells are centered on the streams, wells, and boundary, and the line between two centers is perpendicular to their shared face, so no correction is needed. An obtuse triangle has an angle over 90 degrees (fig.~\ref{fig:obtuse}); a triangle's centroid is the mean of its corners, and its circumcenter the center of the circle through them. A grid of triangles is used where the model must share its cells with an existing triangular-grid model, and a hybrid grid keeps Voronoi cells at the features and triangles elsewhere; both need ghost-node correction where triangles are centered on their centroids, and triangles centered on their circumcenters need none if no triangle is obtuse. Faults and lake shores that must lie between cells, rather than through them, are put on the faces of a Voronoi grid. Rows and columns cut to the model boundary, or merged with finer cells, keep the rows and columns of a structured model and need ghost-node correction beside the cut and finer cells.
 
 \begin{table}[htbp]
   \centering
-  \caption{The kinds of grid triangle-utils builds, where each cell's head is calculated, and whether the flow between cells needs ghost-node correction}
+  \caption{The kinds of grid triangle-utils builds, in the order of this guide, where each cell's head is calculated, and whether the flow between cells needs ghost-node correction}
   \label{tab:grids}
   \small
   \begin{tabular}{p{1.3in}p{1.7in}p{0.9in}p{2.0in}}
     \hline
     Grid & Cell center & Ghost nodes & Use \\
     \hline
-    Voronoi & A vertex of the mesh, on the streams, wells, and boundary & No & Heads on the features; most models \\
+    Rows and columns & A rectangle's center & No & A DIS model, or one with no inactive cells outside the model \\
+    Graded rows and columns & A rectangle's center & No & A DIS model refined near wells and streams \\
+    Quadtree & A rectangle's center & Yes, beside smaller cells & Rows and columns refined only near the features \\
+    Voronoi & A vertex of the mesh, on the streams, wells, and boundary & No & Heads on the features; most models of a mesh \\
     Centroidal Voronoi & A vertex moved toward its cell's centroid & No & A head that represents the middle of each cell \\
     Triangles, centroids & The triangle's centroid & Yes & Sharing cells with an existing triangular grid \\
     Triangles, circumcenters & The triangle's circumcenter & No, without obtuse triangles & Sharing cells with an existing triangular grid \\
     Hybrid & A vertex near the features, a centroid elsewhere & Yes, away from the features & Heads on the features, triangles elsewhere \\
-    Structured and merged & A rectangle's center, finer cells in holes & Yes, beside the finer cells & Refining a model of rows and columns \\
-    Rows and columns in the model area & A rectangle's center, or a cut cell's centroid & Yes, beside cut cells & A model of rows and columns with no inactive cells outside the model \\
-    Graded rows and columns & A rectangle's center & No & A DIS model refined near wells and streams \\
     Voronoi, features on faces & A vertex, with faults and shores on faces & No & Horizontal flow barriers, lakes, and zones \\
+    Rows and columns cut to the boundary & A rectangle's center, or a cut cell's centroid & Yes, beside cut cells & Rows and columns that follow the model boundary \\
+    Rows and columns merged & A rectangle's center, finer cells in holes & Yes, beside the finer cells & Refining a model of rows and columns \\
     \hline
   \end{tabular}
 \end{table}
 
-The kind of grid is chosen before meshing, since it sets which steps apply (table~\ref{tab:paths}).
+The kind of grid is chosen first, since it sets which steps apply (table~\ref{tab:paths}).
 
 \begin{table}[htbp]
   \centering
-  \caption{The steps each kind of grid takes from generating the mesh to building the grid}
+  \caption{The steps each kind of grid takes to build the grid}
   \label{tab:paths}
   \small
   \begin{tabular}{p{1.6in}p{4.4in}}
     \hline
     Grid & Steps \\
     \hline
+    Rows and columns & Give the column and row widths, and the boundary for IDOMAIN or to leave out the cells outside it; no mesh \\
+    Graded rows and columns & Grade the widths from the wells and streams; no mesh; DIS, or DISV and DISU \\
+    Quadtree & Give the rows and columns and the features with the times their cells are split; no mesh; ghost nodes \\
     Voronoi & Generate and refine with conforming Delaunay triangles (Voronoi Grid); smooth toward a centroidal Voronoi grid if wanted; improving is not needed \\
     Triangles & Generate, refine to a maximum angle of about 100 degrees, and improve toward 90 degrees; ghost nodes where centered on centroids \\
     Hybrid & Generate and refine with conforming Delaunay triangles, and improve toward 90 degrees; ghost nodes away from the features \\
     Voronoi, features on faces & Generate with the face lines and polygons; not refined or improved afterward \\
-    Structured and merged & Build the rectangles from the model's DIS, and mesh the holes as for triangles; ghost nodes \\
-    Rows and columns in the model area & Build the rectangles from the model's DIS and the boundary polygon; no mesh; ghost nodes where cut \\
-    Graded rows and columns & Grade the widths from the wells and streams; no mesh; DIS, or DISV and DISU \\
+    Rows and columns cut to the boundary & Give the rows and columns and the boundary polygon with the clip fraction; no mesh; ghost nodes where cut \\
+    Rows and columns merged & Build the rectangles from the model's DIS, and mesh the holes as for triangles; ghost nodes \\
     \hline
   \end{tabular}
 \end{table}
 
 \section{Describing the Model Area}
 
-A mesh is generated from the features of the model area, each given by the coordinates of its points:
+A grid is built from the features of the model area, each given by the coordinates of its points. Rows and columns take the boundary and hole polygons, and the wells and streams they are refined at; a mesh takes all of these:
 
 \begin{itemize}
   \item polygons, which bound the model area and the areas inside it, such as a lake, that the mesh follows;
@@ -188,13 +192,81 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
 
+\subsection*{The Example Valley}
+
+Each step is demonstrated on an example valley, adapted from the synthetic valley of \citet{hughes2024flopy}, of \valleyarea\ square kilometers (km$^2$), with a river and its tributary, a lake, and three pumping wells (fig.~\ref{fig:generated}\textit{A}). The river starts and ends on the boundary, and the tributary starts on it and ends on the river.
+
+\section{Grids of Rows and Columns}
+
+A grid of rows and columns is the grid of a structured model: each column has one width (DELR) and each row one width (DELC) for the whole model, so the line between two cell centers is perpendicular to their shared face and crosses it at its middle, and the flow between cells needs no correction. This section builds rows and columns of uniform widths, widths graded from the features, and a quadtree, which splits the rectangles only near the features. Appendix~\ref{appendix:gallery} shows each kind of grid of this guide on one small example (figs.~\ref{fig:galleryrows}--\ref{fig:gallerymore}).
+
+\subsection*{Rows and Columns}
+
+\texttt{tu.structured\_grid} takes the column widths and row widths of a model's DIS, and the coordinates of its lower left corner, and gives its rectangles as cells, numbered row by row from the top as MODFLOW numbers them. A model of rows and columns covers a rectangle, and in a DIS model the cells outside the aquifer are made inactive with IDOMAIN. With \texttt{domain}, the model boundary as a polygon, only the rectangles whose centers are inside the boundary are kept, so the DISV or DISU grid has no inactive cells outside the model and its cells are still numbered row by row from the top. The boundary is then a staircase of whole rectangles: some cells lie partly outside the aquifer, and some of the aquifer lies in no cell. Hole polygons, such as a quarry or a bedrock outcrop, leave out the cells centered inside them in the same way, or make them inactive in DIS.
+
+The example valley as squares \squareside\ meters (m) on a side, \squarecolumns\ columns and \squarerows\ rows, keeps \squarekept\ squares centered inside its boundary (fig.~\ref{fig:squares}\textit{A}); the area of those squares outside the valley and of the valley outside them is \squarekeptmisplaced\ percent of the valley's area. The squares can also be cut to the boundary (fig.~\ref{fig:squares}\textit{B}; Rows and Columns Cut to the Boundary).
+
+\codelead
+The valley's squares, centered inside the boundary and cut to it:
+
+\excerpt{squares}{valley.py}
+
+\noindent The commands \texttt{disv} and \texttt{disu} build the same grids with \texttt{-{}-delr} and \texttt{-{}-delc} in place of a mesh, each a count and width, such as \texttt{23x200}, or a file of widths, with \texttt{-{}-domain}, a file of points or a shapefile of the boundary, and \texttt{-{}-hole}, and \texttt{cells}, \texttt{layer-cells}, and \texttt{quality} take the same options to find the cells of wells and rivers in them and report their quality; a file of tops, bottoms, or IDOMAIN may then have a value for each rectangle of the model, row by row, as a structured model's arrays do. The command \texttt{dis} writes the rows and columns as a MODFLOW~6 DIS file, with IDOMAIN 0 outside \texttt{-{}-domain} and inside each \texttt{-{}-hole}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{squares.pdf}
+  \caption{The example valley as squares \squareside~m on a side. \textit{A}, the squares whose centers are inside the valley's boundary. \textit{B}, the squares with over a fraction of \squarefraction\ of their area inside the boundary, cut to it}
+  \label{fig:squares}
+\end{figure}
+
+\subsection*{Rows and Columns Graded From Features}
+
+A structured model is refined near wells and streams by narrowing the columns and rows through them, as MODFLOW's DIS requires: a narrow column runs the whole length of the model, and a narrow row its whole width. \texttt{tu.graded\_widths} takes the extent along one axis, the features along it, the smallest width, the largest, and the growth, the most a width may exceed the one beside it, and gives the widths: the smallest over each feature, growing by at most the growth away from it up to the largest, and filling the extent exactly. A well is a point, centered in a column and a row of the smallest width; wells, or a well and the edge of the model, too close for two growing cells between them share one band of cells of the smallest width, centered on both, so each is then near a cell's center rather than on it. A stream is narrow across its course: a segment that runs more north and south narrows the columns it spans, and one that runs more east and west the rows it spans, so a stream that runs north narrows columns only. A growth of no more than 1.5 is usual, since the head between cells of very different widths is represented less accurately; a larger growth gives a warning. Where the distance between two features, or between a feature and the edge of the model, is too short to grow across evenly, the cells there are no narrower than those beside them and can differ from them by somewhat more than the growth. The boundary and hole polygons make the cells centered outside the model inactive (IDOMAIN 0), or, with \texttt{disv} or \texttt{disu}, leave them out, as for uniform rows and columns.
+
+The example valley graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, with a growth of \gradedgrowth, has \gradedcolumns\ columns and \gradedrows\ rows, and \gradedactive\ of its cells are inside the valley (fig.~\ref{fig:graded}); squares of \gradedsmallest~m over the whole valley would be \gradeduniform\ active cells.
+
+\codelead
+The valley's widths, graded from the wells and across the streams:
+
+\excerpt{graded}{valley.py}
+
+\noindent The command \texttt{dis} writes such a grid as a MODFLOW~6 DIS file, with \texttt{-{}-smallest}, \texttt{-{}-largest}, and \texttt{-{}-growth}, the wells as \texttt{-{}-refine-points} and the streams as \texttt{-{}-refine-lines}, and IDOMAIN 0 outside \texttt{-{}-domain} and inside each \texttt{-{}-hole}. With \texttt{-P} or \texttt{-M}, it splits the layers into submodels as for the other grids, each a DIS file over the rows and columns its cells span, with IDOMAIN 0 for the cells of the others; MODFLOW~6 gives the same heads for the split model as for the whole one.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{graded.pdf}
+  \caption{The example valley as rows and columns graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, each at most \gradedgrowth\ times the one beside it, with the cells centered outside the valley inactive}
+  \label{fig:graded}
+\end{figure}
+
+\subsection*{Quadtree Grids}
+
+A quadtree grid refines a model of rows and columns only where it is needed, rather than along whole rows and columns: each rectangle is split into four, and each of those into four again, near the features, so a well's cells are small without narrowing every cell in its row and column. \texttt{tu.quadtree\_grid} takes the column and row widths of the model's DIS and the features, each a point, line, or polygon with the number of times its cells are split, its level: the cell holding a well, the cells a stream runs through (not only along their sides), and the cells a lake or other polygon shares area with are split until they reach it. Cells that share a face are kept at most one level apart, so a cell's side borders at most two smaller cells and the change in size is gradual; the coarser cell beside a finer one is split, the finest cells first, as in GRIDGEN \citep{lien2014gridgen}. A boundary polygon and hole polygons leave out the cells centered outside the model, or cut them to it, as for rows and columns, before the cells are balanced, so cells outside the model are not split. A cell beside smaller ones has their corners on its side, and the line between their centers is not perpendicular to the face they share, so a quadtree grid needs ghost-node correction (Ghost-Node Correction) or the XT3D formulation of MODFLOW~6 \citep{provost2017xt3d}; with ghost nodes, MODFLOW~6 gives the exact head of flow between fixed heads, and without them it does not. The cells are numbered by rectangle, row by row, and within each rectangle northwest, northeast, southwest, and southeast, as GRIDGEN numbers them.
+
+The example valley's \squareside-m squares split \quadtreewelllevel\ times at the wells, to \quadtreewellside~m, and \quadtreestreamlevel\ times along the streams, to \quadtreestreamside~m, have \quadtreecells\ cells inside the valley and \quadtreeghostnodes\ ghost nodes (fig.~\ref{fig:quadtree}).
+
+\codelead
+The valley's quadtree:
+
+\excerpt{quadtree}{valley.py}
+
+\noindent The commands \texttt{disv} and \texttt{disu} build the same grid with \texttt{-{}-quadtree-points}, \texttt{-{}-quadtree-lines}, and \texttt{-{}-quadtree-polygons}, each at the \texttt{-{}-quadtree-level} given before it, with \texttt{-n} for the ghost nodes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{quadtree.pdf}
+  \caption{The example valley's \squareside-m squares as a quadtree split \quadtreewelllevel\ times at the wells and \quadtreestreamlevel\ times along the streams, with cells that share a face at most one level apart and the cells centered outside the valley left out}
+  \label{fig:quadtree}
+\end{figure}
+
 \section{Generating a Mesh}
 
 The mesh covers the polygons, without the area inside a hole polygon or anything in it. Its triangles have no area larger than a given largest area and no angle smaller than a given minimum angle of up to 34 degrees. A region's attribute, a zone number from which the model's hydraulic properties can be assigned, and its area limit apply only up to the polygons and lines around it, so where rivers and other lines divide the model area into parts, each part needs a region of its own; the example valley's river and tributary divide its aquifer into three.
 
 \subsection*{The Example Valley}
 
-Figure~\ref{fig:generated} shows a mesh of an example valley, adapted from the synthetic valley of \citet{hughes2024flopy}, of \valleyarea\ square kilometers (km$^2$), with points every \boundaryspacing\ meters (m) along its boundary, every \riverspacing~m along the river and its tributary, and every \lakespacing~m around the lake. Triangles are no larger than \maximumarea\ square meters (m$^2$) in the aquifer and \lakearea~m$^2$ in the lake, and have no angle smaller than \minimumangle\ degrees. Each of the three wells is at the center of a ring with a radius of \wellradius~m and \wellpoints\ points, in which triangles are no larger than \wellarea~m$^2$. The river starts and ends on the boundary, between two of its points, and the tributary starts on it and ends on the river. Figures~\ref{fig:generated}\textit{B}--\textit{D} show the mesh in three square windows, \wellwindow~m, \riverwindow~m, and \lakewindow~m on a side. The windows are around the well where the generated mesh has the most triangles with an angle over \maximumangle\ degrees (fig.~\ref{fig:refined}), at the confluence, where the tributary joins the river, and on the lake's shore. The mesh has \generatedvertices\ vertices and \generatedtriangles\ triangles.
+Figure~\ref{fig:generated} shows a mesh of the example valley, with points every \boundaryspacing~m along its boundary, every \riverspacing~m along the river and its tributary, and every \lakespacing~m around the lake. Triangles are no larger than \maximumarea\ square meters (m$^2$) in the aquifer and \lakearea~m$^2$ in the lake, and have no angle smaller than \minimumangle\ degrees. Each of the three wells is at the center of a ring with a radius of \wellradius~m and \wellpoints\ points, in which triangles are no larger than \wellarea~m$^2$. The river's ends lie on the boundary between two of its points. Figures~\ref{fig:generated}\textit{B}--\textit{D} show the mesh in three square windows, \wellwindow~m, \riverwindow~m, and \lakewindow~m on a side. The windows are around the well where the generated mesh has the most triangles with an angle over \maximumangle\ degrees (fig.~\ref{fig:refined}), at the confluence, where the tributary joins the river, and on the lake's shore. The mesh has \generatedvertices\ vertices and \generatedtriangles\ triangles.
 
 \codelead
 In Python, with the module imported as \texttt{tu} (\texttt{import triangle\_utils as tu}), the valley's geometry is built from the coordinates of its features. Each feature has a spacing for its points and a marker for its segments. The complete script, valley.py, is listed in appendix~\ref{appendix:listings}, where the coordinates and values these lines use are defined:
@@ -300,9 +372,9 @@ Figure~\ref{fig:angles} shows how each step reduces the largest angles of the va
   \label{fig:angles}
 \end{figure}
 
-\section{Building the Grid}
+\section{Grids of a Mesh}
 
-Appendix~\ref{appendix:gallery} shows each kind of grid on one small example (figs.~\ref{fig:gallery}--\ref{fig:galleryrows}).
+A mesh follows the model boundary and the features more closely than rows and columns can, and its cells can be small near a well without narrowing a whole row and column. Its grid is a Voronoi grid, which needs no correction of the flow between cells, a grid of the triangles, or a hybrid of the two.
 
 \subsection*{Voronoi Grid}
 
@@ -377,104 +449,6 @@ The flow between two Voronoi cells needs no correction, as in the Voronoi grid. 
   \includegraphics{hybrid_grid.pdf}
   \caption{Hybrid grid of the example valley, with Voronoi cells along the streams and around the wells, triangle cells elsewhere, and the cells between them, with the windows of panels \textit{B}--\textit{D} (boxes). \textit{A}, the valley. \textit{B}, around a well. \textit{C}, at the confluence. \textit{D}, on the lake's shore}
   \label{fig:hybrid}
-\end{figure}
-
-\subsection*{Structured and Merged Grids}
-
-A grid can also start from a structured model, as when a regional model with rows and columns is refined around a well or a stream. \texttt{tu.structured\_grid} takes the column widths (DELR) and row widths (DELC) of the model's DIS, and the coordinates of its lower left corner, and gives its rectangles as cells, numbered row by row from the top as MODFLOW numbers them, or each rectangle divided into two or four triangles. \texttt{tu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction (Ghost-Node Correction) or XT3D \citep{provost2017xt3d}. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid cannot fill a hole in another grid as it is; triangles centered on their centroids can.
-
-The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallerymore}\textit{E}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. A MODFLOW~6 simulation of uniform flow on such a grid reproduces the exact heads with ghost nodes or XT3D, as for the triangles of Example: Uniform Flow Through Triangles.
-
-\codelead
-The structured grid of the square, with the hole selected out of it and the triangles merged in:
-
-\excerpt{mergedgrid}{gallery.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{merged_grid.pdf}
-  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with the triangles of a finer mesh in a hole around the well, within \mergedwindow~m of it. The rectangles beside the hole take the triangles' corners on their sides}
-  \label{fig:mergedgrid}
-\end{figure}
-
-\subsection*{Rows and Columns Fitted to the Model Area}
-
-\texttt{tu.structured\_grid} takes two options that fit rows and columns to the model area: \texttt{domain}, the model boundary as a polygon, and \texttt{clip}, the smallest fraction of a rectangle's area inside the boundary for the rectangle to be kept and cut to it. The commands \texttt{disv} and \texttt{disu} take the same options as \texttt{-{}-domain} and \texttt{-{}-clip}. A model of rows and columns otherwise covers a rectangle, and the cells outside the aquifer are made inactive with IDOMAIN. With \texttt{domain}, only the rectangles whose centers are inside the boundary are kept, so the DISV or DISU grid has no inactive cells outside the model and its cells are still numbered row by row from the top. The boundary is then a staircase of whole rectangles: some cells lie partly outside the aquifer, and some of the aquifer lies in no cell. With \texttt{clip} as well, the rectangles along the boundary are cut to it and keep only their part inside, centered on that part's centroid; a rectangle with no more than the given fraction of its area inside is left out, so no sliver becomes a cell. The line between a cut cell's center and its neighbor's is not perpendicular to their shared face, so the cut cells need ghost-node correction (Ghost-Node Correction) or XT3D, as the merged grids do. A boundary that crosses one rectangle more than once, leaving it in pieces, is an error; smaller rectangles there remove it.
-
-The example valley as squares \squareside~m on a side, \squarecolumns\ columns and \squarerows\ rows, keeps \squarekept\ squares centered inside its boundary (fig.~\ref{fig:squares}\textit{A}); the area of those squares outside the valley and of the valley outside them is \squarekeptmisplaced\ percent of the valley's area. Cut to the boundary, leaving out squares with a fraction of \squarefraction\ or less of their area inside, the grid has \squarecells\ cells, \squarecut\ of them cut (fig.~\ref{fig:squares}\textit{B}), and the slivers left out are \squarecutmisplaced\ percent of the valley's area; the cut cells have \squareghostnodes\ ghost nodes. In a MODFLOW~6 simulation of flow between fixed heads, cut cells reproduce the exact linear head with ghost nodes and miss it without them, as the triangles of Example: Uniform Flow Through Triangles do.
-
-\codelead
-The valley's squares, centered inside the boundary and cut to it:
-
-\excerpt{squares}{valley.py}
-
-\noindent The commands \texttt{disv} and \texttt{disu} build the same grids with \texttt{-{}-delr} and \texttt{-{}-delc} in place of a mesh, each a count and width, such as \texttt{23x200}, or a file of widths, with \texttt{-{}-domain}, a file of points or a shapefile of the boundary, and \texttt{-{}-clip}, and \texttt{cells}, \texttt{layer-cells}, and \texttt{quality} take the same options to find the cells of wells and rivers in them and report their quality; a file of tops, bottoms, or IDOMAIN may then have a value for each rectangle of the model, row by row, as a structured model's arrays do.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{squares.pdf}
-  \caption{The example valley as squares \squareside~m on a side. \textit{A}, the squares whose centers are inside the valley's boundary. \textit{B}, the squares with over a fraction of \squarefraction\ of their area inside the boundary, cut to it}
-  \label{fig:squares}
-\end{figure}
-
-\subsection*{Rows and Columns Graded From Features}
-
-A structured model is refined near wells and streams by narrowing the columns and rows through them, as MODFLOW's DIS requires: a narrow column runs the whole length of the model, and a narrow row its whole width. \texttt{tu.graded\_widths} takes the extent along one axis, the features along it, the smallest width, the largest, and the growth, the most a width may exceed the one beside it, and gives the widths: the smallest over each feature, growing by at most the growth away from it up to the largest, and filling the extent exactly. A well is a point, centered in a column and a row of the smallest width; wells, or a well and the edge of the model, too close for two growing cells between them share one band of cells of the smallest width, centered on both, so each is then near a cell's center rather than on it. A stream is narrow across its course: a segment that runs more north and south narrows the columns it spans, and one that runs more east and west the rows it spans, so a stream that runs north narrows columns only. A growth of no more than 1.5 is usual, since the head between cells of very different widths is represented less accurately; a larger growth gives a warning. Where the distance between two features, or between a feature and the edge of the model, is too short to grow across evenly, the cells there are no narrower than those beside them and can differ from them by somewhat more than the growth. A boundary polygon then makes the cells centered outside it inactive (IDOMAIN 0), as is usual in DIS, and hole polygons, such as a quarry or a bedrock outcrop, do the same inside it; with \texttt{disv} or \texttt{disu} the same cells are left out instead.
-
-The example valley graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, with a growth of \gradedgrowth, has \gradedcolumns\ columns and \gradedrows\ rows, and \gradedactive\ of its cells are inside the valley (fig.~\ref{fig:graded}); squares of \gradedsmallest~m over the whole valley would be \gradeduniform\ active cells.
-
-\codelead
-The valley's widths, graded from the wells and across the streams:
-
-\excerpt{graded}{valley.py}
-
-\noindent The command \texttt{dis} writes such a grid as a MODFLOW~6 DIS file, with \texttt{-{}-smallest}, \texttt{-{}-largest}, and \texttt{-{}-growth}, the wells as \texttt{-{}-refine-points} and the streams as \texttt{-{}-refine-lines}, and IDOMAIN 0 outside \texttt{-{}-domain} and inside each \texttt{-{}-hole}. With \texttt{-P} or \texttt{-M}, it splits the layers into submodels as for the other grids, each a DIS file over the rows and columns its cells span, with IDOMAIN 0 for the cells of the others; MODFLOW~6 gives the same heads for the split model as for the whole one.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{graded.pdf}
-  \caption{The example valley as rows and columns graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, each at most \gradedgrowth\ times the one beside it, with the cells centered outside the valley inactive}
-  \label{fig:graded}
-\end{figure}
-
-\subsection*{Quadtree Grids}
-
-A quadtree grid refines a model of rows and columns only where it is needed, rather than along whole rows and columns: each rectangle is split into four, and each of those into four again, near the features, so a well's cells are small without narrowing every cell in its row and column. \texttt{tu.quadtree\_grid} takes the column and row widths of the model's DIS and the features, each a point, line, or polygon with the number of times its cells are split, its level: the cell holding a well, the cells a stream runs through (not only along their sides), and the cells a lake or other polygon shares area with are split until they reach it. Cells that share a face are kept at most one level apart, so a cell's side borders at most two smaller cells and the change in size is gradual; the coarser cell beside a finer one is split, the finest cells first, as in GRIDGEN \citep{lien2014gridgen}. A boundary polygon and hole polygons leave out the cells centered outside the model, or cut them to it, as for rows and columns, before the cells are balanced, so cells outside the model are not split. A cell beside smaller ones has their corners on its side, and the line between their centers is not perpendicular to the face they share, so a quadtree grid needs ghost-node correction (Ghost-Node Correction) or XT3D; with ghost nodes, MODFLOW~6 gives the exact head of flow between fixed heads, and without them it does not. The cells are numbered by rectangle, row by row, and within each rectangle northwest, northeast, southwest, and southeast, as GRIDGEN numbers them.
-
-The example valley's \squareside-m squares split \quadtreewelllevel\ times at the wells, to \quadtreewellside~m, and \quadtreestreamlevel\ times along the streams, to \quadtreestreamside~m, have \quadtreecells\ cells inside the valley and \quadtreeghostnodes\ ghost nodes (fig.~\ref{fig:quadtree}).
-
-\codelead
-The valley's quadtree:
-
-\excerpt{quadtree}{valley.py}
-
-\noindent The commands \texttt{disv} and \texttt{disu} build the same grid with \texttt{-{}-quadtree-points}, \texttt{-{}-quadtree-lines}, and \texttt{-{}-quadtree-polygons}, each at the \texttt{-{}-quadtree-level} given before it, with \texttt{-n} for the ghost nodes.
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{quadtree.pdf}
-  \caption{The example valley's \squareside-m squares as a quadtree split \quadtreewelllevel\ times at the wells and \quadtreestreamlevel\ times along the streams, with cells that share a face at most one level apart and the cells centered outside the valley left out}
-  \label{fig:quadtree}
-\end{figure}
-
-\section{Mapping Rivers, Boundaries, and Wells to Cells}
-
-The Streamflow-Routing (SFR) package of MODFLOW 6 needs the reaches of a river: the cells the river passes through, in order, with the length of river in each. The General-Head Boundary (GHB) package and other boundary packages need the cells along a boundary with the length of boundary in each; the length sets the conductance of each cell's connection to the boundary. The Well (WEL) and Multi-Aquifer Well (MAW) packages need the cell of each well. triangle-utils finds these cells in a triangle or Voronoi grid. For a line given by its points, such as a river, it finds the cells along the line. For the segments of a mesh with a marker, such as the valley's boundary, it finds the cells on the segments, in the order the segments were digitized. For each point, such as a well, it finds the cell containing the point or, where the point is on a face or corner, the cell there with the closest center, the lowest-numbered on a tie. A cell the line passes through twice appears twice along it; a river digitized along a face two cells share, as along a triangle's edge, is assigned to the cell on its left, looking along the digitized direction, unless both cells are asked for (\texttt{both\_sides}), when it is in both, marked as shared. A river, drain, or general-head boundary along such a face can then be given to both cells, with the same stage and bottom and its conductance split between them.
-
-A river network is often digitized as several lines, as a polyline shapefile gives it, with a line for each stream. Each line is added to the geometry with the same spacing and marker, and the cells along each are found in turn, so each stream's reaches are in order from its first point to its last. The valley's tributary enters across the east boundary and joins the river at the river's second bend from the north. The point the two lines share becomes one vertex of the mesh, and so the center of one cell. That cell holds a reach of each stream and is where the tributary's last reach flows into the river in the SFR package's connections. The cells on the segments with the streams' marker are the same cells, but they come back in three separate runs, divided at the confluence: the river above the confluence, the river below it, and the tributary. Stream reaches are found with the cells along each stream's line, and the cells on marked segments are used for boundaries, which do not branch.
-
-Figure~\ref{fig:features} shows the cells of the streams and the boundary in the Voronoi grid of figure~\ref{fig:voronoi}. The river's \riverlength~m pass through \rivercells\ cells and the tributary's \tributarylength~m through \tributarycells\ cells, each centered on the stream's vertices, and the boundary's \boundarylength~m through \boundarycells\ cells. A boundary cell's length is half the distance to the boundary vertex on each side of its own. Each well is the center of its ring, a vertex of the mesh, so its cell is centered on the well. In a triangle grid, the same vertex is a corner of the triangles around it, so a well is on the corner of a cell rather than at its center. A hybrid grid with Voronoi cells around the wells' rings centers each well's cell on the well. The hybrid grid also reduces the head error near a pumping well (Example: Drawdown Around a Pumping Well).
-
-\codelead
-Each stream's cells are found from its own line, the boundary's from the segments of the mesh with the boundary's marker, and the wells' from their points:
-
-\excerpt{features}{valley.py}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{features.pdf}
-  \caption{Cells of the streams, the boundary, and the wells in the Voronoi grid of the example valley (fig.~\ref{fig:voronoi}), with the windows of panels \textit{B}--\textit{D} (boxes). Each stream's cells alternate in color along it. \textit{A}, the valley. \textit{B}, at the confluence, where the tributary's last cell is one of the river's. \textit{C}, on the boundary at the valley's west corner. \textit{D}, around a well}
-  \label{fig:features}
 \end{figure}
 
 \section{Lines and Polygons on Cell Faces}
@@ -553,6 +527,54 @@ Where a divide should lie on cell faces, so that the cells on either side of it 
   \label{fig:join}
 \end{figure}
 
+\section{Cut and Merged Grids}
+
+Rows and columns can follow the model boundary and features more closely by cutting the rectangles along the boundary to it, or by filling a hole in them with the finer cells of a mesh. Either keeps the rows and columns of a structured model, but the line between the centers of a cut or finer cell and its neighbor is not perpendicular to their shared face, so these grids need ghost-node correction (Ghost-Node Correction) or XT3D.
+
+\subsection*{Rows and Columns Cut to the Boundary}
+
+With \texttt{clip} as well as \texttt{domain}, \texttt{tu.structured\_grid} cuts the rectangles along the boundary to it, and each keeps only its part inside, centered on that part's centroid. \texttt{clip} is the smallest fraction of a rectangle's area inside the boundary for the rectangle to be kept; a rectangle with no more than that fraction inside is left out, so no sliver becomes a cell. The commands \texttt{disv} and \texttt{disu} take it as \texttt{-{}-clip}. A boundary that crosses one rectangle more than once, leaving it in pieces, is an error; smaller rectangles there remove it.
+
+The valley's squares (fig.~\ref{fig:squares}), cut to the boundary and leaving out squares with a fraction of \squarefraction\ or less of their area inside, are \squarecells\ cells, \squarecut\ of them cut (fig.~\ref{fig:squares}\textit{B}; \excerptlines{squares} of valley.py), and the slivers left out are \squarecutmisplaced\ percent of the valley's area, compared to \squarekeptmisplaced\ percent for whole squares; the cut cells have \squareghostnodes\ ghost nodes. In a MODFLOW~6 simulation of flow between fixed heads, cut cells reproduce the exact linear head with ghost nodes and miss it without them, as the triangles of Example: Uniform Flow Through Triangles do.
+
+\subsection*{Rows and Columns Merged With Finer Cells}
+
+A regional model of rows and columns is often refined around a well or a stream by replacing some of its rectangles with finer cells. \texttt{tu.structured\_grid} can also give each rectangle divided into two or four triangles. \texttt{tu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid cannot fill a hole in another grid as it is; triangles centered on their centroids can.
+
+The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallerymore}\textit{E}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. A MODFLOW~6 simulation of uniform flow on such a grid reproduces the exact heads with ghost nodes or XT3D, as for the triangles of Example: Uniform Flow Through Triangles.
+
+\codelead
+The structured grid of the square, with the hole selected out of it and the triangles merged in:
+
+\excerpt{mergedgrid}{gallery.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{merged_grid.pdf}
+  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with the triangles of a finer mesh in a hole around the well, within \mergedwindow~m of it. The rectangles beside the hole take the triangles' corners on their sides}
+  \label{fig:mergedgrid}
+\end{figure}
+
+\section{Mapping Rivers, Boundaries, and Wells to Cells}
+
+The Streamflow-Routing (SFR) package of MODFLOW 6 needs the reaches of a river: the cells the river passes through, in order, with the length of river in each. The General-Head Boundary (GHB) package and other boundary packages need the cells along a boundary with the length of boundary in each; the length sets the conductance of each cell's connection to the boundary. The Well (WEL) and Multi-Aquifer Well (MAW) packages need the cell of each well. triangle-utils finds these cells in any grid of this guide. For a line given by its points, such as a river, it finds the cells along the line. For the segments of a mesh with a marker, such as the valley's boundary, it finds the cells on the segments, in the order the segments were digitized. For each point, such as a well, it finds the cell containing the point or, where the point is on a face or corner, the cell there with the closest center, the lowest-numbered on a tie. A cell the line passes through twice appears twice along it; a river digitized along a face two cells share, as along a triangle's edge, is assigned to the cell on its left, looking along the digitized direction, unless both cells are asked for (\texttt{both\_sides}), when it is in both, marked as shared. A river, drain, or general-head boundary along such a face can then be given to both cells, with the same stage and bottom and its conductance split between them.
+
+A river network is often digitized as several lines, as a polyline shapefile gives it, with a line for each stream. Each line is added to the geometry with the same spacing and marker, and the cells along each are found in turn, so each stream's reaches are in order from its first point to its last. The valley's tributary enters across the east boundary and joins the river at the river's second bend from the north. The point the two lines share becomes one vertex of the mesh, and so the center of one cell. That cell holds a reach of each stream and is where the tributary's last reach flows into the river in the SFR package's connections. The cells on the segments with the streams' marker are the same cells, but they come back in three separate runs, divided at the confluence: the river above the confluence, the river below it, and the tributary. Stream reaches are found with the cells along each stream's line, and the cells on marked segments are used for boundaries, which do not branch.
+
+Figure~\ref{fig:features} shows the cells of the streams and the boundary in the Voronoi grid of figure~\ref{fig:voronoi}. The river's \riverlength~m pass through \rivercells\ cells and the tributary's \tributarylength~m through \tributarycells\ cells, each centered on the stream's vertices, and the boundary's \boundarylength~m through \boundarycells\ cells. A boundary cell's length is half the distance to the boundary vertex on each side of its own. Each well is the center of its ring, a vertex of the mesh, so its cell is centered on the well. In a triangle grid, the same vertex is a corner of the triangles around it, so a well is on the corner of a cell rather than at its center. A hybrid grid with Voronoi cells around the wells' rings centers each well's cell on the well. The hybrid grid also reduces the head error near a pumping well (Example: Drawdown Around a Pumping Well).
+
+\codelead
+Each stream's cells are found from its own line, the boundary's from the segments of the mesh with the boundary's marker, and the wells' from their points:
+
+\excerpt{features}{valley.py}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{features.pdf}
+  \caption{Cells of the streams, the boundary, and the wells in the Voronoi grid of the example valley (fig.~\ref{fig:voronoi}), with the windows of panels \textit{B}--\textit{D} (boxes). Each stream's cells alternate in color along it. \textit{A}, the valley. \textit{B}, at the confluence, where the tributary's last cell is one of the river's. \textit{C}, on the boundary at the valley's west corner. \textit{D}, around a well}
+  \label{fig:features}
+\end{figure}
+
 \section{Adding Layers}
 
 A grid is given layers from the elevations of the land surface and of the bases of the hydrogeologic units. The first two subsections describe the layers of every model; the others describe wells screened across layers, lakes, layers with grids of their own, and elevations revised after the grid is built.
@@ -593,18 +615,18 @@ A lake represented by the lake (LAK) package of MODFLOW~6 \citep{modflow6gwf} ta
 
 \subsection*{Layers With Their Own Grids}
 
-The hydraulic gradient is steepest near a pumping well, and most in the layers its screen is open to, so those layers may need smaller cells than the layers above them. Each layer can have its own grid, of the same kind in every layer: triangles over triangles, Voronoi cells over Voronoi cells, or quadtrees over quadtrees. A cell is connected to each cell of the layers above and below that overlaps it, through the area they share, so these layers are for DISU only, since DISV has the same cells in every layer. A confining unit that pinches out is represented as in layers of one grid: an active cell thinner than the minimum thickness becomes a pass-through cell, and a cell connects through the pass-through cells below it to the active cells beyond, through the area all of them share. As for layers of one grid (Layers and DISU), the pass-through cells are left out of the DISU nodes, since neither MODFLOW~6 nor MODFLOW-USG takes them in DISU, and the distance of a connection through them is half of each node's thickness. MODFLOW-USG needs at least one active cell in each layer, so a layer whose cells are all pass-through or outside the model is removed or made thicker.
+The hydraulic gradient is steepest near a pumping well, and most in the layers its screen is open to, so those layers may need smaller cells than the layers above them. Each layer can have its own grid, of the same kind in every layer: quadtrees over quadtrees, triangles over triangles, or Voronoi cells over Voronoi cells. A cell is connected to each cell of the layers above and below that overlaps it, through the area they share, so these layers are for DISU only, since DISV has the same cells in every layer. A confining unit that pinches out is represented as in layers of one grid: an active cell thinner than the minimum thickness becomes a pass-through cell, and a cell connects through the pass-through cells below it to the active cells beyond, through the area all of them share. As for layers of one grid (Layers and DISU), the pass-through cells are left out of the DISU nodes, since neither MODFLOW~6 nor MODFLOW-USG takes them in DISU, and the distance of a connection through them is half of each node's thickness. MODFLOW-USG needs at least one active cell in each layer, so a layer whose cells are all pass-through or outside the model is removed or made thicker.
 
-Triangles are made smaller by splitting them into four at the midpoints of their sides, once or more, near the feature. Every smaller triangle then lies inside one triangle of a layer split fewer times, and a triangle beside a split one takes the midpoint of their shared side as a corner, so it shares a face with each smaller triangle beside it. Voronoi cells cannot be split this way and remain Voronoi cells, so each Voronoi layer is the Voronoi grid of its own mesh, such as the mesh refined around the well, and its cells overlap those of the layers above and below wherever their polygons share area. Every Voronoi layer must cover the same model area, so the meshes are built from the same boundary; a cell under no cell of the layer above is an error. The square of the gallery (appendix~\ref{appendix:gallery}) has three layers of each kind (fig.~\ref{fig:splitlayers}). Its triangles are not split in the upper layer, split once within \splitouter~m of the well in the middle layer, and split twice within \splitinner~m and once to \splitouter~m in the lower layer (fig.~\ref{fig:gallerymore}\textit{C}), \triangleuppercells, \trianglemiddlecells, and \trianglelowercells\ cells. Its Voronoi layers are the Voronoi grid of fig.~\ref{fig:gallery}\textit{B} over the grid of fig.~\ref{fig:gallery}\textit{D}, refined around the well, twice, \voronoiuppercells, \voronoimiddlecells, and \voronoilowercells\ cells.
+The center of a cell is not directly below the center of a larger cell above it that it overlaps, so the flow between layers with grids of their own is corrected with vertical ghost nodes (Vertical Ghost Nodes).
 
-The center of a cell is not directly below the center of a cell above it that it overlaps, except where the two are centered on the same point, so the head difference between them misrepresents the vertical gradient wherever the head also varies horizontally. Ghost nodes correct this as they do for horizontal connections (Ghost-Node Correction): for each such vertical connection, a ghost node in the larger cell, directly above or below the other cell's center, takes its head from the larger cell's and two cells near it in its layer, or, where the larger cell's neighbors cannot give it, a ghost node in the other cell does so the other way. The triangles' layers have \trianglevertical\ vertical ghost nodes and \trianglehorizontal\ horizontal ones, and the Voronoi layers \voronoivertical\ vertical ones and none horizontal, \triangleleftout\ and \voronoileftout\ left out. Simulations of a flow whose head varies linearly in all three directions, in MODFLOW~6, MODFLOW-USG, and MODFLOW-USG-Transport \citep{panday2025usgtransport}, reproduce the exact heads on layers of either kind with the ghost nodes, and not without them.
-
-Rows and columns are refined the same way as quadtrees (Quadtree Grids), each layer split near its own features, such as the well's cells in the layers its screen is open to. A cell is kept within one level of the cells above and below it, as well as of those beside it, so the cells above a refined layer are split too, gradually, as GRIDGEN does. The gallery's square split once around the well in the middle layer and three times in the lower layer has \quadtreeuppercells, \quadtreemiddlecells, and \quadtreelowercells\ cells (fig.~\ref{fig:splitlayers}\textit{G}--\textit{I}), and \quadtreevertical\ vertical and \quadtreehorizontal\ horizontal ghost nodes. The command \texttt{disu} builds such layers with \texttt{-{}-quadtree-layers}, the first and last layer of the quadtree files after it.
+A quadtree (Quadtree Grids) is refined in each layer near that layer's own features, such as the well's cells in the layers its screen is open to. A cell is kept within one level of the cells above and below it, as well as of those beside it, so the cells above a refined layer are split too, gradually, as GRIDGEN does. The gallery's square split once around the well in the middle layer and three times in the lower layer has \quadtreeuppercells, \quadtreemiddlecells, and \quadtreelowercells\ cells (fig.~\ref{fig:splitlayers}\textit{G}--\textit{I}), and \quadtreevertical\ vertical and \quadtreehorizontal\ horizontal ghost nodes (Vertical Ghost Nodes). The command \texttt{disu} builds such layers with \texttt{-{}-quadtree-layers}, the first and last layer of the quadtree files after it.
 
 \codelead
 The quadtree layers, and their DISU input and ghost nodes:
 
 \excerpt{quadtreelayers}{gallery.py}
+
+Triangles, like the rectangles of a quadtree, are made smaller by splitting them into four at the midpoints of their sides, once or more, near the feature. Every smaller triangle then lies inside one triangle of a layer split fewer times, and a triangle beside a split one takes the midpoint of their shared side as a corner, so it shares a face with each smaller triangle beside it. Voronoi cells cannot be split this way and remain Voronoi cells, so each Voronoi layer is the Voronoi grid of its own mesh, such as the mesh refined around the well, and its cells overlap those of the layers above and below wherever their polygons share area. Every Voronoi layer must cover the same model area, so the meshes are built from the same boundary; a cell under no cell of the layer above is an error. The square of the gallery (appendix~\ref{appendix:gallery}) has three layers of each kind (fig.~\ref{fig:splitlayers}). Its triangles are not split in the upper layer, split once within \splitouter~m of the well in the middle layer, and split twice within \splitinner~m and once to \splitouter~m in the lower layer (fig.~\ref{fig:gallerymore}\textit{C}), \triangleuppercells, \trianglemiddlecells, and \trianglelowercells\ cells. Its Voronoi layers are the Voronoi grid of fig.~\ref{fig:gallery}\textit{B} over the grid of fig.~\ref{fig:gallery}\textit{D}, refined around the well, twice, \voronoiuppercells, \voronoimiddlecells, and \voronoilowercells\ cells.
 
 \codelead
 Three layers of the triangles of fig.~\ref{fig:gallery}\textit{A} are split around the well, and the Voronoi grids of fig.~\ref{fig:gallery}\textit{B} and~\textit{D} are layered, and their DISU input and ghost nodes follow as for layers of one grid:
@@ -664,7 +686,7 @@ The quality of each grid is reported from the grid:
 
 \subsection*{Ghost-Node Correction}
 
-In a triangle grid centered on centroids, the head difference between two centers misrepresents the gradient across their face wherever the line between the centers is not perpendicular to it, so even a uniform flow is calculated with an error. The ghost-node correction (GNC) package of MODFLOW 6 \citep{modflow6gwf} and MODFLOW-USG \citep{panday2013modflowusg} removes that error (fig.~\ref{fig:connections}\textit{A}). For each such face, the head of one of the two cells is replaced by the head at a ghost node. The ghost node is a point in that cell, on the line through the other cell's center perpendicular to the face, and as far from the face as the cell's own center. Its head is interpolated from the heads of the cell and of two cells that share a corner with the cell. A uniform gradient is then represented exactly across every face. triangle-utils gives one ghost node for each such face between active cells in each layer. It chooses the cell and the two contributing cells that leave the most weight on the cell's own head. That choice keeps the equations close to those without correction and lets MODFLOW 6 converge on large grids. The triangles of the valley's mesh, in its three layers, have \trianglefaces\ faces between active cells and \ghostnodes\ ghost nodes; a Voronoi grid needs none.
+Wherever the line between two cell centers is not perpendicular to their shared face, as between triangles centered on their centroids, beside the smaller cells of a quadtree, at cut cells, and in merged and hybrid grids, the head difference between the centers misrepresents the gradient across the face, so even a uniform flow is calculated with an error. The ghost-node correction (GNC) package of MODFLOW 6 \citep{modflow6gwf} and MODFLOW-USG \citep{panday2013modflowusg} removes that error (fig.~\ref{fig:connections}\textit{A}). For each such face, the head of one of the two cells is replaced by the head at a ghost node. The ghost node is a point in that cell, on the line through the other cell's center perpendicular to the face, and as far from the face as the cell's own center. Its head is interpolated from the heads of the cell and of two cells that share a corner with the cell. A uniform gradient is then represented exactly across every face. triangle-utils gives one ghost node for each such face between active cells in each layer, for every kind of grid. It chooses the cell and the two contributing cells that leave the most weight on the cell's own head. That choice keeps the equations close to those without correction and lets MODFLOW 6 converge on large grids. The triangles of the valley's mesh, in its three layers, have \trianglefaces\ faces between active cells and \ghostnodes\ ghost nodes; rows and columns and a Voronoi grid need none.
 
 Anisotropic horizontal hydraulic conductivity is a separate matter from the grid. Where the conductivity is anisotropic, the flow across a face whose normal is not along a principal direction of the conductivity also depends on the hydraulic gradient along the face, which the head difference between the two cell centers does not measure, on any grid; ghost nodes do not correct it, and the XT3D formulation of MODFLOW~6's Node Property Flow (NPF) package \citep{provost2017xt3d} represents it.
 
@@ -674,6 +696,10 @@ Anisotropic horizontal hydraulic conductivity is a separate matter from the grid
 The ghost nodes are found from the layers of the triangle grid:
 
 \excerpt{ghostnodes}{valley.py}
+
+\subsection*{Vertical Ghost Nodes}
+
+In layers with grids of their own (Layers With Their Own Grids), the center of a cell is not directly below the center of a cell above it that it overlaps, except where the two are centered on the same point, so the head difference between them misrepresents the vertical gradient wherever the head also varies horizontally. Ghost nodes correct this as they do for horizontal connections (Ghost-Node Correction): for each such vertical connection, a ghost node in the larger cell, directly above or below the other cell's center, takes its head from the larger cell's and two cells near it in its layer, or, where the larger cell's neighbors cannot give it, a ghost node in the other cell does so the other way. The triangles' layers have \trianglevertical\ vertical ghost nodes and \trianglehorizontal\ horizontal ones, and the Voronoi layers \voronoivertical\ vertical ones and none horizontal, \triangleleftout\ and \voronoileftout\ left out. Simulations of a flow whose head varies linearly in all three directions, in MODFLOW~6, MODFLOW-USG, and MODFLOW-USG-Transport \citep{panday2025usgtransport}, reproduce the exact heads on layers of either kind with the ghost nodes, and not without them.
 
 \subsection*{Example: Uniform Flow Through Triangles}
 Uniform flow has an exact solution, so any difference in the simulated heads or flow directions comes from the grid and shows what the ghost-node correction changes. An aquifer \uflength~m long, \ufwidth~m wide, and \ufthickness~m thick has a hydraulic conductivity of \ufconductivity~meters per day (m/d). The aquifer is held at heads of \ufwesthead~m at its west end and \ufeasthead~m at its east end. The exact heads fall linearly from west to east, the flow is everywhere parallel to the x axis, and \ufexactinflow~cubic meters per day (m$^3$/d) enter at the west end. Its mesh, with triangles of no more than \ufarea~m$^2$, is refined to a maximum angle of \ufrefineangle\ degrees and improved toward \ufimproveangle\ degrees, and its \uftriangles\ triangles, centered on their centroids, are the cells of a MODFLOW 6 model; the triangles with a side on either end are held at the exact head at their centers. The script uniform\_flow.py (appendix~\ref{appendix:listings}) builds the grid and its ghost nodes:
@@ -717,7 +743,7 @@ Before a model is run, its grid is checked in four ways; a model with anisotropi
 
 \subsection*{A Recommended Path}
 
-For most models, the grid is a Voronoi grid of a mesh generated and refined with conforming Delaunay triangles, with a ring at each pumping well, the streams and the model boundary as lines and polygons of the mesh, and faults and lake shores on cell faces where they bound flow; smoothing toward a centroidal Voronoi grid moves each cell's center toward its middle. Such a grid needs no ghost nodes. A grid of triangles or a hybrid grid is refined to a maximum angle of about 100 degrees, improved toward 90 degrees, and run with its ghost nodes.
+A model whose features are well enough represented by rows and columns uses rows and columns graded from its wells and streams, written for DIS, which needs no ghost nodes; a quadtree refines them only near the features, and is run with its ghost nodes. For a model whose cells must follow its features more closely, the grid is a Voronoi grid of a mesh generated and refined with conforming Delaunay triangles, with a ring at each pumping well, the streams and the model boundary as lines and polygons of the mesh, and faults and lake shores on cell faces where they bound flow; smoothing toward a centroidal Voronoi grid moves each cell's center toward its middle. Such a grid needs no ghost nodes. A grid of triangles or a hybrid grid is refined to a maximum angle of about 100 degrees, improved toward 90 degrees, and run with its ghost nodes.
 
 \section{Writing the Model Input}
 
@@ -733,6 +759,13 @@ The DISV and DISU input, and the ghost nodes, are given in the form FloPy's pack
     Task & Python & C & Command \\
     \hline
     Build the geometry & \texttt{tu.Geometry} & \texttt{triangle\_utils\_geometry\_create} & .poly file \\
+    Read features from a GIS & \texttt{tu.read\_features} & --- & --- \\
+    Read features from a shapefile & \texttt{tu.read\_shapefile} & \texttt{triangle\_utils\_shapefile\_read} & \texttt{generate -f}, \texttt{cells -l} \\
+    Structured grid & \texttt{tu.structured\_grid} & \texttt{triangle\_utils\_grid\_structured} & \texttt{disv -{}-delr}, \texttt{-{}-delc} \\
+    Rectangles in the model area & \texttt{tu.structured\_grid(domain=)} & \texttt{triangle\_utils\_grid\_structured\_domain} & \texttt{-{}-domain}, \texttt{-{}-hole}, \texttt{-{}-clip} \\
+    Graded widths & \texttt{tu.graded\_widths} & \texttt{triangle\_utils\_graded\_widths} & \texttt{dis -{}-smallest} \\
+    Write a DIS file & --- & --- & \texttt{dis} \\
+    Quadtree grid & \texttt{tu.quadtree\_grid} & \texttt{triangle\_utils\_grid\_quadtree} & \texttt{disv -{}-quadtree-points} \\
     Generate a mesh & \texttt{tu.generate} & \texttt{triangle\_utils\_mesh\_generate} & \texttt{generate} \\
     Refine a mesh & \texttt{tu.refine} & \texttt{triangle\_utils\_mesh\_refine} & \texttt{refine} \\
     Count angles over a limit & \texttt{tu.count\_angles\_over} & \texttt{triangle\_utils\_mesh\_count\_angles\_over} & \texttt{refine -A} \\
@@ -742,31 +775,27 @@ The DISV and DISU input, and the ghost nodes, are given in the form FloPy's pack
     Triangle grid & \texttt{tu.triangle\_grid} & \texttt{triangle\_utils\_mesh\_triangle\_grid} & \texttt{disv -g} \\
     Hybrid grid & \texttt{tu.hybrid\_grid} & \texttt{triangle\_utils\_mesh\_hybrid\_grid} & \texttt{disv -g hybrid} \\
     Vertices near features & \texttt{tu.feature\_vertices} & \texttt{triangle\_utils\_mesh\_feature\_vertices} & \texttt{disv -V}, \texttt{-d} \\
-    Connections & \texttt{tu.connect\_cells} & \texttt{triangle\_utils\_grid\_connections} & --- \\
-    Grid quality & \texttt{tu.grid\_quality} & \texttt{triangle\_utils\_grid\_quality} & \texttt{quality} \\
+    Merged grids & \texttt{tu.merge\_grids} & \texttt{triangle\_utils\_grids\_merge} & --- \\
+    Triangles split & \texttt{tu.split\_grid} & \texttt{triangle\_utils\_grid\_split} & --- \\
     Cells along a line & \texttt{tu.cells\_along\_line} & \texttt{triangle\_utils\_grid\_line\_cells} & \texttt{cells -l} \\
     Cells on marked segments & \texttt{tu.cells\_on\_segments} & \texttt{triangle\_utils\_grid\_segment\_cells} & \texttt{cells -m} \\
     Cells at points & \texttt{tu.cells\_at\_points} & \texttt{triangle\_utils\_grid\_point\_cells} & \texttt{cells -p} \\
     Values at cell centers & \texttt{tu.values\_at\_centers} & \texttt{triangle\_utils\_grid\_vertex\_values} & \texttt{disv -t}, \texttt{-b} \\
-    Write a DISV file & \texttt{tu.write\_disv} & \texttt{triangle\_utils\_grid\_write\_disv} & \texttt{disv} \\
     Layers & \texttt{tu.layer\_grid} & \texttt{triangle\_utils\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
-    Refine by heads or another surface & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
-    Structured grid & \texttt{tu.structured\_grid} & \texttt{triangle\_utils\_grid\_structured} & \texttt{disv -{}-delr}, \texttt{-{}-delc} \\
-    Rectangles in the model area & \texttt{tu.structured\_grid(domain=)} & \texttt{triangle\_utils\_grid\_structured\_domain} & \texttt{-{}-domain}, \texttt{-{}-hole}, \texttt{-{}-clip} \\
-    Graded widths & \texttt{tu.graded\_widths} & \texttt{triangle\_utils\_graded\_widths} & \texttt{dis -{}-smallest} \\
-    Write a DIS file & --- & --- & \texttt{dis} \\
-    Grid for a GIS & \texttt{tu.write\_geojson} & \texttt{triangle\_utils\_grid\_write\_geojson} & \texttt{disv -J}, \texttt{disu -J} \\
-    Layers in 3D & \texttt{tu.write\_vtk} & \texttt{triangle\_utils\_write\_vtk} & \texttt{disv -K}, \texttt{disu -K} \\
-    Merged grids & \texttt{tu.merge\_grids} & \texttt{triangle\_utils\_grids\_merge} & --- \\
-    Triangles split & \texttt{tu.split\_grid} & \texttt{triangle\_utils\_grid\_split} & --- \\
+    Quadtrees of each layer & \texttt{tu.quadtree\_layer\_grids} & \texttt{triangle\_utils\_grid\_quadtree\_layers} & \texttt{disu -{}-quadtree-layers} \\
     Layers of split triangles & \texttt{tu.split\_layers} & \texttt{triangle\_utils\_grid\_split\_layers} & \texttt{disu -s} \\
     Layers of Voronoi grids & \texttt{tu.voronoi\_layers} & \texttt{triangle\_utils\_voronoi\_layers} & \texttt{disu -L} \\
+    Layers of other grids & \texttt{tu.stacked\_layers} & \texttt{triangle\_utils\_stacked\_layers} & --- \\
     Layers with new elevations & \texttt{layers.with\_elevations} & \texttt{triangle\_utils\_layers\_with\_elevations} & --- \\
     Cells in layers along a line & \texttt{layers.cells\_along\_line} & \texttt{triangle\_utils\_layers\_line\_cells} & \texttt{layer-cells -l} \\
     Cells in layers at points & \texttt{layers.cells\_at\_points} & \texttt{triangle\_utils\_layers\_point\_cells} & \texttt{layer-cells -p} \\
+    Connections & \texttt{tu.connect\_cells} & \texttt{triangle\_utils\_grid\_connections} & --- \\
+    Grid quality & \texttt{tu.grid\_quality} & \texttt{triangle\_utils\_grid\_quality} & \texttt{quality} \\
     Ghost nodes & \texttt{layers.ghost\_nodes} & \texttt{triangle\_utils\_layers\_ghost\_nodes} & \texttt{disv -n}, \texttt{disu -n} \\
-    Read features from a GIS & \texttt{tu.read\_features} & --- & --- \\
-    Read features from a shapefile & \texttt{tu.read\_shapefile} & \texttt{triangle\_utils\_shapefile\_read} & \texttt{generate -f}, \texttt{cells -l} \\
+    Write a DISV file & \texttt{tu.write\_disv} & \texttt{triangle\_utils\_grid\_write\_disv} & \texttt{disv} \\
+    Grid for a GIS & \texttt{tu.write\_geojson} & \texttt{triangle\_utils\_grid\_write\_geojson} & \texttt{disv -J}, \texttt{disu -J} \\
+    Layers in 3D & \texttt{tu.write\_vtk} & \texttt{triangle\_utils\_write\_vtk} & \texttt{disv -K}, \texttt{disu -K} \\
+    Refine by heads or another surface & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
     \hline
   \end{tabular}
 \end{sidewaystable}
@@ -837,27 +866,27 @@ A model of the whole valley shows where its hydraulic gradient is steepest, whic
 \APPENDIX{Gallery of Grids}{}
 \label{appendix:gallery}
 
-A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; figs.~\ref{fig:gallery}--\ref{fig:galleryrows}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. Figure~\ref{fig:gallery} has the grids of one mesh of the whole square, fig.~\ref{fig:gallerymore} grids joined from the basins' meshes, split, refined, or merged, and fig.~\ref{fig:galleryrows} grids of rows and columns. The fault and the divides run through cell centers in the Voronoi grids (fig.~\ref{fig:gallery}\textit{B}--\textit{D} and fig.~\ref{fig:gallerymore}\textit{A}), along cell corners where the cells are triangles (fig.~\ref{fig:gallery}\textit{A} and~\textit{E}), and on cell faces in fig.~\ref{fig:gallery}\textit{F} and fig.~\ref{fig:gallerymore}\textit{B}; in fig.~\ref{fig:gallerymore}\textit{A} and~\textit{B}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid of a mesh but the grid of triangles (fig.~\ref{fig:gallery}\textit{A}), where they are on corners of the cells.
+A square \galleryside~m on a side is divided into three basins by divides that meet at a junction, with a pumping well in the northwest basin, a fault in the southwest basin, and a stream in the east basin, and each kind of grid this guide builds is built on it by gallery.py (appendix~\ref{appendix:listings}; figs.~\ref{fig:galleryrows}--\ref{fig:gallerymore}). The boundary and the divides have a point every \galleryspacing~m, and the stream and the fault every \galleryfeaturespacing~m. Figure~\ref{fig:galleryrows} has grids of rows and columns, fig.~\ref{fig:gallery} the grids of one mesh of the whole square, and fig.~\ref{fig:gallerymore} grids joined from the basins' meshes, split, refined, or merged. The fault and the divides run through cell centers in the Voronoi grids (fig.~\ref{fig:gallery}\textit{B}--\textit{D} and fig.~\ref{fig:gallerymore}\textit{A}), along cell corners where the cells are triangles (fig.~\ref{fig:gallery}\textit{A} and~\textit{E}), and on cell faces in fig.~\ref{fig:gallery}\textit{F} and fig.~\ref{fig:gallerymore}\textit{B}; in fig.~\ref{fig:gallerymore}\textit{A} and~\textit{B}, the divides are where the basins' meshes join. The stream and the well are on cell centers in every grid of a mesh but the grid of triangles (fig.~\ref{fig:gallery}\textit{A}), where they are on corners of the cells.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{gallery_rows.pdf}
+  \caption{Grids of rows and columns of an example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, the square's rectangles as a quadtree, split three times at the well and twice along the stream and the fault (Quadtree Grids). \textit{B}, rows and columns graded from the well and across the stream (Rows and Columns Graded From Features)}
+  \label{fig:galleryrows}
+\end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics{gallery.pdf}
-  \caption{Grids of one mesh of an example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, grid of the triangles of the mesh refined and improved toward 90 degrees, as when a model must match the grid of another (Grid of Triangles, and Improving a Mesh). \textit{B}, Voronoi grid, with the stream, well, divides, and fault on cell centers, where heads are wanted on a feature (Voronoi Grid, in Building the Grid). \textit{C}, the same grid smoothed (Lloyd's algorithm), so each cell's center is nearer its centroid (Centroidal Voronoi Grid). \textit{D}, Voronoi grid with smaller cells in a ring around the well, where the hydraulic gradient is steepest (The Example Valley, in Generating a Mesh); the ring combines with any of the other options. \textit{E}, hybrid grid of the improved mesh, with Voronoi cells along the stream and around the well and triangles elsewhere (Hybrid Grid). \textit{F}, the fault and the divides on cell faces, for a horizontal flow barrier or zones whose cells do not straddle a boundary (Lines and Polygons on Cell Faces)}
+  \caption{Grids of one mesh of the example of figure~\ref{fig:galleryrows}. \textit{A}, grid of the triangles of the mesh refined and improved toward 90 degrees, as when a model must match the grid of another (Grid of Triangles, and Improving a Mesh). \textit{B}, Voronoi grid, with the stream, well, divides, and fault on cell centers, where heads are wanted on a feature (Voronoi Grid). \textit{C}, the same grid smoothed (Lloyd's algorithm), so each cell's center is nearer its centroid (Centroidal Voronoi Grid). \textit{D}, Voronoi grid with smaller cells in a ring around the well, where the hydraulic gradient is steepest (The Example Valley, in Generating a Mesh); the ring combines with any of the other options. \textit{E}, hybrid grid of the improved mesh, with Voronoi cells along the stream and around the well and triangles elsewhere (Hybrid Grid). \textit{F}, the fault and the divides on cell faces, for a horizontal flow barrier or zones whose cells do not straddle a boundary (Lines and Polygons on Cell Faces)}
   \label{fig:gallery}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics{gallery_more.pdf}
-  \caption{Grids of the example of figure~\ref{fig:gallery} joined, split, refined, or merged. \textit{A}, the grid of figure~\ref{fig:gallery}\textit{B} built by meshing the basins separately and joining them, with the divides through cell centers, as when one basin of a model is meshed again with new features (Joining Meshes). \textit{B}, the grid of figure~\ref{fig:gallery}\textit{F} built by meshing the basins separately and joining them, with the divides and the fault on cell faces, so the cells on either side of a divide are HFB pairs or zone boundaries without straddling cells (Joining Meshes). \textit{C}, the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids). \textit{D}, the Voronoi grid of figure~\ref{fig:gallery}\textit{B}'s mesh refined where the well's drawdown is steepest (Refining Where the Hydraulic Gradient Is Steepest). \textit{E}, the square as rectangles, with triangles in a hole around the well (Structured and Merged Grids). \textit{F}, Voronoi grid of a mesh that is not conforming Delaunay, after the vertices opposite its obtuse triangles on the boundary are moved onto it, so every cell along the boundary is centered on it (Voronoi Grid)}
+  \caption{Grids of the example of figure~\ref{fig:gallery} joined, split, refined, or merged. \textit{A}, the grid of figure~\ref{fig:gallery}\textit{B} built by meshing the basins separately and joining them, with the divides through cell centers, as when one basin of a model is meshed again with new features (Joining Meshes). \textit{B}, the grid of figure~\ref{fig:gallery}\textit{F} built by meshing the basins separately and joining them, with the divides and the fault on cell faces, so the cells on either side of a divide are HFB pairs or zone boundaries without straddling cells (Joining Meshes). \textit{C}, the lowest of three layers whose triangles are split around the well (Layers With Their Own Grids). \textit{D}, the Voronoi grid of figure~\ref{fig:gallery}\textit{B}'s mesh refined where the well's drawdown is steepest (Refining Where the Hydraulic Gradient Is Steepest). \textit{E}, the square as rectangles, with triangles in a hole around the well (Rows and Columns Merged With Finer Cells). \textit{F}, Voronoi grid of a mesh that is not conforming Delaunay, after the vertices opposite its obtuse triangles on the boundary are moved onto it, so every cell along the boundary is centered on it (Voronoi Grid)}
   \label{fig:gallerymore}
-\end{figure}
-
-\begin{figure}[htbp]
-  \centering
-  \includegraphics{gallery_rows.pdf}
-  \caption{Grids of rows and columns of the example of figure~\ref{fig:gallery}. \textit{A}, the square's rectangles as a quadtree, split three times at the well and twice along the stream and the fault (Quadtree Grids). \textit{B}, rows and columns graded from the well and across the stream (Rows and Columns Graded From Features)}
-  \label{fig:galleryrows}
 \end{figure}
 
 \APPENDIX{Installing triangle-utils}{}

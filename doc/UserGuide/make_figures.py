@@ -2641,97 +2641,162 @@ def circumcenter(a, b, c):
     return a + np.array([(cy * b2 - by * c2) / twice, (bx * c2 - cx * b2) / twice])
 
 
-# the steps of building a model grid, each with its Python function and
-# command, from the top
-WORKFLOW = (
+# the steps of building a model grid, each with its Python functions and
+# command: the steps every grid takes, and the two paths of step 2
+WORKFLOW_FIRST = (
     (
-        "Describe the model area",
+        "1. Describe the model area",
         "tu.Geometry, tu.read_features",
         "a .poly file, generate -f",
     ),
+)
+WORKFLOW_ROWS = (
+    (
+        "Rows and columns",
+        "tu.structured_grid, tu.graded_widths",
+        "dis, disv --delr",
+    ),
+    ("Quadtree", "tu.quadtree_grid", "disv --quadtree-points"),
+    ("Cut or merged", "tu.merge_grids", "disv --clip"),
+)
+WORKFLOW_MESH = (
     ("Generate a mesh", "tu.generate", "generate"),
     ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
     ("Improve the mesh", "tu.improve", "improve"),
-    ("Build the grid", "tu.voronoi, tu.triangle_grid, tu.hybrid_grid", "disv -g"),
-    ("Find the cells of features", "tu.cells_along_line, tu.cells_at_points", "cells"),
-    ("Add layers", "tu.layer_grid", "disv, disu"),
+    ("Grid of the mesh", "tu.voronoi, tu.hybrid_grid", "disv -g"),
+)
+WORKFLOW_LAST = (
     (
-        "Check and correct the flow",
+        "3. Find the cells of features",
+        "tu.cells_along_line, tu.cells_at_points",
+        "cells",
+    ),
+    (
+        "4. Add layers",
+        "tu.layer_grid, tu.quadtree_layer_grids",
+        "disv, disu",
+    ),
+    (
+        "5. Check and correct the flow",
         "tu.grid_quality, layers.ghost_nodes",
         "quality, -n",
     ),
     (
-        "Write the model input",
+        "6. Write the model input",
         "layers.disv_arguments, layers.disu_arguments",
-        "disv, disu",
+        "dis, disv, disu",
     ),
 )
 
 
-def workflow_figure():
-    """The steps of building a model grid, with a run of the model feeding
-    the refinement back."""
-    height = 0.62
-    with styles.USGSMap():
-        fig, ax = plt.subplots(figsize=(6.7, 6.2), layout="constrained")
-        for step, (name, function, command) in enumerate(WORKFLOW):
-            y = -step
-            ax.add_patch(
-                Rectangle(
-                    (0.0, y - 0.5 * height),
-                    4.4,
-                    height,
-                    facecolor="#e8e3d3",
-                    edgecolor="0.35",
-                    lw=0.8,
-                )
-            )
-            ax.text(
-                0.15, y, f"{step + 1}. {name}", va="center", fontsize=9, weight="bold"
-            )
-            ax.text(
-                4.6, y + 0.12, function, va="center", fontsize=8, family="monospace"
-            )
-            ax.text(
-                4.6,
-                y - 0.15,
-                command,
-                va="center",
-                fontsize=8,
-                family="monospace",
-                color="0.35",
-            )
-            if step + 1 < len(WORKFLOW):
-                ax.annotate(
-                    "",
-                    xy=(2.2, y - 1 + 0.5 * height),
-                    xytext=(2.2, y - 0.5 * height),
-                    arrowprops={"arrowstyle": "-|>", "color": "0.2", "lw": 0.8},
-                )
-        # a model run's heads refine the mesh again
-        last = -(len(WORKFLOW) - 1)
-        ax.annotate(
-            "",
-            xy=(0.0, -2.0),
-            xytext=(0.0, last),
-            arrowprops={
-                "arrowstyle": "-|>",
-                "color": "0.2",
-                "lw": 0.8,
-                "connectionstyle": "bar,fraction=-0.08",
-            },
+def workflow_box(ax, x, y, width, step):
+    """A step centered at (x, y), with its name, functions, and command."""
+    name, function, command = step
+    height = 0.8
+    ax.add_patch(
+        Rectangle(
+            (x - 0.5 * width, y - 0.5 * height),
+            width,
+            height,
+            facecolor="#e8e3d3",
+            edgecolor="0.35",
+            lw=0.8,
         )
+    )
+    ax.text(x, y + 0.2, name, ha="center", va="center", fontsize=9, weight="bold")
+    ax.text(
+        x,
+        y - 0.12,
+        function,
+        ha="center",
+        va="center",
+        fontsize=7,
+        family="monospace",
+        linespacing=1.0,
+    )
+    ax.text(
+        x,
+        y - 0.3,
+        command,
+        ha="center",
+        va="center",
+        fontsize=7,
+        family="monospace",
+        color="0.35",
+    )
+    return height
+
+
+def workflow_arrow(ax, start, end, **style):
+    """An arrow from one point to another."""
+    ax.annotate(
+        "",
+        xy=end,
+        xytext=start,
+        arrowprops={"arrowstyle": "-|>", "color": "0.2", "lw": 0.8, **style},
+    )
+
+
+def workflow_figure():
+    """The steps of building a model grid, with rows and columns and a mesh
+    as the two paths of step 2, and a model run feeding the refinement
+    back."""
+    half = 0.4
+    gap = 1.15
+    left, right, middle = 2.3, 7.2, 4.75
+    with styles.USGSMap():
+        fig, ax = plt.subplots(figsize=(6.7, 7.4), layout="constrained")
+        workflow_box(ax, middle, 0.0, 6.0, WORKFLOW_FIRST[0])
+        top = -gap - 0.35
         ax.text(
-            -0.85,
-            0.5 * (last - 2.0),
-            "Refine by the heads\nof a model run",
+            middle,
+            -0.5 * gap - 0.15,
+            "2. Build the grid",
+            ha="center",
+            va="center",
+            fontsize=9,
+            weight="bold",
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.0},
+            zorder=3,
+        )
+        for column, steps in ((left, WORKFLOW_ROWS), (right, WORKFLOW_MESH)):
+            workflow_arrow(ax, (middle, -half), (column, top + half))
+            for k, step in enumerate(steps):
+                y = top - k * gap
+                workflow_box(ax, column, y, 4.0, step)
+                if k + 1 < len(steps):
+                    workflow_arrow(ax, (column, y - half), (column, y - gap + half))
+        # the mesh's triangles fill a hole of merged rows and columns
+        mesh_end = top - (len(WORKFLOW_MESH) - 1) * gap
+        rows_end = top - (len(WORKFLOW_ROWS) - 1) * gap
+        workflow_arrow(
+            ax, (right - 2.0, mesh_end + 0.1), (left + 2.0, rows_end - 0.1), ls=":"
+        )
+        first = mesh_end - gap - 0.15
+        for column, end in ((left, rows_end), (right, mesh_end)):
+            workflow_arrow(ax, (column, end - half), (middle, first + half))
+        for k, step in enumerate(WORKFLOW_LAST):
+            y = first - k * gap
+            workflow_box(ax, middle, y, 6.0, step)
+            if k + 1 < len(WORKFLOW_LAST):
+                workflow_arrow(ax, (middle, y - half), (middle, y - gap + half))
+        # a model run's heads refine the mesh again
+        last = first - (len(WORKFLOW_LAST) - 1) * gap
+        refine = top - gap
+        bend = right + 2.4
+        ax.plot([middle + 3.0, bend, bend], [last, last, refine], color="0.2", lw=0.8)
+        workflow_arrow(ax, (bend, refine), (right + 2.0, refine))
+        ax.text(
+            bend + 0.25,
+            0.5 * (last + refine),
+            "Refine by the heads of a model run",
             rotation=90,
             ha="center",
             va="center",
             fontsize=8,
         )
-        ax.set_xlim(-1.3, 9.5)
-        ax.set_ylim(last - 0.6, 0.6)
+        ax.set_xlim(0.0, bend + 0.5)
+        ax.set_ylim(last - 0.5, 0.5)
         ax.set_axis_off()
         save(fig, "workflow.pdf")
         plt.close(fig)
