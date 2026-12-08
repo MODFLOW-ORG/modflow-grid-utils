@@ -95,6 +95,13 @@ LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<dou
                           const std::vector<double> & bottoms, const std::vector<int> & idomain,
                           double minimum_thickness = 0.0);
 
+// Layers of grids of the same model area, one for each layer, such as
+// quadtrees refined differently in each layer, as voronoi_layers() takes
+// them without the Voronoi check. Throws Error as voronoi_layers() does.
+LayerGrids stacked_layers(const std::vector<Grid> & grids, const std::vector<double> & top,
+                          const std::vector<double> & bottoms, const std::vector<int> & idomain,
+                          double minimum_thickness = 0.0);
+
 // The overlaps of layers, as LayerGrids holds them.
 std::vector<Overlap> layer_overlaps(const LayerGrids & layers);
 

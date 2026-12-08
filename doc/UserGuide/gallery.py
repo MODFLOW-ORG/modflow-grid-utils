@@ -364,6 +364,21 @@ quadtree_grid = tu.quadtree_grid(
     features=[("point", [WELL], 3), ("line", STREAM, 2), ("line", FAULT, 2)],
 )
 
+# three layers of the square's rectangles as quadtrees, the well's cells
+# split once in the middle layer and three times in the lower one, as where
+# a well's screen is open to the lower layers; the cells above are split to
+# keep each a level from the cells below it
+quadtree_layers = tu.stacked_layers(
+    tu.quadtree_layer_grids(
+        [QUADTREE_SIDE] * quadtree_columns,
+        [QUADTREE_SIDE] * quadtree_columns,
+        layer_features=[[], [("point", [WELL], 1)], [("point", [WELL], 3)]],
+    ),
+    LAYER_TOP,
+    list(LAYER_BOTTOMS),
+)
+quadtree_ghost_nodes = quadtree_layers.ghost_nodes()
+
 # rows and columns graded from the well and across the stream: 5 m at them,
 # growing by 1.2 to 40 m
 GRADED_SMALLEST, GRADED_GROWTH = 5.0, 1.2

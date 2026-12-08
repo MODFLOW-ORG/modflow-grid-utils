@@ -78,6 +78,7 @@ __all__ = [
     "merge_grids",
     "move_to_boundary",
     "quadtree_grid",
+    "quadtree_layer_grids",
     "read_features",
     "read_shapefile",
     "refine",
@@ -85,6 +86,7 @@ __all__ = [
     "set_threads",
     "split_grid",
     "split_layers",
+    "stacked_layers",
     "structured_grid",
     "threads",
     "triangle_grid",
@@ -2689,8 +2691,9 @@ def split_layers(grid, levels, top, botm, idomain=None, minimum_thickness=0.0):
     )
 
 
-def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness):
-    """A C API handle of Voronoi layers, to free."""
+def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness, voronoi=True):
+    """A C API handle of Voronoi layers, or with voronoi False, of any grids'
+    layers, to free."""
     tops, top_pointer = _doubles(top)
     bottoms, bottom_pointer = _doubles(np.concatenate(botm))
     # the domain array is kept while its pointer is used
@@ -2705,7 +2708,11 @@ def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness):
         handles = (GRID_POINTER * len(grids))(*grid_handles)
         handle = LAYER_GRIDS_POINTER()
         _check(
-            api.triangle_utils_voronoi_layers(
+            (
+                api.triangle_utils_voronoi_layers
+                if voronoi
+                else api.triangle_utils_stacked_layers
+            )(
                 len(grids),
                 handles,
                 len(tops),
@@ -2738,6 +2745,23 @@ def voronoi_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
         idomain,
         lambda tops, bottoms, domains: _voronoi_layers_handle(
             grids, tops, bottoms, domains, minimum_thickness
+        ),
+    )
+
+
+def stacked_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
+    """Layers of grids of the same model area, grids[layer] the grid of each
+    layer, such as quadtrees refined differently in each layer
+    (quadtree_layer_grids); as voronoi_layers takes them, without needing
+    Voronoi grids. The layers are for DISU only."""
+    grids = list(grids)
+    return _layer_grids(
+        grids,
+        top,
+        botm,
+        idomain,
+        lambda tops, bottoms, domains: _voronoi_layers_handle(
+            grids, tops, bottoms, domains, minimum_thickness, voronoi=False
         ),
     )
 
@@ -2842,21 +2866,52 @@ def quadtree_grid(
     apart. Each feature is (kind, points, level), kind "point", "line", or
     "polygon"; domain, holes, and clip are as for structured_grid. A cell's
     source is its rectangle and its attribute its level."""
+    return quadtree_layer_grids(
+        delr, delc, x_origin, y_origin, [features], domain, holes, clip
+    )[0]
+
+
+def quadtree_layer_grids(
+    delr,
+    delc,
+    x_origin=0.0,
+    y_origin=0.0,
+    layer_features=((),),
+    domain=None,
+    holes=(),
+    clip=None,
+):
+    """The quadtree grids of layers of the same rectangles, each split where
+    its layer's features are (layer_features[layer], a list of features as
+    quadtree_grid takes them), cells sharing a face in a layer or with the
+    layers above and below at most one level apart; a grid for each layer,
+    for stacked_layers."""
     kinds_of = {"point": 0, "line": 1, "polygon": 2}
     delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
     delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))
-    kinds, levels, feature_arrays = [], [], []
-    for kind, points, level in features:
-        if kind not in kinds_of:
-            raise ValueError(
-                f"a feature's kind must be point, line, or polygon, not {kind}"
-            )
-        array = np.atleast_2d(np.asarray(points, dtype=np.float64))
-        if array.ndim != 2 or array.shape[1] != 2:
-            raise ValueError("a feature's points must be x and y of each")
-        kinds.append(kinds_of[kind])
-        levels.append(_int(level, "level"))
-        feature_arrays.append(array)
+    layer_features = [list(features) for features in layer_features]
+    if any(
+        isinstance(features, (list, tuple))
+        and len(features) == 3
+        and isinstance(features[0], str)
+        for features in layer_features
+    ):
+        raise ValueError("layer_features must be a list of each layer's features")
+    layers, kinds, levels, feature_arrays = [], [], [], []
+    for layer, features in enumerate(layer_features):
+        for kind, points, level in features:
+            if kind not in kinds_of:
+                raise ValueError(
+                    f"a feature's kind must be point, line, or polygon, not {kind}"
+                )
+            array = np.atleast_2d(np.asarray(points, dtype=np.float64))
+            if array.ndim != 2 or array.shape[1] != 2:
+                raise ValueError("a feature's points must be x and y of each")
+            layers.append(layer)
+            kinds.append(kinds_of[kind])
+            levels.append(_int(level, "level"))
+            feature_arrays.append(array)
+    _layers, layer_pointer = _ints(np.array(layers))
     _kinds, kind_pointer = _ints(np.array(kinds))
     _levels, level_pointer = _ints(np.array(levels))
     _feature_offsets, feature_offset_pointer = _ints(
@@ -2879,16 +2934,18 @@ def quadtree_grid(
     _xy, xy_pointer = _doubles(np.concatenate(arrays) if arrays else np.zeros((0, 2)))
     _is_hole, hole_pointer = _ints(np.r_[np.zeros(len(polygons)), np.ones(len(holes))])
     api = _api()
-    handle = GRID_POINTER()
+    handles = (GRID_POINTER * len(layer_features))()
     _check(
-        api.triangle_utils_grid_quadtree(
+        api.triangle_utils_grid_quadtree_layers(
             len(delr),
             delr_pointer,
             len(delc),
             delc_pointer,
             float(x_origin),
             float(y_origin),
+            len(layer_features),
             len(kinds),
+            layer_pointer,
             kind_pointer,
             level_pointer,
             feature_offset_pointer,
@@ -2899,13 +2956,14 @@ def quadtree_grid(
             hole_pointer,
             0 if clip is None else 1,
             0.0 if clip is None else float(clip),
-            ctypes.byref(handle),
+            handles,
         )
     )
     try:
-        return _grid_from_handle(handle)
+        return [_grid_from_handle(handle) for handle in handles]
     finally:
-        api.triangle_utils_grid_free(handle)
+        for handle in handles:
+            api.triangle_utils_grid_free(handle)
 
 
 def graded_widths(start, end, features, smallest, growth, largest):

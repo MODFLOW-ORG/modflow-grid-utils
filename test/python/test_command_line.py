@@ -115,8 +115,16 @@ Cases:
                          --quadtree-lines at levels split the cells there,
                          write each cell's level to .cells and ghost nodes
                          with -n, and take a top for each rectangle and
-                         features from shapefiles; dis with a quadtree exits
-                         2, and a shapefile with no lines for
+                         features from shapefiles; disu with
+                         --quadtree-layers gives each layer its own grid, a
+                         level apart vertically, with ghost nodes and each
+                         layer's .cells, and with a domain cut alike in every
+                         layer, an idomain for each rectangle, MODFLOW-USG,
+                         and a hole; a bottom file that fits another layer
+                         exits 1 naming the layer; disv with it, a reversed
+                         or malformed range, or no file after it exits 2,
+                         and a range past the layers exits 1; dis with a
+                         quadtree exits 2, and a shapefile with no lines for
                          --quadtree-lines exits 1.
   - test_rectangle_errors : --delr without --delc, a malformed width,
                          --clip without --domain or out of range, or with -g,
@@ -1310,6 +1318,111 @@ def test_quadtree(tmp_path):
     rows = Path(f"{output}.cells").read_text().splitlines()[2:]
     tops = [4 * (int(r) - 1) + int(c) for _, r, c, _ in map(str.split, rows)]
     assert [float(v) for v in words[1:]] == tops
+    # refined in the second of three layers only, each layer its own grid
+    by_layer = ["--delr", "4x1", "--delc", "2x1", "--quadtree-layers", "2"]
+    by_layer += [
+        "--quadtree-level",
+        "2",
+        "--quadtree-points",
+        str(tmp_path / "well.txt"),
+    ]
+    layers = ["-b", "-1", "-b", "-2", "-b", "-3"]
+    status, out, _ = run("disu", *by_layer, *layers, "-n", output)
+    assert status == 0, out
+    assert "in 3 layers of 11, 14, and 11 cells" in out
+    assert Path(f"{output}.gnc").exists()
+    lines = Path(f"{output}.2.cells").read_text().splitlines()
+    assert lines[0] == "# cell, row, column, and level" and lines[1] == "14"
+    # an idomain for each rectangle, MODFLOW-USG, a hole, and a bottom file
+    # that fits another layer, named in the error
+    (tmp_path / "domain1.txt").write_text("1 1 1 1 1 1 1 0\n")
+    (tmp_path / "hole.txt").write_text("3.2 0.2\n3.8 0.2\n3.8 0.8\n3.2 0.8\n")
+    (tmp_path / "square.txt").write_text("0 0\n4 0\n4 2\n0 2\n")
+    status, out, _ = run(
+        "disu",
+        *by_layer,
+        *layers,
+        "-i",
+        str(tmp_path / "domain1.txt"),
+        "-i",
+        "1",
+        "-i",
+        "1",
+        "-f",
+        "usg",
+        "--domain",
+        str(tmp_path / "square.txt"),
+        "--hole",
+        str(tmp_path / "hole.txt"),
+        "-n",
+        output,
+    )
+    assert status == 0, out
+    (tmp_path / "fourteen.txt").write_text("-2\n" * 14)
+    status, _, errors = run(
+        "disu",
+        *by_layer,
+        "-b",
+        "-1",
+        "-b",
+        "-2",
+        "-b",
+        str(tmp_path / "fourteen.txt"),
+        output,
+    )
+    assert status == 1
+    assert "layer 3: " in errors and "has 14 values" in errors
+    # a domain the layers are cut to alike, and a range reset to all layers
+    (tmp_path / "domain.txt").write_text("0.2 0.1\n3.8 0.3\n3.6 1.9\n0.3 1.8\n")
+    status, out, _ = run(
+        "disu",
+        *by_layer,
+        "--quadtree-layers",
+        "all",
+        "--quadtree-level",
+        "1",
+        "--quadtree-lines",
+        str(tmp_path / "river.txt"),
+        "--domain",
+        str(tmp_path / "domain.txt"),
+        "--clip",
+        "0.1",
+        *layers,
+        "-n",
+        output,
+    )
+    assert status == 0, out
+    for command, options, code, message in (
+        ("disv", [*by_layer, *layers], 2, "--quadtree-layers is for disu"),
+        ("disu", [*by_layer, "-b", "-1"], 1, "reach layer 2, but there are 1"),
+        (
+            "disu",
+            [*by_layer[:4], "--quadtree-layers", "3-2", *by_layer[6:], *layers],
+            2,
+            "must be all, <first>-<last>",
+        ),
+        (
+            "disu",
+            [*by_layer[:4], "--quadtree-layers", "02", *by_layer[6:], *layers],
+            2,
+            "must be all, <first>-<last>",
+        ),
+        (
+            "disu",
+            [*by_layer, "--quadtree-layers", "3", *layers],
+            2,
+            "give a quadtree file",
+        ),
+        (
+            "disu",
+            [*by_layer, "--quadtree-layers", "2", *layers],
+            2,
+            "give a quadtree file",
+        ),
+    ):
+        status, _, errors = run(command, *options, output)
+        assert status == code, errors
+        assert message in errors
 
     geopandas = pytest.importorskip("geopandas")
     from shapely.geometry import LineString, Point, Polygon

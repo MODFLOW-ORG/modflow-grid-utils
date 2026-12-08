@@ -590,7 +590,7 @@ void finish_layers(LayerGrids & layers, const std::vector<double> & top,
                     if (std::abs(part - area) > COVER_TOLERANCE * area)
                         throw Error(message("cell ", i - layers.offsets[layer], " in layer ", layer,
                                             " has ", 100.0 * part / area, " percent of its area ",
-                                            where, "; Voronoi layers must cover the same area"));
+                                            where, "; the layers must cover the same area"));
                 };
                 // a cell under none is reported below
                 if (layer > 0 && covered[i] > 0.0) partly(covered[i], "under the layer above");
@@ -696,13 +696,9 @@ LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<dou
                           const std::vector<double> & bottoms, const std::vector<int> & idomain,
                           double minimum_thickness)
 {
-    if (grids.empty()) throw Error("there are no layers");
-    LayerGrids layers;
     for (std::size_t layer = 0; layer < grids.size(); layer++)
     {
         const Grid & grid = grids[layer];
-        check_grid(grid);
-        if (grid.cells.empty()) throw Error(message("the grid of layer ", layer, " has no cells"));
         const bool voronoi = grid.around_vertex.size() == grid.cells.size() &&
                              std::all_of(grid.around_vertex.begin(), grid.around_vertex.end(),
                                          [](int around) { return around == 1; });
@@ -710,6 +706,21 @@ LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<dou
             throw Error(message("the grid of layer ", layer,
                                 " is not a Voronoi grid, but Voronoi layers are Voronoi grids "
                                 "over Voronoi grids"));
+    }
+    return stacked_layers(grids, top, bottoms, idomain, minimum_thickness);
+}
+
+LayerGrids stacked_layers(const std::vector<Grid> & grids, const std::vector<double> & top,
+                          const std::vector<double> & bottoms, const std::vector<int> & idomain,
+                          double minimum_thickness)
+{
+    if (grids.empty()) throw Error("there are no layers");
+    LayerGrids layers;
+    for (std::size_t layer = 0; layer < grids.size(); layer++)
+    {
+        const Grid & grid = grids[layer];
+        check_grid(grid);
+        if (grid.cells.empty()) throw Error(message("the grid of layer ", layer, " has no cells"));
         SplitGrid split;
         split.grid = grid;
         layers.grids.push_back(std::move(split));

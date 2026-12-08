@@ -233,8 +233,8 @@ vertices, such as elevations, to the cell centers. In Python,
 `layer_grid()` returns them with the arguments of FloPy's DISV and DISU
 packages, and the layers' `with_elevations()` gives them with new
 elevations.
-Each layer can have its own grid, triangles over triangles or Voronoi over
-Voronoi: `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
+Each layer can have its own grid, triangles over triangles, Voronoi over
+Voronoi, or quadtrees over quadtrees (`disu --quadtree-layers`, below): `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
 and `disu -s` split the grid's triangles into four at their edges' midpoints
 a number of times for each cell, so smaller cells nest inside larger ones,
 and `triangle_utils_voronoi_layers()`, `voronoi_layers()`, and `disu -L`
@@ -530,7 +530,18 @@ and columns, before the cells are balanced, so cells outside the model are
 not split; a cell in the model split into parts all centered outside it
 keeps those the domain's sides run through. The holes of a polygon that refines the grid are not left
 unsplit; the default level is 1. `triangle_utils_grid_quadtree()`, `quadtree_grid()` in Python,
-builds the same grid, each cell's attribute its level.
+builds the same grid, each cell's attribute its level. With
+`--quadtree-layers <first>-<last>` before quadtree files, `disu` refines
+only those layers, each layer its own quadtree, as GRIDGEN does: a cell is
+kept a level from the cells above and below as well as beside it, and
+connects to the cells above and below that share area with it, through
+that area, with vertical ghost nodes (`-n`). A range lasts until the next
+(`all` for every layer); the cells `--domain` or `--hole` crosses are split
+alike in every layer, so the layers cover the same area; and each layer's
+cells go to `<output>.<layer>.cells`.
+`triangle_utils_grid_quadtree_layers()`, `quadtree_layer_grids()` in
+Python, builds the layers' grids, and `triangle_utils_stacked_layers()`,
+`stacked_layers()`, their DISU layers, as for Voronoi layers.
 
 ```shell
 triangle-utils disv --delr 100x50 --delc 80x50 --quadtree-level 4 \

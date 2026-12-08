@@ -444,3 +444,45 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
                                {}, false, 0.0),
                  Error);
 }
+
+TEST(Structured, QuadtreeLayersStayALevelApart)
+{
+    // a point split to level 3 in the lowest of three layers: the layers
+    // above split to levels 2 and 1 over it
+    const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
+    const std::vector<Grid> grids =
+        quadtree_layer_grids(widths, widths, 0.0, 0.0,
+                             {{}, {}, {{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}}}, {}, false, 0.0);
+    ASSERT_EQ(grids.size(), 3u);
+    for (std::size_t layer = 0; layer < 3; layer++)
+    {
+        double deepest = 0.0, total = 0.0;
+        for (std::size_t cell = 0; cell < grids[layer].cells.size(); cell++)
+        {
+            deepest = std::max(deepest, grids[layer].attributes[cell]);
+            total += area(grids[layer], cell);
+        }
+        EXPECT_EQ(deepest, static_cast<double>(layer + 1));
+        EXPECT_NEAR(total, -16.0, TOLERANCE);
+    }
+    EXPECT_THROW(quadtree_layer_grids(widths, widths, 0.0, 0.0, {}, {}, false, 0.0), Error);
+    // with a domain, the cells its sides reach are split alike in every
+    // layer, so each layer covers the same area, cut or not
+    const auto domain = rings_of({{0.5, 0.5}, {3.6, 0.9}, {3.4, 3.75}, {0.5, 3.45}});
+    for (const bool clip : {false, true})
+    {
+        const std::vector<Grid> cut =
+            quadtree_layer_grids(widths, widths, 0.0, 0.0,
+                                 {{{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}},
+                                  {{QuadtreeFeature::LINE, {{0.0, 0.0}, {4.0, 4.0}}, 2}}},
+                                 domain, clip, 0.1);
+        std::vector<double> areas;
+        for (const Grid & grid : cut)
+        {
+            double total = 0.0;
+            for (std::size_t cell = 0; cell < grid.cells.size(); cell++) total += area(grid, cell);
+            areas.push_back(total);
+        }
+        EXPECT_NEAR(areas[0], areas[1], 1e-12);
+    }
+}

@@ -2699,6 +2699,98 @@ int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_
         });
 }
 
+int triangle_utils_grid_quadtree_layers(
+    int column_count, const double * delr, int row_count, const double * delc, double x_origin,
+    double y_origin, int layer_count, int feature_count, const int * feature_layers,
+    const int * kinds, const int * levels, const int * feature_offsets, const double * feature_xy,
+    int polygon_count, const int * offsets, const double * xy, const int * holes, int clip,
+    double minimum_fraction, TriangleUtilsGrid ** grids)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grids, "grids");
+            if (layer_count < 1)
+                throw ArgumentError(
+                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+            for (int layer = 0; layer < layer_count; layer++) grids[layer] = nullptr;
+            if (column_count < 1 || row_count < 1)
+                throw ArgumentError(triangle_utils::message("the column and row counts are ",
+                                                            column_count, " and ", row_count,
+                                                            ", but each must be at least 1"));
+            check_pointer(delr, "column width");
+            check_pointer(delc, "row width");
+            if (feature_count < 0 || polygon_count < 0)
+                throw ArgumentError("the feature and polygon counts must not be negative");
+            std::vector<std::vector<triangle_utils::QuadtreeFeature>> features(
+                static_cast<std::size_t>(layer_count));
+            if (feature_count > 0)
+            {
+                check_pointer(feature_layers, "feature layers");
+                check_pointer(kinds, "feature kinds");
+                check_pointer(levels, "feature levels");
+                check_pointer(feature_offsets, "feature offsets");
+                check_pointer(feature_xy, "feature points");
+            }
+            for (int i = 0; i < feature_count; i++)
+            {
+                if (kinds[i] < 0 || kinds[i] > 2)
+                    throw ArgumentError(triangle_utils::message("the kind of feature ", i, " is ",
+                                                                kinds[i], ", not 0, 1, or 2"));
+                if (feature_offsets[i] < 0 || feature_offsets[i + 1] < feature_offsets[i])
+                    throw ArgumentError(
+                        triangle_utils::message("the offsets of feature ", i, " decrease"));
+                triangle_utils::QuadtreeFeature feature;
+                feature.kind = static_cast<triangle_utils::QuadtreeFeature::Kind>(kinds[i]);
+                feature.level = levels[i];
+                for (int k = feature_offsets[i]; k < feature_offsets[i + 1]; k++)
+                    feature.points.push_back({feature_xy[2 * k], feature_xy[2 * k + 1]});
+                if (feature_layers[i] < 0 || feature_layers[i] >= layer_count)
+                    throw ArgumentError(triangle_utils::message("the layer of feature ", i, " is ",
+                                                                feature_layers[i], ", not 0 to ",
+                                                                layer_count - 1));
+                features[feature_layers[i]].push_back(std::move(feature));
+            }
+            std::vector<triangle_utils::DomainPolygon> domain;
+            if (polygon_count > 0)
+            {
+                check_pointer(offsets, "polygon offsets");
+                check_pointer(xy, "polygon points");
+            }
+            for (int i = 0; i < polygon_count; i++)
+            {
+                if (offsets[i] < 0 || offsets[i + 1] < offsets[i])
+                    throw ArgumentError(
+                        triangle_utils::message("the offsets of polygon ", i, " decrease"));
+                triangle_utils::DomainPolygon polygon;
+                for (int k = offsets[i]; k < offsets[i + 1]; k++)
+                    polygon.points.push_back({xy[2 * k], xy[2 * k + 1]});
+                polygon.hole = holes != nullptr && holes[i] != 0;
+                domain.push_back(std::move(polygon));
+            }
+            if (polygon_count > 0 &&
+                std::none_of(domain.begin(), domain.end(),
+                             [](const triangle_utils::DomainPolygon & p) { return !p.hole; }))
+                throw triangle_utils::Error("the domain has no polygon");
+            for (std::size_t i = 0; i < domain.size(); i++)
+                if (domain[i].points.size() < 3)
+                    throw triangle_utils::Error(triangle_utils::message(
+                        "polygon ", i, " of the domain has under 3 points"));
+            auto built = triangle_utils::quadtree_layer_grids(
+                std::vector<double>(delr, delr + column_count),
+                std::vector<double>(delc, delc + row_count), x_origin, y_origin, features, domain,
+                clip != 0, minimum_fraction);
+            std::vector<std::unique_ptr<TriangleUtilsGrid>> stored;
+            for (auto & layer_grid : built)
+            {
+                stored.push_back(std::make_unique<TriangleUtilsGrid>());
+                stored.back()->grid = std::move(layer_grid);
+            }
+            for (int layer = 0; layer < layer_count; layer++)
+                grids[layer] = stored[layer].release();
+        });
+}
+
 int triangle_utils_graded_widths(double start, double end, int feature_count, const double * lows,
                                  const double * highs, double smallest, double growth,
                                  double largest, int capacity, double * widths, int * width_count)
@@ -2900,6 +2992,39 @@ int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * con
             if (idomain != nullptr) domain.assign(idomain, idomain + value_count);
             auto stored = std::make_unique<TriangleUtilsLayerGrids>();
             stored->layers = triangle_utils::voronoi_layers(
+                layer_grids, std::vector<double>(top, top + top_count),
+                std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
+            *layers = stored.release();
+        });
+}
+
+int triangle_utils_stacked_layers(int layer_count, const TriangleUtilsGrid * const * grids,
+                                  int top_count, const double * top, int value_count,
+                                  const double * bottoms, const int * idomain,
+                                  double minimum_thickness, TriangleUtilsLayerGrids ** layers)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            *layers = nullptr;
+            if (layer_count < 1)
+                throw ArgumentError(
+                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+            if (top_count < 0 || value_count < 0) throw ArgumentError("a count is negative");
+            check_pointer(grids, "grids");
+            std::vector<triangle_utils::Grid> layer_grids;
+            for (int layer = 0; layer < layer_count; layer++)
+            {
+                check_pointer(grids[layer], "grid");
+                layer_grids.push_back(grids[layer]->grid);
+            }
+            if (top_count > 0) check_pointer(top, "top");
+            if (value_count > 0) check_pointer(bottoms, "bottom");
+            std::vector<int> domain;
+            if (idomain != nullptr) domain.assign(idomain, idomain + value_count);
+            auto stored = std::make_unique<TriangleUtilsLayerGrids>();
+            stored->layers = triangle_utils::stacked_layers(
                 layer_grids, std::vector<double>(top, top + top_count),
                 std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
             *layers = stored.release();

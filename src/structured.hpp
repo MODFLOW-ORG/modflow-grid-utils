@@ -70,6 +70,15 @@ Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> &
                    double x_origin, double y_origin, const std::vector<QuadtreeFeature> & features,
                    const std::vector<DomainPolygon> & rings, bool clip, double minimum_fraction);
 
+// The quadtree grids of layers of the same rectangles, each split where its
+// layer's features are, cells sharing a face in a layer or with the layers
+// above and below at most one level apart, as quadtree_grid() splits them.
+std::vector<Grid>
+quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double> & delc,
+                     double x_origin, double y_origin,
+                     const std::vector<std::vector<QuadtreeFeature>> & layer_features,
+                     const std::vector<DomainPolygon> & rings, bool clip, double minimum_fraction);
+
 // Widths of DIS columns or rows from start to end, the smallest width over
 // each feature, a point (low equal to high) on a cell's center or a line's
 // span covered, growing by at most growth away from them up to largest
