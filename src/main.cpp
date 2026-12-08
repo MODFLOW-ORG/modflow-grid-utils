@@ -2560,12 +2560,10 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         cell_values(options.top, grids[0].get(), meshes[0], counts[0], rectangles_of(0));
     std::vector<double> bottoms;
     std::vector<int> idomain;
-    for (int layer = 0; layer < layer_count; layer++)
-        try
+    for (int layer = 0; layer < layer_count; layer++) try
         {
-            const auto values =
-                cell_values(options.bottoms[layer], grids[layer].get(), meshes[layer],
-                            counts[layer], rectangles_of(layer));
+            const auto values = cell_values(options.bottoms[layer], grids[layer].get(),
+                                            meshes[layer], counts[layer], rectangles_of(layer));
             bottoms.insert(bottoms.end(), values.begin(), values.end());
             if (!options.idomain.empty())
             {
