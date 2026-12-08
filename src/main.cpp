@@ -2,6 +2,7 @@
 // and writes the results.
 
 #include <algorithm>
+#include <cstdio>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -1566,37 +1567,60 @@ int pass_through_count(const std::vector<int> & idomain)
         std::count_if(idomain.begin(), idomain.end(), [](int value) { return value < 0; }));
 }
 
-// Write text to a file, opened only once the text is in full, so an error
-// leaves the file as it was.
-void write_text_file(const std::string & name, const std::string & text, const char * what)
+// Write a file through write(stream) to a temporary file beside it, which
+// replaces the file once complete, so an error leaves the file as it was.
+template <typename Write>
+void write_output(const std::string & name, const char * what, Write write)
 {
-    std::ofstream file = open_output(name);
-    file << text;
-    close_output(file, what);
+    const std::string partial = name + ".partial";
+    try
+    {
+        std::ofstream file = open_output(partial);
+        write(file);
+        close_output(file, what);
+    }
+    catch (...)
+    {
+        std::remove(partial.c_str());
+        throw;
+    }
+    // replaces the file, on Windows as well
+    std::error_code error;
+    std::filesystem::rename(partial, name, error);
+    if (error)
+    {
+        std::remove(partial.c_str());
+        throw triangle_utils::Error(
+            triangle_utils::message("cannot create ", name, ": ", error.message()));
+    }
 }
 
 // Write a DISU file in a format, mf6 or usg.
 void write_disu_file(const std::string & name, const triangle_utils::DisuFile & disu,
                      const std::string & format)
 {
-    std::ostringstream text;
-    if (format == "mf6")
-        triangle_utils::write_disu(text, disu);
-    else
-        triangle_utils::write_usg_disu(text, disu);
-    write_text_file(name, text.str(), "the DISU file");
+    write_output(name, "the DISU file",
+                 [&](std::ostream & text)
+                 {
+                     if (format == "mf6")
+                         triangle_utils::write_disu(text, disu);
+                     else
+                         triangle_utils::write_usg_disu(text, disu);
+                 });
 }
 
 // Write a GNC file of count ghost nodes, in a format, and say so.
 void write_gnc_file(const std::string & name, const triangle_utils::GncFile & gnc,
                     const std::string & format, int count, int left_out)
 {
-    std::ostringstream text;
-    if (format == "usg")
-        triangle_utils::write_usg_gnc(text, gnc);
-    else
-        triangle_utils::write_gnc(text, gnc);
-    write_text_file(name, text.str(), "the GNC file");
+    write_output(name, "the GNC file",
+                 [&](std::ostream & text)
+                 {
+                     if (format == "usg")
+                         triangle_utils::write_usg_gnc(text, gnc);
+                     else
+                         triangle_utils::write_gnc(text, gnc);
+                 });
     std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
 }
 
@@ -2135,9 +2159,8 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
                         file.idomain.push_back(in_model[cell] ? built.idomain[at] : 0);
                         if (file.idomain.back() > 0) active++;
                     }
-            std::ostringstream text;
-            triangle_utils::write_dis(text, file);
-            write_text_file(name + ".dis", text.str(), "the DIS file");
+            write_output(name + ".dis", "the DIS file",
+                         [&](std::ostream & text) { triangle_utils::write_dis(text, file); });
             std::cout << name << ".dis: " << r1 - r0 + 1 << " rows and " << c1 - c0 + 1
                       << " columns in " << built.layer_count
                       << (built.layer_count == 1 ? " layer" : " layers") << ", " << active
@@ -2155,9 +2178,8 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
             check_status(triangle_utils_layers_bottoms(layers, static_cast<int>(values),
                                                        file.bottoms.data()));
             file.idomain = idomain;
-            std::ostringstream text;
-            triangle_utils::write_disv(text, file);
-            write_text_file(name + ".disv", text.str(), "the DISV file");
+            write_output(name + ".disv", "the DISV file",
+                         [&](std::ostream & text) { triangle_utils::write_disv(text, file); });
             std::cout << name << ".disv: " << count << " cells and " << file.grid.vertices.size()
                       << " vertices in " << built.layer_count
                       << (built.layer_count == 1 ? " layer" : " layers") << ", "
@@ -2267,17 +2289,15 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
                     gnc.cellids.insert(gnc.cellids.end(), contributors.begin() + 2 * id * i,
                                        contributors.begin() + 2 * id * (i + 1));
                 }
-                std::ostringstream text;
-                triangle_utils::write_gnc(text, gnc);
-                write_text_file(name + ".gnc", text.str(), "the GNC file");
+                write_output(name + ".gnc", "the GNC file",
+                             [&](std::ostream & text) { triangle_utils::write_gnc(text, gnc); });
                 std::cout << name << ".gnc: " << ghost_count << " ghost nodes, " << left_out
                           << " left out\n";
                 file.gnc_file = std::filesystem::path(name + ".gnc").filename().string();
             }
         }
-        std::ostringstream text;
-        triangle_utils::write_exchange(text, file);
-        write_text_file(name + ".gwfgwf", text.str(), "the exchange file");
+        write_output(name + ".gwfgwf", "the exchange file",
+                     [&](std::ostream & text) { triangle_utils::write_exchange(text, file); });
         std::cout << name << ".gwfgwf: " << count << " connections between submodels " << first + 1
                   << " and " << second + 1 << "\n";
     }
@@ -2375,9 +2395,8 @@ int disv_command(const std::vector<std::string> & arguments)
     disv.top = std::move(built.top);
     disv.bottoms = std::move(built.bottoms);
     disv.idomain = std::move(built.idomain);
-    std::ostringstream text;
-    triangle_utils::write_disv(text, disv);
-    write_text_file(output_base + ".disv", text.str(), "the DISV file");
+    write_output(output_base + ".disv", "the DISV file",
+                 [&](std::ostream & text) { triangle_utils::write_disv(text, disv); });
     write_cells(output_base, grid_name, data, vertices.first_number);
 
     std::cout << output_base << ".disv: " << cell_count << " cells and "
@@ -3555,9 +3574,8 @@ int dis_command(const std::vector<std::string> & arguments)
         file.top = built.top;
         file.bottoms = built.bottoms;
         file.idomain = built.idomain;
-        std::ostringstream text;
-        triangle_utils::write_dis(text, file);
-        write_text_file(output_base + ".dis", text.str(), "the DIS file");
+        write_output(output_base + ".dis", "the DIS file",
+                     [&](std::ostream & text) { triangle_utils::write_dis(text, file); });
         const auto in_model =
             std::count_if(built.idomain.begin(), built.idomain.end(), [](int i) { return i > 0; });
         std::cout << output_base << ".dis: " << rows << " rows and " << columns << " columns in "
