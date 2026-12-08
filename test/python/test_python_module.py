@@ -122,7 +122,9 @@ Cases:
                          wavy ring of many points cut to it keeping its area,
                          holes left out, and a domain holding none raises
                          Error; a quadtree splits at a point to its level,
-                         and cut to a domain keeps its area; graded widths
+                         cut to a domain keeps its area, cut out of a hole
+                         loses it, and two polygons across a cell raise
+                         Error; graded widths
                          fill the extent from the
                          smallest, grow by at most the growth, and warn above
                          1.5; a hole selected
@@ -874,6 +876,31 @@ def test_structured_and_merged():
         0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
         for x, y in (cut.vertices[c].T for c in cut.cells)
     ) == pytest.approx(3.0)
+    # a hole cut out of the quadtree, cells under a tenth inside left out
+    holed = tu.quadtree_grid(
+        [1.0] * 4,
+        [1.0] * 4,
+        features=[("point", [(0.3, 3.7)], 2)],
+        domain=[(0, 0), (0, 4), (4, 4), (4, 0)],
+        holes=[[(1.5, 1.5), (1.5, 2.5), (2.5, 2.5), (2.5, 1.5)]],
+        clip=0.3,
+    )
+    holed_area = sum(
+        0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+        for x, y in (holed.vertices[c].T for c in holed.cells)
+    )
+    assert holed_area == pytest.approx(15.0)
+    with pytest.raises(tu.Error, match="two of the domain's polygons cross the cell"):
+        tu.quadtree_grid(
+            [4.0],
+            [4.0],
+            domain=[(0, 0), (0, 4), (4, 4), (4, 0)],
+            holes=[
+                [(1, 0.5), (1, 3), (3, 3), (3, 0.5)],
+                [(0.5, 3.2), (0.5, 3.6), (3.5, 3.4)],
+            ],
+            clip=0.0,
+        )
     with pytest.raises(ValueError, match="kind must be point, line, or polygon"):
         tu.quadtree_grid([1.0], [1.0], features=[("area", [(0, 0)], 1)])
     # widths graded from a point and a line's extent

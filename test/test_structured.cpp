@@ -418,6 +418,12 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
                           rings_of({{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}), clip, 0.0)
                 .cells.size(),
             4u);
+    // a cell kept by its center keeps its area when split, though its
+    // parts' centers are outside the domain
+    const Grid sliver =
+        quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.5, 0.5}}, 1}},
+                      rings_of({{0.1, 0.5}, {0.9, 0.5}, {0.5, 0.55}}), false, 0.0);
+    EXPECT_EQ(sliver.cells.size(), 4u);
     // left out by the domain, and errors
     const Grid half =
         quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}},

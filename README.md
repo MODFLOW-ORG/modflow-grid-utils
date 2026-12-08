@@ -527,7 +527,9 @@ and SE within it, and each cell's level follows its row and column in
 `<output>.cells`. The cells of different levels need ghost nodes (`-n`).
 `--domain`, `--hole`, and `--clip` leave out or cut the cells as for rows
 and columns, before the cells are balanced, so cells outside the model are
-not split. `triangle_utils_grid_quadtree()`, `quadtree_grid()` in Python,
+not split; a cell in the model split into parts all centered outside it
+keeps them all. The holes of a polygon that refines the grid are not left
+unsplit; the default level is 1. `triangle_utils_grid_quadtree()`, `quadtree_grid()` in Python,
 builds the same grid, each cell's attribute its level.
 
 ```shell

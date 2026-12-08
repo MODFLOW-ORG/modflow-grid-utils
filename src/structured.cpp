@@ -1048,10 +1048,16 @@ Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> &
         return std::array<Cell, 4>{Cell{l, c, r}, Cell{l, c + 1, r}, Cell{l, c, r + 1},
                                    Cell{l, c + 1, r + 1}};
     };
+    // a cell in the model whose parts all fall outside keeps them all, so
+    // splitting it does not take its area out of the model
     const auto split = [&](const Cell & cell)
     {
+        const bool kept = cells[cell] == LEAF;
         cells[cell] = SPLIT;
-        for (const Cell & child : children(cell)) cells[child] = state_of(child);
+        bool any = false;
+        for (const Cell & child : children(cell)) any |= (cells[child] = state_of(child)) == LEAF;
+        if (kept && !any)
+            for (const Cell & child : children(cell)) cells[child] = LEAF;
     };
 
     // split the cells where each feature is to its level, descending from

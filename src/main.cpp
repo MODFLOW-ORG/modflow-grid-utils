@@ -298,7 +298,8 @@ or two polygons cross one. Cut cells need ghost nodes (-n). With
 --quadtree-points, --quadtree-lines, or --quadtree-polygons, files of x and
 y or shapefiles, each rectangle is split into four, level by level, where a
 point is, a line runs, or a polygon shares area, to the --quadtree-level
-given before the file (default 1), and cells sharing a face are kept at
+given before the file (default 1; a polygon's holes are split too), and
+cells sharing a face are kept at
 most one level apart; the cells of different levels need ghost nodes (-n).
 Each cell's row and column, and a quadtree cell's level, go to
 <output>.cells, and a top, bottom, or idomain file may have one value for
