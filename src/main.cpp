@@ -393,6 +393,8 @@ connections, or nan for a cell with none, are written to <output>.quality.
 Options:
   -h, --help              show this help
   -o, --output <output>   write each cell's quality to <output>.quality
+  --delr, --delc, --x-origin, --y-origin, --domain, --clip
+                          a grid of rectangles, as for disv
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
@@ -428,6 +430,8 @@ shares and 0 otherwise; on segments, a cell is then printed once for each.
 Options:
   -h, --help              show this help
   -s, --both-sides        a line or segments along a face in both cells
+  --delr, --delc, --x-origin, --y-origin, --domain, --clip
+                          a grid of rectangles, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
@@ -461,6 +465,8 @@ its points.
 
 Options:
   -h, --help              show this help
+  --delr, --delc, --x-origin, --y-origin, --domain, --clip
+                          a grid of rectangles, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
@@ -1702,6 +1708,36 @@ private:
 // columns.
 GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectangles, int & columns);
 
+// The grid the options give, of rectangles or of the mesh in <base>, read
+// with its segments if segments.
+struct ChosenGrid
+{
+    MeshHandle mesh;
+    GridHandle grid;
+    Rectangles rectangles;
+    int columns = 0;
+    std::string name;
+};
+
+ChosenGrid choose_grid(const std::string & base, triangle_utils::VertexFile & vertices,
+                       const GridOptions & grid_options, const RectangleOptions & rectangle_options,
+                       bool segments = false)
+{
+    ChosenGrid chosen;
+    if (rectangle_options.given())
+    {
+        chosen.grid = rectangle_grid(rectangle_options, chosen.rectangles, chosen.columns);
+        chosen.name = "rectangles";
+        return chosen;
+    }
+    chosen.mesh = to_boundary(
+        read_mesh(base, vertices, segments || grid_options.hybrid() || grid_options.boundary_nodes),
+        grid_options.boundary_nodes);
+    chosen.grid = build_grid(chosen.mesh.get(), grid_options);
+    chosen.name = grid_options.name;
+    return chosen;
+}
+
 // The number of submodels -M gives, a whole number of at least 2.
 int submodel_count(const std::string & text)
 {
@@ -1979,21 +2015,8 @@ int disv_command(const std::vector<std::string> & arguments)
     if (output_base.empty()) output_base = base;
 
     triangle_utils::VertexFile vertices;
-    MeshHandle mesh;
-    GridHandle grid;
-    Rectangles rectangles;
-    int columns = 0;
-    if (rectangle_options.given())
-        grid = rectangle_grid(rectangle_options, rectangles, columns);
-    else
-    {
-        // only a hybrid grid needs the segments
-        mesh = to_boundary(
-            read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
-            grid_options.boundary_nodes);
-        grid = build_grid(mesh.get(), grid_options);
-    }
-    const std::string grid_name = rectangle_options.given() ? "rectangles" : grid_options.name;
+    auto [mesh, grid, rectangles, columns, grid_name] =
+        choose_grid(base, vertices, grid_options, rectangle_options);
     GridData data = grid_data(grid.get());
     data.columns = columns;
     const int cell_count = static_cast<int>(data.sources.size());
@@ -2041,6 +2064,7 @@ int quality_command(const std::vector<std::string> & arguments)
     std::string output_base;
     GridOptions grid_options;
     std::vector<std::string> bases;
+    RectangleOptions rectangle_options;
     Options options("quality", arguments);
     while (options.next())
     {
@@ -2051,7 +2075,7 @@ int quality_command(const std::vector<std::string> & arguments)
         }
         if (options.is("-o", "--output"))
             output_base = options.value();
-        else if (grid_options.take(options))
+        else if (grid_options.take(options) || rectangle_options.take(options))
             continue;
         else if (options.is_option())
             options.unknown();
@@ -2060,13 +2084,12 @@ int quality_command(const std::vector<std::string> & arguments)
     }
     if (bases.size() != 1) throw UsageError("quality: give one <base>");
     grid_options.check("quality");
+    rectangle_options.check("quality", grid_options);
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh =
-        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
-                    grid_options.boundary_nodes);
-    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    const GridHandle grid =
+        std::move(choose_grid(base, vertices, grid_options, rectangle_options).grid);
     TriangleUtilsConnections * built = nullptr;
     check_status(triangle_utils_grid_connections(grid.get(), &built));
     std::unique_ptr<TriangleUtilsConnections, void (*)(TriangleUtilsConnections *)> connections(
@@ -2423,20 +2446,8 @@ int disu_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
     triangle_utils::VertexFile vertices;
-    MeshHandle mesh;
-    GridHandle grid;
-    Rectangles rectangles;
-    int columns = 0;
-    if (rectangle_options.given())
-        grid = rectangle_grid(rectangle_options, rectangles, columns);
-    else
-    {
-        mesh = to_boundary(
-            read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
-            grid_options.boundary_nodes);
-        grid = build_grid(mesh.get(), grid_options);
-    }
-    const std::string grid_name = rectangle_options.given() ? "rectangles" : grid_options.name;
+    auto [mesh, grid, rectangles, columns, grid_name] =
+        choose_grid(base, vertices, grid_options, rectangle_options);
     if (!split.empty())
     {
         write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split, {},
@@ -2798,6 +2809,7 @@ int cells_command(const std::vector<std::string> & arguments)
     int marker = 0;
     bool both_sides = false;
     std::vector<std::string> bases;
+    RectangleOptions rectangle_options;
     Options options("cells", arguments);
     while (options.next())
     {
@@ -2806,7 +2818,7 @@ int cells_command(const std::vector<std::string> & arguments)
             std::cout << CELLS_USAGE;
             return EXIT_OK;
         }
-        if (grid_options.take(options))
+        if (grid_options.take(options) || rectangle_options.take(options))
             continue;
         else if (options.is("-l", "--line"))
             line_name = options.value();
@@ -2826,18 +2838,18 @@ int cells_command(const std::vector<std::string> & arguments)
     }
     if (bases.size() != 1) throw UsageError("cells: give one <base>");
     grid_options.check("cells");
+    rectangle_options.check("cells", grid_options);
     if (!line_name.empty() + !points_name.empty() + has_marker != 1)
         throw UsageError("cells: give one of -l, -p, and -m");
+    if (has_marker && rectangle_options.given())
+        throw UsageError("cells: -m is for a mesh's segments, not with --delr and --delc");
     if (both_sides && !points_name.empty()) throw UsageError("cells: -s is for -l and -m");
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
     // a marker needs the segments of <base>.poly
-    const MeshHandle mesh =
-        to_boundary(read_mesh(base, vertices,
-                              has_marker || grid_options.hybrid() || grid_options.boundary_nodes),
-                    grid_options.boundary_nodes);
-    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    const auto [mesh, grid, rectangles, columns, grid_name] =
+        choose_grid(base, vertices, grid_options, rectangle_options, has_marker);
     std::cout.precision(std::numeric_limits<double>::max_digits10);
     if (!points_name.empty())
     {
@@ -2930,6 +2942,7 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     std::string points_name;
     LayerOptions layer_options;
     std::vector<std::string> bases;
+    RectangleOptions rectangle_options;
     Options options("layer-cells", arguments);
     while (options.next())
     {
@@ -2938,7 +2951,7 @@ int layer_cells_command(const std::vector<std::string> & arguments)
             std::cout << LAYER_CELLS_USAGE;
             return EXIT_OK;
         }
-        if (grid_options.take(options))
+        if (grid_options.take(options) || rectangle_options.take(options))
             continue;
         else if (options.is("-l", "--line"))
             line_name = options.value();
@@ -2953,19 +2966,19 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     }
     if (bases.size() != 1) throw UsageError("layer-cells: give one <base>");
     grid_options.check("layer-cells");
+    rectangle_options.check("layer-cells", grid_options);
     if (line_name.empty() == points_name.empty())
         throw UsageError("layer-cells: give one of -l and -p");
     layer_options.check("layer-cells");
     const std::string & base = bases[0];
 
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh =
-        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
-                    grid_options.boundary_nodes);
-    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    const auto [mesh, grid, rectangles, columns, grid_name] =
+        choose_grid(base, vertices, grid_options, rectangle_options);
     int vertex_count = 0, cell_count = 0, corner_count = 0;
     check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
-    const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
+    const BuiltLayers built =
+        build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
     std::vector<int> nodes(built.idomain.size());
     check_status(triangle_utils_layers_cell_nodes(built.layers.get(),
                                                   static_cast<int>(nodes.size()), nodes.data()));

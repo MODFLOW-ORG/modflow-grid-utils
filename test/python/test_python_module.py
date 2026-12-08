@@ -118,8 +118,9 @@ Cases:
                          errors.
   - test_structured_and_merged : a structured grid's rectangles and triangles
                          tile it, numbered from the top row; a domain keeps
-                         the rectangles centered in it, or cut to it, and a
-                         domain holding none raises Error; a hole selected
+                         the rectangles centered in it, or cut to it, a
+                         wavy ring of many points cut to it keeping its area,
+                         and a domain holding none raises Error; a hole selected
                          out of it, filled with a finer grid and merged, gives
                          connected cells, the rectangles taking the finer
                          grid's corners on their sides.
@@ -845,6 +846,19 @@ def test_structured_and_merged():
         tu.structured_grid([1.0], [1.0], parts=2, domain=triangle)
     with pytest.raises(tu.Error, match="holds no cell"):
         tu.structured_grid([1.0], [1.0], domain=[(5, 5), (5, 6), (6, 5)])
+    # a wavy ring of many points, cut, keeps its area: clipping leaves
+    # spikes along the squares' sides that are not pieces
+    t = np.linspace(0, 2 * np.pi, 4000, endpoint=False)
+    radius = 230 * (1 + 0.05 * np.sin(40 * t))
+    ring = np.c_[250 + radius * np.cos(t), 250 + radius * np.sin(t)]
+    wavy = tu.structured_grid([1.0] * 500, [1.0] * 500, domain=ring, clip=0.0)
+    area = sum(
+        0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+        for x, y in (wavy.vertices[corners].T for corners in wavy.cells)
+    )
+    x, y = ring.T
+    exact = 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+    assert area == pytest.approx(exact, rel=1e-9)
 
     # a 4 by 4 grid with its middle 2 by 2 filled by 4 by 4 finer squares
     coarse = tu.structured_grid([1.0] * 4, [1.0] * 4)

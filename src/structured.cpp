@@ -156,6 +156,33 @@ std::vector<Point> clip_side(const std::vector<Point> & polygon, int axis, doubl
     return result;
 }
 
+// The polygon without the spikes clipping leaves along a rectangle's sides,
+// where a side runs out and straight back.
+std::vector<Point> without_spikes(std::vector<Point> polygon)
+{
+    bool removed = true;
+    while (removed && polygon.size() >= 3)
+    {
+        removed = false;
+        for (std::size_t i = 0; i < polygon.size() && polygon.size() >= 3; i++)
+        {
+            const std::size_t n = polygon.size();
+            const Point & a = polygon[(i + n - 1) % n];
+            const Point & b = polygon[i];
+            const Point & c = polygon[(i + 1) % n];
+            const double cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+            const double dot = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y);
+            if (cross == 0.0 && dot <= 0.0)
+            {
+                polygon.erase(polygon.begin() + static_cast<std::ptrdiff_t>(i));
+                removed = true;
+                i = i == 0 ? 0 : i - 1;
+            }
+        }
+    }
+    return polygon;
+}
+
 // Whether segments ab and cd touch or cross.
 bool segments_meet(const Point & a, const Point & b, const Point & c, const Point & d)
 {
@@ -196,18 +223,6 @@ bool is_simple(const std::vector<Point> & polygon)
         }
     }
     return true;
-}
-
-// Whether a point is inside a polygon, by the crossings of a ray east of it.
-bool is_inside(const Point & p, const std::vector<Point> & polygon)
-{
-    bool inside = false;
-    for (std::size_t k = 0, j = polygon.size() - 1; k < polygon.size(); j = k++)
-        if ((polygon[k].y > p.y) != (polygon[j].y > p.y) &&
-            p.x < polygon[j].x + (p.y - polygon[j].y) * (polygon[k].x - polygon[j].x) /
-                                     (polygon[k].y - polygon[j].y))
-            inside = !inside;
-    return inside;
 }
 
 } // namespace
@@ -283,66 +298,126 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
         throw Error(message("the minimum fraction is ", minimum_fraction,
                             ", but it must be at least 0 and below 1"));
     Grid rectangles = structured_grid(delr, delc, x_origin, y_origin, RectangleParts::WHOLE);
-    const std::size_t columns = delr.size();
+    const std::size_t columns = delr.size(), rows = delc.size();
+    // the column lines west to east, and the row lines north to south
+    std::vector<double> xs, ys;
+    for (std::size_t c = 0; c <= columns; c++) xs.push_back(rectangles.vertices[c].x);
+    for (std::size_t r = 0; r <= rows; r++) ys.push_back(rectangles.vertices[r * (columns + 1)].y);
+    // the sides of the domain that reach into each row
+    std::vector<std::vector<std::size_t>> row_sides(rows);
+    for (std::size_t k = 0; k < domain.size(); k++)
+    {
+        const Point & a = domain[(k + domain.size() - 1) % domain.size()];
+        const Point & b = domain[k];
+        const double low = std::min(a.y, b.y), high = std::max(a.y, b.y);
+        // the first row whose bottom is at or below high, and the first
+        // whose top is below low
+        const auto first =
+            std::partition_point(ys.begin() + 1, ys.end(), [&](double y) { return y > high; }) -
+            (ys.begin() + 1);
+        const auto end =
+            std::partition_point(ys.begin(), ys.end() - 1, [&](double y) { return y >= low; }) -
+            ys.begin();
+        for (auto r = first; r < end; r++) row_sides[r].push_back(k);
+    }
 
     Grid kept;
     kept.vertices = rectangles.vertices;
     std::vector<int> sources;
-    for (std::size_t cell = 0; cell < rectangles.cells.size(); cell++)
+    std::vector<double> crossings;
+    std::vector<bool> touched(columns);
+    for (std::size_t row = 0; row < rows; row++)
     {
-        const auto & corners = rectangles.cells[cell];
-        if (!clip)
+        // where the domain's sides cross the line through the row's centers
+        const double yc = rectangles.centers[row * columns].y;
+        crossings.clear();
+        std::fill(touched.begin(), touched.end(), false);
+        for (const std::size_t k : row_sides[row])
         {
-            if (!is_inside(rectangles.centers[cell], domain)) continue;
-            kept.cells.push_back(corners);
-            kept.centers.push_back(rectangles.centers[cell]);
+            const Point & a = domain[(k + domain.size() - 1) % domain.size()];
+            const Point & b = domain[k];
+            if ((b.y > yc) != (a.y > yc))
+                crossings.push_back(a.x + (yc - a.y) * (b.x - a.x) / (b.y - a.y));
+            if (!clip) continue;
+            // the columns the side's part in the row reaches
+            double x0 = a.x, x1 = b.x;
+            if (a.y != b.y)
+            {
+                const double t0 = std::clamp((ys[row + 1] - a.y) / (b.y - a.y), 0.0, 1.0);
+                const double t1 = std::clamp((ys[row] - a.y) / (b.y - a.y), 0.0, 1.0);
+                x0 = a.x + t0 * (b.x - a.x);
+                x1 = a.x + t1 * (b.x - a.x);
+            }
+            const double west = std::min(x0, x1), east = std::max(x0, x1);
+            const auto c0 = std::lower_bound(xs.begin() + 1, xs.end(), west) - (xs.begin() + 1);
+            const auto c1 = std::upper_bound(xs.begin(), xs.end() - 1, east) - xs.begin();
+            for (auto c = c0; c < c1; c++) touched[c] = true;
+        }
+        std::sort(crossings.begin(), crossings.end());
+        for (std::size_t column = 0; column < columns; column++)
+        {
+            const std::size_t cell = row * columns + column;
+            const auto & corners = rectangles.cells[cell];
+            if (!touched[column])
+            {
+                // whole when inside: an odd number of crossings east of the
+                // center
+                const double xc = rectangles.centers[cell].x;
+                const auto east =
+                    crossings.end() - std::upper_bound(crossings.begin(), crossings.end(), xc);
+                if (east % 2 == 0) continue;
+                kept.cells.push_back(corners);
+                kept.centers.push_back(rectangles.centers[cell]);
+                sources.push_back(static_cast<int>(cell));
+                continue;
+            }
+            // corners clockwise from the upper left
+            const Point & ul = rectangles.vertices[corners[0]];
+            const Point & lr = rectangles.vertices[corners[2]];
+            std::vector<Point> part = domain;
+            part = clip_side(part, 0, ul.x, true);
+            part = clip_side(part, 0, lr.x, false);
+            part = clip_side(part, 1, lr.y, true);
+            part = clip_side(part, 1, ul.y, false);
+            // a point repeated where the domain's side meets a corner
+            const double close = CUT_POINT_FRACTION * std::hypot(lr.x - ul.x, ul.y - lr.y);
+            std::vector<Point> points;
+            for (const Point & p : part)
+                if (points.empty() ||
+                    std::hypot(p.x - points.back().x, p.y - points.back().y) > close)
+                    points.push_back(p);
+            while (points.size() > 1 && std::hypot(points.front().x - points.back().x,
+                                                   points.front().y - points.back().y) <= close)
+                points.pop_back();
+            points = without_spikes(std::move(points));
+            if (points.size() < 3) continue;
+            const double rectangle_area = (lr.x - ul.x) * (ul.y - lr.y);
+            const double area = 0.5 * twice_area(points);
+            const double fraction = std::abs(area) / rectangle_area;
+            if (fraction <= minimum_fraction || fraction < SMALLEST_PART) continue;
+            if (fraction > WHOLE_PART)
+            {
+                kept.cells.push_back(corners);
+                kept.centers.push_back(rectangles.centers[cell]);
+                sources.push_back(static_cast<int>(cell));
+                continue;
+            }
+            if (!is_simple(points))
+                throw Error(message("the domain crosses the cell in row ", cell / columns + 1,
+                                    ", column ", cell % columns + 1,
+                                    " more than once; use smaller cells there"));
+            // clockwise, as DISV lists corners
+            if (area > 0.0) std::reverse(points.begin(), points.end());
+            std::vector<int> cut;
+            for (const Point & p : points)
+            {
+                cut.push_back(static_cast<int>(kept.vertices.size()));
+                kept.vertices.push_back(p);
+            }
+            kept.centers.push_back(centroid(kept.vertices, cut));
+            kept.cells.push_back(std::move(cut));
             sources.push_back(static_cast<int>(cell));
-            continue;
         }
-        // corners clockwise from the upper left
-        const Point & ul = rectangles.vertices[corners[0]];
-        const Point & lr = rectangles.vertices[corners[2]];
-        std::vector<Point> part = domain;
-        part = clip_side(part, 0, ul.x, true);
-        part = clip_side(part, 0, lr.x, false);
-        part = clip_side(part, 1, lr.y, true);
-        part = clip_side(part, 1, ul.y, false);
-        // a point repeated where the domain's side meets a corner
-        const double close = CUT_POINT_FRACTION * std::hypot(lr.x - ul.x, ul.y - lr.y);
-        std::vector<Point> points;
-        for (const Point & p : part)
-            if (points.empty() || std::hypot(p.x - points.back().x, p.y - points.back().y) > close)
-                points.push_back(p);
-        while (points.size() > 1 && std::hypot(points.front().x - points.back().x,
-                                               points.front().y - points.back().y) <= close)
-            points.pop_back();
-        if (points.size() < 3) continue;
-        const double rectangle_area = (lr.x - ul.x) * (ul.y - lr.y);
-        const double area = 0.5 * twice_area(points);
-        const double fraction = std::abs(area) / rectangle_area;
-        if (fraction <= minimum_fraction || fraction < SMALLEST_PART) continue;
-        if (fraction > WHOLE_PART)
-        {
-            kept.cells.push_back(corners);
-            kept.centers.push_back(rectangles.centers[cell]);
-            sources.push_back(static_cast<int>(cell));
-            continue;
-        }
-        if (!is_simple(points))
-            throw Error(message("the domain crosses the cell in row ", cell / columns + 1,
-                                ", column ", cell % columns + 1,
-                                " more than once; use smaller cells there"));
-        // clockwise, as DISV lists corners
-        if (area > 0.0) std::reverse(points.begin(), points.end());
-        std::vector<int> cut;
-        for (const Point & p : points)
-        {
-            cut.push_back(static_cast<int>(kept.vertices.size()));
-            kept.vertices.push_back(p);
-        }
-        kept.centers.push_back(centroid(kept.vertices, cut));
-        kept.cells.push_back(std::move(cut));
-        sources.push_back(static_cast<int>(cell));
     }
     if (kept.cells.empty()) throw Error("the domain holds no cell of the grid");
     // the vertices of cut cells joined to their neighbors' sides

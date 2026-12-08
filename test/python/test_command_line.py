@@ -103,9 +103,12 @@ Cases:
                          in .cells; --domain, a file of points or a
                          shapefile of one polygon, keeps the rectangles
                          centered in it, and --clip cuts them to it; a file
-                         of one value for each rectangle gives the layers.
-  - test_rectangle_errors : --delr without --delc, --clip without --domain
-                         or out of range, or with -g, -s, or -L exits 2; a
+                         of one value for each rectangle gives the layers;
+                         cells, layer-cells, and quality find the cells of a
+                         point and a line, a point's layer, and the quality.
+  - test_rectangle_errors : --delr without --delc, a malformed width,
+                         --clip without --domain or out of range, or with -g,
+                         -s, -L, or cells -m exits 2; a
                          shapefile of two polygons, a domain crossing a cell
                          twice, or a layer file of the wrong length exits 1.
   - test_ghost_nodes   : disv and disu with -n write no GNC file for a Voronoi
@@ -1145,6 +1148,34 @@ def test_rectangles(tmp_path):
     rectangles = [4 * (int(r) - 1) + int(c) - 1 for _, r, c in map(str.split, rows)]
     assert [float(v) for v in bottom[-6:]] == [-k for k in rectangles]
 
+    # the cells of a point and a line, the layer of a point, and the quality
+    squares = ["--delr", "4x1", "--delc", "4x1"]
+    (tmp_path / "point.txt").write_text("2.5 1.5\n")
+    status, out, _ = run("cells", *squares, "-p", str(tmp_path / "point.txt"), output)
+    assert status == 0
+    assert out.splitlines()[1] == "1 11"
+    (tmp_path / "line.txt").write_text("0.5 0.5\n3.5 0.5\n")
+    status, out, _ = run("cells", *squares, "-l", str(tmp_path / "line.txt"), output)
+    assert status == 0
+    assert [row.split()[0] for row in out.splitlines()[1:]] == ["13", "14", "15", "16"]
+    (tmp_path / "point_z.txt").write_text("2.5 1.5 -1.5\n")
+    status, out, _ = run(
+        "layer-cells",
+        *squares,
+        "-b",
+        "-1",
+        "-b",
+        "-2",
+        "-p",
+        str(tmp_path / "point_z.txt"),
+        output,
+    )
+    assert status == 0
+    assert out.splitlines()[1] == "1 2 11 27"
+    status, out, _ = run("quality", *squares, output)
+    assert status == 0
+    assert "16 cells" in out
+
     geopandas = pytest.importorskip("geopandas")
     from shapely.geometry import Polygon
 
@@ -1170,6 +1201,7 @@ def test_rectangle_errors(tmp_path):
         ("disv", ["--delr", "2x", "--delc", "2x1"]),
         ("disu", [*rectangles, "-s", "0"]),
         ("disu", [*rectangles, "-L", output]),
+        ("cells", [*rectangles, "-m", "1"]),
     ):
         status, _, errors = run(command, *options, output)
         assert status == 2, options

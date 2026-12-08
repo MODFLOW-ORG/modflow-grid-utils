@@ -493,8 +493,10 @@ and y or a shapefile of one polygon, keeps only the rectangles whose centers
 are inside it, so the grid has no inactive cells outside the model;
 `--clip <f>` instead keeps those with over the fraction f of their area
 inside, cut to the polygon, which need ghost nodes (`-n`). Each cell's row
-and column go to `<base>.cells`, and a layer file has a value for each cell
-or for each rectangle, row by row from the top.
+and column go to `<output>.cells`, and a layer file has a value for each cell
+or for each rectangle, row by row from the top. `-g`, `-V`, `-d`, `-B`, `-s`,
+and `-L` are for a mesh's grid and are errors with them. `cells` (`-p` and
+`-l`), `layer-cells`, and `quality` take the same options.
 
 ```shell
 triangle-utils disv --delr 200x50 --delc 120x50 --x-origin 500000 \
