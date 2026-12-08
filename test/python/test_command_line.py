@@ -1368,8 +1368,8 @@ def test_split_shapefile(tmp_path):
     assert run("generate", "-a", "0.1", "-q", "28", base)[0] == 0
     # east first, so it is submodel 1
     polygons = [
-        Polygon([(1.5, -1), (4, -1), (4, 4), (1.5, 4)]),
-        Polygon([(-1, -1), (1.5, -1), (1.5, 4), (-1, 4)]),
+        Polygon([(1.37, -1), (4, -1), (4, 4), (1.37, 4)]),
+        Polygon([(-1, -1), (1.37, -1), (1.37, 4), (-1, 4)]),
     ]
     geopandas.GeoDataFrame(geometry=polygons, crs="EPSG:26916").to_file(
         tmp_path / "parts.shp"
@@ -1398,7 +1398,7 @@ def test_split_shapefile(tmp_path):
     for model, east in ((1, True), (2, False)):
         whole = rows(f"{output}.{model}.cells")[1:]
         assert whole
-        assert all((x[int(row[1]) - 1] > 1.5) == east for row in whole)
+        assert all((x[int(row[1]) - 1] > 1.37) == east for row in whole)
     geopandas.GeoDataFrame(geometry=polygons[:1], crs="EPSG:26916").to_file(
         tmp_path / "east.shp"
     )
