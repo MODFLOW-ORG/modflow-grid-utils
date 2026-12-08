@@ -1048,15 +1048,26 @@ Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> &
         return std::array<Cell, 4>{Cell{l, c, r}, Cell{l, c + 1, r}, Cell{l, c, r + 1},
                                    Cell{l, c + 1, r + 1}};
     };
-    // a cell in the model whose parts all fall outside keeps them all, so
-    // splitting it does not take its area out of the model
+    // a cell in the model whose parts are all centered outside it keeps
+    // those the domain's sides reach into, or all of them if none, so
+    // splitting it does not take the model's area out
     const auto split = [&](const Cell & cell)
     {
         const bool kept = cells[cell] == LEAF;
         cells[cell] = SPLIT;
         bool any = false;
         for (const Cell & child : children(cell)) any |= (cells[child] = state_of(child)) == LEAF;
-        if (kept && !any)
+        if (!kept || any) return;
+        for (const Cell & child : children(cell))
+        {
+            const auto [ul, lr] = corners(child);
+            std::size_t ring = 0;
+            bool in_domain = false, in_hole = false;
+            domain.classify(ul, lr, true, ring, in_domain, in_hole);
+            if (ring != rings.size()) cells[child] = LEAF;
+            any |= cells[child] == LEAF;
+        }
+        if (!any)
             for (const Cell & child : children(cell)) cells[child] = LEAF;
     };
 
