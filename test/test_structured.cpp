@@ -399,6 +399,25 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
         {{QuadtreeFeature::POLYGON, {{1.2, 0.2}, {1.2, 0.8}, {1.8, 0.8}, {1.8, 0.2}}, 1}}, {},
         false, 0.0);
     EXPECT_EQ(pond.cells.size(), 11u);
+    // a point on a rectangle's side, or the grid's east or south edge, splits
+    // the cells it touches
+    const Grid on_side =
+        quadtree_grid({1.0, 1.5, 2.0}, {1.5}, 0.0, 0.0,
+                      {{QuadtreeFeature::POINT, {{1.0, 0.68}}, 1}}, {}, false, 0.0);
+    EXPECT_EQ(on_side.cells.size(), 9u);
+    for (const Point & edge : {Point{0.5, 0.0}, Point{1.0, 0.5}})
+        EXPECT_EQ(quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {edge}, 1}}, {},
+                                false, 0.0)
+                      .cells.size(),
+                  4u);
+    // with clip as without, a feature outside the domain splits nothing
+    const std::vector<double> twos{2.0, 2.0, 2.0, 2.0};
+    for (const bool clip : {false, true})
+        EXPECT_EQ(
+            quadtree_grid(twos, {2.0, 2.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{5.5, 3.5}}, 3}},
+                          rings_of({{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}), clip, 0.0)
+                .cells.size(),
+            4u);
     // left out by the domain, and errors
     const Grid half =
         quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}},

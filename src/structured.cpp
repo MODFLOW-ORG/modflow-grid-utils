@@ -1022,14 +1022,16 @@ Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> &
         SPLIT
     };
     std::unordered_map<Cell, State, CellHash> cells;
-    // whether a leaf is in the model: without clip, by its center
+    // whether a leaf is in the model: by its center, or with clip, also if
+    // the domain's sides reach into it
     const auto state_of = [&](const Cell & cell)
     {
-        if (rings.empty() || clip) return LEAF;
+        if (rings.empty()) return LEAF;
         const auto [ul, lr] = corners(cell);
         std::size_t ring = 0;
         bool in_domain = false, in_hole = false;
-        domain.classify(ul, lr, false, ring, in_domain, in_hole);
+        domain.classify(ul, lr, clip, ring, in_domain, in_hole);
+        if (clip && ring != rings.size()) return LEAF;
         return in_domain && !in_hole ? LEAF : OUT;
     };
     for (std::int64_t r = 0; r < rows; r++)
@@ -1113,12 +1115,13 @@ Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> &
             return part.size() >= 3 &&
                    std::abs(0.5 * twice_area(part)) > SHARED_PART * (lr.x - ul.x) * (ul.y - lr.y);
         };
-        const auto c0 = std::max<std::int64_t>(0, std::upper_bound(xs.begin(), xs.end(), west) -
+        // the rectangles the box touches, a line's neighbors as well
+        const auto c0 = std::max<std::int64_t>(0, std::lower_bound(xs.begin(), xs.end(), west) -
                                                       xs.begin() - 1);
         const auto c1 = std::min<std::int64_t>(
             columns - 1, std::lower_bound(xs.begin(), xs.end(), east) - xs.begin());
         const auto r0 = std::max<std::int64_t>(
-            0, std::upper_bound(ys.begin(), ys.end(), north, std::greater<>()) - ys.begin() - 1);
+            0, std::lower_bound(ys.begin(), ys.end(), north, std::greater<>()) - ys.begin() - 1);
         const auto r1 = std::min<std::int64_t>(
             rows - 1, std::lower_bound(ys.begin(), ys.end(), south, std::greater<>()) - ys.begin());
         std::vector<Cell> stack;
