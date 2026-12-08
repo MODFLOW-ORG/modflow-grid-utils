@@ -2419,6 +2419,10 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
     std::vector<double> xy;
     for (std::size_t i = 0; i < data.kinds.size(); i++)
     {
+        if (data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON)
+            throw triangle_utils::Error(triangle_utils::message(
+                "record ", data.rows[i] + 1, " of ", name,
+                " has a hole; give the area inside it its own record instead"));
         if (data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
         xy.insert(xy.end(), data.xy.begin() + 2 * data.offsets[i],
                   data.xy.begin() + 2 * data.offsets[i + 1]);
@@ -2435,11 +2439,19 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
     std::sort(ranked.begin(), ranked.end());
     ranked.erase(std::unique(ranked.begin(), ranked.end()), ranked.end());
     std::vector<int> models;
+    std::vector<bool> used(ranked.size());
     for (const int polygon : polygons)
-        models.push_back(
-            static_cast<int>(std::lower_bound(ranked.begin(), ranked.end(), rows[polygon]) -
-                             ranked.begin()) +
-            1);
+    {
+        const auto rank =
+            std::lower_bound(ranked.begin(), ranked.end(), rows[polygon]) - ranked.begin();
+        used[rank] = true;
+        models.push_back(static_cast<int>(rank) + 1);
+    }
+    for (std::size_t rank = 0; rank < ranked.size(); rank++)
+        if (!used[rank])
+            throw triangle_utils::Error(triangle_utils::message(
+                "record ", ranked[rank] + 1, " of ", name,
+                " holds the centroid of no cell, so its submodel would have none"));
     return models;
 }
 

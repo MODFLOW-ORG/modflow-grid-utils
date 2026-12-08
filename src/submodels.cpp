@@ -219,17 +219,21 @@ std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & pol
         // on its edge, as on a divide or the boundary
         double area = 0.0, x = 0.0, y = 0.0;
         const auto & corners = grid.cells[cell];
+        // about the cell's center, so large coordinates keep their digits
+        const Point & origin = grid.centers[cell];
         for (std::size_t k = 0; k < corners.size(); k++)
         {
-            const Point & a = grid.vertices[corners[k]];
-            const Point & b = grid.vertices[corners[(k + 1) % corners.size()]];
+            const Point & pa = grid.vertices[corners[k]];
+            const Point & pb = grid.vertices[corners[(k + 1) % corners.size()]];
+            const Point a{pa.x - origin.x, pa.y - origin.y};
+            const Point b{pb.x - origin.x, pb.y - origin.y};
             const double cross = a.x * b.y - b.x * a.y;
             area += cross;
             x += (a.x + b.x) * cross;
             y += (a.y + b.y) * cross;
         }
         const Point centroid =
-            area == 0.0 ? grid.centers[cell] : Point{x / (3.0 * area), y / (3.0 * area)};
+            area == 0.0 ? origin : Point{origin.x + x / (3.0 * area), origin.y + y / (3.0 * area)};
         for (std::size_t polygon = 0; polygon < polygons.size() && found[cell] < 0; polygon++)
         {
             // crossings of a ray east of the centroid
@@ -244,8 +248,8 @@ std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & pol
             if (inside) found[cell] = static_cast<int>(polygon);
         }
         if (found[cell] < 0)
-            throw Error(message("cell ", cell, " at (", centroid.x, ", ", centroid.y,
-                                ") is in no polygon"));
+            throw Error(message("cell ", cell, ", numbered from 0, at (", centroid.x, ", ",
+                                centroid.y, ") is in no polygon"));
     }
     return found;
 }

@@ -87,7 +87,8 @@ Cases:
                          layer with no active cells exit 1 with the reason.
   - test_split_shapefile : -P with a shapefile of two polygons puts each
                          cell in the submodel of the record whose polygon
-                         holds it; a cell in no polygon exits 1.
+                         holds it; a cell in no polygon, a record with a
+                         hole, or one that holds no cell exits 1.
   - test_split_errors  : -P with -f usg, -s, or -L, or with no file, exits 2;
                          a file of the wrong length, a submodel numbered 0
                          or above the cell count, or a number with no
@@ -1407,6 +1408,27 @@ def test_split_shapefile(tmp_path):
     )
     assert status == 1
     assert "is in no polygon" in errors
+    # a record with a hole, and one away from the grid
+    holed = Polygon(
+        [(-1, -1), (4, -1), (4, 4), (-1, 4)],
+        [[(1.2, 1.2), (1.8, 1.2), (1.8, 1.8), (1.2, 1.8)]],
+    )
+    away = Polygon([(10, 10), (11, 10), (11, 11), (10, 11)])
+    for name, shapes, expected in (
+        ("holed", [holed], "record 1 of "),
+        ("away", [*polygons, away], "record 3 of "),
+    ):
+        geopandas.GeoDataFrame(geometry=shapes, crs="EPSG:26916").to_file(
+            tmp_path / f"{name}.shp"
+        )
+        status, _, errors = run(
+            "disu", "-g", "centroid", "-P", str(tmp_path / f"{name}.shp"), f"{base}.1"
+        )
+        assert status == 1
+        assert expected in errors
+        assert (
+            "has a hole" if name == "holed" else "holds the centroid of no cell"
+        ) in errors
 
 
 def test_layer_cells_shapefile(tmp_path):

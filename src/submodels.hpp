@@ -66,16 +66,16 @@ struct Submodels
     std::vector<Exchange> exchanges;
 };
 
-// Split layers of a grid into submodels, given the submodel of each cell,
-// numbered from 0; a cell is in its submodel in every layer. Throws Error
-// if the sizes do not match, a submodel number is negative or not below the
-// cell count, or a submodel has no cells.
 // The polygon, numbered from 0, that holds the centroid of each cell's
 // area, such as the basin of each cell of joined basins' grid; the first
 // that holds it. Throws Error if a polygon has under 3 points or a centroid
 // is in none.
 std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & polygons);
 
+// Split layers of a grid into submodels, given the submodel of each cell,
+// numbered from 0; a cell is in its submodel in every layer. Throws Error
+// if the sizes do not match, a submodel number is negative or not below the
+// cell count, or a submodel has no cells.
 Submodels split_layers(const Grid & grid, const Connections & connections, const Layers & layers,
                        const std::vector<int> & model_of_cell);
 
