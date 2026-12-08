@@ -114,8 +114,8 @@ void write_disu(std::ostream & output, const DisuFile & disu);
 // layer has no nodes.
 void write_usg_disu(std::ostream & output, const DisuFile & disu);
 
-// Write a MODFLOW 6 GNC file, implicit unless explicit_correction. Throws Error if the counts do not
-// match or there are no ghost nodes.
+// Write a MODFLOW 6 GNC file, implicit unless explicit_correction. Throws
+// Error if the counts do not match or there are no ghost nodes.
 void write_gnc(std::ostream & output, const GncFile & gnc);
 
 // Write a MODFLOW 6 GWF-GWF exchange file, with ANGLDEGX. Throws Error if
