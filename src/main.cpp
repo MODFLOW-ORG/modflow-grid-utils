@@ -2691,9 +2691,12 @@ std::vector<double> widths(const std::string & text)
 {
     const std::size_t times = text.find('x');
     double count = 0.0, width = 0.0;
-    if (times == std::string::npos || !parse_number(text.substr(0, times), count) ||
-        !parse_number(text.substr(times + 1), width))
+    if (times == std::string::npos || std::filesystem::exists(text) ||
+        !parse_number(text.substr(0, times), count))
         return read_numbers(text);
+    if (!parse_number(text.substr(times + 1), width))
+        throw UsageError(
+            triangle_utils::message("the widths \"", text, "\" must be <n>x<w> or a file"));
     if (count != std::floor(count) || count < 1.0 || count > INT_MAX)
         throw UsageError(triangle_utils::message("the count of \"", text,
                                                  "\" must be a whole number of at least 1"));

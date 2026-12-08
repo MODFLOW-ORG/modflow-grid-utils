@@ -180,6 +180,10 @@ TEST(Structured, CutCellsTileTheDomain)
         total += area(grid, cell);
     }
     EXPECT_NEAR(total, -8.0, TOLERANCE);
+    // the same cells from the domain counterclockwise
+    const Grid reversed = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                      {{0.0, 0.0}, {4.0, 0.0}, {0.0, 4.0}}, true, 0.0);
+    EXPECT_EQ(reversed.sources, grid.sources);
     // the half on the diagonal is centered on its centroid
     EXPECT_NEAR(grid.centers[0].x, 1.0 / 3.0, TOLERANCE);
     EXPECT_NEAR(grid.centers[0].y, 3.0 + 1.0 / 3.0, TOLERANCE);

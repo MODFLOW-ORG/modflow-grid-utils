@@ -1132,6 +1132,8 @@ def test_rectangles(tmp_path):
     status, out, _ = run("disv", *options, "--clip", "0", output)
     assert status == 0
     assert "10 cells" in out
+    rows = Path(f"{output}.cells").read_text().splitlines()[2:]
+    assert [row.split()[1:] for row in rows][:2] == [["1", "1"], ["2", "1"]]
     # bottoms of each rectangle, taken for its cell
     bottoms = tmp_path / "bottoms.txt"
     bottoms.write_text(" ".join(str(-k) for k in range(16)))
@@ -1165,6 +1167,7 @@ def test_rectangle_errors(tmp_path):
         ("disv", [*rectangles, "--clip", "0"]),
         ("disv", [*rectangles, "--domain", str(domain), "--clip", "1"]),
         ("disv", [*rectangles, "-g", "centroid"]),
+        ("disv", ["--delr", "2x", "--delc", "2x1"]),
         ("disu", [*rectangles, "-s", "0"]),
         ("disu", [*rectangles, "-L", output]),
     ):
