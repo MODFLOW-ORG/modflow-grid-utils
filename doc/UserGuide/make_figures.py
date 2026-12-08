@@ -2657,13 +2657,13 @@ WORKFLOW_ROWS = (
         "dis, disv --delr",
     ),
     ("Quadtree", "tu.quadtree_grid", "disv --quadtree-points"),
-    ("Cut or merged", "tu.merge_grids", "disv --clip"),
+    ("Cut or merged", "clip=, tu.merge_grids", "disv --clip"),
 )
 WORKFLOW_MESH = (
     ("Generate a mesh", "tu.generate", "generate"),
     ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
     ("Improve the mesh", "tu.improve", "improve"),
-    ("Grid of the mesh", "tu.voronoi, tu.hybrid_grid", "disv -g"),
+    ("Grid of the mesh", "tu.voronoi, tu.triangle_grid, tu.hybrid_grid", "disv -g"),
 )
 WORKFLOW_LAST = (
     (
