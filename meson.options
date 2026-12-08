@@ -1,3 +1,7 @@
 # the Python package (pyproject.toml sets it): the module with the C API
 # library beside it, without the program, the headers, or the tests
 option('python', type: 'boolean', value: false, description: 'Build the Python package')
+# METIS, for the balanced split into submodels (pixi run setup enables it
+# with the environment's), and where to find it
+option('metis', type: 'feature', value: 'disabled', description: 'Build the balanced split with METIS')
+option('metis_dir', type: 'string', value: '', description: 'The prefix METIS is installed in')

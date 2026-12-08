@@ -22,12 +22,14 @@ python-build = "*"
 geopandas = "*"
 # the coverage report
 gcovr = ">=8.9,<9"
+# the balanced split of a grid into submodels, built where METIS is found
+metis = ">=5.2,<6"
 
 [tasks]
 
 # build
 clean = { cmd = "rm -rf builddir" }
-setup = { cmd = "meson setup --prefix=$(pwd) --bindir=bin --libdir=lib builddir" }
+setup = { cmd = "meson setup --prefix=$(pwd) --bindir=bin --libdir=lib -Dmetis=enabled -Dmetis_dir=$CONDA_PREFIX builddir" }
 build = "meson install -C builddir"
 
 # the Python package's wheel, in dist/, from the packages in the environment

@@ -50,6 +50,9 @@ Cases:
   - test_basin_submodels_run : the box meshed as three basins, joined, and
                          split by cell_polygons into a submodel for each
                          basin gives the whole model's heads.
+  - test_balanced_submodels_run : the layers of test_layers_run split by
+                         METIS into four submodels give the whole model's
+                         heads in DISV and DISU (skipped without METIS).
   - test_submodel_ghost_nodes_run : triangles on their centroids in two
                          layers, split into three submodels with ghost nodes
                          in each and, explicit, on each exchange, give the
@@ -945,6 +948,25 @@ def test_basin_submodels_run(tmp_path):
     parts = run_submodels(tmp_path / "parts", submodels, False)
     for part, cells in zip(parts, submodels.cells, strict=True):
         np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
+
+
+@pytest.mark.skipif(not tu.has_metis(), reason="built without METIS")
+def test_balanced_submodels_run(tmp_path):
+    mesh = box_mesh_python()
+    grid = tu.voronoi(mesh)
+    top, botm, idomain = lowered_layers(mesh, grid)
+    top = tu.values_at_centers(grid, mesh, top)
+    layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    models = layers.balanced_submodels(4)
+    assert sorted(set(models)) == [0, 1, 2, 3]
+    submodels = layers.split(models)
+    for disu in (False, True):
+        name = "disu" if disu else "disv"
+        expected = run_layers(tmp_path / f"whole{name}", layers, disu)
+        parts = run_submodels(tmp_path / f"parts{name}", submodels, disu)
+        for part, cells in zip(parts, submodels.cells, strict=True):
+            np.testing.assert_array_equal(np.isnan(part), np.isnan(expected[:, cells]))
+            np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
 
 
 def test_submodel_ghost_nodes_run(tmp_path):

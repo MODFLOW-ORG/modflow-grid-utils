@@ -32,6 +32,53 @@ shapelib_lib = static_library(
   override_options: ['warning_level=0'],
 )
 
+# METIS, for the balanced split into submodels, where the metis option
+# enables it, from metis_dir, with conda's Library on Windows; its shared
+# library is found through an rpath to it
+fs = import('fs')
+metis_dep = declare_dependency()
+if get_option('metis').allowed()
+  metis_prefix = get_option('metis_dir')
+  metis_libs = []
+  metis_includes = []
+  if metis_prefix != ''
+    foreach root : [metis_prefix, metis_prefix / 'Library']
+      if fs.is_dir(root / 'lib')
+        metis_libs += root / 'lib'
+      endif
+      if fs.is_dir(root / 'include')
+        metis_includes += root / 'include'
+      endif
+    endforeach
+  endif
+  # -I, since pixi's environment is inside the source tree, where
+  # include_directories() takes no absolute path
+  metis_args = []
+  foreach dir : metis_includes
+    metis_args += '-I' + dir
+  endforeach
+  metis_lib = cpp.find_library(
+    'metis',
+    dirs: metis_libs,
+    has_headers: ['metis.h'],
+    header_args: metis_args,
+    required: get_option('metis'),
+  )
+  if metis_lib.found()
+    metis_rpath = []
+    if host_machine.system() != 'windows'
+      foreach dir : metis_libs
+        metis_rpath += '-Wl,-rpath,' + dir
+      endforeach
+    endif
+    metis_dep = declare_dependency(
+      dependencies: metis_lib,
+      compile_args: metis_args + ['-DTRIANGLE_UTILS_METIS'],
+      link_args: metis_rpath,
+    )
+  endif
+endif
+
 # the core, which works on meshes in memory, and reads shapefiles; the C API
 # and the command line are built on it
 core_lib = static_library(
@@ -50,19 +97,20 @@ core_lib = static_library(
   'mesh.cpp',
   'modflow_files.cpp',
   'parallel.cpp',
+  'partition.cpp',
   'quality.cpp',
   'refine.cpp',
   'run_triangle.cpp',
   'shapefile.cpp',
   'structured.cpp',
   'submodels.cpp',
-  dependencies: [triangle_dep, dependency('threads')],
+  dependencies: [triangle_dep, dependency('threads'), metis_dep],
   link_with: shapelib_lib,
 )
 core_dep = declare_dependency(
   include_directories: include_directories('.'),
   link_with: core_lib,
-  dependencies: [triangle_dep, version_dep, dependency('threads')],
+  dependencies: [triangle_dep, version_dep, dependency('threads'), metis_dep],
 )
 
 # the C API as a shared library that exports only the API; Windows uses

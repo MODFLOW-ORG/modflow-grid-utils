@@ -909,6 +909,18 @@ int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
 int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
                                       int * cells, double * weights);
 
+/* 1 if the library was built with METIS, for
+   triangle_utils_layers_balanced_submodels(), or 0. */
+int triangle_utils_has_metis(void);
+
+/* The submodel of each cell, numbered from 0, that splits the layers into
+   model_count submodels of about the same number of active cells, cutting
+   few connections, by METIS, for triangle_utils_layers_split(). An error if
+   the library was built without METIS, model_count is not from 1 to the
+   cell count, or METIS fails. */
+int triangle_utils_layers_balanced_submodels(const TriangleUtilsLayers * layers, int model_count,
+                                             int cell_count, int * models);
+
 /* The layers split into the submodels of a MODFLOW 6 simulation, given the
    submodel of each cell of the grid, numbered from 0; a cell is in its
    submodel in every layer. An error if a submodel number is negative or
