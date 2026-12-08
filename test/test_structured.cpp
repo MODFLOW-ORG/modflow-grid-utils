@@ -311,6 +311,26 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
     EXPECT_EQ(graded_widths(0.0, 95.0, {}, 10.0, 1.3, 30.0), std::vector<double>(4, 23.75));
     EXPECT_THROW(graded_widths(0.0, 10.0, {}, 0.0, 1.3, 30.0), Error);
     EXPECT_THROW(graded_widths(0.0, 10.0, {}, 1.0, 1.0, 30.0), Error);
+    // a gap too short to grow across stays within the largest, a gap between
+    // two features grows from both toward the largest, and a long extent is
+    // quick
+    for (const double largest : {2.0, 3.0})
+        for (const double width : graded_widths(0.0, 5.89, {{0.0, 1.99}}, 1.0, 1.5, largest))
+            EXPECT_LE(width, largest * (1.0 + 1e-9));
+    const std::vector<double> between =
+        graded_widths(0.0, 200.0, {{10.0, 10.0}, {190.0, 190.0}}, 1.0, 1.2, 20.0);
+    double widest = 0.0;
+    for (std::size_t i = 0; i < between.size(); i++)
+    {
+        widest = std::max(widest, between[i]);
+        EXPECT_LE(between[i], 20.0 * (1.0 + 1e-9));
+        if (i > 0)
+            EXPECT_LE(std::max(between[i] / between[i - 1], between[i - 1] / between[i]),
+                      1.2 + 1e-9);
+    }
+    EXPECT_GT(widest, 10.0);
+    EXPECT_LT(graded_widths(0.0, 1e6, {{5e5, 5e5}}, 1.0, 1.2, 100.0).size(), 10100u);
+    EXPECT_THROW(graded_widths(0.0, 1e12, {}, 1.0, 1.2, 1.0), Error);
     // a long gap grows to the largest, rather than staying at the smallest
     // where the grown widths do not fill it exactly
     for (const double end : {40.15, 472.31})

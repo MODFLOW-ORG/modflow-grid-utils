@@ -371,9 +371,11 @@ shares a span with another feature or an end) or the span of a line, growing by 
 largest, with a warning for a growth over 1.5. Features, or a feature and
 an end, with too little room between them for two grown cells share one
 span; where a gap is still too short to grow across evenly, its cells are
-equal and no narrower than those beside it, so neighboring widths can
-differ by somewhat more than the growth, and with a largest width under
-about twice the smallest the two limits cannot both hold.
+those that fit stretched to it, or, where that would pass the largest, a
+few equal ones no wider than the largest, so neighboring widths can differ
+by more than the growth there, and where no whole number of cells between
+the smallest and the largest fills a length, a width falls just outside
+them.
 `triangle_utils_grids_merge()`, `merge_grids()`, joins several grids' cells
 into one, keeping their centers: vertices within the tolerance of a vertex
 already kept become it, a vertex on another cell's side becomes its

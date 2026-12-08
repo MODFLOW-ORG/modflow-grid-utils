@@ -639,10 +639,20 @@ std::vector<double> gap_widths(double length, double before, double after, doubl
         const std::vector<double> widths = grown(low, count);
         return scaled(widths, length / sum(widths));
     }
-    // a gap too short for that: the widths that fit, stretched to it
-    if (fit == 0) return {length};
-    const std::vector<double> widths = grown(growth, fit);
-    return scaled(widths, length / sum(widths));
+    // a gap too short for that: the widths that fit, stretched to it, or
+    // where that passes the largest, one more, narrower than those beside it
+    if (fit > 0)
+    {
+        const std::vector<double> widths =
+            scaled(grown(growth, fit), length / sum(grown(growth, fit)));
+        if (*std::max_element(widths.begin(), widths.end()) <= largest * (1.0 + WIDTH_ROUNDING))
+            return widths;
+    }
+    else if (length <= largest * (1.0 + WIDTH_ROUNDING))
+        return {length};
+    const double count_equal = std::ceil(length / largest - WIDTH_ROUNDING);
+    return std::vector<double>(static_cast<std::size_t>(std::max(count_equal, 1.0)),
+                               length / std::max(count_equal, 1.0));
 }
 
 } // namespace
@@ -660,6 +670,8 @@ std::vector<double> graded_widths(double start, double end,
                             "largest"));
     if (!(growth > 1.0 && std::isfinite(growth)))
         throw Error(message("the growth is ", growth, ", but it must be finite and over 1"));
+    if ((end - start) / smallest > static_cast<double>(std::numeric_limits<int>::max()))
+        throw Error(message("the extent ", end - start, " holds too many widths of ", smallest));
     if (growth > LARGEST_ADVISED_GROWTH)
         warn("the growth ", growth, " is over ", LARGEST_ADVISED_GROWTH,
              ", so neighboring cells differ in size more than is usual for an accurate solution");
