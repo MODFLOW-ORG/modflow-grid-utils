@@ -92,6 +92,9 @@ Cases:
   - test_split_metis   : disv -M 2 and disu -M 2 put each cell in one of
                          two submodels joined by an exchange (skipped
                          without METIS).
+  - test_split_padded  : disv -g centroid -P -n with ten submodels pads the
+                         numbers in the names of every submodel and exchange
+                         file, and in the GNC file named in each exchange.
   - test_split_errors  : -P with -f usg, -s, or -L, or with no file, -M of
                          under 2 or not a number, -M with -P, or -M with
                          -f usg exits 2;
@@ -1137,6 +1140,34 @@ def test_split_metis(tmp_path):
             lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
             whole += [int(line.split()[1]) for line in lines if line]
         assert sorted(whole) == list(range(1, len(centers) + 1))
+
+
+def test_split_padded(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.1", "-q", "28", base)[0] == 0
+    count = int(open(f"{base}.1.ele").readline().split()[0])
+    parts = tmp_path / "parts.txt"
+    # ten bands of triangles in their order in the mesh
+    parts.write_text("\n".join(str(10 * k // count + 1) for k in range(count)) + "\n")
+    output = str(tmp_path / "ten")
+    status, _, errors = run(
+        "disv", "-g", "centroid", "-P", str(parts), "-n", "-o", output, f"{base}.1"
+    )
+    assert status == 0, errors
+    for model in range(1, 11):
+        assert os.path.exists(f"{output}.{model:02d}.disv")
+        assert os.path.exists(f"{output}.{model:02d}.cells")
+        if model < 10:
+            assert not os.path.exists(f"{output}.{model}.cells")
+    exchanges = sorted(tmp_path.glob("ten.*.gwfgwf"))
+    assert exchanges
+    for exchange in exchanges:
+        assert re.fullmatch(r"ten\.\d\d-\d\d\.gwfgwf", exchange.name)
+        for name in re.findall(r"\S+\.gnc", exchange.read_text()):
+            assert re.fullmatch(r"ten\.\d\d-\d\d\.gnc", Path(name).name)
+            assert (tmp_path / Path(name).name).exists()
+    assert list(tmp_path.glob("ten.*-*.gnc"))
 
 
 def test_rectangles(tmp_path):

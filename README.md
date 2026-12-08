@@ -565,7 +565,7 @@ and the rows where it runs more east and west, growing by at most
 `--y-length` from the origin or the box of `--domain`. With `-P` or `-M`,
 each submodel is a DIS file over the rows and columns its cells span, with
 IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids are
-layer, row, and column.
+layer, row, and column; the submodel numbers are padded as for `disv -P`.
 
 ```shell
 triangle-utils dis --smallest 10 --largest 200 --growth 1.2 \

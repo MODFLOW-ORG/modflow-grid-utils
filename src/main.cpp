@@ -214,7 +214,7 @@ With -P or -M, the layers are split into submodels as disv splits them,
 each written to <output>.<m>.dis over the rows and columns its cells span,
 with IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids
 are each cell's layer, row, and column in its submodel. Rows and columns
-need no ghost nodes.
+need no ghost nodes. The submodel numbers are padded as disv pads them.
 
 Options:
   -h, --help              show this help
@@ -424,8 +424,9 @@ the DISU file.
 
 With -P or -M, the layers are split into submodels as disv splits them, each
 written to <output>.<m>.disu, with its nodes in <output>.<m>.nodes, and
-the exchanges' cellids are nodes. -P and -M are for MODFLOW 6, not -f usg,
-and not with -s, -L, or --quadtree-layers.
+the exchanges' cellids are nodes, the numbers padded as disv pads them. -P
+and -M are for MODFLOW 6, not -f usg, and not with -s, -L, or
+--quadtree-layers.
 
 With --quadtree-layers before quadtree files, as for disv, each layer is
 its own quadtree, refined near the features of its layers only, its cells
