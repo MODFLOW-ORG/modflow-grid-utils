@@ -1,0 +1,875 @@
+{
+ "machine": {
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "processor": "arm",
+  "cpus": 16,
+  "python": "3.15.2",
+  "threads": 16
+ },
+ "records": [
+  {
+   "step": "generate",
+   "size": 10000,
+   "cells": 32120,
+   "seconds": 0.009729875018820167,
+   "c_seconds": 0.009566538501530886,
+   "peak_mb": 36.515625,
+   "step_mb": 5.609375
+  },
+  {
+   "step": "refine",
+   "size": 10000,
+   "cells": 44880,
+   "seconds": 0.02776320814155042,
+   "c_seconds": 0.027548457263037562,
+   "peak_mb": 42.203125,
+   "step_mb": 5.5
+  },
+  {
+   "step": "improve",
+   "size": 10000,
+   "cells": 44880,
+   "seconds": 0.6112857910338789,
+   "c_seconds": 0.6110369574744254,
+   "peak_mb": 50.828125,
+   "step_mb": 8.796875
+  },
+  {
+   "step": "voronoi grid",
+   "size": 10000,
+   "cells": 16861,
+   "seconds": 0.014621458016335964,
+   "c_seconds": 0.014439413091167808,
+   "peak_mb": 39.28125,
+   "step_mb": 2.734375
+  },
+  {
+   "step": "triangle grid",
+   "size": 10000,
+   "cells": 44880,
+   "seconds": 0.0019008750095963478,
+   "c_seconds": 0.00168141582980752,
+   "peak_mb": 55.21875,
+   "step_mb": 4.390625
+  },
+  {
+   "step": "hybrid grid",
+   "size": 10000,
+   "cells": 43877,
+   "seconds": 0.029216957977041602,
+   "c_seconds": 0.028870542533695698,
+   "peak_mb": 65.4375,
+   "step_mb": 13.109375
+  },
+  {
+   "step": "structured grid",
+   "size": 10000,
+   "cells": 10000,
+   "seconds": 0.0010789998341351748,
+   "c_seconds": 0.0009282922837883234,
+   "peak_mb": 32.1875,
+   "step_mb": 0.9375
+  },
+  {
+   "step": "structured in domain",
+   "size": 10000,
+   "cells": 8100,
+   "seconds": 0.009082000004127622,
+   "c_seconds": 0.008949916111305356,
+   "peak_mb": 35.640625,
+   "step_mb": 4.703125
+  },
+  {
+   "step": "structured cut",
+   "size": 10000,
+   "cells": 8258,
+   "seconds": 0.011644124984741211,
+   "c_seconds": 0.011494747828692198,
+   "peak_mb": 36.609375,
+   "step_mb": 5.3125
+  },
+  {
+   "step": "merged grid",
+   "size": 10000,
+   "cells": 15928,
+   "seconds": 0.028056042036041617,
+   "c_seconds": 0.014120248844847083,
+   "peak_mb": 40.515625,
+   "step_mb": 7.390625
+  },
+  {
+   "step": "graded widths",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.0002883749548345804,
+   "c_seconds": 0.00023616687394678593,
+   "peak_mb": 31.4375,
+   "step_mb": 0.0
+  },
+  {
+   "step": "quadtree grid",
+   "size": 10000,
+   "cells": 1087,
+   "seconds": 0.0020551669877022505,
+   "c_seconds": 0.001912417821586132,
+   "peak_mb": 31.703125,
+   "step_mb": 0.765625
+  },
+  {
+   "step": "connections",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.02858899999409914,
+   "c_seconds": 0.028361000353470445,
+   "peak_mb": 69.5625,
+   "step_mb": 8.640625
+  },
+  {
+   "step": "quality",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.06420066696591675,
+   "c_seconds": 0.06363228848204017,
+   "peak_mb": 86.9375,
+   "step_mb": 28.15625
+  },
+  {
+   "step": "layers",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.04250187519937754,
+   "c_seconds": 0.040630539413541555,
+   "peak_mb": 115.015625,
+   "step_mb": 54.953125
+  },
+  {
+   "step": "ghost nodes",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.39532512496225536,
+   "c_seconds": 0.3918277102056891,
+   "peak_mb": 130.671875,
+   "step_mb": 31.75
+  },
+  {
+   "step": "disu",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.055500166956335306,
+   "c_seconds": 0.0,
+   "peak_mb": 148.65625,
+   "step_mb": 51.21875
+  },
+  {
+   "step": "split layers",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.20125124999321997,
+   "c_seconds": 0.1987355863675475,
+   "peak_mb": 151.546875,
+   "step_mb": 80.703125
+  },
+  {
+   "step": "voronoi layers",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.40609525004401803,
+   "c_seconds": 0.4048462070059031,
+   "peak_mb": 82.609375,
+   "step_mb": 43.328125
+  },
+  {
+   "step": "cells along line",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.008923749905079603,
+   "c_seconds": 0.008861041627824306,
+   "peak_mb": 41.125,
+   "step_mb": 1.3125
+  },
+  {
+   "step": "cells on segments",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.011126625118777156,
+   "c_seconds": 0.011023832019418478,
+   "peak_mb": 40.796875,
+   "step_mb": 1.40625
+  },
+  {
+   "step": "cells at points",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.008959958795458078,
+   "c_seconds": 0.008903457084670663,
+   "peak_mb": 45.375,
+   "step_mb": 1.5
+  },
+  {
+   "step": "join",
+   "size": 10000,
+   "cells": 31000,
+   "seconds": 0.010697416961193085,
+   "c_seconds": 0.010488624917343259,
+   "peak_mb": 36.578125,
+   "step_mb": 2.59375
+  },
+  {
+   "step": "balanced submodels",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.02400570805184543,
+   "c_seconds": 0.023939916398376226,
+   "peak_mb": 67.015625,
+   "step_mb": 3.625
+  },
+  {
+   "step": "split submodels",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.05672229081392288,
+   "c_seconds": 0.055043544387444854,
+   "peak_mb": 82.8125,
+   "step_mb": 17.359375
+  },
+  {
+   "step": "write disv",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.010298167122527957,
+   "c_seconds": 0.010204793652519584,
+   "peak_mb": 40.0625,
+   "step_mb": 0.671875
+  },
+  {
+   "step": "write geojson",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.01721887500025332,
+   "c_seconds": 0.017132039880380034,
+   "peak_mb": 39.359375,
+   "step_mb": 0.078125
+  },
+  {
+   "step": "write vtk",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.12696487503126264,
+   "c_seconds": 0.0953360830899328,
+   "peak_mb": 78.265625,
+   "step_mb": 14.0625
+  },
+  {
+   "step": "command generate",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.03634766582399607,
+   "c_seconds": 0.0,
+   "peak_mb": 11.515625,
+   "step_mb": 11.515625
+  },
+  {
+   "step": "command disv",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.03970237518660724,
+   "c_seconds": 0.0,
+   "peak_mb": 12.40625,
+   "step_mb": 12.40625
+  },
+  {
+   "step": "command disu ghost nodes",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.38243795884773135,
+   "c_seconds": 0.0,
+   "peak_mb": 61.1875,
+   "step_mb": 61.1875
+  },
+  {
+   "step": "command dis",
+   "size": 10000,
+   "cells": null,
+   "seconds": 0.013530957978218794,
+   "c_seconds": 0.0,
+   "peak_mb": 9.1875,
+   "step_mb": 9.1875
+  },
+  {
+   "step": "generate",
+   "size": 100000,
+   "cells": 273237,
+   "seconds": 0.07141058403067291,
+   "c_seconds": 0.07026371383108199,
+   "peak_mb": 76.5625,
+   "step_mb": 44.609375
+  },
+  {
+   "step": "refine",
+   "size": 100000,
+   "cells": 337100,
+   "seconds": 0.232401582878083,
+   "c_seconds": 0.23040874931029975,
+   "peak_mb": 171.3125,
+   "step_mb": 80.734375
+  },
+  {
+   "step": "improve",
+   "size": 100000,
+   "cells": 337100,
+   "seconds": 6.606052458984777,
+   "c_seconds": 6.604092710418627,
+   "peak_mb": 238.515625,
+   "step_mb": 69.140625
+  },
+  {
+   "step": "voronoi grid",
+   "size": 100000,
+   "cells": 139149,
+   "seconds": 0.12458462500944734,
+   "c_seconds": 0.1233689149376005,
+   "peak_mb": 129.5,
+   "step_mb": 53.625
+  },
+  {
+   "step": "triangle grid",
+   "size": 100000,
+   "cells": 337100,
+   "seconds": 0.015663959085941315,
+   "c_seconds": 0.013831209158524871,
+   "peak_mb": 241.171875,
+   "step_mb": 22.046875
+  },
+  {
+   "step": "hybrid grid",
+   "size": 100000,
+   "cells": 335733,
+   "seconds": 0.22409795806743205,
+   "c_seconds": 0.2218738745432347,
+   "peak_mb": 317.03125,
+   "step_mb": 94.796875
+  },
+  {
+   "step": "structured grid",
+   "size": 100000,
+   "cells": 99856,
+   "seconds": 0.009423875017091632,
+   "c_seconds": 0.008727166336029768,
+   "peak_mb": 48.34375,
+   "step_mb": 16.53125
+  },
+  {
+   "step": "structured in domain",
+   "size": 100000,
+   "cells": 81025,
+   "seconds": 0.08188183302991092,
+   "c_seconds": 0.08120521041564643,
+   "peak_mb": 83.875,
+   "step_mb": 52.59375
+  },
+  {
+   "step": "structured cut",
+   "size": 100000,
+   "cells": 81432,
+   "seconds": 0.10261304187588394,
+   "c_seconds": 0.10196045972406864,
+   "peak_mb": 85.25,
+   "step_mb": 54.3125
+  },
+  {
+   "step": "merged grid",
+   "size": 100000,
+   "cells": 160802,
+   "seconds": 0.27556979190558195,
+   "c_seconds": 0.13948870566673577,
+   "peak_mb": 129.71875,
+   "step_mb": 78.890625
+  },
+  {
+   "step": "graded widths",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.0002919160760939121,
+   "c_seconds": 0.00024208263494074345,
+   "peak_mb": 30.921875,
+   "step_mb": 0.0
+  },
+  {
+   "step": "quadtree grid",
+   "size": 100000,
+   "cells": 6265,
+   "seconds": 0.009702499955892563,
+   "c_seconds": 0.009535789722576737,
+   "peak_mb": 36.65625,
+   "step_mb": 5.71875
+  },
+  {
+   "step": "connections",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.21834537503309548,
+   "c_seconds": 0.2159067487809807,
+   "peak_mb": 304.828125,
+   "step_mb": 60.203125
+  },
+  {
+   "step": "quality",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.4934574158396572,
+   "c_seconds": 0.48929324955679476,
+   "peak_mb": 452.90625,
+   "step_mb": 169.625
+  },
+  {
+   "step": "layers",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.2977243331260979,
+   "c_seconds": 0.2886541662737727,
+   "peak_mb": 645.484375,
+   "step_mb": 382.375
+  },
+  {
+   "step": "ghost nodes",
+   "size": 100000,
+   "cells": null,
+   "seconds": 3.0099349999800324,
+   "c_seconds": 2.990555622847751,
+   "peak_mb": 796.171875,
+   "step_mb": 186.515625
+  },
+  {
+   "step": "disu",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.6170610000845045,
+   "c_seconds": 0.0,
+   "peak_mb": 1024.25,
+   "step_mb": 395.546875
+  },
+  {
+   "step": "split layers",
+   "size": 100000,
+   "cells": null,
+   "seconds": 1.5768198329024017,
+   "c_seconds": 1.5596752932760864,
+   "peak_mb": 910.5,
+   "step_mb": 553.5625
+  },
+  {
+   "step": "voronoi layers",
+   "size": 100000,
+   "cells": null,
+   "seconds": 3.4541801249142736,
+   "c_seconds": 3.4480357482098043,
+   "peak_mb": 546.015625,
+   "step_mb": 407.421875
+  },
+  {
+   "step": "cells along line",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.07320500002242625,
+   "c_seconds": 0.07283691666088998,
+   "peak_mb": 148.953125,
+   "step_mb": 5.0625
+  },
+  {
+   "step": "cells on segments",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.08546637487597764,
+   "c_seconds": 0.08486270485445857,
+   "peak_mb": 201.4375,
+   "step_mb": 26.984375
+  },
+  {
+   "step": "cells at points",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.07655600016005337,
+   "c_seconds": 0.07618745951913297,
+   "peak_mb": 154.015625,
+   "step_mb": 13.859375
+  },
+  {
+   "step": "join",
+   "size": 100000,
+   "cells": 314442,
+   "seconds": 0.1116630001924932,
+   "c_seconds": 0.10997987445443869,
+   "peak_mb": 106.59375,
+   "step_mb": 45.921875
+  },
+  {
+   "step": "balanced submodels",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.2029995839111507,
+   "c_seconds": 0.20265570865012705,
+   "peak_mb": 479.859375,
+   "step_mb": 32.03125
+  },
+  {
+   "step": "split submodels",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.4827769170515239,
+   "c_seconds": 0.4732966236770153,
+   "peak_mb": 757.5625,
+   "step_mb": 283.125
+  },
+  {
+   "step": "write disv",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.08164533297531307,
+   "c_seconds": 0.08096824958920479,
+   "peak_mb": 161.234375,
+   "step_mb": 22.640625
+  },
+  {
+   "step": "write geojson",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.13848941703327,
+   "c_seconds": 0.1380784169305116,
+   "peak_mb": 155.453125,
+   "step_mb": 2.8125
+  },
+  {
+   "step": "write vtk",
+   "size": 100000,
+   "cells": null,
+   "seconds": 1.0309334171470255,
+   "c_seconds": 0.7688202918507159,
+   "peak_mb": 550.1875,
+   "step_mb": 88.578125
+  },
+  {
+   "step": "command generate",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.24718779185786843,
+   "c_seconds": 0.0,
+   "peak_mb": 77.234375,
+   "step_mb": 77.234375
+  },
+  {
+   "step": "command disv",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.32022879202850163,
+   "c_seconds": 0.0,
+   "peak_mb": 87.15625,
+   "step_mb": 87.15625
+  },
+  {
+   "step": "command disu ghost nodes",
+   "size": 100000,
+   "cells": null,
+   "seconds": 3.352000707993284,
+   "c_seconds": 0.0,
+   "peak_mb": 530.96875,
+   "step_mb": 530.96875
+  },
+  {
+   "step": "command dis",
+   "size": 100000,
+   "cells": null,
+   "seconds": 0.09012891701422632,
+   "c_seconds": 0.0,
+   "peak_mb": 65.59375,
+   "step_mb": 65.59375
+  },
+  {
+   "step": "generate",
+   "size": 1000000,
+   "cells": 2617198,
+   "seconds": 0.7694553330074996,
+   "c_seconds": 0.7583525397349149,
+   "peak_mb": 673.375,
+   "step_mb": 641.828125
+  },
+  {
+   "step": "refine",
+   "size": 1000000,
+   "cells": 2847138,
+   "seconds": 2.3993654169607908,
+   "c_seconds": 2.3851494155824184,
+   "peak_mb": 1174.15625,
+   "step_mb": 500.28125
+  },
+  {
+   "step": "improve",
+   "size": 1000000,
+   "cells": 2847138,
+   "seconds": 97.0033149998635,
+   "c_seconds": 96.99103179201484,
+   "peak_mb": 1478.71875,
+   "step_mb": 280.390625
+  },
+  {
+   "step": "voronoi grid",
+   "size": 1000000,
+   "cells": 1316600,
+   "seconds": 1.342883124947548,
+   "c_seconds": 1.3277688364032656,
+   "peak_mb": 1084.578125,
+   "step_mb": 420.015625
+  },
+  {
+   "step": "triangle grid",
+   "size": 1000000,
+   "cells": 2847138,
+   "seconds": 0.1664719998370856,
+   "c_seconds": 0.1489665419794619,
+   "peak_mb": 1459.21875,
+   "step_mb": 0.0
+  },
+  {
+   "step": "hybrid grid",
+   "size": 1000000,
+   "cells": 2843713,
+   "seconds": 1.9897799589671195,
+   "c_seconds": 1.975582375889644,
+   "peak_mb": 1723.5625,
+   "step_mb": 298.578125
+  },
+  {
+   "step": "structured grid",
+   "size": 1000000,
+   "cells": 1000000,
+   "seconds": 0.08908362500369549,
+   "c_seconds": 0.08370883483439684,
+   "peak_mb": 219.171875,
+   "step_mb": 186.96875
+  },
+  {
+   "step": "structured in domain",
+   "size": 1000000,
+   "cells": 810044,
+   "seconds": 0.9795030420646071,
+   "c_seconds": 0.9749184113461524,
+   "peak_mb": 574.59375,
+   "step_mb": 542.5625
+  },
+  {
+   "step": "structured cut",
+   "size": 1000000,
+   "cells": 811540,
+   "seconds": 1.146979584125802,
+   "c_seconds": 1.14278404135257,
+   "peak_mb": 598.6875,
+   "step_mb": 566.328125
+  },
+  {
+   "step": "merged grid",
+   "size": 1000000,
+   "cells": 1591268,
+   "seconds": 2.967946874909103,
+   "c_seconds": 1.6247037909924984,
+   "peak_mb": 1127.671875,
+   "step_mb": 772.921875
+  },
+  {
+   "step": "graded widths",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 0.0003532920964062214,
+   "c_seconds": 0.0003029170911759138,
+   "peak_mb": 30.921875,
+   "step_mb": 0.0
+  },
+  {
+   "step": "quadtree grid",
+   "size": 1000000,
+   "cells": 54207,
+   "seconds": 0.07863441715016961,
+   "c_seconds": 0.07817570958286524,
+   "peak_mb": 80.0625,
+   "step_mb": 48.03125
+  },
+  {
+   "step": "connections",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 1.8951742500066757,
+   "c_seconds": 1.8814587939996272,
+   "peak_mb": 1916.703125,
+   "step_mb": 436.0625
+  },
+  {
+   "step": "quality",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 4.417633958859369,
+   "c_seconds": 4.3963742919731885,
+   "peak_mb": 2618.359375,
+   "step_mb": 1137.5625
+  },
+  {
+   "step": "layers",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 2.6713120001368225,
+   "c_seconds": 2.5835037503857166,
+   "peak_mb": 4362.90625,
+   "step_mb": 2912.5625
+  },
+  {
+   "step": "ghost nodes",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 26.51852975017391,
+   "c_seconds": 26.30169357941486,
+   "peak_mb": 5712.0625,
+   "step_mb": 1308.9375
+  },
+  {
+   "step": "disu",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 5.350311500020325,
+   "c_seconds": 0.0,
+   "peak_mb": 7450.9375,
+   "step_mb": 3000.234375
+  },
+  {
+   "step": "split layers",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 19.04897241713479,
+   "c_seconds": 18.890034041600302,
+   "peak_mb": 6509.265625,
+   "step_mb": 4574.359375
+  },
+  {
+   "step": "voronoi layers",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 32.81615087506361,
+   "c_seconds": 32.75231954199262,
+   "peak_mb": 4159.59375,
+   "step_mb": 3113.046875
+  },
+  {
+   "step": "cells along line",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 0.7161146670114249,
+   "c_seconds": 0.7128534591756761,
+   "peak_mb": 1116.984375,
+   "step_mb": 92.078125
+  },
+  {
+   "step": "cells on segments",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 0.8234195408876985,
+   "c_seconds": 0.8177192090079188,
+   "peak_mb": 1204.375,
+   "step_mb": 110.375
+  },
+  {
+   "step": "cells at points",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 0.793623958947137,
+   "c_seconds": 0.7899816671852022,
+   "peak_mb": 1112.59375,
+   "step_mb": 84.65625
+  },
+  {
+   "step": "join",
+   "size": 1000000,
+   "cells": 3161812,
+   "seconds": 1.2764679591637105,
+   "c_seconds": 1.2649284140206873,
+   "peak_mb": 1118.28125,
+   "step_mb": 463.4375
+  },
+  {
+   "step": "balanced submodels",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 2.0976064999122173,
+   "c_seconds": 2.094246248714626,
+   "peak_mb": 3532.328125,
+   "step_mb": 153.078125
+  },
+  {
+   "step": "split submodels",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 4.922727541998029,
+   "c_seconds": 4.8325111996382475,
+   "peak_mb": 5720.984375,
+   "step_mb": 2096.78125
+  },
+  {
+   "step": "write disv",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 0.7530459158588201,
+   "c_seconds": 0.7491265016142279,
+   "peak_mb": 1075.609375,
+   "step_mb": 44.34375
+  },
+  {
+   "step": "write geojson",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 1.3226327919401228,
+   "c_seconds": 1.3190916671883315,
+   "peak_mb": 1171.71875,
+   "step_mb": 72.640625
+  },
+  {
+   "step": "write vtk",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 9.855571625055745,
+   "c_seconds": 7.372732667019591,
+   "peak_mb": 3986.71875,
+   "step_mb": 530.421875
+  },
+  {
+   "step": "command generate",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 2.457953999983147,
+   "c_seconds": 0.0,
+   "peak_mb": 706.9375,
+   "step_mb": 706.9375
+  },
+  {
+   "step": "command disv",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 3.187601499957964,
+   "c_seconds": 0.0,
+   "peak_mb": 787.015625,
+   "step_mb": 787.015625
+  },
+  {
+   "step": "command disu ghost nodes",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 32.0727599170059,
+   "c_seconds": 0.0,
+   "peak_mb": 4382.1875,
+   "step_mb": 4382.1875
+  },
+  {
+   "step": "command dis",
+   "size": 1000000,
+   "cells": null,
+   "seconds": 0.9646223748568445,
+   "c_seconds": 0.0,
+   "peak_mb": 580.171875,
+   "step_mb": 580.171875
+  }
+ ]
+}
