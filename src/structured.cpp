@@ -27,8 +27,8 @@ constexpr double ROUNDING_FRACTION = 1e-12;
 constexpr double MERGE_BUCKETS = 4.0;
 // 2^64 over the golden ratio, which spreads one index's bits over the hash
 constexpr std::uint64_t GOLDEN_RATIO_BITS = 0x9e3779b97f4a7c15ULL;
-// the distance within which a cut cell's points are one, as a fraction of
-// its rectangle's diagonal
+// the distance within which a cut cell's point is on its rectangle's side,
+// as a fraction of the rectangle's diagonal
 constexpr double CUT_POINT_FRACTION = 1e-9;
 // the smallest part of a rectangle kept as a cut cell, and the part within
 // which a cut rectangle is whole, as fractions of its area
@@ -379,17 +379,29 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
             part = clip_side(part, 0, lr.x, false);
             part = clip_side(part, 1, lr.y, true);
             part = clip_side(part, 1, ul.y, false);
-            // a point repeated where the domain's side meets a corner
+            // points this close to a side are on it, so a point by a corner
+            // is the corner, as in the cells beside it
             const double close = CUT_POINT_FRACTION * std::hypot(lr.x - ul.x, ul.y - lr.y);
-            std::vector<Point> points;
-            for (const Point & p : part)
-                if (points.empty() ||
-                    std::hypot(p.x - points.back().x, p.y - points.back().y) > close)
-                    points.push_back(p);
-            while (points.size() > 1 && std::hypot(points.front().x - points.back().x,
-                                                   points.front().y - points.back().y) <= close)
-                points.pop_back();
-            points = without_spikes(std::move(points));
+            for (Point & p : part)
+            {
+                for (const double x : {ul.x, lr.x})
+                    if (std::abs(p.x - x) <= close) p.x = x;
+                for (const double y : {ul.y, lr.y})
+                    if (std::abs(p.y - y) <= close) p.y = y;
+            }
+            // without repeated points, as where the domain's side meets a
+            // corner, and without spikes, which can leave points repeated
+            const auto distinct = [](const std::vector<Point> & in)
+            {
+                std::vector<Point> out;
+                for (const Point & p : in)
+                    if (out.empty() || p.x != out.back().x || p.y != out.back().y) out.push_back(p);
+                while (out.size() > 1 && out.front().x == out.back().x &&
+                       out.front().y == out.back().y)
+                    out.pop_back();
+                return out;
+            };
+            std::vector<Point> points = distinct(without_spikes(distinct(part)));
             if (points.size() < 3) continue;
             const double rectangle_area = (lr.x - ul.x) * (ul.y - lr.y);
             const double area = 0.5 * twice_area(points);

@@ -203,6 +203,30 @@ TEST(Structured, CutCellsBelowTheFractionAreLeftOut)
     EXPECT_EQ(left.sources, (std::vector<int>{2, 3}));
 }
 
+TEST(Structured, DomainPointsByCornersAreCorners)
+{
+    // a domain point 1e-12 from a corner is the corner, so the cut cell is
+    // in one piece and its neighbors take the same corner
+    const Grid one = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                 {{2.999999999999, 1.999999999999},
+                                  {1.5, 1.5},
+                                  {3.500000000001, 6.500000000001},
+                                  {-1e-12, 1.000000000001},
+                                  {4.0, 1.499999999999},
+                                  {4.0, 2.499999999999}},
+                                 true, 0.0);
+    EXPECT_FALSE(one.cells.empty());
+    const Grid two = domain_grid({1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                 {{0.999999999999, 3.0},
+                                  {1.499999999999, 7.0},
+                                  {0.499999999999, 6.000000000001},
+                                  {0.499999999999, 5.500000000001}},
+                                 true, 0.0);
+    for (const auto & corners : two.cells)
+        for (std::size_t i = 0; i < corners.size(); i++)
+            for (std::size_t j = i + 1; j < corners.size(); j++) EXPECT_NE(corners[i], corners[j]);
+}
+
 TEST(Structured, DomainErrors)
 {
     const std::vector<double> widths{1.0, 1.0};
