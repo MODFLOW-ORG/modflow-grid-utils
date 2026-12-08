@@ -235,6 +235,19 @@ graded_active = tu.structured_grid(
     graded_delr, graded_delc, west, south, domain=BOUNDARY
 ).sources
 
+# the valley's 200 m squares as a quadtree: split three times, to 25 m, at
+# the wells and twice, to 50 m, along the streams, cells sharing a face at
+# most a level apart, those centered outside the valley left out
+QUADTREE_WELL_LEVEL = 3
+QUADTREE_STREAM_LEVEL = 2
+quadtree = tu.quadtree_grid(
+    delr,
+    delc,
+    features=[("point", WELLS, QUADTREE_WELL_LEVEL)]
+    + [("line", stream, QUADTREE_STREAM_LEVEL) for stream in STREAMS],
+    domain=BOUNDARY,
+)
+
 # the quality of the Voronoi grid, the hybrid grid, and the improved mesh's
 # triangles centered on their centroids: for each face, how far the line
 # joining the two cells' centers is from perpendicular to it

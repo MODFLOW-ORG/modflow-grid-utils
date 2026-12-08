@@ -45,6 +45,9 @@ Cases:
                          and give it with the Python module's, and with the
                          DISV, DISU, and GNC files disv and disu write with
                          --delr, --delc, --domain, and --clip.
+  - test_quadtree_runs : squares split around a well, a river, and a pond
+                         miss the linear head without ghost nodes and give it
+                         with them.
   - test_dis_runs      : rows and columns graded from a well and a river, in
                          the DIS file dis writes, give the linear head
                          between fixed heads at the ends; cut to a domain
@@ -764,6 +767,24 @@ def test_clipped_rectangles_run(tmp_path):
             fixed_cells=cut,
         )[0]
         np.testing.assert_allclose(heads, expected, atol=1e-8)
+
+
+def test_quadtree_runs(tmp_path):
+    # squares split around a well, a river, and a pond, between fixed heads
+    features = [
+        ("point", [(3.3, 1.7)], 3),
+        ("line", [(6.6, 0.0), (7.1, 4.0)], 2),
+        ("polygon", [(1.0, 2.5), (2.0, 3.5), (2.5, 2.5)], 2),
+    ]
+    grid = tu.quadtree_grid([0.5] * 20, [0.5] * 8, features=features)
+    layers = tu.layer_grid(grid, 1.0, [0.0])
+    expected = linear_head(grid.centers[:, 0])
+    heads = run_triangles(tmp_path / "none", layers)[0]
+    assert np.max(np.abs(heads - expected)) > 1e-3
+    found = layers.ghost_nodes()
+    assert found.left_out == 0
+    heads = run_triangles(tmp_path / "gnc", layers, gncdata=found.gncdata())[0]
+    np.testing.assert_allclose(heads, expected, atol=1e-8)
 
 
 def read_dis_widths(name):

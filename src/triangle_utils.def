@@ -119,6 +119,7 @@ EXPORTS
   triangle_utils_grid_structured
   triangle_utils_grid_structured_domain
   triangle_utils_graded_widths
+  triangle_utils_grid_quadtree
   triangle_utils_grids_merge
   triangle_utils_voronoi_layers
   triangle_utils_layer_grids_free

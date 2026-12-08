@@ -517,6 +517,27 @@ triangle-utils disv --delr 200x50 --delc 120x50 --x-origin 500000 \
     --y-origin 4100000 --domain basin.shp --clip 0.1 -n -t land.txt -b -50 basin
 ```
 
+With `--quadtree-points`, `--quadtree-lines`, or `--quadtree-polygons`,
+`disv` and `disu` split each rectangle into four, level by level, where a
+point is, a line runs (not only along a side), or a polygon shares area, to
+the `--quadtree-level` given before the file, and keep cells that share a
+face at most one level apart, splitting the coarser, deepest first, as
+GRIDGEN does; cells are numbered by rectangle, row by row, then NW, NE, SW,
+and SE within it, and each cell's level follows its row and column in
+`<output>.cells`. The cells of different levels need ghost nodes (`-n`).
+`--domain`, `--hole`, and `--clip` leave out or cut the cells as for rows
+and columns, before the cells are balanced, so cells outside the model are
+not split; a cell in the model split into parts all centered outside it
+keeps those the domain's sides run through. The holes of a polygon that refines the grid are not left
+unsplit; the default level is 1. `triangle_utils_grid_quadtree()`, `quadtree_grid()` in Python,
+builds the same grid, each cell's attribute its level.
+
+```shell
+triangle-utils disv --delr 100x50 --delc 80x50 --quadtree-level 4 \
+    --quadtree-points wells.shp --quadtree-level 2 --quadtree-lines rivers.shp \
+    --domain basin.shp -n -t land.txt -b -50 basin
+```
+
 `dis` writes the same rows and columns as a MODFLOW 6 DIS file, with
 IDOMAIN 0 for the cells centered outside `--domain` or in a hole
 (`--hole`, or a hole of a domain polygon); `--clip` is not for DIS, whose

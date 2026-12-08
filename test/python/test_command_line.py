@@ -111,6 +111,13 @@ Cases:
                          IDOMAIN 0 outside the domain and in a hole; and DIS
                          submodels over the rows and columns of their cells,
                          with (layer, row, column) cellids in the exchange.
+  - test_quadtree      : disv and disu with --quadtree-points and
+                         --quadtree-lines at levels split the cells there,
+                         write each cell's level to .cells and ghost nodes
+                         with -n, and take a top for each rectangle and
+                         features from shapefiles; dis with a quadtree exits
+                         2, and a shapefile with no lines for
+                         --quadtree-lines exits 1.
   - test_rectangle_errors : --delr without --delc, a malformed width,
                          --clip without --domain or out of range, or with -g,
                          -s, -L, or cells -m, dis with no grid, with --clip,
@@ -1271,6 +1278,78 @@ def test_dis(tmp_path):
     assert status == 0
     assert "rows.1.dis: 4 rows and 2 columns in 1 layer, 6 active cells" in out
     assert "rows.2.dis: 4 rows and 3 columns in 1 layer, 6 active cells" in out
+
+
+def test_quadtree(tmp_path):
+    output = str(tmp_path / "quad")
+    (tmp_path / "well.txt").write_text("0.3 1.7\n")
+    (tmp_path / "river.txt").write_text("2.5 0\n2.6 2\n")
+    options = ["--delr", "4x1", "--delc", "2x1", "--quadtree-level", "2"]
+    options += [
+        "--quadtree-points",
+        str(tmp_path / "well.txt"),
+        "--quadtree-level",
+        "1",
+    ]
+    options += ["--quadtree-lines", str(tmp_path / "river.txt")]
+    for command in ("disv", "disu"):
+        status, out, _ = run(command, *options, "-n", output)
+        assert status == 0, out
+    lines = Path(f"{output}.cells").read_text().splitlines()
+    assert lines[0] == "# cell, row, column, and level"
+    assert lines[2] == "1 1 1 2"
+    assert Path(f"{output}.gnc").exists()
+    status, _, errors = run("dis", *options, output)
+    assert status == 2
+    assert "a quadtree is for disv and disu" in errors
+    # a top for each rectangle, taken by the cells split from it
+    (tmp_path / "top.txt").write_text("1 2 3 4\n5 6 7 8\n")
+    status, out, _ = run("disv", *options, "-t", str(tmp_path / "top.txt"), output)
+    assert status == 0, out
+    words = Path(f"{output}.disv").read_text().split("TOP")[1].split("BOTM")[0].split()
+    rows = Path(f"{output}.cells").read_text().splitlines()[2:]
+    tops = [4 * (int(r) - 1) + int(c) for _, r, c, _ in map(str.split, rows)]
+    assert [float(v) for v in words[1:]] == tops
+
+    geopandas = pytest.importorskip("geopandas")
+    from shapely.geometry import LineString, Point, Polygon
+
+    for name, shape in (
+        ("wells.shp", Point(0.3, 1.7)),
+        ("rivers.shp", LineString([(2.5, 0), (2.6, 2)])),
+        ("ponds.shp", Polygon([(1.2, 0.2), (1.2, 0.8), (1.8, 0.8), (1.8, 0.2)])),
+    ):
+        geopandas.GeoDataFrame(geometry=[shape], crs="EPSG:26916").to_file(
+            tmp_path / name
+        )
+    shapes = ["--delr", "4x1", "--delc", "2x1", "--quadtree-level", "2"]
+    shapes += [
+        "--quadtree-points",
+        str(tmp_path / "wells.shp"),
+        "--quadtree-level",
+        "1",
+    ]
+    shapes += ["--quadtree-lines", str(tmp_path / "rivers.shp")]
+    shapes += ["--quadtree-polygons", str(tmp_path / "ponds.shp")]
+    status, out, _ = run("disv", *shapes, output)
+    assert status == 0, out
+    levels = [
+        int(row.split()[3])
+        for row in Path(f"{output}.cells").read_text().splitlines()[2:]
+    ]
+    assert max(levels) == 2 and levels.count(1) > 4
+    status, _, errors = run(
+        "disv",
+        "--delr",
+        "4x1",
+        "--delc",
+        "2x1",
+        "--quadtree-lines",
+        str(tmp_path / "wells.shp"),
+        output,
+    )
+    assert status == 1
+    assert "has no lines" in errors
 
 
 def test_rectangle_errors(tmp_path):

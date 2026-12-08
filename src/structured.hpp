@@ -45,6 +45,31 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
                  double x_origin, double y_origin, const std::vector<DomainPolygon> & rings,
                  bool clip, double minimum_fraction);
 
+// A feature a quadtree grid is refined at: a point, a line, or a polygon,
+// and the level its cells are split to.
+struct QuadtreeFeature
+{
+    enum Kind
+    {
+        POINT,
+        LINE,
+        POLYGON
+    } kind = POINT;
+    std::vector<Point> points;
+    int level = 1;
+};
+
+// The quadtree grid of the rectangles of DIS column and row widths: each
+// split into four, level by level, where a feature is, until its level,
+// cells sharing a face at most one level apart, in a domain as domain_grid()
+// keeps them (no domain if rings is empty). Cells are numbered by rectangle,
+// row by row, then NW, NE, SW, and SE within it; each cell's source is its
+// rectangle and its attribute its level. Throws Error as domain_grid() does,
+// or if a level is under 0 or over 20.
+Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> & delc,
+                   double x_origin, double y_origin, const std::vector<QuadtreeFeature> & features,
+                   const std::vector<DomainPolygon> & rings, bool clip, double minimum_fraction);
+
 // Widths of DIS columns or rows from start to end, the smallest width over
 // each feature, a point (low equal to high) on a cell's center or a line's
 // span covered, growing by at most growth away from them up to largest

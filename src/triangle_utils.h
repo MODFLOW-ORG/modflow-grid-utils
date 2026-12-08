@@ -604,11 +604,33 @@ int triangle_utils_grid_structured_domain(int column_count, const double * delr,
                                           const int * holes, int clip, double minimum_fraction,
                                           TriangleUtilsGrid ** grid);
 
+/* Feature kinds of triangle_utils_grid_quadtree() */
+#define TRIANGLE_UTILS_QUADTREE_POINT 0
+#define TRIANGLE_UTILS_QUADTREE_LINE 1
+#define TRIANGLE_UTILS_QUADTREE_POLYGON 2
+
+/* The quadtree grid of the rectangles of DIS column and row widths, each
+   split into four, level by level, where each of feature_count features is,
+   to its level (kinds[i], levels[i], and the points of feature i
+   feature_xy[2 * feature_offsets[i]] up to feature_xy[2 * feature_offsets[i
+   + 1]]), cells sharing a face at most one level apart, in a domain as
+   triangle_utils_grid_structured_domain() keeps them, or all if
+   polygon_count is 0. Each cell's source is its rectangle and its
+   attribute its level; see README.md. *grid is NULL after a failure. */
+int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_count,
+                                 const double * delc, double x_origin, double y_origin,
+                                 int feature_count, const int * kinds, const int * levels,
+                                 const int * feature_offsets, const double * feature_xy,
+                                 int polygon_count, const int * offsets, const double * xy,
+                                 const int * holes, int clip, double minimum_fraction,
+                                 TriangleUtilsGrid ** grid);
+
 /* Widths of DIS columns or rows from start to end, graded from the smallest
    width over each of feature_count features, from lows[i] to highs[i] (a
    point where they are equal), growing by at most growth (over 1) away from
-   them up to largest where the room between them allows; see README.md. *width_count is the number of widths, and
-   widths, if not NULL, gets them, given room for capacity. */
+   them up to largest where the room between them allows; see README.md.
+   *width_count is the number of widths, and widths, if not NULL, gets
+   them, given room for capacity. */
 int triangle_utils_graded_widths(double start, double end, int feature_count, const double * lows,
                                  const double * highs, double smallest, double growth,
                                  double largest, int capacity, double * widths, int * width_count);

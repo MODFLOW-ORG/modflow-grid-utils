@@ -360,3 +360,87 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
     }
     EXPECT_THROW(graded_widths(10.0, 0.0, {}, 1.0, 1.3, 30.0), Error);
 }
+
+TEST(Structured, QuadtreeSplitsAtItsFeatures)
+{
+    // a 4 by 2 grid of unit squares, a point split to level 2
+    const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
+    const Grid grid = quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0,
+                                    {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}}, {}, false, 0.0);
+    // the upper left square in 4 squares, its upper left in 4 more, and its
+    // neighbors split once to keep them a level apart
+    double total = 0.0;
+    int deepest = 0;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+    {
+        total += area(grid, cell);
+        deepest = std::max(deepest, static_cast<int>(grid.attributes[cell]));
+    }
+    EXPECT_NEAR(total, -8.0, TOLERANCE);
+    EXPECT_EQ(deepest, 2);
+    // numbered by rectangle, then NW, NE, SW, SE: the first is the deepest
+    // at the upper left corner
+    EXPECT_EQ(grid.sources[0], 0);
+    EXPECT_EQ(grid.attributes[0], 2.0);
+    EXPECT_NEAR(grid.centers[0].x, 0.125, TOLERANCE);
+    EXPECT_NEAR(grid.centers[0].y, 1.875, TOLERANCE);
+    const Connections connections = connect_cells(grid);
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        for (int i = connections.offsets[cell]; i < connections.offsets[cell + 1]; i++)
+            EXPECT_LE(std::abs(grid.attributes[cell] - grid.attributes[connections.cells[i]]), 1.0);
+    // a line along a cell's side splits neither cell beside it
+    const Grid along =
+        quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0,
+                      {{QuadtreeFeature::LINE, {{1.0, 0.0}, {1.0, 2.0}}, 1}}, {}, false, 0.0);
+    EXPECT_EQ(along.cells.size(), 8u);
+    // a polygon splits the cells it shares area with
+    const Grid pond = quadtree_grid(
+        widths, {1.0, 1.0}, 0.0, 0.0,
+        {{QuadtreeFeature::POLYGON, {{1.2, 0.2}, {1.2, 0.8}, {1.8, 0.8}, {1.8, 0.2}}, 1}}, {},
+        false, 0.0);
+    EXPECT_EQ(pond.cells.size(), 11u);
+    // a point on a rectangle's side, or the grid's east or south edge, splits
+    // the cells it touches
+    const Grid on_side =
+        quadtree_grid({1.0, 1.5, 2.0}, {1.5}, 0.0, 0.0,
+                      {{QuadtreeFeature::POINT, {{1.0, 0.68}}, 1}}, {}, false, 0.0);
+    EXPECT_EQ(on_side.cells.size(), 9u);
+    for (const Point & edge : {Point{0.5, 0.0}, Point{1.0, 0.5}})
+        EXPECT_EQ(quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {edge}, 1}}, {},
+                                false, 0.0)
+                      .cells.size(),
+                  4u);
+    // with clip as without, a feature outside the domain splits nothing
+    const std::vector<double> twos{2.0, 2.0, 2.0, 2.0};
+    for (const bool clip : {false, true})
+        EXPECT_EQ(
+            quadtree_grid(twos, {2.0, 2.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{5.5, 3.5}}, 3}},
+                          rings_of({{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}), clip, 0.0)
+                .cells.size(),
+            4u);
+    // a cell kept by its center keeps the parts the domain reaches when
+    // split, though their centers are outside it: the triangle is in the
+    // upper two
+    const Grid sliver =
+        quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.5, 0.5}}, 1}},
+                      rings_of({{0.1, 0.5}, {0.9, 0.5}, {0.5, 0.55}}), false, 0.0);
+    EXPECT_EQ(sliver.cells.size(), 2u);
+    // and split further, only the parts the domain reaches stay, not every
+    // part of the cell
+    const Grid small = quadtree_grid(
+        {1.0}, {1.0}, 0.0, 0.0,
+        {{QuadtreeFeature::POLYGON, {{-1.0, -1.0}, {2.0, -1.0}, {2.0, 2.0}, {-1.0, 2.0}}, 3}},
+        rings_of({{0.45, 0.45}, {0.55, 0.45}, {0.5, 0.55}}), false, 0.0);
+    EXPECT_LE(small.cells.size(), 16u);
+    // left out by the domain, and errors
+    const Grid half =
+        quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}},
+                      rings_of({{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 0.0}}), false, 0.0);
+    EXPECT_LT(half.cells.size(), grid.cells.size());
+    EXPECT_THROW(quadtree_grid(widths, {1.0}, 0.0, 0.0,
+                               {{QuadtreeFeature::POINT, {{0.5, 0.5}}, 21}}, {}, false, 0.0),
+                 Error);
+    EXPECT_THROW(quadtree_grid(widths, {1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {{0.5, 0.5}}, 1}},
+                               {}, false, 0.0),
+                 Error);
+}

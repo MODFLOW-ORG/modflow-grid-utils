@@ -77,6 +77,7 @@ __all__ = [
     "layer_grid",
     "merge_grids",
     "move_to_boundary",
+    "quadtree_grid",
     "read_features",
     "read_shapefile",
     "refine",
@@ -2816,6 +2817,88 @@ def structured_grid(
             float(x_origin),
             float(y_origin),
             _int(parts, "parts"),
+            ctypes.byref(handle),
+        )
+    )
+    try:
+        return _grid_from_handle(handle)
+    finally:
+        api.triangle_utils_grid_free(handle)
+
+
+def quadtree_grid(
+    delr,
+    delc,
+    x_origin=0.0,
+    y_origin=0.0,
+    features=(),
+    domain=None,
+    holes=(),
+    clip=None,
+):
+    """The quadtree grid of the rectangles of DIS column and row widths, as
+    structured_grid gives them, each split into four, level by level, where
+    each feature is, to its level, cells sharing a face at most one level
+    apart. Each feature is (kind, points, level), kind "point", "line", or
+    "polygon"; domain, holes, and clip are as for structured_grid. A cell's
+    source is its rectangle and its attribute its level."""
+    kinds_of = {"point": 0, "line": 1, "polygon": 2}
+    delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
+    delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))
+    kinds, levels, feature_arrays = [], [], []
+    for kind, points, level in features:
+        if kind not in kinds_of:
+            raise ValueError(
+                f"a feature's kind must be point, line, or polygon, not {kind}"
+            )
+        array = np.atleast_2d(np.asarray(points, dtype=np.float64))
+        if array.ndim != 2 or array.shape[1] != 2:
+            raise ValueError("a feature's points must be x and y of each")
+        kinds.append(kinds_of[kind])
+        levels.append(_int(level, "level"))
+        feature_arrays.append(array)
+    _kinds, kind_pointer = _ints(np.array(kinds))
+    _levels, level_pointer = _ints(np.array(levels))
+    _feature_offsets, feature_offset_pointer = _ints(
+        np.r_[0, np.cumsum([len(a) for a in feature_arrays])]
+    )
+    _feature_xy, feature_xy_pointer = _doubles(
+        np.concatenate(feature_arrays) if feature_arrays else np.zeros((0, 2))
+    )
+    holes = list(holes)
+    polygons = []
+    if domain is not None:
+        first = np.asarray(domain[0], dtype=np.float64)
+        polygons = [domain] if first.ndim == 1 else list(domain)
+    elif holes:
+        raise ValueError("holes are for a grid with a domain")
+    if clip is not None and domain is None:
+        raise ValueError("clip is for a grid with a domain")
+    arrays = [np.asarray(p, dtype=np.float64) for p in [*polygons, *holes]]
+    _offsets, offset_pointer = _ints(np.r_[0, np.cumsum([len(a) for a in arrays])])
+    _xy, xy_pointer = _doubles(np.concatenate(arrays) if arrays else np.zeros((0, 2)))
+    _is_hole, hole_pointer = _ints(np.r_[np.zeros(len(polygons)), np.ones(len(holes))])
+    api = _api()
+    handle = GRID_POINTER()
+    _check(
+        api.triangle_utils_grid_quadtree(
+            len(delr),
+            delr_pointer,
+            len(delc),
+            delc_pointer,
+            float(x_origin),
+            float(y_origin),
+            len(kinds),
+            kind_pointer,
+            level_pointer,
+            feature_offset_pointer,
+            feature_xy_pointer,
+            len(arrays),
+            offset_pointer,
+            xy_pointer,
+            hole_pointer,
+            0 if clip is None else 1,
+            0.0 if clip is None else float(clip),
             ctypes.byref(handle),
         )
     )
