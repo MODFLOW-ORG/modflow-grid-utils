@@ -1341,25 +1341,31 @@ def join_figure():
     }
 
 
-# the gallery's panels: the grid and its heading
-GALLERY_PANELS = {
-    "A": ("triangle_cells", "Grid of triangles"),
-    "B": ("voronoi_grid", "Voronoi grid"),
-    "C": ("smoothed_grid", "Smoothed Voronoi grid"),
-    "D": ("ring_grid", "Refined around the well"),
-    "E": ("hybrid", "Hybrid grid"),
-    "F": ("face_grid", "Fault and divides on faces"),
-    "G": ("joined_grid", "Basins joined"),
-    "H": ("face_joined_grid", "Basins joined, on faces"),
-    "I": ("split_cells", "Split around the well"),
-    "J": ("field_grid", "Refined by drawdown"),
-    "K": ("merged_grid", "Structured, merged"),
-    "L": ("boundary_grid", "Nodes moved to the boundary"),
-    "M": ("quadtree_grid", "Quadtree"),
-    "N": ("graded_grid", "Graded rows and columns"),
+# the gallery's figures, each a file of panels: the grid and its heading
+GALLERY_FIGURES = {
+    "gallery.pdf": {
+        "A": ("triangle_cells", "Grid of triangles"),
+        "B": ("voronoi_grid", "Voronoi grid"),
+        "C": ("smoothed_grid", "Smoothed Voronoi grid"),
+        "D": ("ring_grid", "Refined around the well"),
+        "E": ("hybrid", "Hybrid grid"),
+        "F": ("face_grid", "Fault and divides on faces"),
+    },
+    "gallery_more.pdf": {
+        "A": ("joined_grid", "Basins joined"),
+        "B": ("face_joined_grid", "Basins joined, on faces"),
+        "C": ("split_cells", "Split around the well"),
+        "D": ("field_grid", "Refined by drawdown"),
+        "E": ("merged_grid", "Structured, merged"),
+        "F": ("boundary_grid", "Nodes moved to the boundary"),
+    },
+    "gallery_rows.pdf": {
+        "A": ("quadtree_grid", "Quadtree"),
+        "B": ("graded_grid", "Graded rows and columns"),
+    },
 }
 # the panels whose fault is on cell faces
-GALLERY_FACES = ("F", "H")
+GALLERY_FACES = ("face_grid", "face_joined_grid")
 # the basins, shaded under the cells, and their colors
 GALLERY_BASINS = {
     "Northwest basin": [
@@ -1383,24 +1389,36 @@ GALLERY_BASIN_ALPHA = 0.15
 
 def gallery_figure():
     """One example's grid for each option, in square panels of the same
-    extent."""
+    extent, in several figures."""
+    for name, panels in GALLERY_FIGURES.items():
+        gallery_page(name, panels)
+    return {
+        "galleryside": f"{gallery.SIDE:,.0f}",
+        "galleryspacing": f"{gallery.SPACING:g}",
+        "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
+        "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
+        "splitinner": f"{gallery.SPLIT_INNER:g}",
+        "splitouter": f"{gallery.SPLIT_OUTER:g}",
+    }
+
+
+def gallery_page(name, panels):
+    """A figure of panels three across, with the explanation below."""
+    letters = list(panels)
+    rows = [
+        letters[k : k + 3] + ["."] * (3 - len(letters[k : k + 3]))
+        for k in range(0, len(letters), 3)
+    ]
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [
-                ["A", "B", "C"],
-                ["D", "E", "F"],
-                ["G", "H", "I"],
-                ["J", "K", "L"],
-                ["M", "N", "."],
-                ["key", "key", "key"],
-            ],
-            height_ratios=[1, 1, 1, 1, 1, 0.35],
-            figsize=(7.0, 12.2),
+            [*rows, ["key", "key", "key"]],
+            height_ratios=[1] * len(rows) + [0.35],
+            figsize=(6.7, 2.2 * len(rows) + 0.8),
             layout="constrained",
         )
-        for letter, (name, heading) in GALLERY_PANELS.items():
+        for letter, (grid_name, heading) in panels.items():
             ax = axd[letter]
-            grid = getattr(gallery, name)
+            grid = getattr(gallery, grid_name)
             ax.add_collection(
                 PolyCollection(
                     list(GALLERY_BASINS.values()),
@@ -1420,7 +1438,7 @@ def gallery_figure():
             for divide in gallery.DIVIDES:
                 ax.plot(*np.array(divide).T, color=SEAM_COLOR, lw=1.2, ls="--")
             fault = np.array(gallery.FAULT).T
-            if letter in GALLERY_FACES:
+            if grid_name in GALLERY_FACES:
                 ax.plot(*fault, color=FAULT_COLOR, lw=1.6, ls="--")
             else:
                 ax.plot(*fault, color=FAULT_COLOR, lw=1.2)
@@ -1431,12 +1449,14 @@ def gallery_figure():
             ax.set_ylim(0.0, gallery.SIDE)
             ax.set_xticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
             ax.set_yticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
-            # labels on the outer panels only
-            if letter in "ADGJM":
+            # labels on the outer panels only: the first column, and the
+            # lowest panel of each column
+            index = letters.index(letter)
+            if index % 3 == 0:
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "MNL":
+            if index + 3 >= len(letters):
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
@@ -1470,16 +1490,8 @@ def gallery_figure():
         )
         legend.get_title().set_fontweight("bold")
         plain_axes(fig)
-        save(fig, "gallery.pdf")
+        save(fig, name)
         plt.close(fig)
-    return {
-        "galleryside": f"{gallery.SIDE:,.0f}",
-        "galleryspacing": f"{gallery.SPACING:g}",
-        "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
-        "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
-        "splitinner": f"{gallery.SPLIT_INNER:g}",
-        "splitouter": f"{gallery.SPLIT_OUTER:g}",
-    }
 
 
 # the side of the close-ups of the split layers, centered on the well, in
