@@ -309,6 +309,13 @@ each cell, numbered from 1, and write each submodel's DISV or DISU file and
 the GWF-GWF exchange files, with `-n` each submodel's GNC file and each
 exchange's, EXPLICIT and named in the exchange file; `disu -P` is an error
 with `-f usg`, `-s`, or `-L`.
+`triangle_utils_grid_cell_polygons()`, `cell_polygons()` in Python, gives
+the polygon that holds the centroid of each cell's area, so the basins of
+joined meshes, whose cells do not cross a divide, give each cell's
+submodel. A cell goes to the first polygon that holds its centroid, and a
+cell in none is an error. `-P` takes a shapefile of polygons the same way,
+each record a submodel; a record with a hole, or one that holds no cell, is
+an error.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them

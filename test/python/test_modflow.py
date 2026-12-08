@@ -47,6 +47,9 @@ Cases:
                          flat layers with the inactive cells, with
                          anisotropic conductivity at an angle by XT3D in the
                          models and the exchanges.
+  - test_basin_submodels_run : the box meshed as three basins, joined, and
+                         split by cell_polygons into a submodel for each
+                         basin gives the whole model's heads.
   - test_submodel_ghost_nodes_run : triangles on their centroids in two
                          layers, split into three submodels with ghost nodes
                          in each and, explicit, on each exchange, give the
@@ -913,6 +916,35 @@ def split_models(grid):
     north of y = 2."""
     x, y = grid.centers.T
     return np.where(x < 5.0, 0, np.where(y > 2.0, 2, 1))
+
+
+def test_basin_submodels_run(tmp_path):
+    # the box meshed as three basins and joined, each basin a submodel
+    spacing = 0.4
+    basins = [
+        [(0, 0), (5, 0), (5, 2), (5, 4), (0, 4)],
+        [(5, 0), (10, 0), (10, 2), (5, 2)],
+        [(5, 2), (10, 2), (10, 4), (5, 4)],
+    ]
+    meshes = [
+        tu.generate(
+            geometry,
+            maximum_area=0.64 * spacing**2,
+            minimum_angle=28.0,
+            conforming_delaunay=True,
+            boundary_points=False,
+        )
+        for geometry in tu.basin_geometries(basins, None, spacing)
+    ]
+    grid = tu.voronoi(tu.join(meshes))
+    layers = tu.layer_grid(grid, 10.0, [5.0, 0.0])
+    models = tu.cell_polygons(grid, basins)
+    submodels = layers.split(models)
+    assert len(submodels.exchanges) == 3
+    expected = run_layers(tmp_path / "whole", layers, False)
+    parts = run_submodels(tmp_path / "parts", submodels, False)
+    for part, cells in zip(parts, submodels.cells, strict=True):
+        np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
 
 
 def test_submodel_ghost_nodes_run(tmp_path):

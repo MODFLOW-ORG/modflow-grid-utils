@@ -228,8 +228,11 @@ interpolated from its cell's and two cells sharing a corner with it. The
 GNC package is implicit, which needs BICGSTAB in MODFLOW 6's IMS.
 
 With -P, the layers are split into the submodels of a MODFLOW 6
-simulation: a file gives the submodel of each cell, numbered from 1, and a
-cell is in its submodel in every layer. Each submodel's grid and layers go
+simulation: a file gives the submodel of each cell, numbered from 1, or a
+shapefile of polygons, such as the basins of joined meshes, puts each cell
+in the submodel of the record, numbered from 1 among those with polygons,
+whose polygon holds the centroid of its area. A cell is in its submodel in
+every layer. Each submodel's grid and layers go
 to <output>.<m>.disv, with its cells numbered from 1 within it, and each
 cell's cell in the whole grid to <output>.<m>.cells. The GWF-GWF exchange
 between submodels m and n, m < n, whose active cells share a face in a
@@ -259,7 +262,7 @@ Options:
   -K, --vtk               write the active cells as prisms, with their layer
                           and cell, to <output>.vtu, for viewing in 3D
   -P, --partition <file>  split the layers into submodels, given the
-                          submodel of each cell
+                          submodel of each cell or a shapefile of polygons
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -1563,14 +1566,22 @@ std::vector<int> cellids_of(const std::vector<int> & cells, int cell_count,
     return cellids;
 }
 
+bool is_shapefile(const std::string & name);
+std::vector<int> shapefile_cell_polygons(const std::string & name, const TriangleUtilsGrid * grid,
+                                         int cell_count);
+
 // Split the layers into submodels, given a file of the submodel of each
-// cell, from 1, and write each one's files, <output>.<m>.disv or .disu
-// (format disv, mf6, or usg), .cells, and with ghost nodes .gnc, and each
-// exchange's to <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
-void write_submodels(const std::string & output_base, const BuiltLayers & built, int cell_count,
-                     const std::string & partition, const std::string & format, bool ghost_nodes)
+// cell, from 1, or a shapefile of polygons, each record a submodel, and
+// write each one's files, <output>.<m>.disv or .disu (format disv, mf6, or
+// usg), .cells, and with ghost nodes .gnc, and each exchange's to
+// <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
+void write_submodels(const std::string & output_base, const TriangleUtilsGrid * grid,
+                     const BuiltLayers & built, int cell_count, const std::string & partition,
+                     const std::string & format, bool ghost_nodes)
 {
-    std::vector<int> models = cell_idomain(partition, cell_count, "submodel");
+    std::vector<int> models = is_shapefile(partition)
+                                  ? shapefile_cell_polygons(partition, grid, cell_count)
+                                  : cell_idomain(partition, cell_count, "submodel");
     for (int & model : models)
     {
         if (model < 1)
@@ -1816,7 +1827,7 @@ int disv_command(const std::vector<std::string> & arguments)
     BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
     if (!partition.empty())
     {
-        write_submodels(output_base, built, cell_count, partition, "disv", ghost_nodes);
+        write_submodels(output_base, grid.get(), built, cell_count, partition, "disv", ghost_nodes);
         write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
                                grid.get(), built, geojson, vtk);
         return EXIT_OK;
@@ -2244,7 +2255,7 @@ int disu_command(const std::vector<std::string> & arguments)
     const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
     if (!partition.empty())
     {
-        write_submodels(output_base, built, cell_count, partition, format, ghost_nodes);
+        write_submodels(output_base, grid.get(), built, cell_count, partition, format, ghost_nodes);
         write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
                                grid.get(), built, geojson, vtk);
         return EXIT_OK;
@@ -2396,6 +2407,54 @@ FeatureData feature_data(const TriangleUtilsFeatures * features)
                                          data.xy.data(), data.markers.data(), data.spacings.data(),
                                          data.attributes.data(), data.area_limits.data()));
     return data;
+}
+
+// The submodel of each cell, from 1: the record, in order among those with
+// polygons, of the shapefile polygon that holds the centroid of its area.
+std::vector<int> shapefile_cell_polygons(const std::string & name, const TriangleUtilsGrid * grid,
+                                         int cell_count)
+{
+    const FeaturesHandle features = read_shapefile(name, {});
+    const FeatureData data = feature_data(features.get());
+    std::vector<int> offsets{0}, rows;
+    std::vector<double> xy;
+    for (std::size_t i = 0; i < data.kinds.size(); i++)
+    {
+        if (data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON)
+            throw triangle_utils::Error(triangle_utils::message(
+                "record ", data.rows[i] + 1, " of ", name,
+                " has a hole, or an outer ring wound counterclockwise; give the area "
+                "inside a hole its own record"));
+        if (data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
+        xy.insert(xy.end(), data.xy.begin() + 2 * data.offsets[i],
+                  data.xy.begin() + 2 * data.offsets[i + 1]);
+        offsets.push_back(static_cast<int>(xy.size() / 2));
+        rows.push_back(data.rows[i]);
+    }
+    if (rows.empty())
+        throw triangle_utils::Error(triangle_utils::message(name, " has no polygons"));
+    std::vector<int> polygons(static_cast<std::size_t>(cell_count));
+    check_status(triangle_utils_grid_cell_polygons(grid, static_cast<int>(rows.size()),
+                                                   offsets.data(), xy.data(), cell_count,
+                                                   polygons.data()));
+    std::vector<int> ranked = rows;
+    std::sort(ranked.begin(), ranked.end());
+    ranked.erase(std::unique(ranked.begin(), ranked.end()), ranked.end());
+    std::vector<int> models;
+    std::vector<bool> used(ranked.size());
+    for (const int polygon : polygons)
+    {
+        const auto rank =
+            std::lower_bound(ranked.begin(), ranked.end(), rows[polygon]) - ranked.begin();
+        used[rank] = true;
+        models.push_back(static_cast<int>(rank) + 1);
+    }
+    for (std::size_t rank = 0; rank < ranked.size(); rank++)
+        if (!used[rank])
+            throw triangle_utils::Error(triangle_utils::message(
+                "record ", ranked[rank] + 1, " of ", name,
+                " holds the centroid of no cell, so its submodel would have none"));
+    return models;
 }
 
 // The points of a file: x and y, or x, y, and z if with_z, on each line,

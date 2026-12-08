@@ -87,6 +87,7 @@
     triangle_utils_grid_vertex_values;
     triangle_utils_grid_layers;
     triangle_utils_layers_free;
+    triangle_utils_grid_cell_polygons;
     triangle_utils_layers_split;
     triangle_utils_submodels_free;
     triangle_utils_submodels_count;

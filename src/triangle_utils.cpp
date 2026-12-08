@@ -2345,6 +2345,22 @@ int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_cou
         });
 }
 
+int triangle_utils_grid_cell_polygons(const TriangleUtilsGrid * grid, int polygon_count,
+                                      const int * polygon_offsets, const double * polygon_xy,
+                                      int cell_count, int * polygons)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
+            if (cell_count > 0) check_pointer(polygons, "polygons");
+            const auto chains = copy_chains(polygon_count, polygon_offsets, polygon_xy, "polygon");
+            const auto found = triangle_utils::cell_polygons(grid->grid, chains);
+            std::copy(found.begin(), found.end(), polygons);
+        });
+}
+
 void triangle_utils_submodels_free(TriangleUtilsSubmodels * submodels)
 {
     delete submodels;

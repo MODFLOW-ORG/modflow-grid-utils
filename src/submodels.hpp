@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "connections.hpp"
+#include "geometry.hpp"
 #include "grid.hpp"
 #include "layers.hpp"
 
@@ -64,6 +65,12 @@ struct Submodels
     // that share a face, in order of the pair
     std::vector<Exchange> exchanges;
 };
+
+// The polygon, numbered from 0, that holds the centroid of each cell's
+// area, such as the basin of each cell of joined basins' grid; the first
+// that holds it. Throws Error if a polygon has under 3 points or a centroid
+// is in none.
+std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & polygons);
 
 // Split layers of a grid into submodels, given the submodel of each cell,
 // numbered from 0; a cell is in its submodel in every layer. Throws Error
