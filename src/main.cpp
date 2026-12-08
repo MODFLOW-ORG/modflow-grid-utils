@@ -422,7 +422,14 @@ the DISU file.
 With -P or -M, the layers are split into submodels as disv splits them, each
 written to <output>.<m>.disu, with its nodes in <output>.<m>.nodes, and
 the exchanges' cellids are nodes. -P and -M are for MODFLOW 6, not -f usg,
-and not with -s or -L.
+and not with -s, -L, or --quadtree-layers.
+
+With --quadtree-layers before quadtree files, as for disv, each layer is
+its own quadtree, refined near the features of its layers only, its cells
+a level from those above and below as well as beside them, and connected to
+the cells above and below that share area with them, through that area, as
+with -s; each layer's cells, rows, columns, and levels go to
+<output>.<layer>.cells.
 
 Options:
   -h, --help              show this help
@@ -2554,17 +2561,25 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     std::vector<double> bottoms;
     std::vector<int> idomain;
     for (int layer = 0; layer < layer_count; layer++)
-    {
-        const auto values = cell_values(options.bottoms[layer], grids[layer].get(), meshes[layer],
-                                        counts[layer], rectangles_of(layer));
-        bottoms.insert(bottoms.end(), values.begin(), values.end());
-        if (!options.idomain.empty())
+        try
         {
-            const auto domain = cell_idomain(options.idomain[layer], counts[layer], "idomain",
-                                             rectangles_of(layer));
-            idomain.insert(idomain.end(), domain.begin(), domain.end());
+            const auto values =
+                cell_values(options.bottoms[layer], grids[layer].get(), meshes[layer],
+                            counts[layer], rectangles_of(layer));
+            bottoms.insert(bottoms.end(), values.begin(), values.end());
+            if (!options.idomain.empty())
+            {
+                const auto domain = cell_idomain(options.idomain[layer], counts[layer], "idomain",
+                                                 rectangles_of(layer));
+                idomain.insert(idomain.end(), domain.begin(), domain.end());
+            }
         }
-    }
+        catch (const triangle_utils::Error & error)
+        {
+            // each layer has its own cells, so say whose
+            throw triangle_utils::Error(
+                triangle_utils::message("layer ", layer + 1, ": ", error.what()));
+        }
     TriangleUtilsLayerGrids * built = nullptr;
     if (voronoi)
     {

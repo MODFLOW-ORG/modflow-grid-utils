@@ -233,8 +233,8 @@ vertices, such as elevations, to the cell centers. In Python,
 `layer_grid()` returns them with the arguments of FloPy's DISV and DISU
 packages, and the layers' `with_elevations()` gives them with new
 elevations.
-Each layer can have its own grid, triangles over triangles or Voronoi over
-Voronoi: `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
+Each layer can have its own grid, triangles over triangles, Voronoi over
+Voronoi, or quadtrees over quadtrees (`disu --quadtree-layers`, below): `triangle_utils_grid_split_layers()`, `split_layers()` in Python,
 and `disu -s` split the grid's triangles into four at their edges' midpoints
 a number of times for each cell, so smaller cells nest inside larger ones,
 and `triangle_utils_voronoi_layers()`, `voronoi_layers()`, and `disu -L`

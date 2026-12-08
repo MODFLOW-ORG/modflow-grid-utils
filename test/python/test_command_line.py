@@ -119,7 +119,9 @@ Cases:
                          --quadtree-layers gives each layer its own grid, a
                          level apart vertically, with ghost nodes and each
                          layer's .cells, and with a domain cut alike in every
-                         layer; disv with it, a reversed or malformed range,
+                         layer, an idomain for each rectangle, MODFLOW-USG,
+                         and a hole; a bottom file that fits another layer
+                         exits 1 naming the layer; disv with it, a reversed or malformed range,
                          or no file after it exits 2, and a range past the
                          layers exits 1; dis with a quadtree exits 2, and
                          a shapefile with no lines for --quadtree-lines exits
@@ -1331,6 +1333,45 @@ def test_quadtree(tmp_path):
     assert Path(f"{output}.gnc").exists()
     lines = Path(f"{output}.2.cells").read_text().splitlines()
     assert lines[0] == "# cell, row, column, and level" and lines[1] == "14"
+    # an idomain for each rectangle, MODFLOW-USG, a hole, and a bottom file
+    # that fits another layer, named in the error
+    (tmp_path / "domain1.txt").write_text("1 1 1 1 1 1 1 0\n")
+    (tmp_path / "hole.txt").write_text("3.2 0.2\n3.8 0.2\n3.8 0.8\n3.2 0.8\n")
+    (tmp_path / "square.txt").write_text("0 0\n4 0\n4 2\n0 2\n")
+    status, out, _ = run(
+        "disu",
+        *by_layer,
+        *layers,
+        "-i",
+        str(tmp_path / "domain1.txt"),
+        "-i",
+        "1",
+        "-i",
+        "1",
+        "-f",
+        "usg",
+        "--domain",
+        str(tmp_path / "square.txt"),
+        "--hole",
+        str(tmp_path / "hole.txt"),
+        "-n",
+        output,
+    )
+    assert status == 0, out
+    (tmp_path / "fourteen.txt").write_text("-2\n" * 14)
+    status, _, errors = run(
+        "disu",
+        *by_layer,
+        "-b",
+        "-1",
+        "-b",
+        "-2",
+        "-b",
+        str(tmp_path / "fourteen.txt"),
+        output,
+    )
+    assert status == 1
+    assert "layer 3: " in errors and "has 14 values" in errors
     # a domain the layers are cut to alike, and a range reset to all layers
     (tmp_path / "domain.txt").write_text("0.2 0.1\n3.8 0.3\n3.6 1.9\n0.3 1.8\n")
     status, out, _ = run(

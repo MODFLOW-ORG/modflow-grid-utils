@@ -2882,14 +2882,21 @@ def quadtree_layer_grids(
     clip=None,
 ):
     """The quadtree grids of layers of the same rectangles, each split where
-    its layer's features are (layer_features[layer], as quadtree_grid takes
-    features), cells sharing a face in a layer or with the layers above and
+    its layer's features are (layer_features[layer], a list of features as
+    quadtree_grid takes them), cells sharing a face in a layer or with the layers above and
     below at most one level apart; a grid for each layer, for
     stacked_layers."""
     kinds_of = {"point": 0, "line": 1, "polygon": 2}
     delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
     delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))
     layer_features = [list(features) for features in layer_features]
+    if any(
+        isinstance(features, (list, tuple))
+        and len(features) == 3
+        and isinstance(features[0], str)
+        for features in layer_features
+    ):
+        raise ValueError("layer_features must be a list of each layer's features")
     layers, kinds, levels, feature_arrays = [], [], [], []
     for layer, features in enumerate(layer_features):
         for kind, points, level in features:

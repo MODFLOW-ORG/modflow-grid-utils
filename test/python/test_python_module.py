@@ -125,7 +125,8 @@ Cases:
                          cut to a domain keeps its area, cut out of a hole
                          loses it, and two polygons across a cell raise
                          Error; quadtrees by layer stay a level apart
-                         vertically and stack for DISU; graded widths
+                         vertically and stack for DISU, and a flat list of
+                         features for them raises ValueError; graded widths
                          fill the extent from the
                          smallest, grow by at most the growth, and warn above
                          1.5; a hole selected
@@ -913,6 +914,10 @@ def test_structured_and_merged():
         [np.full(len(g.cells), b) for g, b in zip(layer_grids, (0.5, 0.0))],
     )
     assert stacked.ghost_nodes().left_out == 0
+    with pytest.raises(ValueError, match="a list of each layer's features"):
+        tu.quadtree_layer_grids(
+            [1.0] * 4, [1.0] * 4, layer_features=[("point", [(1.3, 2.7)], 2)]
+        )
     with pytest.raises(ValueError, match="kind must be point, line, or polygon"):
         tu.quadtree_grid([1.0], [1.0], features=[("area", [(0, 0)], 1)])
     # widths graded from a point and a line's extent
