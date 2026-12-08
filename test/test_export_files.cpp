@@ -2,7 +2,7 @@
 // closed and counterclockwise with its cell's properties and values, a VTK
 // polyhedron has its two caps and a side for each edge, and values of the
 // wrong size, and values or vertices that are not finite in VTK, DISV, or
-// DISU files, are errors.
+// DISU files, are errors; an exchange file has a row for each connection.
 
 #include <cmath>
 #include <sstream>
@@ -124,4 +124,52 @@ TEST(ExportFiles, ModflowFilesHoldOnlyFiniteValues)
     EXPECT_THROW(write_disu(output, disu), Error);
     disu.area = {1.0};
     EXPECT_NO_THROW(write_disu(output, disu));
+}
+
+TEST(ExportFiles, ExchangeFilesHoldEachConnection)
+{
+    ExchangeFile exchange;
+    exchange.cellids1 = {0, 2};
+    exchange.cellids2 = {0, 5};
+    exchange.distances1 = {0.5};
+    exchange.distances2 = {0.25};
+    exchange.widths = {1.0};
+    exchange.angles = {90.0};
+    exchange.gnc_file = "a.gnc";
+    std::ostringstream output;
+    write_exchange(output, exchange);
+    const std::string text = output.str();
+    EXPECT_NE(text.find("  GNC6 FILEIN a.gnc\n"), std::string::npos);
+    EXPECT_NE(text.find("  NEXG 1\n"), std::string::npos);
+    EXPECT_NE(text.find("  1 3 1 6 1 0.5 0.25 1 90\n"), std::string::npos);
+    exchange.angles = {std::nan("")};
+    EXPECT_THROW(write_exchange(output, exchange), Error);
+    exchange.angles = {};
+    EXPECT_THROW(write_exchange(output, exchange), Error);
+    // DISU nodes, and no GNC file
+    exchange.cellid_size = 1;
+    exchange.cellids1 = {3};
+    exchange.cellids2 = {7};
+    exchange.angles = {0.0};
+    exchange.gnc_file.clear();
+    std::ostringstream nodes;
+    write_exchange(nodes, exchange);
+    EXPECT_EQ(nodes.str().find("GNC6"), std::string::npos);
+    EXPECT_NE(nodes.str().find("  4 8 1 0.5 0.25 1 0\n"), std::string::npos);
+    exchange.cellids2.clear();
+    EXPECT_THROW(write_exchange(output, exchange), Error);
+}
+
+TEST(ExportFiles, ExplicitGhostNodesSaySo)
+{
+    GncFile gnc;
+    gnc.cellids = {0, 0, 0, 1, 0, 2, 0, 3};
+    gnc.weights = {0.25, 0.25};
+    std::ostringstream implicit, explicit_output;
+    write_gnc(implicit, gnc);
+    EXPECT_EQ(implicit.str().find("EXPLICIT"), std::string::npos);
+    gnc.explicit_correction = true;
+    write_gnc(explicit_output, gnc);
+    EXPECT_NE(explicit_output.str().find("BEGIN OPTIONS\n  EXPLICIT\nEND OPTIONS"),
+              std::string::npos);
 }

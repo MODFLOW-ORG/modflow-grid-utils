@@ -227,6 +227,18 @@ Voronoi grid needs none, and no file is written. Each ghost node's head is
 interpolated from its cell's and two cells sharing a corner with it. The
 GNC package is implicit, which needs BICGSTAB in MODFLOW 6's IMS.
 
+With -P, the layers are split into the submodels of a MODFLOW 6
+simulation: a file gives the submodel of each cell, numbered from 1, and a
+cell is in its submodel in every layer. Each submodel's grid and layers go
+to <output>.<m>.disv, with its cells numbered from 1 within it, and each
+cell's cell in the whole grid to <output>.<m>.cells. The GWF-GWF exchange
+between submodels m and n, m < n, whose active cells share a face in a
+layer goes to <output>.<m>-<n>.gwfgwf, with ANGLDEGX. With -n, each
+submodel's ghost nodes go to <output>.<m>.gnc, and an exchange's, a row for
+each connection, applied explicitly, to <output>.<m>-<n>.gnc, named in the
+exchange file. MODFLOW 6 takes ghost nodes on an exchange only without XT3D
+and in a serial run. <output>.cells, -J, and -K are of the whole grid.
+
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
@@ -246,6 +258,8 @@ Options:
                           GIS
   -K, --vtk               write the active cells as prisms, with their layer
                           and cell, to <output>.vtu, for viewing in 3D
+  -P, --partition <file>  split the layers into submodels, given the
+                          submodel of each cell
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -295,6 +309,11 @@ gives them in degrees. With -n, the ghost nodes are written to
 <output>.gnc, as disv writes them, with nodes for cellids, in the format of
 the DISU file.
 
+With -P, the layers are split into submodels as disv splits them, each
+written to <output>.<m>.disu, with its nodes in <output>.<m>.nodes, and
+the exchanges' cellids are nodes. -P is for MODFLOW 6, not -f usg, and not
+with -s or -L.
+
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
@@ -314,6 +333,8 @@ Options:
   -L, --layer-mesh <base> the mesh in <base>.node and .ele whose Voronoi grid
                           is a layer's grid (with -g voronoi; give it for
                           every layer or none)
+  -P, --partition <file>  split the layers into submodels, given the
+                          submodel of each cell, as for disv
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -1512,6 +1533,233 @@ void write_layers_vtk_file(const std::string & name, const triangle_utils::GridC
     write_vtk_file(name, cells, polygon_of, top, bottom, layers, layer_cells);
 }
 
+struct SubmodelsFree
+{
+    void operator()(TriangleUtilsSubmodels * submodels) const
+    {
+        triangle_utils_submodels_free(submodels);
+    }
+};
+
+using SubmodelsHandle = std::unique_ptr<TriangleUtilsSubmodels, SubmodelsFree>;
+
+// The cellids of cells in layers of cell_count cells (layer * cell_count +
+// cell): a layer and a cell for DISV, or the node of each for DISU; -1 stays
+// -1, MODFLOW's 0.
+std::vector<int> cellids_of(const std::vector<int> & cells, int cell_count,
+                            const std::vector<int> & nodes, bool disv)
+{
+    std::vector<int> cellids;
+    for (const int cell : cells)
+    {
+        if (disv)
+        {
+            cellids.push_back(cell < 0 ? -1 : cell / cell_count);
+            cellids.push_back(cell < 0 ? -1 : cell % cell_count);
+        }
+        else
+            cellids.push_back(cell < 0 ? -1 : nodes[cell]);
+    }
+    return cellids;
+}
+
+// Split the layers into submodels, given a file of the submodel of each
+// cell, from 1, and write each one's files, <output>.<m>.disv or .disu
+// (format disv, mf6, or usg), .cells, and with ghost nodes .gnc, and each
+// exchange's to <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
+void write_submodels(const std::string & output_base, const BuiltLayers & built, int cell_count,
+                     const std::string & partition, const std::string & format, bool ghost_nodes)
+{
+    std::vector<int> models = cell_idomain(partition, cell_count, "submodel");
+    for (int & model : models)
+    {
+        if (model < 1)
+            throw triangle_utils::Error(triangle_utils::message(
+                "the submodel ", model, " in ", partition, " is not numbered from 1"));
+        model--;
+    }
+    const int largest = *std::max_element(models.begin(), models.end());
+    if (largest >= cell_count)
+        throw triangle_utils::Error(triangle_utils::message("the submodel ", largest + 1, " in ",
+                                                            partition, " is more than the ",
+                                                            cell_count, " cells"));
+    std::vector<bool> used(static_cast<std::size_t>(largest) + 1);
+    for (const int model : models) used[model] = true;
+    for (std::size_t model = 0; model < used.size(); model++)
+        if (!used[model])
+            throw triangle_utils::Error(
+                triangle_utils::message("submodel ", model + 1, " has no cells in ", partition));
+    TriangleUtilsSubmodels * split = nullptr;
+    check_status(
+        triangle_utils_layers_split(built.layers.get(), cell_count, models.data(), &split));
+    const SubmodelsHandle submodels(split);
+    int model_count = 0, exchange_count = 0;
+    check_status(triangle_utils_submodels_count(submodels.get(), &model_count, &exchange_count));
+    const bool disv = format == "disv";
+    std::vector<LayersHandle> model_layers;
+    std::vector<int> model_cell_counts;
+    // each submodel's DISU node of each cell in its layers
+    std::vector<std::vector<int>> model_nodes;
+    for (int model = 0; model < model_count; model++)
+    {
+        const std::string name = triangle_utils::message(output_base, ".", model + 1);
+        int count = 0;
+        check_status(triangle_utils_submodels_cells(submodels.get(), model, &count, nullptr));
+        std::vector<int> cells(static_cast<std::size_t>(count));
+        check_status(triangle_utils_submodels_cells(submodels.get(), model, &count, cells.data()));
+        TriangleUtilsLayers * layers = nullptr;
+        check_status(triangle_utils_submodels_layers(submodels.get(), model, &layers));
+        model_layers.emplace_back(layers);
+        model_cell_counts.push_back(count);
+        TriangleUtilsGrid * grid = nullptr;
+        check_status(triangle_utils_submodels_grid(submodels.get(), model, &grid));
+        const GridHandle grid_handle(grid);
+        GridData data = grid_data(grid);
+        const std::size_t values = static_cast<std::size_t>(built.layer_count) * count;
+        std::vector<int> idomain(values);
+        check_status(
+            triangle_utils_layers_idomain(layers, static_cast<int>(values), idomain.data()));
+        std::vector<int> nodes(values);
+        check_status(
+            triangle_utils_layers_cell_nodes(layers, static_cast<int>(values), nodes.data()));
+        model_nodes.push_back(nodes);
+        if (disv)
+        {
+            triangle_utils::DisvFile file;
+            file.grid = std::move(data.cells);
+            file.layer_count = built.layer_count;
+            for (const int cell : cells) file.top.push_back(built.top[cell]);
+            file.bottoms.resize(values);
+            check_status(triangle_utils_layers_bottoms(layers, static_cast<int>(values),
+                                                       file.bottoms.data()));
+            file.idomain = idomain;
+            std::ostringstream text;
+            triangle_utils::write_disv(text, file);
+            write_text_file(name + ".disv", text.str(), "the DISV file");
+            std::cout << name << ".disv: " << count << " cells and " << file.grid.vertices.size()
+                      << " vertices in " << built.layer_count
+                      << (built.layer_count == 1 ? " layer" : " layers") << ", "
+                      << pass_through_count(idomain) << " pass-through\n";
+        }
+        else
+        {
+            triangle_utils::DisuFile file;
+            file.layer_count = built.layer_count;
+            const int connection_count = get_disu_nodes(
+                file, layers, triangle_utils_layers_disu_count, triangle_utils_layers_disu_nodes);
+            get_disu_connections(file, layers, connection_count,
+                                 triangle_utils_layers_disu_connections);
+            file.grid = std::move(data.cells);
+            write_disu_file(name + ".disu", file, format);
+            std::ofstream nodes_file = open_output(name + ".nodes");
+            nodes_file << "# node, layer, and cell\n" << file.node_cells.size() << "\n";
+            for (std::size_t node = 0; node < file.node_cells.size(); node++)
+                nodes_file << node + 1 << " " << file.node_cells[node] / count + 1 << " "
+                           << file.node_cells[node] % count + 1 << "\n";
+            close_output(nodes_file, "the nodes file");
+            std::cout << name << ".disu: " << file.node_cells.size() << " nodes and "
+                      << connection_count << " connections in " << built.layer_count
+                      << (built.layer_count == 1 ? " layer" : " layers") << " of " << count
+                      << " cells, " << pass_through_count(idomain) << " pass-through\n";
+        }
+        // each cell and its cell in the whole grid, numbered from 1
+        std::ofstream cells_file = open_output(name + ".cells");
+        cells_file << "# cell and its cell in the whole grid\n" << count << "\n";
+        for (std::size_t cell = 0; cell < cells.size(); cell++)
+            cells_file << cell + 1 << " " << cells[cell] + 1 << "\n";
+        close_output(cells_file, "the cells file");
+        if (ghost_nodes) write_ghost_nodes(name, layers, built.layer_count, count, format);
+    }
+    for (int exchange = 0; exchange < exchange_count; exchange++)
+    {
+        int first = 0, second = 0, count = 0;
+        check_status(triangle_utils_submodels_exchange_count(submodels.get(), exchange, &first,
+                                                             &second, &count));
+        const std::size_t size = static_cast<std::size_t>(count);
+        std::vector<int> cells1(size), cells2(size), nodes1(size), nodes2(size);
+        triangle_utils::ExchangeFile file;
+        file.cellid_size = disv ? 2 : 1;
+        file.distances1.resize(size);
+        file.distances2.resize(size);
+        file.widths.resize(size);
+        file.angles.resize(size);
+        check_status(triangle_utils_submodels_exchange(
+            submodels.get(), exchange, count, cells1.data(), cells2.data(), nodes1.data(),
+            nodes2.data(), file.distances1.data(), file.distances2.data(), file.widths.data(),
+            file.angles.data()));
+        const int n1 = model_cell_counts[first], n2 = model_cell_counts[second];
+        file.cellids1 = cellids_of(cells1, n1, model_nodes[first], disv);
+        file.cellids2 = cellids_of(cells2, n2, model_nodes[second], disv);
+        const std::string name =
+            triangle_utils::message(output_base, ".", first + 1, "-", second + 1);
+        if (ghost_nodes)
+        {
+            std::vector<int> ghost_cells(2 * size);
+            triangle_utils::GncFile gnc;
+            gnc.weights.resize(2 * size);
+            int left_out = 0;
+            check_status(triangle_utils_submodels_exchange_ghost_nodes(
+                submodels.get(), exchange, count, ghost_cells.data(), gnc.weights.data(),
+                &left_out));
+            int ghost_count = 0;
+            for (std::size_t i = 0; i < size; i++)
+                if (ghost_cells[2 * i] >= 0) ghost_count++;
+            if (ghost_count == 0)
+                std::cout << name << ".gnc: not written, no ghost nodes, " << left_out
+                          << " left out\n";
+            else
+            {
+                // a row for each connection, in the order of EXCHANGEDATA, as
+                // MODFLOW 6 needs; explicit, which gives the exact heads
+                const std::size_t id = static_cast<std::size_t>(file.cellid_size);
+                const std::vector<int> contributors =
+                    cellids_of(ghost_cells, n1, model_nodes[first], disv);
+                gnc.cellid_size = file.cellid_size;
+                gnc.explicit_correction = true;
+                for (std::size_t i = 0; i < size; i++)
+                {
+                    gnc.cellids.insert(gnc.cellids.end(), file.cellids1.begin() + id * i,
+                                       file.cellids1.begin() + id * (i + 1));
+                    gnc.cellids.insert(gnc.cellids.end(), file.cellids2.begin() + id * i,
+                                       file.cellids2.begin() + id * (i + 1));
+                    gnc.cellids.insert(gnc.cellids.end(), contributors.begin() + 2 * id * i,
+                                       contributors.begin() + 2 * id * (i + 1));
+                }
+                std::ostringstream text;
+                triangle_utils::write_gnc(text, gnc);
+                write_text_file(name + ".gnc", text.str(), "the GNC file");
+                std::cout << name << ".gnc: " << ghost_count << " ghost nodes, " << left_out
+                          << " left out\n";
+                file.gnc_file = std::filesystem::path(name + ".gnc").filename().string();
+            }
+        }
+        std::ostringstream text;
+        triangle_utils::write_exchange(text, file);
+        write_text_file(name + ".gwfgwf", text.str(), "the exchange file");
+        std::cout << name << ".gwfgwf: " << count << " connections between submodels " << first + 1
+                  << " and " << second + 1 << "\n";
+    }
+}
+
+// Write the files of the whole grid that a split leaves as they are: its
+// cells, and with geojson or vtk, its cells for a GIS and its active cells as
+// prisms.
+void write_whole_grid_files(const std::string & output_base, const std::string & grid_name,
+                            const GridData & data, int first_number, const TriangleUtilsGrid * grid,
+                            const BuiltLayers & built, bool geojson, bool vtk)
+{
+    write_cells(output_base, grid_name, data, first_number);
+    if (geojson) write_geojson_file(output_base + ".geojson", grid);
+    if (vtk)
+    {
+        triangle_utils::DisuFile disu;
+        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
+                       triangle_utils_layers_disu_nodes);
+        write_layers_vtk_file(output_base + ".vtu", data.cells, disu.node_cells,
+                              static_cast<int>(data.sources.size()), disu.top, disu.bottom);
+    }
+}
+
 int disv_command(const std::vector<std::string> & arguments)
 {
     std::string output_base;
@@ -1519,6 +1767,7 @@ int disv_command(const std::vector<std::string> & arguments)
     LayerOptions layer_options;
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
+    std::string partition;
     std::vector<std::string> bases;
     Options options("disv", arguments);
     while (options.next())
@@ -1538,6 +1787,11 @@ int disv_command(const std::vector<std::string> & arguments)
             geojson = true;
         else if (options.is_flag("-K", "--vtk"))
             vtk = true;
+        else if (options.is("-P", "--partition"))
+        {
+            partition = options.value();
+            if (partition.empty()) throw UsageError("give -P a file");
+        }
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1560,6 +1814,13 @@ int disv_command(const std::vector<std::string> & arguments)
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
+    if (!partition.empty())
+    {
+        write_submodels(output_base, built, cell_count, partition, "disv", ghost_nodes);
+        write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
+                               grid.get(), built, geojson, vtk);
+        return EXIT_OK;
+    }
 
     triangle_utils::DisvFile disv;
     disv.grid = std::move(data.cells);
@@ -1877,6 +2138,7 @@ int disu_command(const std::vector<std::string> & arguments)
     std::vector<std::string> layer_mesh_bases;
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
+    std::string partition;
     std::vector<std::string> bases;
     Options options("disu", arguments);
     while (options.next())
@@ -1898,6 +2160,11 @@ int disu_command(const std::vector<std::string> & arguments)
             split.push_back(options.value());
         else if (options.is("-L", "--layer-mesh"))
             layer_mesh_bases.push_back(options.value());
+        else if (options.is("-P", "--partition"))
+        {
+            partition = options.value();
+            if (partition.empty()) throw UsageError("give -P a file");
+        }
         else if (options.is_flag("-J", "--geojson"))
             geojson = true;
         else if (options.is_flag("-K", "--vtk"))
@@ -1917,6 +2184,13 @@ int disu_command(const std::vector<std::string> & arguments)
     layer_options.check("disu");
     if (!split.empty() && !layer_mesh_bases.empty())
         throw UsageError("disu: give -s or -L, not both");
+    if (!partition.empty())
+    {
+        if (format == "usg")
+            throw UsageError("disu: -P is for MODFLOW 6 (-f mf6), whose models exchange flow");
+        if (!split.empty() || !layer_mesh_bases.empty())
+            throw UsageError("disu: -P is for layers of one grid, not with -s or -L");
+    }
     if (!layer_mesh_bases.empty())
     {
         if (layer_mesh_bases.size() != layer_options.bottoms.size())
@@ -1968,6 +2242,13 @@ int disu_command(const std::vector<std::string> & arguments)
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
+    if (!partition.empty())
+    {
+        write_submodels(output_base, built, cell_count, partition, format, ghost_nodes);
+        write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
+                               grid.get(), built, geojson, vtk);
+        return EXIT_OK;
+    }
 
     triangle_utils::DisuFile disu;
     disu.layer_count = built.layer_count;

@@ -51,6 +51,9 @@ Cases:
                          layers, split into three submodels with ghost nodes
                          in each and, explicit, on each exchange, give the
                          exact head of flow between the ends in DISV and DISU.
+  - test_submodel_files_run : the files disv and disu write with -P for
+                         those submodels, of the command line's mesh, run in
+                         place of FloPy's and give the exact head.
 """
 
 import itertools
@@ -808,91 +811,132 @@ def test_submodels_run(tmp_path):
                 np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
 
 
+def run_split_triangles(workspace, submodels, disu, files=None):
+    """Run the submodels of two layers of triangles, with ghost nodes in each
+    and, explicit, on each exchange, between fixed heads at the ends, and
+    check the linear head; files, if given, is the base of the command
+    line's files for them, which replace FloPy's."""
+    discretization = "disu" if disu else "disv"
+    simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(
+        simulation,
+        outer_dvclose=1e-10,
+        inner_dvclose=1e-11,
+        rcloserecord=[1e-9, "strict"],
+        outer_maximum=100,
+        inner_maximum=5000,
+        # ghost nodes make the matrix nonsymmetric
+        linear_acceleration="bicgstab",
+    )
+    models = []
+    for number, part in enumerate(submodels.models):
+        model = flopy.mf6.ModflowGwf(simulation, modelname=f"part{number}")
+        if disu:
+            flopy.mf6.ModflowGwfdisu(model, **part.disu_arguments())
+        else:
+            flopy.mf6.ModflowGwfdisv(model, **part.disv_arguments())
+        flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+        flopy.mf6.ModflowGwfic(model, strt=0.5)
+        fixed = [
+            [(part.nodes[layer, cell],) if disu else (layer, cell), head]
+            for cell in end_cells(part.grid)
+            for layer in range(2)
+            for head in [linear_head(part.grid.centers[cell, 0])]
+        ]
+        if fixed:
+            flopy.mf6.ModflowGwfchd(model, stress_period_data=fixed)
+        ghosts = part.ghost_nodes()
+        flopy.mf6.ModflowGwfgnc(
+            model,
+            numgnc=len(ghosts.cells),
+            numalphaj=2,
+            gncdata=ghosts.gncdata(discretization),
+        )
+        flopy.mf6.ModflowGwfoc(
+            model, head_filerecord=f"part{number}.hds", saverecord=[("HEAD", "ALL")]
+        )
+        models.append(model)
+    for exchange in submodels.exchanges:
+        name = f"part{exchange.first}_{exchange.second}"
+        gwfgwf = flopy.mf6.ModflowGwfgwf(
+            simulation,
+            exgtype="GWF6-GWF6",
+            pname=name,
+            filename=f"{name}.gwfgwf",
+            exgmnamea=f"part{exchange.first}",
+            exgmnameb=f"part{exchange.second}",
+            nexg=len(exchange.cl1),
+            auxiliary=["ANGLDEGX"],
+            exchangedata=exchange.exchangedata(discretization),
+        )
+        rows = exchange.gncdata(discretization)
+        # MODFLOW 6 6.9.0.dev0 does not give exact heads with an
+        # exchange's ghost nodes implicit, as it does explicit
+        gwfgwf.gnc.initialize(
+            filename=f"{name}.gnc",
+            explicit=True,
+            numgnc=len(rows),
+            numalphaj=2,
+            gncdata=rows,
+        )
+    simulation.write_simulation(silent=True)
+    if files is not None:
+        for number in range(len(submodels.models)):
+            for extension in (discretization, "gnc"):
+                shutil.copy(
+                    f"{files}.{number + 1}.{extension}",
+                    workspace / f"part{number}.{extension}",
+                )
+        for exchange in submodels.exchanges:
+            pair = f"{exchange.first + 1}-{exchange.second + 1}"
+            name = f"part{exchange.first}_{exchange.second}"
+            shutil.copy(f"{files}.{pair}.gwfgwf", workspace / f"{name}.gwfgwf")
+            # named in the exchange file
+            shutil.copy(f"{files}.{pair}.gnc", workspace)
+    success, _ = simulation.run_simulation(silent=True)
+    assert success
+    for model, part in zip(models, submodels.models, strict=True):
+        heads = model.output.head().get_data().ravel()
+        if disu:
+            layer_heads = np.full(part.nodes.shape, np.nan)
+            layer_heads[part.disu.layers, part.disu.cells] = heads
+        else:
+            layer_heads = heads.reshape(part.nodes.shape)
+        expected = linear_head(part.grid.centers[:, 0])
+        for layer in range(2):
+            np.testing.assert_allclose(layer_heads[layer], expected, atol=1e-8)
+
+
+def split_models(grid):
+    """The submodel of each cell: west of x = 5, and east of it south and
+    north of y = 2."""
+    x, y = grid.centers.T
+    return np.where(x < 5.0, 0, np.where(y > 2.0, 2, 1))
+
+
 def test_submodel_ghost_nodes_run(tmp_path):
     mesh = tu.improve(
         tu.refine(box_mesh_python(), maximum_angle=100.0), maximum_angle=90.0
     )
     grid = tu.triangle_grid(mesh, "centroid")
     layers = tu.layer_grid(grid, 1.0, [0.5, 0.0])
-    x, y = grid.centers.T
-    submodels = layers.split(np.where(x < 5.0, 0, np.where(y > 2.0, 2, 1)))
+    submodels = layers.split(split_models(grid))
     assert all(exchange.ghost_left_out == 0 for exchange in submodels.exchanges)
     for disu in (False, True):
-        discretization = "disu" if disu else "disv"
-        workspace = tmp_path / discretization
-        simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
-        flopy.mf6.ModflowTdis(simulation)
-        flopy.mf6.ModflowIms(
-            simulation,
-            outer_dvclose=1e-10,
-            inner_dvclose=1e-11,
-            rcloserecord=[1e-9, "strict"],
-            outer_maximum=100,
-            inner_maximum=5000,
-            # ghost nodes make the matrix nonsymmetric
-            linear_acceleration="bicgstab",
-        )
-        models = []
-        for number, part in enumerate(submodels.models):
-            model = flopy.mf6.ModflowGwf(simulation, modelname=f"part{number}")
-            if disu:
-                flopy.mf6.ModflowGwfdisu(model, **part.disu_arguments())
-            else:
-                flopy.mf6.ModflowGwfdisv(model, **part.disv_arguments())
-            flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
-            flopy.mf6.ModflowGwfic(model, strt=0.5)
-            fixed = [
-                [(part.nodes[layer, cell],) if disu else (layer, cell), head]
-                for cell in end_cells(part.grid)
-                for layer in range(2)
-                for head in [linear_head(part.grid.centers[cell, 0])]
-            ]
-            if fixed:
-                flopy.mf6.ModflowGwfchd(model, stress_period_data=fixed)
-            ghosts = part.ghost_nodes()
-            flopy.mf6.ModflowGwfgnc(
-                model,
-                numgnc=len(ghosts.cells),
-                numalphaj=2,
-                gncdata=ghosts.gncdata(discretization),
-            )
-            flopy.mf6.ModflowGwfoc(
-                model, head_filerecord=f"part{number}.hds", saverecord=[("HEAD", "ALL")]
-            )
-            models.append(model)
-        for exchange in submodels.exchanges:
-            name = f"part{exchange.first}_{exchange.second}"
-            gwfgwf = flopy.mf6.ModflowGwfgwf(
-                simulation,
-                exgtype="GWF6-GWF6",
-                pname=name,
-                filename=f"{name}.gwfgwf",
-                exgmnamea=f"part{exchange.first}",
-                exgmnameb=f"part{exchange.second}",
-                nexg=len(exchange.cl1),
-                auxiliary=["ANGLDEGX"],
-                exchangedata=exchange.exchangedata(discretization),
-            )
-            rows = exchange.gncdata(discretization)
-            # MODFLOW 6 6.9.0.dev0 does not give exact heads with an
-            # exchange's ghost nodes implicit, as it does explicit
-            gwfgwf.gnc.initialize(
-                filename=f"{name}.gnc",
-                explicit=True,
-                numgnc=len(rows),
-                numalphaj=2,
-                gncdata=rows,
-            )
-        simulation.write_simulation(silent=True)
-        success, _ = simulation.run_simulation(silent=True)
-        assert success
-        for model, part in zip(models, submodels.models, strict=True):
-            heads = model.output.head().get_data().ravel()
-            if disu:
-                layer_heads = np.full(part.nodes.shape, np.nan)
-                layer_heads[part.disu.layers, part.disu.cells] = heads
-            else:
-                layer_heads = heads.reshape(part.nodes.shape)
-            expected = linear_head(part.grid.centers[:, 0])
-            for layer in range(2):
-                np.testing.assert_allclose(layer_heads[layer], expected, atol=1e-8)
+        run_split_triangles(tmp_path / ("disu" if disu else "disv"), submodels, disu)
+
+
+def test_submodel_files_run(tmp_path):
+    base = box_mesh(tmp_path, 0.05)
+    grid = tu.triangle_grid(read_mesh(base), "centroid")
+    layers = tu.layer_grid(grid, 1.0, [0.5, 0.0])
+    models = split_models(grid)
+    submodels = layers.split(models)
+    partition = tmp_path / "submodels.txt"
+    np.savetxt(partition, models + 1, fmt="%d")
+    options = ["-g", "centroid", "-n", "-t", "1", "-b", "0.5", "-b", "0"]
+    for command in ("disv", "disu"):
+        files = str(tmp_path / f"split_{command}")
+        run_program(command, *options, "-P", str(partition), "-o", files, base)
+        run_split_triangles(tmp_path / command, submodels, command == "disu", files)
