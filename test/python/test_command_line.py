@@ -1372,6 +1372,12 @@ def test_quadtree(tmp_path):
             2,
             "give a quadtree file",
         ),
+        (
+            "disu",
+            [*by_layer, "--quadtree-layers", "2", *layers],
+            2,
+            "give a quadtree file",
+        ),
     ):
         status, _, errors = run(command, *options, output)
         assert status == code, errors

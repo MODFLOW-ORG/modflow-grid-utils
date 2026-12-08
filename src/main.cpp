@@ -1782,8 +1782,8 @@ struct RectangleOptions
     int quadtree_level = 1;
     int quadtree_first = 0;
     int quadtree_last = 0;
-    // whether --quadtree-layers was given, to need a quadtree file after it
-    bool quadtree_layers_given = false;
+    // whether a --quadtree-layers has no quadtree file after it yet
+    bool quadtree_layers_pending = false;
 
     // whether a quadtree file splits some layers only
     bool by_layer() const
@@ -1863,14 +1863,23 @@ struct RectangleOptions
                 quadtree_first = std::stoi(first);
                 quadtree_last = std::stoi(last);
             }
-            quadtree_layers_given = true;
+            quadtree_layers_pending = true;
         }
         else if (options.is("--quadtree-points", "--quadtree-points"))
+        {
             quadtree.push_back({options.value(), 0, quadtree_level, quadtree_first, quadtree_last});
+            quadtree_layers_pending = false;
+        }
         else if (options.is("--quadtree-lines", "--quadtree-lines"))
+        {
             quadtree.push_back({options.value(), 1, quadtree_level, quadtree_first, quadtree_last});
+            quadtree_layers_pending = false;
+        }
         else if (options.is("--quadtree-polygons", "--quadtree-polygons"))
+        {
             quadtree.push_back({options.value(), 2, quadtree_level, quadtree_first, quadtree_last});
+            quadtree_layers_pending = false;
+        }
         else if (options.is("--domain", "--domain"))
             domain = options.value();
         else if (options.is("--hole", "--hole"))
@@ -1920,9 +1929,7 @@ struct RectangleOptions
                                        "--y-length are for graded widths (--smallest)");
         if (clip && domain.empty()) throw UsageError(command + ": --clip needs --domain");
         if (!holes.empty() && domain.empty()) throw UsageError(command + ": --hole needs --domain");
-        if (quadtree_layers_given &&
-            (quadtree.empty() || quadtree.back().first_layer != quadtree_first ||
-             quadtree.back().last_layer != quadtree_last))
+        if (quadtree_layers_pending)
             throw UsageError(command + ": give a quadtree file after --quadtree-layers");
         if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
             throw UsageError(triangle_utils::message(command, ": the fraction of --clip (",
