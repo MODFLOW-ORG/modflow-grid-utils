@@ -5,8 +5,9 @@ Each case, a step at a size, runs in a process of its own, which builds the
 step's inputs, then runs the step and reports its time, the time spent in
 the library's C API, the cells it gives, and the process's peak memory and
 its rise during the step, which is 0 for a step that needs less memory than
-building its inputs did; a command's memory is the program's own. POSIX
-only (resource and wait4). The results are written
+building its inputs did; a command's memory is the program's own on macOS,
+while on Linux it can include the memory of the process that started it.
+POSIX only (resource and wait4). The results are written
 to a JSON file, and --compare prints a later run beside an earlier one.
 """
 
@@ -16,6 +17,7 @@ import math
 import os
 import platform
 import resource
+import signal
 import subprocess
 import sys
 import tempfile
@@ -294,7 +296,7 @@ def run(arguments):
         program_peak = usage.ru_maxrss / divisor
         if process.returncode != 0:
             output.seek(0)
-            raise RuntimeError(output.read())
+            raise RuntimeError(f"exit {process.returncode}: {output.read()}")
 
 
 def cells_of(result):
@@ -580,8 +582,23 @@ def main():
         for step in steps:
             command = [sys.executable, __file__, "--case", step, str(size)]
             try:
-                done = subprocess.run(
-                    command, capture_output=True, text=True, timeout=options.timeout
+                # a session of its own, so a timeout also stops the program a
+                # case runs
+                process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                )
+                try:
+                    out, err = process.communicate(timeout=options.timeout)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.communicate()
+                    raise
+                done = subprocess.CompletedProcess(
+                    command, process.returncode, out, err
                 )
                 lines = done.stdout.strip().splitlines()
                 if done.returncode == 0 and lines:

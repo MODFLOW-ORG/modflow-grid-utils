@@ -607,9 +607,9 @@ take, with memory in GB of 2^30 bytes:
 | `dis` | 1,000 rows and 1,000 columns | 1.0 s | 0.6 GB |
 
 Time grows about in proportion to the cells (refining a mesh as their 1.1
-power), except for improving a mesh, whose sweeps each take time in proportion to the mesh but which takes
-more sweeps to settle on a larger one, up to its limit (`-n`, 100 by
-default). The Python module adds little time to the library's, except in
+power), except for improving a mesh, whose sweeps each take time in
+proportion to the mesh but which takes more sweeps to settle on a larger
+one, up to its limit (`improve -n`, 100 by default). The Python module adds little time to the library's, except in
 building the lists FloPy takes (`disu_arguments`, about 1 microsecond a
 node) and in `write_vtk`.
 
