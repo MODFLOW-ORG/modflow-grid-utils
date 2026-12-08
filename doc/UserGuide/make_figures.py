@@ -2657,8 +2657,9 @@ WORKFLOW_ROWS = (
         "dis, disv --delr",
     ),
     ("Quadtree", "tu.quadtree_grid", "disv --quadtree-points"),
-    ("Cut or merged", "clip=, tu.merge_grids", "disv --clip"),
 )
+# rows and columns cut to the boundary, or merged with a mesh's triangles
+WORKFLOW_CUT = ("Cut or merged", "clip=, tu.merge_grids", "disv --clip")
 WORKFLOW_MESH = (
     ("Generate a mesh", "tu.generate", "generate"),
     ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
@@ -2766,15 +2767,18 @@ def workflow_figure():
                 workflow_box(ax, column, y, 4.0, step)
                 if k + 1 < len(steps):
                     workflow_arrow(ax, (column, y - half), (column, y - gap + half))
-        # the mesh's triangles fill a hole of merged rows and columns
+        # rows and columns are cut or merged, between the two paths, with
+        # the mesh's triangles filling a hole of merged rows and columns
         mesh_end = top - (len(WORKFLOW_MESH) - 1) * gap
         rows_end = top - (len(WORKFLOW_ROWS) - 1) * gap
-        workflow_arrow(
-            ax, (right - 2.0, mesh_end + 0.1), (left + 2.0, rows_end - 0.1), ls=":"
-        )
-        first = mesh_end - gap - 0.15
+        cut = mesh_end - gap
+        workflow_box(ax, middle, cut, 4.0, WORKFLOW_CUT)
+        workflow_arrow(ax, (left, rows_end - half), (middle - 1.0, cut + half))
+        workflow_arrow(ax, (right, mesh_end - half), (middle + 1.0, cut + half), ls=":")
+        first = cut - gap - 0.15
         for column, end in ((left, rows_end), (right, mesh_end)):
-            workflow_arrow(ax, (column, end - half), (middle, first + half))
+            workflow_arrow(ax, (column, end - half), (column, first + half))
+        workflow_arrow(ax, (middle, cut - half), (middle, first + half))
         for k, step in enumerate(WORKFLOW_LAST):
             y = first - k * gap
             workflow_box(ax, middle, y, 6.0, step)

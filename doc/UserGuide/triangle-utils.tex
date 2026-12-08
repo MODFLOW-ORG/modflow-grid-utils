@@ -97,7 +97,7 @@ A grid for a MODFLOW~6 DIS, DISV, or DISU model, or a MODFLOW-USG DISU model, is
 \begin{figure}[htbp]
   \centering
   \includegraphics{workflow.pdf}
-  \caption{The steps of building a model grid, each with its Python functions (upper) and its command (lower), with rows and columns (left) and a mesh (right) as the two paths of building the grid. The triangles of a mesh can fill a hole in rows and columns (dotted). After a model run, the mesh can be refined where the simulated hydraulic gradient is steepest, and the later steps repeated}
+  \caption{The steps of building a model grid, each with its Python functions (upper) and its command (lower), with rows and columns (left) and a mesh (right) as the two paths of building the grid, and rows and columns cut to the boundary or merged with finer cells between them, where the triangles of a mesh can fill a hole (dotted). After a model run, the mesh can be refined where the simulated hydraulic gradient is steepest, and the later steps repeated}
   \label{fig:workflow}
 \end{figure}
 
