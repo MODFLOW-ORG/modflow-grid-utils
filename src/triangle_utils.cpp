@@ -2576,6 +2576,38 @@ int triangle_utils_grid_structured(int column_count, const double * delr, int ro
         });
 }
 
+int triangle_utils_grid_structured_domain(int column_count, const double * delr, int row_count,
+                                          const double * delc, double x_origin, double y_origin,
+                                          int point_count, const double * domain_xy, int clip,
+                                          double minimum_fraction, TriangleUtilsGrid ** grid)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            *grid = nullptr;
+            if (column_count < 1 || row_count < 1)
+                throw ArgumentError(triangle_utils::message("the column and row counts are ",
+                                                            column_count, " and ", row_count,
+                                                            ", but each must be at least 1"));
+            check_pointer(delr, "column width");
+            check_pointer(delc, "row width");
+            if (point_count < 3)
+                throw ArgumentError(triangle_utils::message("the domain has ", point_count,
+                                                            " points, but at least 3 are needed"));
+            check_pointer(domain_xy, "domain");
+            std::vector<triangle_utils::Point> domain;
+            for (int i = 0; i < point_count; i++)
+                domain.push_back({domain_xy[2 * i], domain_xy[2 * i + 1]});
+            auto stored = std::make_unique<TriangleUtilsGrid>();
+            stored->grid =
+                triangle_utils::domain_grid(std::vector<double>(delr, delr + column_count),
+                                            std::vector<double>(delc, delc + row_count), x_origin,
+                                            y_origin, domain, clip != 0, minimum_fraction);
+            *grid = stored.release();
+        });
+}
+
 int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const * grids,
                                double tolerance, TriangleUtilsGrid ** merged)
 {

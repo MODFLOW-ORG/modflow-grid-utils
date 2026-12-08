@@ -356,6 +356,13 @@ corner at the origin, numbered row by row from the top, each centered on its
 centroid, or each divided into 2 triangles by the diagonal from its upper
 left corner or into 4 around its center (parts 1, 2, or 4), a cell's source
 its rectangle; widths that are not finite and positive are an error.
+`triangle_utils_grid_structured_domain()`, `structured_grid()` with
+`domain`, keeps the rectangles whose centers are inside a polygon, or with
+`clip`, those with over that fraction of their area inside, cut to it and
+centered on the centroid of the part inside; a cut cell's neighbors take its
+new corners on their sides, and its connections need ghost nodes or XT3D. A
+polygon that crosses a rectangle more than once, leaving it in pieces, is an
+error when cutting.
 `triangle_utils_grids_merge()`, `merge_grids()`, joins several grids' cells
 into one, keeping their centers: vertices within the tolerance of a vertex
 already kept become it, a vertex on another cell's side becomes its
@@ -476,6 +483,22 @@ iterations.
 
 ```shell
 triangle-utils disu -t land.txt -b -5 -b clay.txt -b base.txt -m 1 valley.2
+```
+
+With `--delr` and `--delc`, `disv` and `disu` write a grid of rectangles in
+place of a mesh's grid, and `<base>` only names the output: each is
+`<n>x<w>`, n columns or rows of width w, or a file of the widths, with the
+lower left corner at `--x-origin` and `--y-origin`. `--domain`, a file of x
+and y or a shapefile of one polygon, keeps only the rectangles whose centers
+are inside it, so the grid has no inactive cells outside the model;
+`--clip <f>` instead keeps those with over the fraction f of their area
+inside, cut to the polygon, which need ghost nodes (`-n`). Each cell's row
+and column go to `<base>.cells`, and a layer file has a value for each cell
+or for each rectangle, row by row from the top.
+
+```shell
+triangle-utils disv --delr 200x50 --delc 120x50 --x-origin 500000 \
+    --y-origin 4100000 --domain basin.shp --clip 0.1 -n -t land.txt -b -50 basin
 ```
 
 `pixi run get-mf6` downloads MODFLOW 6 into the pixi environment,

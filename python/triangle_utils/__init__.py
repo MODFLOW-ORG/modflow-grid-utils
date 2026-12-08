@@ -2740,13 +2740,17 @@ def voronoi_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
     )
 
 
-def structured_grid(delr, delc, x_origin=0.0, y_origin=0.0, parts=1):
+def structured_grid(
+    delr, delc, x_origin=0.0, y_origin=0.0, parts=1, domain=None, clip=None
+):
     """The grid of the rectangles of DIS column widths (delr, along x) and
     row widths (delc, along y), its lower left corner at the origin, cells
     numbered row by row from the top, as MODFLOW numbers them; parts is 1
     for each rectangle as a cell, or 2 or 4 for its triangles, split by the
     diagonal from its upper left corner or around its center. A cell's
-    source is its rectangle."""
+    source is its rectangle. With domain, a polygon of x and y, only the
+    rectangles whose center is inside it are cells, or with clip, those with
+    over that fraction of their area inside, cut to it."""
     delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
     delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
     if delr.ndim != 1 or delc.ndim != 1:
@@ -2755,6 +2759,34 @@ def structured_grid(delr, delc, x_origin=0.0, y_origin=0.0, parts=1):
     delc, delc_pointer = _doubles(delc)
     api = _api()
     handle = GRID_POINTER()
+    if domain is not None:
+        domain = np.asarray(domain, dtype=np.float64)
+        if domain.ndim != 2 or domain.shape[1] != 2:
+            raise ValueError("domain must be an array of x and y of each point")
+        if parts != 1:
+            raise ValueError("a domain is for rectangles as cells (parts=1)")
+        domain, domain_pointer = _doubles(domain)
+        _check(
+            api.triangle_utils_grid_structured_domain(
+                len(delr),
+                delr_pointer,
+                len(delc),
+                delc_pointer,
+                float(x_origin),
+                float(y_origin),
+                len(domain),
+                domain_pointer,
+                0 if clip is None else 1,
+                0.0 if clip is None else float(clip),
+                ctypes.byref(handle),
+            )
+        )
+        try:
+            return _grid_from_handle(handle)
+        finally:
+            api.triangle_utils_grid_free(handle)
+    if clip is not None:
+        raise ValueError("clip is for a grid with a domain")
     _check(
         api.triangle_utils_grid_structured(
             len(delr),

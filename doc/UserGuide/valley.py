@@ -92,6 +92,11 @@ LAKEBED_LEAKANCE = 0.1
 HYBRID_DISTANCE = 100.0
 # a revision of the geologic model that raises the clay's base
 CLAY_RAISE = 1.0
+# the side of the squares of a structured model of the valley, in meters,
+# and the smallest fraction of a square inside the boundary that is kept
+# when the squares are cut to it
+SQUARE_SIDE = 200.0
+CUT_FRACTION = 0.1
 # the elevations of the top and bottom of each well's screen
 SCREEN_TOP = -2.0
 SCREEN_BOTTOM = -30.0
@@ -171,6 +176,15 @@ features = tu.feature_vertices(
     delaunay_improved, [RIVER_MARKER, WELL_MARKER], distance=HYBRID_DISTANCE
 )
 hybrid = tu.hybrid_grid(delaunay_improved, features)
+
+# the valley as the squares of a structured model, its lower left corner at
+# the origin: those centered inside the boundary, and those with over a
+# tenth of their area inside, cut to it
+square_columns = round(max(x for x, _ in BOUNDARY) / SQUARE_SIDE)
+square_rows = round(max(y for _, y in BOUNDARY) / SQUARE_SIDE)
+delr, delc = [SQUARE_SIDE] * square_columns, [SQUARE_SIDE] * square_rows
+kept_squares = tu.structured_grid(delr, delc, domain=BOUNDARY)
+cut_squares = tu.structured_grid(delr, delc, domain=BOUNDARY, clip=CUT_FRACTION)
 
 # the quality of the Voronoi grid, the hybrid grid, and the improved mesh's
 # triangles centered on their centroids: for each face, how far the line

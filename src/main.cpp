@@ -227,6 +227,19 @@ Voronoi grid needs none, and no file is written. Each ghost node's head is
 interpolated from its cell's and two cells sharing a corner with it. The
 GNC package is implicit, which needs BICGSTAB in MODFLOW 6's IMS.
 
+With --delr and --delc, the grid is of rectangles of DIS column and row
+widths, numbered row by row from the top, in place of a mesh's grid, and
+<base> only names the output: each is <n>x<w> for n of width w, or a file
+of the widths, with the lower left corner at --x-origin and --y-origin
+(default 0). With --domain, a file of x and y or a shapefile of one
+polygon, only the rectangles whose centers are inside the polygon are
+cells, so no inactive cells are needed outside it; with --clip, those with
+over that fraction of their area inside are cells, cut to the polygon and
+centered on the centroid of the part inside, an error where it leaves a
+rectangle in pieces. Cut cells need ghost nodes (-n). Each cell's row and
+column go to <output>.cells, and a top, bottom, or idomain file may have
+one value for each rectangle, row by row, in place of one for each cell.
+
 With -P, the layers are split into the submodels of a MODFLOW 6
 simulation: a file gives the submodel of each cell, numbered from 1, or a
 shapefile of polygons, such as the basins of joined meshes, puts each cell
@@ -261,6 +274,14 @@ Options:
   -d, --voronoi-distance <d>
                           for a hybrid grid, the distance from those
                           segments within which vertices get them too
+  --delr <w>, --delc <w>  a grid of rectangles of these column and row
+                          widths, <n>x<w> or a file, in place of a mesh's
+  --x-origin <x>, --y-origin <y>
+                          the lower left corner of the rectangles (default 0)
+  --domain <file>         keep the rectangles centered in this polygon, a
+                          file of x and y or a shapefile
+  --clip <f>              keep those with over the fraction f of their area
+                          in the domain, cut to it
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -J, --geojson           write the grid's cells to <output>.geojson, for a
                           GIS
@@ -278,9 +299,10 @@ Options:
 
 constexpr const char * DISU_USAGE = R"(usage: triangle-utils disu [options] <base>
 
-Build a grid from the mesh in <base>.node and <base>.ele, as disv does, and
-write its layers to <output>.disu: a node for each active cell, numbered
-layer by layer, connected to the active cells beside it in its layer and
+Build a grid from the mesh in <base>.node and <base>.ele, or a grid of
+rectangles (--delr and --delc, not with -s or -L), as disv does, and write
+its layers to <output>.disu: a node for each active cell, numbered layer by
+layer, connected to the active cells beside it in its layer and
 to the active cells above and below it, through any pass-through cells
 between, as MODFLOW 6 connects DISV cells. Each node's layer and cell,
 numbered as in the DISV file, are written to <output>.nodes, and each
@@ -329,6 +351,8 @@ Options:
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
+  --delr, --delc, --x-origin, --y-origin, --domain, --clip
+                          a grid of rectangles, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
@@ -1162,6 +1186,8 @@ struct GridData
     std::vector<int> around_vertex;
     int attribute_count = 0;
     std::vector<double> attributes;
+    // for a grid of rectangles, the columns of the rectangles it is cut from
+    int columns = 0;
 };
 
 GridData grid_data(const TriangleUtilsGrid * grid)
@@ -1205,6 +1231,15 @@ void write_cells(const std::string & output_base, const std::string & grid_name,
     std::ofstream file = open_output(output_base + ".cells");
     file.precision(std::numeric_limits<double>::max_digits10);
     const std::size_t cell_count = data.sources.size();
+    if (grid_name == "rectangles")
+    {
+        file << "# cell, row, and column\n" << cell_count << "\n";
+        for (std::size_t cell = 0; cell < cell_count; cell++)
+            file << cell + 1 << " " << data.sources[cell] / data.columns + 1 << " "
+                 << data.sources[cell] % data.columns + 1 << "\n";
+        close_output(file, "the cells file");
+        return;
+    }
     const bool hybrid = grid_name == "hybrid";
     file << "# cell, "
          << (hybrid ? "1 and its vertex or 0 and its triangle"
@@ -1289,17 +1324,43 @@ struct LayerOptions
     }
 };
 
+// A grid's rectangles: their count, and the rectangle of each cell.
+struct Rectangles
+{
+    int count = 0;
+    std::vector<int> of_cell;
+};
+
+// The values of each cell's rectangle, for a file with one for each of a
+// grid's rectangles; the values unchanged otherwise.
+template <typename T>
+std::vector<T> rectangle_values(std::vector<T> values, const Rectangles & rectangles,
+                                int cell_count)
+{
+    if (rectangles.count == 0 || values.size() == static_cast<std::size_t>(cell_count) ||
+        values.size() != static_cast<std::size_t>(rectangles.count))
+        return values;
+    std::vector<T> of_cells;
+    for (const int rectangle : rectangles.of_cell) of_cells.push_back(values[rectangle]);
+    return of_cells;
+}
+
 // A value of each cell: a number, the values of a file with one for each
-// cell, or with one for each vertex of the mesh, interpolated at the cells'
-// centers.
+// cell, or each rectangle of a grid of rectangles, or with one for each
+// vertex of the mesh, interpolated at the cells' centers.
 std::vector<double> cell_values(const std::string & text, const TriangleUtilsGrid * grid,
-                                const TriangleUtilsMesh * mesh, int cell_count)
+                                const TriangleUtilsMesh * mesh, int cell_count,
+                                const Rectangles & rectangles = {})
 {
     double number = 0.0;
     if (parse_number(text, number))
         return std::vector<double>(static_cast<std::size_t>(cell_count), number);
-    std::vector<double> values = read_numbers(text);
+    std::vector<double> values = rectangle_values(read_numbers(text), rectangles, cell_count);
     if (values.size() == static_cast<std::size_t>(cell_count)) return values;
+    if (mesh == nullptr)
+        throw triangle_utils::Error(
+            triangle_utils::message(text, " has ", values.size(), " values, but the grid has ",
+                                    cell_count, " cells of ", rectangles.count, " rectangles"));
     const int vertex_count = mesh_counts(mesh).first;
     if (values.size() != static_cast<std::size_t>(vertex_count))
         throw triangle_utils::Error(
@@ -1312,14 +1373,15 @@ std::vector<double> cell_values(const std::string & text, const TriangleUtilsGri
 }
 
 // An idomain of each cell: a whole number, or the values of a file with one
-// for each cell.
+// for each cell, or each rectangle of a grid of rectangles.
 std::vector<int> cell_idomain(const std::string & text, int cell_count,
-                              const char * name = "idomain")
+                              const char * name = "idomain", const Rectangles & rectangles = {})
 {
     double number = 0.0;
     const bool is_number = parse_number(text, number);
     const std::vector<double> values =
-        is_number ? std::vector<double>(cell_count, number) : read_numbers(text);
+        is_number ? std::vector<double>(cell_count, number)
+                  : rectangle_values(read_numbers(text), rectangles, cell_count);
     if (values.size() != static_cast<std::size_t>(cell_count))
         throw triangle_utils::Error(triangle_utils::message(text, " has ", values.size(), " ", name,
                                                             " values, but the grid has ",
@@ -1347,19 +1409,20 @@ struct BuiltLayers
 };
 
 BuiltLayers build_layers(const LayerOptions & options, const TriangleUtilsGrid * grid,
-                         const TriangleUtilsMesh * mesh, int cell_count)
+                         const TriangleUtilsMesh * mesh, int cell_count,
+                         const Rectangles & rectangles = {})
 {
     BuiltLayers built;
     built.layer_count = static_cast<int>(options.bottoms.size());
-    built.top = cell_values(options.top, grid, mesh, cell_count);
+    built.top = cell_values(options.top, grid, mesh, cell_count, rectangles);
     for (const std::string & bottom : options.bottoms)
     {
-        const std::vector<double> values = cell_values(bottom, grid, mesh, cell_count);
+        const std::vector<double> values = cell_values(bottom, grid, mesh, cell_count, rectangles);
         built.bottoms.insert(built.bottoms.end(), values.begin(), values.end());
     }
     for (const std::string & idomain : options.idomain)
     {
-        const std::vector<int> values = cell_idomain(idomain, cell_count);
+        const std::vector<int> values = cell_idomain(idomain, cell_count, "idomain", rectangles);
         built.idomain.insert(built.idomain.end(), values.begin(), values.end());
     }
     TriangleUtilsLayers * layers = nullptr;
@@ -1575,6 +1638,69 @@ std::vector<int> cellids_of(const std::vector<int> & cells, int cell_count,
 }
 
 bool is_shapefile(const std::string & name);
+
+// A grid of rectangles the options give, in place of a mesh's grid.
+struct RectangleOptions
+{
+    std::string delr;
+    std::string delc;
+    double x_origin = 0.0;
+    double y_origin = 0.0;
+    std::string domain;
+    bool clip = false;
+    double minimum_fraction = 0.0;
+
+    // Take the option if it is one of these; true if it was.
+    bool take(Options & options)
+    {
+        if (options.is("--delr", "--delr"))
+            delr = options.value();
+        else if (options.is("--delc", "--delc"))
+            delc = options.value();
+        else if (options.is("--x-origin", "--x-origin"))
+            x_origin = options.number();
+        else if (options.is("--y-origin", "--y-origin"))
+            y_origin = options.number();
+        else if (options.is("--domain", "--domain"))
+            domain = options.value();
+        else if (options.is("--clip", "--clip"))
+        {
+            clip = true;
+            minimum_fraction = options.number();
+        }
+        else
+            return false;
+        given_options = true;
+        return true;
+    }
+
+    bool given() const { return given_options; }
+
+    // Throw UsageError if the options do not give a grid of rectangles, or
+    // also give a mesh's grid.
+    void check(const std::string & command, const GridOptions & grid) const
+    {
+        if (!given()) return;
+        if (delr.empty() || delc.empty())
+            throw UsageError(command + ": give --delr and --delc for a grid of rectangles");
+        if (clip && domain.empty()) throw UsageError(command + ": --clip needs --domain");
+        if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
+            throw UsageError(triangle_utils::message(command, ": the fraction of --clip (",
+                                                     minimum_fraction,
+                                                     ") must be at least 0 and below 1"));
+        if (grid.name != "voronoi" || !grid.markers.empty() || grid.distance != 0.0 ||
+            grid.boundary_nodes)
+            throw UsageError(command + ": -g, -V, -d, and -B are for a mesh's grid, not with "
+                                       "--delr and --delc");
+    }
+
+private:
+    bool given_options = false;
+};
+
+// The grid of rectangles the options give, its rectangles, and their
+// columns.
+GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectangles, int & columns);
 
 // The number of submodels -M gives, a whole number of at least 2.
 int submodel_count(const std::string & text)
@@ -1811,6 +1937,7 @@ int disv_command(const std::vector<std::string> & arguments)
     std::string partition;
     int balanced_count = 0;
     std::vector<std::string> bases;
+    RectangleOptions rectangle_options;
     Options options("disv", arguments);
     while (options.next())
     {
@@ -1821,7 +1948,7 @@ int disv_command(const std::vector<std::string> & arguments)
         }
         if (options.is("-o", "--output"))
             output_base = options.value();
-        else if (grid_options.take(options))
+        else if (grid_options.take(options) || rectangle_options.take(options))
             continue;
         else if (options.is_flag("-n", "--ghost-nodes"))
             ghost_nodes = true;
@@ -1846,25 +1973,37 @@ int disv_command(const std::vector<std::string> & arguments)
     if (bases.size() != 1) throw UsageError("disv: give one <base>");
     if (!partition.empty() && balanced_count > 0) throw UsageError("disv: give -P or -M, not both");
     grid_options.check("disv");
+    rectangle_options.check("disv", grid_options);
     layer_options.check("disv");
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;
 
     triangle_utils::VertexFile vertices;
-    // only a hybrid grid needs the segments
-    const MeshHandle mesh =
-        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
-                    grid_options.boundary_nodes);
-    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    MeshHandle mesh;
+    GridHandle grid;
+    Rectangles rectangles;
+    int columns = 0;
+    if (rectangle_options.given())
+        grid = rectangle_grid(rectangle_options, rectangles, columns);
+    else
+    {
+        // only a hybrid grid needs the segments
+        mesh = to_boundary(
+            read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
+            grid_options.boundary_nodes);
+        grid = build_grid(mesh.get(), grid_options);
+    }
+    const std::string grid_name = rectangle_options.given() ? "rectangles" : grid_options.name;
     GridData data = grid_data(grid.get());
+    data.columns = columns;
     const int cell_count = static_cast<int>(data.sources.size());
-    BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
+    BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
     if (!partition.empty() || balanced_count > 0)
     {
         write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
                         "disv", ghost_nodes);
-        write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
-                               grid.get(), built, geojson, vtk);
+        write_whole_grid_files(output_base, grid_name, data, vertices.first_number, grid.get(),
+                               built, geojson, vtk);
         return EXIT_OK;
     }
 
@@ -1877,7 +2016,7 @@ int disv_command(const std::vector<std::string> & arguments)
     std::ostringstream text;
     triangle_utils::write_disv(text, disv);
     write_text_file(output_base + ".disv", text.str(), "the DISV file");
-    write_cells(output_base, grid_options.name, data, vertices.first_number);
+    write_cells(output_base, grid_name, data, vertices.first_number);
 
     std::cout << output_base << ".disv: " << cell_count << " cells and "
               << disv.grid.vertices.size() << " vertices in " << disv.layer_count
@@ -2187,6 +2326,7 @@ int disu_command(const std::vector<std::string> & arguments)
     std::string partition;
     int balanced_count = 0;
     std::vector<std::string> bases;
+    RectangleOptions rectangle_options;
     Options options("disu", arguments);
     while (options.next())
     {
@@ -2197,7 +2337,7 @@ int disu_command(const std::vector<std::string> & arguments)
         }
         if (options.is("-o", "--output"))
             output_base = options.value();
-        else if (grid_options.take(options))
+        else if (grid_options.take(options) || rectangle_options.take(options))
             continue;
         else if (options.is("-f", "--format"))
             format = options.value();
@@ -2227,6 +2367,9 @@ int disu_command(const std::vector<std::string> & arguments)
     }
     if (bases.size() != 1) throw UsageError("disu: give one <base>");
     grid_options.check("disu");
+    rectangle_options.check("disu", grid_options);
+    if (rectangle_options.given() && (!split.empty() || !layer_mesh_bases.empty()))
+        throw UsageError("disu: -s and -L are for a mesh's grid, not with --delr and --delc");
     if (format != "mf6" && format != "usg")
         throw UsageError(
             triangle_utils::message("disu: the format must be mf6 or usg, not ", format));
@@ -2280,10 +2423,20 @@ int disu_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
     triangle_utils::VertexFile vertices;
-    const MeshHandle mesh =
-        to_boundary(read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
-                    grid_options.boundary_nodes);
-    const GridHandle grid = build_grid(mesh.get(), grid_options);
+    MeshHandle mesh;
+    GridHandle grid;
+    Rectangles rectangles;
+    int columns = 0;
+    if (rectangle_options.given())
+        grid = rectangle_grid(rectangle_options, rectangles, columns);
+    else
+    {
+        mesh = to_boundary(
+            read_mesh(base, vertices, grid_options.hybrid() || grid_options.boundary_nodes),
+            grid_options.boundary_nodes);
+        grid = build_grid(mesh.get(), grid_options);
+    }
+    const std::string grid_name = rectangle_options.given() ? "rectangles" : grid_options.name;
     if (!split.empty())
     {
         write_layer_grids_disu(output_base, grid.get(), mesh.get(), layer_options, split, {},
@@ -2291,14 +2444,16 @@ int disu_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
     GridData data = grid_data(grid.get());
+    data.columns = columns;
     const int cell_count = static_cast<int>(data.sources.size());
-    const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
+    const BuiltLayers built =
+        build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
     if (!partition.empty() || balanced_count > 0)
     {
         write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
                         format, ghost_nodes);
-        write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
-                               grid.get(), built, geojson, vtk);
+        write_whole_grid_files(output_base, grid_name, data, vertices.first_number, grid.get(),
+                               built, geojson, vtk);
         return EXIT_OK;
     }
 
@@ -2313,7 +2468,7 @@ int disu_command(const std::vector<std::string> & arguments)
     const std::size_t nodes = disu.node_cells.size();
     disu.grid = std::move(data.cells);
     write_disu_file(output_base + ".disu", disu, format);
-    write_cells(output_base, grid_options.name, data, vertices.first_number);
+    write_cells(output_base, grid_name, data, vertices.first_number);
 
     // each node's layer and cell, numbered from 1
     std::ofstream nodes_file = open_output(output_base + ".nodes");
@@ -2528,6 +2683,75 @@ std::vector<double> read_line(const std::string & name, bool with_z = false)
             throw triangle_utils::Error(triangle_utils::message(name, " line ", number, expected));
     }
     return values;
+}
+
+// Widths of DIS columns or rows: <n>x<w> for n of width w, or the numbers
+// of a file.
+std::vector<double> widths(const std::string & text)
+{
+    const std::size_t times = text.find('x');
+    double count = 0.0, width = 0.0;
+    if (times == std::string::npos || !parse_number(text.substr(0, times), count) ||
+        !parse_number(text.substr(times + 1), width))
+        return read_numbers(text);
+    if (count != std::floor(count) || count < 1.0 || count > INT_MAX)
+        throw UsageError(triangle_utils::message("the count of \"", text,
+                                                 "\" must be a whole number of at least 1"));
+    return std::vector<double>(static_cast<std::size_t>(count), width);
+}
+
+// The points of the polygon of a domain: the one polygon of a shapefile, or
+// x and y on each line of a file.
+std::vector<double> domain_xy(const std::string & name)
+{
+    if (!is_shapefile(name)) return read_line(name);
+    const FeaturesHandle features = read_shapefile(name, {});
+    const FeatureData data = feature_data(features.get());
+    std::vector<double> xy;
+    int polygons = 0;
+    for (std::size_t i = 0; i < data.kinds.size(); i++)
+    {
+        if (data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON)
+            throw triangle_utils::Error(triangle_utils::message(
+                "record ", data.rows[i] + 1, " of ", name,
+                " has a hole, or an outer ring wound counterclockwise; the domain is one polygon"));
+        if (data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
+        polygons++;
+        xy.assign(data.xy.begin() + 2 * data.offsets[i], data.xy.begin() + 2 * data.offsets[i + 1]);
+    }
+    if (polygons != 1)
+        throw triangle_utils::Error(
+            triangle_utils::message(name, " has ", polygons, " polygons, but the domain is one"));
+    return xy;
+}
+
+GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectangles, int & columns)
+{
+    const std::vector<double> delr = widths(options.delr);
+    const std::vector<double> delc = widths(options.delc);
+    if (delr.size() * delc.size() > static_cast<std::size_t>(INT_MAX))
+        throw triangle_utils::Error("the grid has too many rectangles");
+    TriangleUtilsGrid * built = nullptr;
+    if (options.domain.empty())
+        check_status(triangle_utils_grid_structured(static_cast<int>(delr.size()), delr.data(),
+                                                    static_cast<int>(delc.size()), delc.data(),
+                                                    options.x_origin, options.y_origin, 1, &built));
+    else
+    {
+        const std::vector<double> xy = domain_xy(options.domain);
+        check_status(triangle_utils_grid_structured_domain(
+            static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
+            options.x_origin, options.y_origin, static_cast<int>(xy.size() / 2), xy.data(),
+            options.clip ? 1 : 0, options.minimum_fraction, &built));
+    }
+    GridHandle grid(built);
+    int vertex_count = 0, cell_count = 0, corner_count = 0;
+    check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
+    rectangles.count = static_cast<int>(delr.size() * delc.size());
+    rectangles.of_cell.resize(static_cast<std::size_t>(cell_count));
+    check_status(triangle_utils_grid_sources(grid.get(), cell_count, rectangles.of_cell.data()));
+    columns = static_cast<int>(delr.size());
+    return grid;
 }
 
 // The x, y, and z of each point of the features of a kind in a shapefile,

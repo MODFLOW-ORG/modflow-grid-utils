@@ -351,6 +351,22 @@ SIGNATURES = {
             ctypes.POINTER(GRID_POINTER),
         ],
     ),
+    "grid_structured_domain": (
+        INT,
+        [
+            INT,
+            DOUBLE_ARRAY,
+            INT,
+            DOUBLE_ARRAY,
+            DOUBLE,
+            DOUBLE,
+            INT,
+            DOUBLE_ARRAY,
+            INT,
+            DOUBLE,
+            ctypes.POINTER(GRID_POINTER),
+        ],
+    ),
     "grids_merge": (
         INT,
         [INT, ctypes.POINTER(GRID_POINTER), DOUBLE, ctypes.POINTER(GRID_POINTER)],

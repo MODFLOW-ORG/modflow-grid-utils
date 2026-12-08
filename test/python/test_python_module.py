@@ -117,7 +117,9 @@ Cases:
                          Voronoi cell, and values of the wrong size raise
                          errors.
   - test_structured_and_merged : a structured grid's rectangles and triangles
-                         tile it, numbered from the top row; a hole selected
+                         tile it, numbered from the top row; a domain keeps
+                         the rectangles centered in it, or cut to it, and a
+                         domain holding none raises Error; a hole selected
                          out of it, filled with a finer grid and merged, gives
                          connected cells, the rectangles taking the finer
                          grid's corners on their sides.
@@ -829,6 +831,20 @@ def test_structured_and_merged():
         tu.structured_grid([1.0, -1.0], [1.0])
     with pytest.raises(ValueError, match="delr and delc"):
         tu.structured_grid([[1.0, 2.0]], [1.0])
+
+    # a triangle below the diagonal of 4 by 4 squares, kept or cut to it
+    triangle = [(0.0, 0.0), (0.0, 4.0), (4.0, 0.0)]
+    kept = tu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle)
+    np.testing.assert_array_equal(kept.sources, [4, 8, 9, 12, 13, 14])
+    cut = tu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle, clip=0.0)
+    assert len(cut.cells) == 10
+    np.testing.assert_allclose(cut.centers[0], [1 / 3, 3 + 1 / 3])
+    with pytest.raises(ValueError, match="clip is for a grid with a domain"):
+        tu.structured_grid([1.0], [1.0], clip=0.5)
+    with pytest.raises(ValueError, match="parts=1"):
+        tu.structured_grid([1.0], [1.0], parts=2, domain=triangle)
+    with pytest.raises(tu.Error, match="holds no cell"):
+        tu.structured_grid([1.0], [1.0], domain=[(5, 5), (5, 6), (6, 5)])
 
     # a 4 by 4 grid with its middle 2 by 2 filled by 4 by 4 finer squares
     coarse = tu.structured_grid([1.0] * 4, [1.0] * 4)
