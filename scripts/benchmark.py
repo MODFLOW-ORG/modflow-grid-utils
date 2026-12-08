@@ -2,8 +2,11 @@
 increasing size.
 
 Each case, a step at a size, runs in a process of its own, which builds the
-step's inputs, then runs the step and reports its time, its memory, the time
-spent in the library's C API, and the cells it gives. The results are written
+step's inputs, then runs the step and reports its time, the time spent in
+the library's C API, the cells it gives, and the process's peak memory and
+its rise during the step, which is 0 for a step that needs less memory than
+building its inputs did; a command's memory is the program's own. POSIX
+only (resource and wait4). The results are written
 to a JSON file, and --compare prints a later run beside an earlier one.
 """
 
@@ -50,10 +53,9 @@ QUICK_SIZES = (1000, 10000)
 PROGRAM = os.environ.get("TRIANGLE_UTILS_PROGRAM", str(ROOT / "bin" / "triangle-utils"))
 
 
-def peak_megabytes(who=resource.RUSAGE_SELF):
-    """The peak resident memory in megabytes of the process, or of the
-    largest of the programs it ran."""
-    peak = resource.getrusage(who).ru_maxrss
+def peak_megabytes():
+    """The process's peak resident memory in megabytes."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # bytes on macOS, kilobytes on Linux
     return peak / 2**20 if sys.platform == "darwin" else peak / 2**10
 
@@ -275,11 +277,24 @@ class Model:
         return Path(f"{base}.1")
 
 
+# the peak memory in megabytes of the last program run
+program_peak = 0.0
+
+
 def run(arguments):
-    """Run the program, raising an error with its output if it fails."""
-    result = subprocess.run([PROGRAM, *arguments], capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr or result.stdout)
+    """Run the program, keeping its own peak memory, and raise an error with
+    its output if it fails."""
+    global program_peak
+    with tempfile.TemporaryFile("w+") as output:
+        process = subprocess.Popen([PROGRAM, *arguments], stdout=output, stderr=output)
+        _, status, usage = os.wait4(process.pid, 0)
+        process.returncode = os.waitstatus_to_exitcode(status)
+        # bytes on macOS, kilobytes on Linux
+        divisor = 2**20 if sys.platform == "darwin" else 2**10
+        program_peak = usage.ru_maxrss / divisor
+        if process.returncode != 0:
+            output.seek(0)
+            raise RuntimeError(output.read())
 
 
 def cells_of(result):
@@ -436,7 +451,7 @@ STEPS = {
         ),
     ),
     "command dis": (
-        ("files",),
+        ("files", "widths"),
         lambda m: run(
             [
                 "dis",
@@ -480,7 +495,7 @@ def run_case(step, size):
         after = peak_megabytes()
         if step.startswith("command"):
             # the program's own memory, since it runs in a process of its own
-            before, after = 0.0, peak_megabytes(resource.RUSAGE_CHILDREN)
+            before, after = 0.0, program_peak
     return {
         "step": step,
         "size": size,
@@ -568,8 +583,9 @@ def main():
                 done = subprocess.run(
                     command, capture_output=True, text=True, timeout=options.timeout
                 )
-                if done.returncode == 0:
-                    record = json.loads(done.stdout.strip().splitlines()[-1])
+                lines = done.stdout.strip().splitlines()
+                if done.returncode == 0 and lines:
+                    record = json.loads(lines[-1])
                 else:
                     reason = (done.stderr.strip().splitlines() or ["failed"])[-1]
                     record = {"step": step, "size": size, "error": reason}

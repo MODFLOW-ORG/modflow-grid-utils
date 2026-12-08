@@ -412,7 +412,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
     `pixi run get-mf6-nightly`, and `pixi run get-mfusg`;
   - programs run other than git, Meson, Ninja, the compilers, clang-format,
     ruff, codespell, the utilities themselves, pytest, pixi tasks, Python
-    for `scripts/clang_format.py`, `doc/UserGuide/make_figures.py`, and
+    for `scripts/clang_format.py`, `scripts/benchmark.py`,
+    `doc/UserGuide/make_figures.py`, and
     `doc/UserGuide/valley_files.py`, latexmk and the TeX programs it runs,
     flopy's `get-modflow`, mf6, mfusg, mfusgt,
     cibuildwheel and the auditwheel and delocate it runs, pip in the wheel

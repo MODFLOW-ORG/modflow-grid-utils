@@ -1584,12 +1584,14 @@ void write_output(const std::string & name, const char * what, Write write)
         std::remove(partial.c_str());
         throw;
     }
-    // rename does not replace a file on Windows
-    std::remove(name.c_str());
-    if (std::rename(partial.c_str(), name.c_str()) != 0)
+    // replaces the file, on Windows as well
+    std::error_code error;
+    std::filesystem::rename(partial, name, error);
+    if (error)
     {
         std::remove(partial.c_str());
-        throw triangle_utils::Error(triangle_utils::message("cannot create ", name));
+        throw triangle_utils::Error(
+            triangle_utils::message("cannot create ", name, ": ", error.message()));
     }
 }
 

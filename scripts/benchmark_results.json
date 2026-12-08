@@ -263,16 +263,16 @@
    "step": "command generate",
    "size": 10000,
    "cells": null,
-   "seconds": 0.03634766582399607,
+   "seconds": 0.18052537506446242,
    "c_seconds": 0.0,
-   "peak_mb": 11.515625,
-   "step_mb": 11.515625
+   "peak_mb": 11.46875,
+   "step_mb": 11.46875
   },
   {
    "step": "command disv",
    "size": 10000,
    "cells": null,
-   "seconds": 0.03970237518660724,
+   "seconds": 0.04210145911201835,
    "c_seconds": 0.0,
    "peak_mb": 12.40625,
    "step_mb": 12.40625
@@ -281,7 +281,7 @@
    "step": "command disu ghost nodes",
    "size": 10000,
    "cells": null,
-   "seconds": 0.38243795884773135,
+   "seconds": 0.3958064999897033,
    "c_seconds": 0.0,
    "peak_mb": 61.1875,
    "step_mb": 61.1875
@@ -290,10 +290,10 @@
    "step": "command dis",
    "size": 10000,
    "cells": null,
-   "seconds": 0.013530957978218794,
+   "seconds": 0.014139125123620033,
    "c_seconds": 0.0,
-   "peak_mb": 9.1875,
-   "step_mb": 9.1875
+   "peak_mb": 9.09375,
+   "step_mb": 9.09375
   },
   {
    "step": "generate",
@@ -551,37 +551,37 @@
    "step": "command generate",
    "size": 100000,
    "cells": null,
-   "seconds": 0.24718779185786843,
+   "seconds": 0.27871729200705886,
    "c_seconds": 0.0,
-   "peak_mb": 77.234375,
-   "step_mb": 77.234375
+   "peak_mb": 77.203125,
+   "step_mb": 77.203125
   },
   {
    "step": "command disv",
    "size": 100000,
    "cells": null,
-   "seconds": 0.32022879202850163,
+   "seconds": 0.3382647919934243,
    "c_seconds": 0.0,
-   "peak_mb": 87.15625,
-   "step_mb": 87.15625
+   "peak_mb": 87.078125,
+   "step_mb": 87.078125
   },
   {
    "step": "command disu ghost nodes",
    "size": 100000,
    "cells": null,
-   "seconds": 3.352000707993284,
+   "seconds": 3.4649316251743585,
    "c_seconds": 0.0,
-   "peak_mb": 530.96875,
-   "step_mb": 530.96875
+   "peak_mb": 535.015625,
+   "step_mb": 535.015625
   },
   {
    "step": "command dis",
    "size": 100000,
    "cells": null,
-   "seconds": 0.09012891701422632,
+   "seconds": 0.09266249998472631,
    "c_seconds": 0.0,
-   "peak_mb": 65.59375,
-   "step_mb": 65.59375
+   "peak_mb": 71.234375,
+   "step_mb": 71.234375
   },
   {
    "step": "generate",
@@ -839,37 +839,37 @@
    "step": "command generate",
    "size": 1000000,
    "cells": null,
-   "seconds": 2.457953999983147,
+   "seconds": 2.551880083978176,
    "c_seconds": 0.0,
-   "peak_mb": 706.9375,
-   "step_mb": 706.9375
+   "peak_mb": 706.375,
+   "step_mb": 706.375
   },
   {
    "step": "command disv",
    "size": 1000000,
    "cells": null,
-   "seconds": 3.187601499957964,
+   "seconds": 3.307535291882232,
    "c_seconds": 0.0,
-   "peak_mb": 787.015625,
-   "step_mb": 787.015625
+   "peak_mb": 790.90625,
+   "step_mb": 790.90625
   },
   {
    "step": "command disu ghost nodes",
    "size": 1000000,
    "cells": null,
-   "seconds": 32.0727599170059,
+   "seconds": 33.51750566693954,
    "c_seconds": 0.0,
-   "peak_mb": 4382.1875,
-   "step_mb": 4382.1875
+   "peak_mb": 4382.203125,
+   "step_mb": 4382.203125
   },
   {
    "step": "command dis",
    "size": 1000000,
    "cells": null,
-   "seconds": 0.9646223748568445,
+   "seconds": 1.0259587920736521,
    "c_seconds": 0.0,
-   "peak_mb": 580.171875,
-   "step_mb": 580.171875
+   "peak_mb": 583.859375,
+   "step_mb": 583.859375
   }
  ]
 }
