@@ -2,7 +2,8 @@
 // closed and counterclockwise with its cell's properties and values, a VTK
 // polyhedron has its two caps and a side for each edge, and values of the
 // wrong size, and values or vertices that are not finite in VTK, DISV, or
-// DISU files, are errors; an exchange file has a row for each connection.
+// DISU files, are errors; an exchange file has a row for each connection, and
+// a DIS file writes each row of an array from a new line.
 
 #include <cmath>
 #include <sstream>
@@ -172,4 +173,39 @@ TEST(ExportFiles, ExplicitGhostNodesSaySo)
     write_gnc(explicit_output, gnc);
     EXPECT_NE(explicit_output.str().find("BEGIN OPTIONS\n  EXPLICIT\nEND OPTIONS"),
               std::string::npos);
+}
+
+TEST(ExportFiles, DisFilesWriteEachRowFromANewLine)
+{
+    DisFile dis;
+    dis.delr = {1.0, 2.0, 1.0};
+    dis.delc = {1.0, 1.0};
+    dis.x_origin = 10.0;
+    dis.layer_count = 1;
+    dis.top = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
+    dis.bottoms = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    dis.idomain = {1, 1, 0, 1, 1, 1};
+    std::ostringstream output;
+    write_dis(output, dis);
+    const std::string text = output.str();
+    EXPECT_NE(text.find("  XORIGIN 10\n"), std::string::npos);
+    EXPECT_NE(text.find("  NROW 2\n  NCOL 3\n"), std::string::npos);
+    // MODFLOW 6 reads each row from a new line
+    EXPECT_NE(text.find("  TOP\n    INTERNAL\n      1 2 3\n      4 5 6\n"), std::string::npos);
+    EXPECT_NE(text.find("    CONSTANT 0\n"), std::string::npos);
+    EXPECT_NE(text.find("      1 1 0\n      1 1 1\n"), std::string::npos);
+    dis.top.pop_back();
+    EXPECT_THROW(write_dis(output, dis), Error);
+    // a layer, row, and column in an exchange
+    ExchangeFile exchange;
+    exchange.cellid_size = 3;
+    exchange.cellids1 = {0, 1, 2};
+    exchange.cellids2 = {0, 1, 3};
+    exchange.distances1 = {0.5};
+    exchange.distances2 = {0.5};
+    exchange.widths = {1.0};
+    exchange.angles = {0.0};
+    std::ostringstream exchange_text;
+    write_exchange(exchange_text, exchange);
+    EXPECT_NE(exchange_text.str().find("  1 2 3 1 2 4 1 0.5 0.5 1 0\n"), std::string::npos);
 }

@@ -3,6 +3,7 @@
 #include "structured.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -225,6 +226,66 @@ bool is_simple(const std::vector<Point> & polygon)
     return true;
 }
 
+// The area outside a polygon, within a box around it and the rectangle from
+// ul to lr, as one polygon joined to the box by a cut that misses the
+// rectangle; empty if every cut meets it.
+std::vector<Point> outside_of(const std::vector<Point> & polygon, const Point & ul,
+                              const Point & lr)
+{
+    double west = ul.x, east = lr.x, south = lr.y, north = ul.y;
+    for (const Point & p : polygon)
+    {
+        west = std::min(west, p.x);
+        east = std::max(east, p.x);
+        south = std::min(south, p.y);
+        north = std::max(north, p.y);
+    }
+    const double margin = std::max(east - west, north - south);
+    west -= margin;
+    east += margin;
+    south -= margin;
+    north += margin;
+    // the box clockwise from its upper left, and each side's cut: from the
+    // polygon's point farthest toward it straight out to it
+    const std::array<Point, 4> box{Point{west, north}, Point{east, north}, Point{east, south},
+                                   Point{west, south}};
+    const auto farthest = [&](auto key)
+    {
+        return static_cast<std::size_t>(std::max_element(polygon.begin(), polygon.end(),
+                                                         [&](const Point & a, const Point & b)
+                                                         { return key(a) < key(b); }) -
+                                        polygon.begin());
+    };
+    const std::array<std::size_t, 4> from{farthest([](const Point & p) { return p.y; }),
+                                          farthest([](const Point & p) { return p.x; }),
+                                          farthest([](const Point & p) { return -p.y; }),
+                                          farthest([](const Point & p) { return -p.x; })};
+    for (std::size_t side = 0; side < 4; side++)
+    {
+        const Point & v = polygon[from[side]];
+        const Point out = side == 0   ? Point{v.x, north}
+                          : side == 1 ? Point{east, v.y}
+                          : side == 2 ? Point{v.x, south}
+                                      : Point{west, v.y};
+        const bool vertical = side % 2 == 0;
+        const bool meets =
+            vertical ? (v.x >= ul.x && v.x <= lr.x && (side == 0 ? v.y <= ul.y : v.y >= lr.y))
+                     : (v.y >= lr.y && v.y <= ul.y && (side == 1 ? v.x <= lr.x : v.x >= ul.x));
+        if (meets) continue;
+        // the box clockwise from the cut, and the polygon the other way
+        std::vector<Point> result{out};
+        for (std::size_t k = 1; k <= 4; k++) result.push_back(box[(side + k) % 4]);
+        result.push_back(out);
+        std::vector<Point> around;
+        for (std::size_t k = 0; k <= polygon.size(); k++)
+            around.push_back(polygon[(from[side] + k) % polygon.size()]);
+        if (twice_area(polygon) < 0.0) std::reverse(around.begin(), around.end());
+        result.insert(result.end(), around.begin(), around.end());
+        return result;
+    }
+    return {};
+}
+
 } // namespace
 
 Grid structured_grid(const std::vector<double> & delr, const std::vector<double> & delc,
@@ -285,15 +346,21 @@ Grid structured_grid(const std::vector<double> & delr, const std::vector<double>
 }
 
 Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & delc,
-                 double x_origin, double y_origin, const std::vector<Point> & domain, bool clip,
-                 double minimum_fraction)
+                 double x_origin, double y_origin, const std::vector<DomainPolygon> & rings,
+                 bool clip, double minimum_fraction)
 {
-    if (domain.size() < 3)
-        throw Error(
-            message("the domain has ", domain.size(), " points, but at least 3 are needed"));
-    for (const Point & p : domain)
-        if (!std::isfinite(p.x) || !std::isfinite(p.y))
-            throw Error("a point of the domain is not finite");
+    if (std::none_of(rings.begin(), rings.end(),
+                     [](const DomainPolygon & ring) { return !ring.hole; }))
+        throw Error("the domain has no polygon");
+    for (std::size_t i = 0; i < rings.size(); i++)
+    {
+        if (rings[i].points.size() < 3)
+            throw Error(message("polygon ", i, " of the domain has ", rings[i].points.size(),
+                                " points, but at least 3 are needed"));
+        for (const Point & p : rings[i].points)
+            if (!std::isfinite(p.x) || !std::isfinite(p.y))
+                throw Error("a point of the domain is not finite");
+    }
     if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
         throw Error(message("the minimum fraction is ", minimum_fraction,
                             ", but it must be at least 0 and below 1"));
@@ -303,13 +370,25 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
     std::vector<double> xs, ys;
     for (std::size_t c = 0; c <= columns; c++) xs.push_back(rectangles.vertices[c].x);
     for (std::size_t r = 0; r <= rows; r++) ys.push_back(rectangles.vertices[r * (columns + 1)].y);
-    // the sides of the domain that reach into each row
-    std::vector<std::vector<std::size_t>> row_sides(rows);
-    for (std::size_t k = 0; k < domain.size(); k++)
+    // each side of the polygons: its ring and its end points
+    struct Side
     {
-        const Point & a = domain[(k + domain.size() - 1) % domain.size()];
-        const Point & b = domain[k];
-        const double low = std::min(a.y, b.y), high = std::max(a.y, b.y);
+        std::size_t ring;
+        Point a, b;
+    };
+    std::vector<Side> sides;
+    for (std::size_t i = 0; i < rings.size(); i++)
+    {
+        const auto & points = rings[i].points;
+        for (std::size_t k = 0; k < points.size(); k++)
+            sides.push_back({i, points[(k + points.size() - 1) % points.size()], points[k]});
+    }
+    // the sides that reach into each row
+    std::vector<std::vector<std::size_t>> row_sides(rows);
+    for (std::size_t k = 0; k < sides.size(); k++)
+    {
+        const double low = std::min(sides[k].a.y, sides[k].b.y);
+        const double high = std::max(sides[k].a.y, sides[k].b.y);
         // the first row whose bottom is at or below high, and the first
         // whose top is below low
         const auto first =
@@ -324,22 +403,33 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
     Grid kept;
     kept.vertices = rectangles.vertices;
     std::vector<int> sources;
-    std::vector<double> crossings;
-    std::vector<bool> touched(columns);
+    const auto keep_whole = [&](std::size_t cell)
+    {
+        kept.cells.push_back(rectangles.cells[cell]);
+        kept.centers.push_back(rectangles.centers[cell]);
+        sources.push_back(static_cast<int>(cell));
+    };
+    // where the sides cross the line through a row's centers, and their rings
+    std::vector<std::pair<double, std::size_t>> crossings;
+    // the ring whose sides reach each column, or MANY_RINGS
+    constexpr std::size_t NO_RING = SIZE_MAX, MANY_RINGS = SIZE_MAX - 1;
+    std::vector<std::size_t> touched(columns);
+    // the polygons and holes with an odd number of crossings east of a center
+    std::vector<std::size_t> odd;
     for (std::size_t row = 0; row < rows; row++)
     {
-        // where the domain's sides cross the line through the row's centers
         const double yc = rectangles.centers[row * columns].y;
         crossings.clear();
-        std::fill(touched.begin(), touched.end(), false);
+        std::fill(touched.begin(), touched.end(), NO_RING);
         for (const std::size_t k : row_sides[row])
         {
-            const Point & a = domain[(k + domain.size() - 1) % domain.size()];
-            const Point & b = domain[k];
+            const Point & a = sides[k].a;
+            const Point & b = sides[k].b;
             if ((b.y > yc) != (a.y > yc))
-                crossings.push_back(a.x + (yc - a.y) * (b.x - a.x) / (b.y - a.y));
-            if (!clip) continue;
-            // the columns the side's part in the row reaches
+                crossings.push_back({a.x + (yc - a.y) * (b.x - a.x) / (b.y - a.y), sides[k].ring});
+            // a side along a row's edge does not reach into it
+            if (!clip || (a.y == b.y && (a.y == ys[row] || a.y == ys[row + 1]))) continue;
+            // the columns the side's part in the row reaches into
             double x0 = a.x, x1 = b.x;
             if (a.y != b.y)
             {
@@ -349,32 +439,63 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
                 x1 = a.x + t1 * (b.x - a.x);
             }
             const double west = std::min(x0, x1), east = std::max(x0, x1);
-            const auto c0 = std::lower_bound(xs.begin() + 1, xs.end(), west) - (xs.begin() + 1);
-            const auto c1 = std::upper_bound(xs.begin(), xs.end() - 1, east) - xs.begin();
-            for (auto c = c0; c < c1; c++) touched[c] = true;
+            // past the column lines, so a side along one reaches into neither
+            const auto c0 = std::upper_bound(xs.begin() + 1, xs.end(), west) - (xs.begin() + 1);
+            const auto c1 = std::lower_bound(xs.begin(), xs.end() - 1, east) - xs.begin();
+            for (auto c = c0; c < c1; c++)
+                touched[c] = touched[c] == NO_RING || touched[c] == sides[k].ring ? sides[k].ring
+                                                                                  : MANY_RINGS;
         }
         std::sort(crossings.begin(), crossings.end());
         for (std::size_t column = 0; column < columns; column++)
         {
             const std::size_t cell = row * columns + column;
             const auto & corners = rectangles.cells[cell];
-            if (!touched[column])
+            const std::size_t ring = touched[column];
+            if (ring == MANY_RINGS)
+                throw Error(message("two of the domain's polygons cross the cell in row ", row + 1,
+                                    ", column ", column + 1, "; use smaller cells there"));
+            // the polygons and holes that hold the center, from the
+            // crossings east of it, but the one that reaches the cell
+            const double xc = rectangles.centers[cell].x;
+            odd.clear();
+            for (auto it = std::upper_bound(crossings.begin(), crossings.end(),
+                                            std::pair<double, std::size_t>{xc, SIZE_MAX});
+                 it != crossings.end(); ++it)
             {
-                // whole when inside: an odd number of crossings east of the
-                // center
-                const double xc = rectangles.centers[cell].x;
-                const auto east =
-                    crossings.end() - std::upper_bound(crossings.begin(), crossings.end(), xc);
-                if (east % 2 == 0) continue;
-                kept.cells.push_back(corners);
-                kept.centers.push_back(rectangles.centers[cell]);
-                sources.push_back(static_cast<int>(cell));
+                if (it->second == ring) continue;
+                const auto found = std::find(odd.begin(), odd.end(), it->second);
+                if (found == odd.end())
+                    odd.push_back(it->second);
+                else
+                    odd.erase(found);
+            }
+            const bool in_domain =
+                std::any_of(odd.begin(), odd.end(), [&](std::size_t i) { return !rings[i].hole; });
+            const bool in_hole =
+                std::any_of(odd.begin(), odd.end(), [&](std::size_t i) { return rings[i].hole; });
+            // in the model: inside a polygon and in no hole
+            if (ring == NO_RING || in_hole || (rings[ring].hole && !in_domain))
+            {
+                if (ring == NO_RING && in_domain && !in_hole) keep_whole(cell);
                 continue;
             }
+            if (!rings[ring].hole && in_domain)
+            {
+                keep_whole(cell);
+                continue;
+            }
+            // the part inside the polygon, or outside the hole
+            const bool inside = !rings[ring].hole;
             // corners clockwise from the upper left
             const Point & ul = rectangles.vertices[corners[0]];
             const Point & lr = rectangles.vertices[corners[2]];
-            std::vector<Point> part = domain;
+            std::vector<Point> part =
+                inside ? rings[ring].points : outside_of(rings[ring].points, ul, lr);
+            if (part.empty())
+                throw Error(message("a hole lies inside the cell in row ", row + 1, ", column ",
+                                    column + 1,
+                                    ", which would have a hole; use smaller cells there"));
             part = clip_side(part, 0, ul.x, true);
             part = clip_side(part, 0, lr.x, false);
             part = clip_side(part, 1, lr.y, true);
@@ -389,8 +510,8 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
                 for (const double y : {ul.y, lr.y})
                     if (std::abs(p.y - y) <= close) p.y = y;
             }
-            // without repeated points, as where the domain's side meets a
-            // corner, and without spikes, which can leave points repeated
+            // without repeated points, as where a side meets a corner, and
+            // without spikes, which can leave points repeated
             const auto distinct = [](const std::vector<Point> & in)
             {
                 std::vector<Point> out;
@@ -409,15 +530,12 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
             if (fraction <= minimum_fraction || fraction < SMALLEST_PART) continue;
             if (fraction > WHOLE_PART)
             {
-                kept.cells.push_back(corners);
-                kept.centers.push_back(rectangles.centers[cell]);
-                sources.push_back(static_cast<int>(cell));
+                keep_whole(cell);
                 continue;
             }
             if (!is_simple(points))
-                throw Error(message("the domain crosses the cell in row ", cell / columns + 1,
-                                    ", column ", cell % columns + 1,
-                                    " more than once; use smaller cells there"));
+                throw Error(message("the domain crosses the cell in row ", row + 1, ", column ",
+                                    column + 1, " more than once; use smaller cells there"));
             // clockwise, as DISV lists corners
             if (area > 0.0) std::reverse(points.begin(), points.end());
             std::vector<int> cut;
@@ -436,6 +554,168 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
     Grid merged = merge_grids({kept}, 0.0);
     merged.sources = std::move(sources);
     return merged;
+}
+
+namespace
+{
+
+// the growth above which the widths change too fast for an accurate
+// solution, as is usual for structured models
+constexpr double LARGEST_ADVISED_GROWTH = 1.5;
+// the part of a width by which a length may exceed a whole number of them
+constexpr double WIDTH_ROUNDING = 1e-9;
+
+// The largest ratio of neighboring widths, with the widths before and after
+// them if positive.
+double largest_ratio(const std::vector<double> & widths, double before, double after)
+{
+    std::vector<double> all;
+    if (before > 0.0) all.push_back(before);
+    all.insert(all.end(), widths.begin(), widths.end());
+    if (after > 0.0) all.push_back(after);
+    double ratio = 1.0;
+    for (std::size_t i = 1; i < all.size(); i++)
+        ratio = std::max(ratio, std::max(all[i] / all[i - 1], all[i - 1] / all[i]));
+    return ratio;
+}
+
+// Widths filling a length beside features of the smallest width on the
+// side before, the side after, or both, growing away from them.
+std::vector<double> gap_widths(double length, bool fine_before, bool fine_after, double smallest,
+                               double growth, double largest)
+{
+    if (!fine_before && !fine_after)
+    {
+        const double count = std::ceil(length / largest - WIDTH_ROUNDING);
+        return std::vector<double>(static_cast<std::size_t>(std::max(count, 1.0)),
+                                   length / std::max(count, 1.0));
+    }
+    std::vector<double> front, back;
+    double next_front = std::min(smallest * growth, largest);
+    double next_back = next_front;
+    double sum = 0.0;
+    // the next width from the side whose next is smaller
+    const auto next = [&](bool & from_front)
+    {
+        from_front = fine_before && (!fine_after || next_front <= next_back);
+        return from_front ? next_front : next_back;
+    };
+    bool from_front = true;
+    while (sum + next(from_front) <= length * (1.0 + WIDTH_ROUNDING))
+    {
+        if (from_front)
+        {
+            front.push_back(next_front);
+            sum += next_front;
+            next_front = std::min(next_front * growth, largest);
+        }
+        else
+        {
+            back.push_back(next_back);
+            sum += next_back;
+            next_back = std::min(next_back * growth, largest);
+        }
+    }
+    const auto joined = [&](const std::vector<double> & a, const std::vector<double> & b)
+    {
+        std::vector<double> widths = a;
+        widths.insert(widths.end(), b.rbegin(), b.rend());
+        return widths;
+    };
+    const auto scaled = [](std::vector<double> widths, double factor)
+    {
+        for (double & width : widths) width *= factor;
+        return widths;
+    };
+    const double before = fine_before ? smallest : 0.0, after = fine_after ? smallest : 0.0;
+    // the widths stretched to the length, or with one more and shrunk to it
+    std::vector<double> stretched;
+    if (sum > 0.0)
+    {
+        stretched = scaled(joined(front, back), length / sum);
+        if (*std::max_element(stretched.begin(), stretched.end()) >
+            largest * (1.0 + WIDTH_ROUNDING))
+            stretched.clear();
+    }
+    const double added = next(from_front);
+    (from_front ? front : back).push_back(added);
+    std::vector<double> shrunk = scaled(joined(front, back), length / (sum + added));
+    if (stretched.empty() ||
+        largest_ratio(shrunk, before, after) < largest_ratio(stretched, before, after))
+        return shrunk;
+    return stretched;
+}
+
+} // namespace
+
+std::vector<double> graded_widths(double start, double end,
+                                  const std::vector<std::pair<double, double>> & features,
+                                  double smallest, double growth, double largest)
+{
+    if (!std::isfinite(start) || !std::isfinite(end) || !(end > start))
+        throw Error(message("the extent ", start, " to ", end, " must be finite and increasing"));
+    if (!(smallest > 0.0 && std::isfinite(smallest)) || !(largest >= smallest) ||
+        !std::isfinite(largest))
+        throw Error(message("the smallest and largest widths are ", smallest, " and ", largest,
+                            ", but they must be finite, the smallest over 0 and not over the "
+                            "largest"));
+    if (!(growth >= 1.0 && std::isfinite(growth)))
+        throw Error(message("the growth is ", growth, ", but it must be finite and at least 1"));
+    if (growth > LARGEST_ADVISED_GROWTH)
+        warn("the growth ", growth, " is over ", LARGEST_ADVISED_GROWTH,
+             ", so neighboring cells differ in size more than is usual for an accurate solution");
+
+    // each feature's fine span: a point's cell centered on it, a line's
+    // extent, at least one cell wide, within the extent
+    std::vector<std::pair<double, double>> spans;
+    for (const auto & [low, high] : features)
+    {
+        if (!std::isfinite(low) || !std::isfinite(high) || high < low)
+            throw Error(
+                message("the feature from ", low, " to ", high, " must be finite and increasing"));
+        double a = low, b = high;
+        if (b - a < smallest)
+        {
+            const double middle = 0.5 * (a + b);
+            a = middle - 0.5 * smallest;
+            b = middle + 0.5 * smallest;
+        }
+        a = std::max(a, start);
+        b = std::min(b, end);
+        if (b > a) spans.push_back({a, b});
+    }
+    std::sort(spans.begin(), spans.end());
+    // spans less than the smallest width apart are one
+    std::vector<std::pair<double, double>> merged;
+    for (const auto & span : spans)
+        if (!merged.empty() && span.first - merged.back().second < smallest)
+            merged.back().second = std::max(merged.back().second, span.second);
+        else
+            merged.push_back(span);
+    // ends closer than the smallest width are taken in
+    if (!merged.empty() && merged.front().first - start < smallest) merged.front().first = start;
+    if (!merged.empty() && end - merged.back().second < smallest) merged.back().second = end;
+
+    std::vector<double> widths;
+    const auto add = [&](const std::vector<double> & more)
+    { widths.insert(widths.end(), more.begin(), more.end()); };
+    double at = start;
+    for (std::size_t k = 0; k <= merged.size(); k++)
+    {
+        const double gap_end = k < merged.size() ? merged[k].first : end;
+        if (gap_end > at)
+            add(gap_widths(gap_end - at, k > 0, k < merged.size(), smallest, growth, largest));
+        if (k == merged.size()) break;
+        const double length = merged[k].second - merged[k].first;
+        const double count = std::max(1.0, std::ceil(length / smallest - WIDTH_ROUNDING));
+        add(std::vector<double>(static_cast<std::size_t>(count), length / count));
+        at = merged[k].second;
+    }
+    // the last width takes up the rounding, so the widths end at the end
+    double sum = start;
+    for (std::size_t i = 0; i + 1 < widths.size(); i++) sum += widths[i];
+    widths.back() = end - sum;
+    return widths;
 }
 
 Grid merge_grids(const std::vector<Grid> & grids, double tolerance)

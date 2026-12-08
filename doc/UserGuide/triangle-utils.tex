@@ -128,6 +128,7 @@ The kind of grid sets where MODFLOW calculates each cell's head and how accurate
     Hybrid & A vertex near the features, a centroid elsewhere & Yes, away from the features & Heads on the features, triangles elsewhere \\
     Structured and merged & A rectangle's center, finer cells in holes & Yes, beside the finer cells & Refining a model of rows and columns \\
     Rows and columns in the model area & A rectangle's center, or a cut cell's centroid & Yes, beside cut cells & A model of rows and columns with no inactive cells outside the model \\
+    Graded rows and columns & A rectangle's center & No & A DIS model refined near wells and streams \\
     Voronoi, features on faces & A vertex, with faults and shores on faces & No & Horizontal flow barriers, lakes, and zones \\
     \hline
   \end{tabular}
@@ -150,6 +151,7 @@ The kind of grid is chosen before meshing, since it sets which steps apply (tabl
     Voronoi, features on faces & Generate with the face lines and polygons; not refined or improved afterward \\
     Structured and merged & Build the rectangles from the model's DIS, and mesh the holes as for triangles; ghost nodes \\
     Rows and columns in the model area & Build the rectangles from the model's DIS and the boundary polygon; no mesh; ghost nodes where cut \\
+    Graded rows and columns & Grade the widths from the wells and streams; no mesh; DIS, or DISV and DISU \\
     \hline
   \end{tabular}
 \end{table}
@@ -413,6 +415,26 @@ The valley's squares, centered inside the boundary and cut to it:
   \includegraphics{squares.pdf}
   \caption{The example valley as squares \squareside~m on a side. \textit{A}, the squares whose centers are inside the valley's boundary. \textit{B}, the squares with over a fraction of \squarefraction\ of their area inside the boundary, cut to it}
   \label{fig:squares}
+\end{figure}
+
+\subsection*{Rows and Columns Graded From Features}
+
+A structured model is refined near wells and streams by narrowing the columns and rows through them, as MODFLOW's DIS requires: a narrow column runs the whole length of the model, and a narrow row its whole width. \texttt{tu.graded\_widths} takes the extent along one axis, the features along it, the smallest width, the largest, and the growth, the most a width may exceed the one beside it, and gives the widths: the smallest over each feature, growing by at most the growth away from it up to the largest, and filling the extent exactly. A well is a point, centered in a column and a row of the smallest width. A stream is narrow across its course: a segment that runs more north and south narrows the columns it spans, and one that runs more east and west the rows it spans, so a stream that runs north narrows columns only. A growth of no more than 1.5 is usual, since the head between cells of very different widths is represented less accurately; a larger growth gives a warning. A boundary polygon then makes the cells centered outside it inactive (IDOMAIN 0), as is usual in DIS, and hole polygons, such as a quarry or a bedrock outcrop, do the same inside it; with \texttt{disv} or \texttt{disu} the same cells are left out instead.
+
+The example valley graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, with a growth of \gradedgrowth, has \gradedcolumns\ columns and \gradedrows\ rows, and \gradedactive\ of its cells are inside the valley (fig.~\ref{fig:graded}); squares of \gradedsmallest~m over the whole valley would be \gradeduniform\ active cells.
+
+\codelead
+The valley's widths, graded from the wells and across the streams:
+
+\excerpt{graded}{valley.py}
+
+\noindent The command \texttt{dis} writes such a grid as a MODFLOW~6 DIS file, with \texttt{-{}-smallest}, \texttt{-{}-largest}, and \texttt{-{}-growth}, the wells as \texttt{-{}-refine-points} and the streams as \texttt{-{}-refine-lines}, and IDOMAIN 0 outside \texttt{-{}-domain} and inside each \texttt{-{}-hole}. With \texttt{-P} or \texttt{-M}, it splits the layers into submodels as for the other grids, each a DIS file over the rows and columns its cells span, with IDOMAIN 0 for the cells of the others; MODFLOW~6 gives the same heads for the split model as for the whole one.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{graded.pdf}
+  \caption{The example valley as rows and columns graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, each at most \gradedgrowth\ times the one beside it, with the cells centered outside the valley inactive}
+  \label{fig:graded}
 \end{figure}
 
 \section{Mapping Rivers, Boundaries, and Wells to Cells}
@@ -703,7 +725,9 @@ The DISV and DISU input, and the ghost nodes, are given in the form FloPy's pack
     Layers & \texttt{tu.layer\_grid} & \texttt{triangle\_utils\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
     Refine by heads or another surface & \texttt{tu.refine\_by\_field} & \texttt{triangle\_utils\_mesh\_field\_area\_limits} & \texttt{refine -F}, \texttt{-c} \\
     Structured grid & \texttt{tu.structured\_grid} & \texttt{triangle\_utils\_grid\_structured} & \texttt{disv -{}-delr}, \texttt{-{}-delc} \\
-    Rectangles in the model area & \texttt{tu.structured\_grid(domain=)} & \texttt{triangle\_utils\_grid\_structured\_domain} & \texttt{disv -{}-domain}, \texttt{-{}-clip} \\
+    Rectangles in the model area & \texttt{tu.structured\_grid(domain=)} & \texttt{triangle\_utils\_grid\_structured\_domain} & \texttt{-{}-domain}, \texttt{-{}-hole}, \texttt{-{}-clip} \\
+    Graded widths & \texttt{tu.graded\_widths} & \texttt{triangle\_utils\_graded\_widths} & \texttt{dis -{}-smallest} \\
+    Write a DIS file & --- & --- & \texttt{dis} \\
     Grid for a GIS & \texttt{tu.write\_geojson} & \texttt{triangle\_utils\_grid\_write\_geojson} & \texttt{disv -J}, \texttt{disu -J} \\
     Layers in 3D & \texttt{tu.write\_vtk} & \texttt{triangle\_utils\_write\_vtk} & \texttt{disv -K}, \texttt{disu -K} \\
     Merged grids & \texttt{tu.merge\_grids} & \texttt{triangle\_utils\_grids\_merge} & --- \\
@@ -722,7 +746,7 @@ The DISV and DISU input, and the ghost nodes, are given in the form FloPy's pack
 
 \subsection*{The Command Line}
 
-The \texttt{triangle-utils} program reads and writes the files of Triangle: a .poly file holds the points of the features and the segments between them, with their markers, holes, and regions; a .node file the vertices of a mesh, an .ele file its triangles, and an .area file a largest area for each triangle. The \texttt{generate} command meshes the segments, vertices, holes, and regions of a .poly file. The \texttt{refine} command refines the mesh in a .node file and an .ele file; it also reads the segments of a .poly file and the area of each triangle in an .area file, if those files exist. The \texttt{improve} command moves the vertices of a mesh in those files, and the \texttt{check} command checks a mesh. The \texttt{disv} command writes the mesh's Voronoi grid, its triangles, or a hybrid grid, with the layers, as a MODFLOW 6 DISV file; the \texttt{disu} command writes the same grids and layers as a MODFLOW 6 or MODFLOW-USG DISU file. The \texttt{quality} command prints the quality of the same grid and, with \texttt{-o}, writes each cell's to a file. The \texttt{cells} command prints the cells of the grid that contain points, or that a line or the segments with a marker pass through. The \texttt{layer-cells} command prints the layer, cell, and DISU node of points and lines given with elevations, in the layers that \texttt{disv} and \texttt{disu} build from the same options. With \texttt{-n}, \texttt{disv} and \texttt{disu} also write the grid's ghost nodes to a GNC file. With \texttt{-s} for each layer, \texttt{disu} gives each layer its own grid, the triangles split the number of times given for each cell, and with \texttt{-L} for each layer, the Voronoi grid of the layer's own mesh. With \texttt{-{}-delr} and \texttt{-{}-delc}, \texttt{disv} and \texttt{disu} write a grid of rows and columns instead of a mesh's grid, only inside a boundary polygon with \texttt{-{}-domain}, and cut to it with \texttt{-{}-clip}. A vertex with marker 1 in a .node file, as \texttt{generate} writes for the points of the .poly file, such as wells, stays in place. The \texttt{generate} command also meshes the features of shapefiles (\texttt{-f}, with their points as regions with \texttt{-r}), each value a number or a field, and the \texttt{cells} and \texttt{layer-cells} commands read lines and points from shapefiles as well, with their elevations for \texttt{layer-cells}.
+The \texttt{triangle-utils} program reads and writes the files of Triangle: a .poly file holds the points of the features and the segments between them, with their markers, holes, and regions; a .node file the vertices of a mesh, an .ele file its triangles, and an .area file a largest area for each triangle. The \texttt{generate} command meshes the segments, vertices, holes, and regions of a .poly file. The \texttt{refine} command refines the mesh in a .node file and an .ele file; it also reads the segments of a .poly file and the area of each triangle in an .area file, if those files exist. The \texttt{improve} command moves the vertices of a mesh in those files, and the \texttt{check} command checks a mesh. The \texttt{disv} command writes the mesh's Voronoi grid, its triangles, or a hybrid grid, with the layers, as a MODFLOW 6 DISV file; the \texttt{disu} command writes the same grids and layers as a MODFLOW 6 or MODFLOW-USG DISU file. The \texttt{quality} command prints the quality of the same grid and, with \texttt{-o}, writes each cell's to a file. The \texttt{cells} command prints the cells of the grid that contain points, or that a line or the segments with a marker pass through. The \texttt{layer-cells} command prints the layer, cell, and DISU node of points and lines given with elevations, in the layers that \texttt{disv} and \texttt{disu} build from the same options. With \texttt{-n}, \texttt{disv} and \texttt{disu} also write the grid's ghost nodes to a GNC file. With \texttt{-s} for each layer, \texttt{disu} gives each layer its own grid, the triangles split the number of times given for each cell, and with \texttt{-L} for each layer, the Voronoi grid of the layer's own mesh. With \texttt{-{}-delr} and \texttt{-{}-delc}, or widths graded from features with \texttt{-{}-smallest} and \texttt{-{}-largest}, \texttt{disv} and \texttt{disu} write a grid of rows and columns instead of a mesh's grid, only inside a boundary polygon with \texttt{-{}-domain} and outside its holes, and cut to it with \texttt{-{}-clip}; the \texttt{dis} command writes such a grid as a MODFLOW~6 DIS file, with IDOMAIN 0 outside the boundary and in the holes. A vertex with marker 1 in a .node file, as \texttt{generate} writes for the points of the .poly file, such as wells, stays in place. The \texttt{generate} command also meshes the features of shapefiles (\texttt{-f}, with their points as regions with \texttt{-r}), each value a number or a field, and the \texttt{cells} and \texttt{layer-cells} commands read lines and points from shapefiles as well, with their elevations for \texttt{layer-cells}.
 
 The top of the cells and the bottom of each layer, given from the top down, are each a number or a file of values. A file has one value for each cell or one for each vertex of the mesh; values at vertices are interpolated to the cell centers as in the section on layers. An IDOMAIN for each layer, given as a number or a file with one value for each cell, and a minimum thickness are optional. The \texttt{disu} command also writes the layer and cell of each node, for placing wells and boundaries in the nodes. In the MODFLOW-USG file \citep{panday2013modflowusg}, the area of a horizontal face is its width times the mean thickness of the two cells, since MODFLOW-USG takes an area where MODFLOW~6 takes a width. The file has one steady-state stress period; for a transient model, the period is replaced with the model's stress periods. MODFLOW-USG-Transport reads the same file. Where a cell is connected through pass-through cells to a cell two or more layers below, MODFLOW-USG applies to the lower cell the LPF or BCF settings of the layer directly below the upper cell, including whether VKA is a vertical hydraulic conductivity or a ratio of horizontal to vertical hydraulic conductivity (LAYVKA); the layers above and below a pinched-out unit should have the same settings.
 

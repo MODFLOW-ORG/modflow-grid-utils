@@ -120,7 +120,10 @@ Cases:
                          tile it, numbered from the top row; a domain keeps
                          the rectangles centered in it, or cut to it, a
                          wavy ring of many points cut to it keeping its area,
-                         and a domain holding none raises Error; a hole selected
+                         holes left out, and a domain holding none raises
+                         Error; graded widths fill the extent from the
+                         smallest, grow by at most the growth, and warn above
+                         1.5; a hole selected
                          out of it, filled with a finer grid and merged, gives
                          connected cells, the rectangles taking the finer
                          grid's corners on their sides.
@@ -846,6 +849,27 @@ def test_structured_and_merged():
         tu.structured_grid([1.0], [1.0], parts=2, domain=triangle)
     with pytest.raises(tu.Error, match="holds no cell"):
         tu.structured_grid([1.0], [1.0], domain=[(5, 5), (5, 6), (6, 5)])
+    # a hole over the middle squares, and two polygons as one domain
+    square = [(0, 0), (0, 4), (4, 4), (4, 0)]
+    middle = [(1, 1), (1, 3), (3, 3), (3, 1)]
+    holed = tu.structured_grid([1.0] * 4, [1.0] * 4, domain=square, holes=[middle])
+    assert len(holed.cells) == 12
+    halves = [[(0, 0), (0, 4), (2, 4), (2, 0)], [(2, 0), (2, 4), (4, 4), (4, 0)]]
+    assert len(tu.structured_grid([1.0] * 4, [1.0] * 4, domain=halves).cells) == 16
+    with pytest.raises(ValueError, match="holes are for a grid with a domain"):
+        tu.structured_grid([1.0], [1.0], holes=[middle])
+    # widths graded from a point and a line's extent
+    widths = tu.graded_widths(0, 1000, [300, (600, 700)], 10, 1.3, 100)
+    assert widths.sum() == pytest.approx(1000)
+    assert widths.min() == pytest.approx(10)
+    assert (
+        np.max(np.maximum(widths[1:] / widths[:-1], widths[:-1] / widths[1:]))
+        <= 1.3 + 1e-9
+    )
+    with pytest.warns(tu.TriangleUtilsWarning, match="growth 2 is over 1.5"):
+        tu.graded_widths(0, 100, [50], 1, 2, 10)
+    with pytest.raises(tu.Error, match="growth"):
+        tu.graded_widths(0, 100, [50], 1, 0.5, 10)
     # a wavy ring of many points, cut, keeps its area: clipping leaves
     # spikes along the squares' sides that are not pieces
     t = np.linspace(0, 2 * np.pi, 4000, endpoint=False)

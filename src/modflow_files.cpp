@@ -86,6 +86,27 @@ void write_array(std::ostream & output, std::span<const T> values, T added,
                                                                                         : "");
 }
 
+// Write a DIS array of rows of columns values, each row from a new line, as
+// MODFLOW 6 reads them.
+template <typename T>
+void write_rows(std::ostream & output, std::span<const T> values, std::size_t columns)
+{
+    if (!values.empty() &&
+        std::all_of(values.begin(), values.end(), [&](T value) { return value == values[0]; }))
+    {
+        output << "    CONSTANT " << exact<T>(values[0]) << "\n";
+        return;
+    }
+    output << "    INTERNAL\n";
+    for (std::size_t i = 0; i < values.size(); i++)
+    {
+        const std::size_t column = i % columns;
+        output << (column % VALUES_PER_LINE == 0 ? "      " : " ") << exact<T>(values[i])
+               << (column % VALUES_PER_LINE == VALUES_PER_LINE - 1 || column + 1 == columns ? "\n"
+                                                                                            : "");
+    }
+}
+
 // Write values as a MODFLOW 6 array, plus added.
 template <typename T>
 void write_values(std::ostream & output, std::span<const T> values, T added = 0)
@@ -245,6 +266,50 @@ void write_disv(std::ostream & output, const Grid & grid, int layer_count,
     write_disv_of(output, grid, layer_count, top, bottoms, idomain);
 }
 
+void write_dis(std::ostream & output, const DisFile & dis)
+{
+    const std::size_t cell_count = dis.delr.size() * dis.delc.size();
+    const std::size_t value_count = static_cast<std::size_t>(dis.layer_count) * cell_count;
+    if (dis.delr.empty() || dis.delc.empty() || dis.layer_count < 1 ||
+        dis.top.size() != cell_count || dis.bottoms.size() != value_count ||
+        (!dis.idomain.empty() && dis.idomain.size() != value_count))
+        throw Error(message("the DIS values do not match ", dis.layer_count, " layers of ",
+                            dis.delc.size(), " rows and ", dis.delr.size(), " columns"));
+    check_finite(dis.delr, "DELR");
+    check_finite(dis.delc, "DELC");
+    check_finite(dis.top, "TOP");
+    check_finite(dis.bottoms, "BOTM");
+    output << "# MODFLOW 6 DIS written by triangle-utils\n"
+           << "BEGIN OPTIONS\n  XORIGIN " << exact(dis.x_origin) << "\n  YORIGIN "
+           << exact(dis.y_origin) << "\nEND OPTIONS\n\n"
+           << "BEGIN DIMENSIONS\n"
+           << "  NLAY " << dis.layer_count << "\n"
+           << "  NROW " << dis.delc.size() << "\n"
+           << "  NCOL " << dis.delr.size() << "\n"
+           << "END DIMENSIONS\n\n"
+           << "BEGIN GRIDDATA\n"
+           << "  DELR\n";
+    write_values<double>(output, dis.delr);
+    output << "  DELC\n";
+    write_values<double>(output, dis.delc);
+    output << "  TOP\n";
+    const std::size_t columns = dis.delr.size();
+    write_rows<double>(output, dis.top, columns);
+    const std::span<const double> bottoms(dis.bottoms);
+    output << "  BOTM LAYERED\n";
+    for (std::size_t layer = 0; layer < static_cast<std::size_t>(dis.layer_count); layer++)
+        write_rows<double>(output, bottoms.subspan(layer * cell_count, cell_count), columns);
+    output << "  IDOMAIN LAYERED\n";
+    const std::span<const int> idomain(dis.idomain);
+    for (std::size_t layer = 0; layer < static_cast<std::size_t>(dis.layer_count); layer++)
+        if (idomain.empty())
+            output << "    CONSTANT 1\n";
+        else
+            write_rows<int>(output, idomain.subspan(layer * cell_count, cell_count), columns);
+    output << "END GRIDDATA\n";
+    if (!output) throw Error("the DIS file could not be written");
+}
+
 void write_disu(std::ostream & output, const DisuFile & disu)
 {
     check_disu(disu);
@@ -391,7 +456,7 @@ void write_exchange(std::ostream & output, const ExchangeFile & exchange)
 {
     const std::size_t size = static_cast<std::size_t>(exchange.cellid_size);
     const std::size_t count = exchange.widths.size();
-    if ((size != 1 && size != 2) || exchange.cellids1.size() != size * count ||
+    if (size < 1 || size > 3 || exchange.cellids1.size() != size * count ||
         exchange.cellids2.size() != size * count || exchange.distances1.size() != count ||
         exchange.distances2.size() != count || exchange.angles.size() != count)
         throw Error("the exchange's cellids and connections do not match");

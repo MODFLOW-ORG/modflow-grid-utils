@@ -188,6 +188,7 @@ EXCERPTS = {
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
+    "graded": ("valley.py", "def spans_across(", "graded_active ="),
     "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
@@ -1624,6 +1625,64 @@ def squares_figure():
         "squarekeptmisplaced": f"{100.0 * kept_misplaced / valley_area:.1f}",
         "squarecutmisplaced": f"{100.0 * cut_misplaced / valley_area:.2f}",
         "squareghostnodes": f"{len(ghost_nodes.weights):,}",
+    }
+
+
+def graded_figure():
+    """The valley as rows and columns graded from the wells and the streams,
+    with the cells outside it inactive."""
+    grid = valley.graded_rows
+    active = np.zeros(len(grid.cells), dtype=bool)
+    active[valley.graded_active] = True
+    boundary = np.array(valley.BOUNDARY, dtype=float)
+    with styles.USGSMap():
+        fig, ax = plt.subplots(figsize=(4.6, 6.4), layout="constrained")
+        ax.add_collection(
+            PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                facecolors=[MERGED_COLORS[0] if a else "white" for a in active],
+                edgecolors="0.55",
+                linewidths=0.1,
+            )
+        )
+        ax.plot(*np.vstack([boundary, boundary[:1]]).T, color="black", lw=1.0)
+        for stream in valley.STREAMS:
+            ax.plot(*np.array(stream).T, color="tab:blue", lw=1.2)
+        ax.plot(*np.array(valley.WELLS).T, marker="o", color="black", ms=3, ls="none")
+        xs = grid.vertices[:, 0]
+        ys = grid.vertices[:, 1]
+        ax.set_xlim(xs.min(), xs.max())
+        ax.set_ylim(ys.min(), ys.max())
+        ax.set_aspect("equal")
+        styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=ax, label="y, in meters")
+        handles = [
+            Patch(facecolor=MERGED_COLORS[0], edgecolor="0.35", label="Active cell"),
+            Patch(
+                facecolor="white", edgecolor="0.35", label="Inactive cell (IDOMAIN 0)"
+            ),
+            plt.Line2D([], [], color="tab:blue", lw=1.2, label="Stream"),
+            well_handle(),
+        ]
+        explanation(fig, handles, columns=2)
+        plain_axes(fig)
+        save(fig, "graded.pdf")
+        plt.close(fig)
+    # the cells of squares of the smallest width over the same valley
+    side = valley.GRADED_SMALLEST
+    columns = round((boundary[:, 0].max() - boundary[:, 0].min()) / side)
+    rows = round((boundary[:, 1].max() - boundary[:, 1].min()) / side)
+    uniform = tu.structured_grid(
+        [side] * columns, [side] * rows, *boundary.min(axis=0), domain=valley.BOUNDARY
+    )
+    return {
+        "gradedsmallest": f"{valley.GRADED_SMALLEST:g}",
+        "gradedlargest": f"{valley.GRADED_LARGEST:g}",
+        "gradedgrowth": f"{valley.GRADED_GROWTH:g}",
+        "gradedcolumns": len(valley.graded_delr),
+        "gradedrows": len(valley.graded_delc),
+        "gradedactive": f"{len(valley.graded_active):,}",
+        "gradeduniform": f"{len(uniform.cells):,}",
     }
 
 
@@ -3280,6 +3339,7 @@ def main():
     split_values = split_layers_figure()
     merged_values = merged_figure()
     square_values = squares_figure()
+    graded_values = graded_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     quality_figure(windows)
@@ -3326,6 +3386,7 @@ def main():
         **valley_model_values,
         **merged_values,
         **square_values,
+        **graded_values,
         **hole_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",

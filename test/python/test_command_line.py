@@ -106,11 +106,21 @@ Cases:
                          of one value for each rectangle gives the layers;
                          cells, layer-cells, and quality find the cells of a
                          point and a line, a point's layer, and the quality.
+  - test_dis           : dis writes graded rows and columns that fill the
+                         extent, a north-running river refining columns only;
+                         IDOMAIN 0 outside the domain and in a hole; and DIS
+                         submodels over the rows and columns of their cells,
+                         with (layer, row, column) cellids in the exchange.
   - test_rectangle_errors : --delr without --delc, a malformed width,
                          --clip without --domain or out of range, or with -g,
-                         -s, -L, or cells -m exits 2; a
-                         shapefile of two polygons, a domain crossing a cell
-                         twice, or a layer file of the wrong length exits 1.
+                         -s, -L, or cells -m, dis with no grid, with --clip,
+                         with --delr and --smallest, graded widths with no
+                         extent or the largest below the smallest, --hole
+                         without --domain, or --refine-points with --delr
+                         exits 2; a domain crossing a cell twice, or a layer
+                         file of the wrong length, exits 1; a shapefile of
+                         two polygons is one domain, and a polygon's hole is
+                         left out.
   - test_ghost_nodes   : disv and disu with -n write no GNC file for a Voronoi
                          grid; for a triangle grid on centroids, a MODFLOW 6
                          GNC file of active cells, the same ghost nodes as
@@ -1188,6 +1198,63 @@ def test_rectangles(tmp_path):
     assert "6 cells" in out
 
 
+def test_dis(tmp_path):
+    output = str(tmp_path / "rows")
+    (tmp_path / "well.txt").write_text("30 17\n")
+    (tmp_path / "river.txt").write_text("66 0\n71 40\n")
+    graded = ["--smallest", "1", "--largest", "8", "--growth", "1.3"]
+    graded += ["--x-length", "100", "--y-length", "40"]
+    graded += ["--refine-points", str(tmp_path / "well.txt")]
+    graded += ["--refine-lines", str(tmp_path / "river.txt")]
+    status, out, _ = run("dis", *graded, "-b", "-1", "-b", "-2", output)
+    assert status == 0
+    text = Path(f"{output}.dis").read_text()
+    words = text.split()
+    columns = int(words[words.index("NCOL") + 1])
+    rows = int(words[words.index("NROW") + 1])
+    assert f"{rows} rows and {columns} columns in 2 layers" in out
+    delr = [float(w) for w in words[words.index("DELR") + 2 :][:columns]]
+    delc = [float(w) for w in words[words.index("DELC") + 2 :][:rows]]
+    assert sum(delr) == pytest.approx(100) and sum(delc) == pytest.approx(40)
+    # the river runs north, so it refines columns, not rows
+    assert min(delr) == pytest.approx(1) and delc.count(min(delc)) == 1
+
+    # IDOMAIN 0 outside the domain and in the hole
+    (tmp_path / "domain.txt").write_text("0 0\n0 4\n4 4\n4 0\n")
+    (tmp_path / "hole.txt").write_text("1 1\n1 3\n3 3\n3 1\n")
+    status, out, _ = run(
+        "dis",
+        "--delr",
+        "5x1",
+        "--delc",
+        "4x1",
+        "--domain",
+        str(tmp_path / "domain.txt"),
+        "--hole",
+        str(tmp_path / "hole.txt"),
+        output,
+    )
+    assert status == 0
+    assert "12 active cells" in out
+    idomain = (
+        Path(f"{output}.dis").read_text().split("IDOMAIN LAYERED")[1].split()[1:21]
+    )
+    assert idomain == "1 1 1 1 0 1 0 0 1 0 1 0 0 1 0 1 1 1 1 0".split()
+
+    # split by METIS or a file into DIS submodels joined by an exchange
+    parts = tmp_path / "parts.txt"
+    parts.write_text("1 1 2 2 2\n" * 4)
+    status, out, _ = run(
+        "dis", "--delr", "5x1", "--delc", "4x1", "-P", str(parts), output
+    )
+    assert status == 0
+    assert "rows.1.dis: 4 rows and 2 columns" in out
+    assert "rows.2.dis: 4 rows and 3 columns" in out
+    exchange = Path(f"{output}.1-2.gwfgwf").read_text()
+    assert "  1 1 2 1 1 1 1 0.5 0.5 1 0\n" in exchange
+    assert "XORIGIN 2" in Path(f"{output}.2.dis").read_text()
+
+
 def test_rectangle_errors(tmp_path):
     output = str(tmp_path / "squares")
     domain = tmp_path / "domain.txt"
@@ -1202,6 +1269,16 @@ def test_rectangle_errors(tmp_path):
         ("disu", [*rectangles, "-s", "0"]),
         ("disu", [*rectangles, "-L", output]),
         ("cells", [*rectangles, "-m", "1"]),
+        ("dis", []),
+        ("dis", [*rectangles, "--domain", str(domain), "--clip", "0"]),
+        ("dis", [*rectangles, "--smallest", "1", "--largest", "2"]),
+        ("dis", ["--smallest", "1", "--largest", "2"]),
+        (
+            "dis",
+            ["--smallest", "2", "--largest", "1", "--x-length", "1", "--y-length", "1"],
+        ),
+        ("disv", [*rectangles, "--hole", str(domain)]),
+        ("disv", [*rectangles, "--refine-points", str(domain)]),
     ):
         status, _, errors = run(command, *options, output)
         assert status == 2, options
@@ -1224,15 +1301,34 @@ def test_rectangle_errors(tmp_path):
     geopandas = pytest.importorskip("geopandas")
     from shapely.geometry import Polygon
 
+    # two polygons are one domain
     geopandas.GeoDataFrame(
-        geometry=[Polygon([(0, 0), (0, 1), (1, 0)]), Polygon([(1, 1), (1, 2), (2, 1)])],
+        geometry=[
+            Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]),
+            Polygon([(1, 1), (1, 2), (2, 2), (2, 1)]),
+        ],
         crs="EPSG:26916",
     ).to_file(tmp_path / "two.shp")
-    status, _, errors = run(
+    status, out, _ = run(
         "disv", *rectangles, "--domain", str(tmp_path / "two.shp"), output
     )
-    assert status == 1
-    assert "has 2 polygons, but the domain is one" in errors
+    assert status == 0
+    assert "2 cells" in out
+    # a polygon with a hole in a shapefile leaves the hole out
+    geopandas.GeoDataFrame(
+        geometry=[
+            Polygon(
+                [(0, 0), (0, 2), (2, 2), (2, 0)],
+                [[(0.2, 1.2), (0.8, 1.2), (0.8, 1.8), (0.2, 1.8)]],
+            )
+        ],
+        crs="EPSG:26916",
+    ).to_file(tmp_path / "holed.shp")
+    status, out, _ = run(
+        "disv", *rectangles, "--domain", str(tmp_path / "holed.shp"), output
+    )
+    assert status == 0
+    assert "3 cells" in out
 
 
 def test_split_errors(tmp_path):
