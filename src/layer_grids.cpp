@@ -590,7 +590,7 @@ void finish_layers(LayerGrids & layers, const std::vector<double> & top,
                     if (std::abs(part - area) > COVER_TOLERANCE * area)
                         throw Error(message("cell ", i - layers.offsets[layer], " in layer ", layer,
                                             " has ", 100.0 * part / area, " percent of its area ",
-                                            where, "; Voronoi layers must cover the same area"));
+                                            where, "; the layers must cover the same area"));
                 };
                 // a cell under none is reported below
                 if (layer > 0 && covered[i] > 0.0) partly(covered[i], "under the layer above");

@@ -327,7 +327,7 @@ TEST(LayerGrids, VoronoiLayersCoverTheSameArea)
         }
         catch (const Error & error)
         {
-            EXPECT_NE(std::string(error.what()).find("Voronoi layers must cover the same area"),
+            EXPECT_NE(std::string(error.what()).find("the layers must cover the same area"),
                       std::string::npos)
                 << error.what();
         }

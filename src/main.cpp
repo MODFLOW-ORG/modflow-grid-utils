@@ -302,9 +302,11 @@ given before the file (default 1; a polygon's holes are split too), and
 cells sharing a face are kept at
 most one level apart; the cells of different levels need ghost nodes (-n).
 --quadtree-layers <first>-<last> or <layer> limits the files after it to
-those layers, numbered from 1, for disu: each layer is then its own
-quadtree, its cells kept a level from those above and below as well, and
-connected to the cells above and below that share area with them.
+those layers, numbered from 1, until another (all for every layer), for
+disu: each layer is then its own quadtree, its cells kept a level from
+those above and below as well, the cells a --domain or --hole crosses split
+alike in every layer, and connected to the cells above and below that share
+area with them; each layer's cells go to <output>.<layer>.cells.
 Each cell's row and column, and a quadtree cell's level, go to
 <output>.cells, and a top, bottom, or idomain file may have one value for
 each rectangle, row by row, in place of one for each cell.
@@ -438,7 +440,7 @@ Options:
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -J, --geojson           write the grid's cells to <output>.geojson, for a
                           GIS, or each layer's to <output>.<layer>.geojson
-                          with -s or -L
+                          with -s, -L, or --quadtree-layers
   -K, --vtk               write the active cells as prisms, with their layer
                           and cell, to <output>.vtu, for viewing in 3D
   -s, --split <s>         the times a layer's triangles are split (with -g
@@ -1780,6 +1782,8 @@ struct RectangleOptions
     int quadtree_level = 1;
     int quadtree_first = 0;
     int quadtree_last = 0;
+    // whether --quadtree-layers was given, to need a quadtree file after it
+    bool quadtree_layers_given = false;
 
     // whether a quadtree file splits some layers only
     bool by_layer() const
@@ -1836,21 +1840,30 @@ struct RectangleOptions
             quadtree_level = options.integer();
         else if (options.is("--quadtree-layers", "--quadtree-layers"))
         {
-            // <first>-<last> or <layer>, numbered from 1
+            // all, <first>-<last>, or <layer>, numbered from 1
             const std::string text = options.value();
             const std::size_t dash = text.find('-');
-            double first = 0.0, last = 0.0;
-            if (!parse_number(text.substr(0, dash), first) ||
-                !parse_number(dash == std::string::npos ? text.substr(0, dash)
-                                                        : text.substr(dash + 1),
-                              last) ||
-                first != std::floor(first) || last != std::floor(last) || first < 1.0 ||
-                last < first || last > INT_MAX)
+            const std::string first = text.substr(0, dash);
+            const std::string last = dash == std::string::npos ? first : text.substr(dash + 1);
+            const auto whole = [](const std::string & digits)
+            {
+                return !digits.empty() && digits.size() < 10 && digits[0] != '0' &&
+                       std::all_of(
+                           digits.begin(), digits.end(),
+                           [](char c) { return c >= '0' && c <= '9'; });
+            };
+            if (text == "all")
+                quadtree_first = quadtree_last = 0;
+            else if (!whole(first) || !whole(last) || std::stoi(last) < std::stoi(first))
                 throw UsageError(triangle_utils::message(
                     "--quadtree-layers \"", text,
-                    "\" must be <first>-<last> or a layer, numbered from 1"));
-            quadtree_first = static_cast<int>(first);
-            quadtree_last = static_cast<int>(last);
+                    "\" must be all, <first>-<last>, or a layer, numbered from 1"));
+            else
+            {
+                quadtree_first = std::stoi(first);
+                quadtree_last = std::stoi(last);
+            }
+            quadtree_layers_given = true;
         }
         else if (options.is("--quadtree-points", "--quadtree-points"))
             quadtree.push_back({options.value(), 0, quadtree_level, quadtree_first, quadtree_last});
@@ -1907,6 +1920,10 @@ struct RectangleOptions
                                        "--y-length are for graded widths (--smallest)");
         if (clip && domain.empty()) throw UsageError(command + ": --clip needs --domain");
         if (!holes.empty() && domain.empty()) throw UsageError(command + ": --hole needs --domain");
+        if (quadtree_layers_given &&
+            (quadtree.empty() || quadtree.back().first_layer != quadtree_first ||
+             quadtree.back().last_layer != quadtree_last))
+            throw UsageError(command + ": give a quadtree file after --quadtree-layers");
         if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
             throw UsageError(triangle_utils::message(command, ": the fraction of --clip (",
                                                      minimum_fraction,
@@ -2781,6 +2798,14 @@ int disu_command(const std::vector<std::string> & arguments)
         std::vector<GridHandle> quadtrees = quadtree_layer_handles(
             rectangle_options, static_cast<int>(layer_options.bottoms.size()), layer_rectangles,
             layer_columns);
+        // each layer's cells, their rows, columns, and levels
+        for (std::size_t layer = 0; layer < quadtrees.size(); layer++)
+        {
+            GridData data = grid_data(quadtrees[layer].get());
+            data.columns = layer_columns;
+            write_cells(triangle_utils::message(output_base, ".", layer + 1), "rectangles", data,
+                        0);
+        }
         write_layer_grids_disu(output_base, nullptr, nullptr, layer_options, {}, {}, format,
                                ghost_nodes, geojson, vtk, std::move(quadtrees), layer_rectangles);
         return EXIT_OK;

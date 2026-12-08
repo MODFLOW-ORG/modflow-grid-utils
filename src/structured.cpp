@@ -1176,45 +1176,81 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
     // cells in the model sharing a face, in a layer or with the layers above
     // and below, at most one level apart: split the coarser neighbor of each,
     // deepest first
-    std::priority_queue<std::pair<int, std::array<std::int64_t, 3>>> deepest;
-    const auto push = [&](const Cell & cell)
-    { deepest.push({cell.level, {cell.column, cell.row, cell.layer}}); };
-    for (const auto & [cell, state] : cells)
-        if (state == LEAF) push(cell);
-    while (!deepest.empty())
+    const auto balance = [&]
     {
-        const auto [level, at] = deepest.top();
-        deepest.pop();
-        const Cell cell{level, at[0], at[1], static_cast<int>(at[2])};
-        const auto found = cells.find(cell);
-        if (found == cells.end() || found->second != LEAF) continue;
-        bool changed = false;
-        for (const auto & [dc, dr, dk] :
-             {std::array{1, 0, 0}, std::array{-1, 0, 0}, std::array{0, 1, 0}, std::array{0, -1, 0},
-              std::array{0, 0, 1}, std::array{0, 0, -1}})
+        std::priority_queue<std::pair<int, std::array<std::int64_t, 3>>> deepest;
+        const auto push = [&](const Cell & cell)
+        { deepest.push({cell.level, {cell.column, cell.row, cell.layer}}); };
+        for (const auto & [cell, state] : cells)
+            if (state == LEAF) push(cell);
+        while (!deepest.empty())
         {
-            const std::int64_t c = cell.column + dc, r = cell.row + dr;
-            const int k = cell.layer + dk;
-            if (c < 0 || r < 0 || c >= (columns << level) || r >= (rows << level) || k < 0 ||
-                k >= layer_count)
-                continue;
-            // the leaf beside it at its level or coarser
-            for (int l = level; l >= 0; l--)
+            const auto [level, at] = deepest.top();
+            deepest.pop();
+            const Cell cell{level, at[0], at[1], static_cast<int>(at[2])};
+            const auto found = cells.find(cell);
+            if (found == cells.end() || found->second != LEAF) continue;
+            bool changed = false;
+            for (const auto & [dc, dr, dk] :
+                 {std::array{1, 0, 0}, std::array{-1, 0, 0}, std::array{0, 1, 0},
+                  std::array{0, -1, 0}, std::array{0, 0, 1}, std::array{0, 0, -1}})
             {
-                const Cell beside{l, c >> (level - l), r >> (level - l), k};
-                const auto it = cells.find(beside);
-                if (it == cells.end()) continue;
-                if (it->second == LEAF && l < level - 1)
+                const std::int64_t c = cell.column + dc, r = cell.row + dr;
+                const int k = cell.layer + dk;
+                if (c < 0 || r < 0 || c >= (columns << level) || r >= (rows << level) || k < 0 ||
+                    k >= layer_count)
+                    continue;
+                // the leaf beside it at its level or coarser
+                for (int l = level; l >= 0; l--)
                 {
-                    split(beside);
-                    for (const Cell & child : children(beside))
-                        if (cells[child] == LEAF) push(child);
-                    changed = true;
+                    const Cell beside{l, c >> (level - l), r >> (level - l), k};
+                    const auto it = cells.find(beside);
+                    if (it == cells.end()) continue;
+                    if (it->second == LEAF && l < level - 1)
+                    {
+                        split(beside);
+                        for (const Cell & child : children(beside))
+                            if (cells[child] == LEAF) push(child);
+                        changed = true;
+                    }
+                    break;
                 }
-                break;
             }
+            if (changed) push(cell);
         }
-        if (changed) push(cell);
+    };
+    balance();
+
+    // with a domain, the cells its sides reach split alike in every layer,
+    // so the layers' cells in the model cover the same area: split each to
+    // the finest of the layers there, and balance again, until none changes
+    bool matched = rings.empty() || layer_count == 1;
+    while (!matched)
+    {
+        matched = true;
+        std::vector<Cell> coarser;
+        for (const auto & [cell, state] : cells)
+        {
+            if (state == SPLIT) continue;
+            bool finer = false;
+            for (int k = 0; k < layer_count && !finer; k++)
+            {
+                const auto it = cells.find(Cell{cell.level, cell.column, cell.row, k});
+                finer = k != cell.layer && it != cells.end() && it->second == SPLIT;
+            }
+            if (!finer) continue;
+            const auto [ul, lr] = corners(cell);
+            std::size_t ring = 0;
+            bool in_domain = false, in_hole = false;
+            domain.classify(ul, lr, true, ring, in_domain, in_hole);
+            if (ring != rings.size()) coarser.push_back(cell);
+        }
+        for (const Cell & cell : coarser)
+        {
+            split(cell);
+            matched = false;
+        }
+        if (!matched) balance();
     }
 
     // each layer's leaves in the model, by rectangle row by row, then NW,

@@ -117,9 +117,11 @@ Cases:
                          with -n, and take a top for each rectangle and
                          features from shapefiles; disu with
                          --quadtree-layers gives each layer its own grid, a
-                         level apart vertically, with ghost nodes; disv with
-                         it, or a reversed range, exits 2, and a range past
-                         the layers exits 1; dis with a quadtree exits 2, and
+                         level apart vertically, with ghost nodes and each
+                         layer's .cells, and with a domain cut alike in every
+                         layer; disv with it, a reversed or malformed range,
+                         or no file after it exits 2, and a range past the
+                         layers exits 1; dis with a quadtree exits 2, and
                          a shapefile with no lines for --quadtree-lines exits
                          1.
   - test_rectangle_errors : --delr without --delc, a malformed width,
@@ -1327,6 +1329,28 @@ def test_quadtree(tmp_path):
     assert status == 0, out
     assert "in 3 layers of 11, 14, and 11 cells" in out
     assert Path(f"{output}.gnc").exists()
+    lines = Path(f"{output}.2.cells").read_text().splitlines()
+    assert lines[0] == "# cell, row, column, and level" and lines[1] == "14"
+    # a domain the layers are cut to alike, and a range reset to all layers
+    (tmp_path / "domain.txt").write_text("0.2 0.1\n3.8 0.3\n3.6 1.9\n0.3 1.8\n")
+    status, out, _ = run(
+        "disu",
+        *by_layer,
+        "--quadtree-layers",
+        "all",
+        "--quadtree-level",
+        "1",
+        "--quadtree-lines",
+        str(tmp_path / "river.txt"),
+        "--domain",
+        str(tmp_path / "domain.txt"),
+        "--clip",
+        "0.1",
+        *layers,
+        "-n",
+        output,
+    )
+    assert status == 0, out
     for command, options, code, message in (
         ("disv", [*by_layer, *layers], 2, "--quadtree-layers is for disu"),
         ("disu", [*by_layer, "-b", "-1"], 1, "reach layer 2, but there are 1"),
@@ -1334,7 +1358,19 @@ def test_quadtree(tmp_path):
             "disu",
             [*by_layer[:4], "--quadtree-layers", "3-2", *by_layer[6:], *layers],
             2,
-            "must be <first>-<last>",
+            "must be all, <first>-<last>",
+        ),
+        (
+            "disu",
+            [*by_layer[:4], "--quadtree-layers", "02", *by_layer[6:], *layers],
+            2,
+            "must be all, <first>-<last>",
+        ),
+        (
+            "disu",
+            [*by_layer, "--quadtree-layers", "3", *layers],
+            2,
+            "give a quadtree file",
         ),
     ):
         status, _, errors = run(command, *options, output)

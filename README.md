@@ -535,7 +535,10 @@ builds the same grid, each cell's attribute its level. With
 only those layers, each layer its own quadtree, as GRIDGEN does: a cell is
 kept a level from the cells above and below as well as beside it, and
 connects to the cells above and below that share area with it, through
-that area, with vertical ghost nodes (`-n`).
+that area, with vertical ghost nodes (`-n`). A range lasts until the next
+(`all` for every layer); the cells `--domain` or `--hole` crosses are split
+alike in every layer, so the layers cover the same area; and each layer's
+cells go to `<output>.<layer>.cells`.
 `triangle_utils_grid_quadtree_layers()`, `quadtree_layer_grids()` in
 Python, builds the layers' grids, and `triangle_utils_stacked_layers()`,
 `stacked_layers()`, their DISU layers, as for Voronoi layers.
