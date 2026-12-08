@@ -41,6 +41,7 @@ Commands:
   generate  mesh the geometry in a .poly file
   refine    refine a mesh in Triangle's files by area and angle
   improve   improve a mesh in Triangle's files by moving vertices
+  dis       write a layered MODFLOW 6 DIS grid of rows and columns
   disv      write a layered MODFLOW 6 DISV grid of a mesh in Triangle's files
   disu      write a layered MODFLOW 6 or MODFLOW-USG DISU grid of a mesh
   quality   report the quality of a grid of a mesh in Triangle's files
@@ -189,6 +190,61 @@ root of the cell's area, before and after, of all vertices inside the mesh,
 fixed or not; the tolerance applies to those that move.
 )";
 
+constexpr const char * DIS_USAGE = R"(usage: triangle-utils dis [options] <base>
+
+Write a grid of rows and columns, with its layers, to <output>.dis for
+MODFLOW 6; <base> only names the output. The column and row widths are
+--delr and --delc, each <n>x<w> or a file, or are graded from features:
+--smallest over each point of --refine-points, on a cell's center unless
+it shares a span with a feature or an end, and
+across each line or polygon of --refine-lines, each a file of x and y or a
+shapefile, given as often as needed, growing by at most --growth (over 1,
+default 1.2; a warning above 1.5) away from them up to --largest, where the
+room between features allows; features with too little room between them
+for two grown cells share one span of the smallest widths. Graded widths
+cover --x-length and --y-length from the origin, or the box of --domain,
+whose lower left corner is the origin unless --x-origin and --y-origin are
+given. With --domain, a file of x and y or a shapefile of polygons, whose
+holes, and those of --hole, are not in the model, a cell whose center is
+not in the model has IDOMAIN 0 in every layer. The layers' options are those
+of disv; a file of values has one for each cell, row by row from the top.
+
+With -P or -M, the layers are split into submodels as disv splits them,
+each written to <output>.<m>.dis over the rows and columns its cells span,
+with IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids
+are each cell's layer, row, and column in its submodel. Rows and columns
+need no ghost nodes.
+
+Options:
+  -h, --help              show this help
+  -o, --output <output>   the output base name (default <base>)
+  --delr <w>, --delc <w>  the column and row widths, <n>x<w> or a file
+  --smallest <w>, --largest <w>, --growth <g>
+                          widths graded from the features instead
+  --refine-points <file>, --refine-lines <file>
+                          the features: points on cell centers, and lines
+                          or polygons whose extent is at the smallest width
+  --x-length <l>, --y-length <l>
+                          the extent of graded widths from the origin
+  --x-origin <x>, --y-origin <y>
+                          the lower left corner (default 0, or the box of
+                          --domain for graded widths)
+  --domain <file>         cells centered outside it have IDOMAIN 0
+  --hole <file>           cells centered in it have IDOMAIN 0
+  -J, --geojson           write the grid's cells to <output>.geojson, for a
+                          GIS
+  -K, --vtk               write the active cells as prisms, with their layer
+                          and cell, to <output>.vtu, for viewing in 3D
+  -P, --partition <file>  split the layers into submodels, given the
+                          submodel of each cell or a shapefile of polygons
+  -M, --metis <n>         split the layers into n balanced submodels
+  -t, --top <top>         the top of the first layer (default 1)
+  -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
+  -i, --idomain <i>       the idomain of a layer (default 1)
+  -m, --minimum-thickness <t>
+                          the thinnest active cell (default 0, none)
+)";
+
 constexpr const char * DISV_USAGE = R"(usage: triangle-utils disv [options] <base>
 
 Build a grid from the mesh in <base>.node and <base>.ele and write it, with
@@ -231,12 +287,14 @@ With --delr and --delc, the grid is of rectangles of DIS column and row
 widths, numbered row by row from the top, in place of a mesh's grid, and
 <base> only names the output: each is <n>x<w> for n of width w, or a file
 of the widths, with the lower left corner at --x-origin and --y-origin
-(default 0). With --domain, a file of x and y or a shapefile of one
-polygon, only the rectangles whose centers are inside the polygon are
-cells, so no inactive cells are needed outside it; with --clip, those with
-over that fraction of their area inside are cells, cut to the polygon and
-centered on the centroid of the part inside, an error where it leaves a
-rectangle in pieces. Cut cells need ghost nodes (-n). Each cell's row and
+(default 0), or are graded from features with --smallest and --largest, as
+for dis. With --domain, a file of x and y or a shapefile of polygons, only
+the rectangles whose centers are inside a polygon and in none of its holes,
+or of the polygons of --hole, are cells, so no inactive cells are needed
+outside the model; with --clip, those with over that fraction of their area
+in the model are cells, cut to it and centered on the centroid of the part
+in it, an error where the cut leaves a rectangle in pieces or with a hole,
+or two polygons cross one. Cut cells need ghost nodes (-n). Each cell's row and
 column go to <output>.cells, and a top, bottom, or idomain file may have
 one value for each rectangle, row by row, in place of one for each cell.
 
@@ -276,12 +334,15 @@ Options:
                           segments within which vertices get them too
   --delr <w>, --delc <w>  a grid of rectangles of these column and row
                           widths, <n>x<w> or a file, in place of a mesh's
+  --smallest, --largest, --growth, --refine-points, --refine-lines,
+  --x-length, --y-length  widths graded from features, as for dis
   --x-origin <x>, --y-origin <y>
                           the lower left corner of the rectangles (default 0)
-  --domain <file>         keep the rectangles centered in this polygon, a
+  --domain <file>         keep the rectangles centered in its polygons, a
                           file of x and y or a shapefile
+  --hole <file>           leave out those centered in its polygons
   --clip <f>              keep those with over the fraction f of their area
-                          in the domain, cut to it
+                          in the model, cut to it
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -J, --geojson           write the grid's cells to <output>.geojson, for a
                           GIS
@@ -351,8 +412,9 @@ Options:
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
-  --delr, --delc, --x-origin, --y-origin, --domain, --clip
-                          a grid of rectangles, as for disv
+  --delr, --delc, --smallest, --largest, --growth, --refine-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
+  --hole, --clip          a grid of rectangles, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
@@ -393,8 +455,9 @@ connections, or nan for a cell with none, are written to <output>.quality.
 Options:
   -h, --help              show this help
   -o, --output <output>   write each cell's quality to <output>.quality
-  --delr, --delc, --x-origin, --y-origin, --domain, --clip
-                          a grid of rectangles, as for disv
+  --delr, --delc, --smallest, --largest, --growth, --refine-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
+  --hole, --clip          a grid of rectangles, as for disv
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
@@ -430,8 +493,9 @@ shares and 0 otherwise; on segments, a cell is then printed once for each.
 Options:
   -h, --help              show this help
   -s, --both-sides        a line or segments along a face in both cells
-  --delr, --delc, --x-origin, --y-origin, --domain, --clip
-                          a grid of rectangles, as for disv
+  --delr, --delc, --smallest, --largest, --growth, --refine-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
+  --hole, --clip          a grid of rectangles, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
@@ -465,8 +529,9 @@ its points.
 
 Options:
   -h, --help              show this help
-  --delr, --delc, --x-origin, --y-origin, --domain, --clip
-                          a grid of rectangles, as for disv
+  --delr, --delc, --smallest, --largest, --growth, --refine-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
+  --hole, --clip          a grid of rectangles, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
@@ -1416,7 +1481,7 @@ struct BuiltLayers
 
 BuiltLayers build_layers(const LayerOptions & options, const TriangleUtilsGrid * grid,
                          const TriangleUtilsMesh * mesh, int cell_count,
-                         const Rectangles & rectangles = {})
+                         const Rectangles & rectangles = {}, const std::vector<int> & active = {})
 {
     BuiltLayers built;
     built.layer_count = static_cast<int>(options.bottoms.size());
@@ -1430,6 +1495,14 @@ BuiltLayers build_layers(const LayerOptions & options, const TriangleUtilsGrid *
     {
         const std::vector<int> values = cell_idomain(idomain, cell_count, "idomain", rectangles);
         built.idomain.insert(built.idomain.end(), values.begin(), values.end());
+    }
+    // cells outside the model are not in it in any layer
+    if (!active.empty())
+    {
+        if (built.idomain.empty())
+            built.idomain.assign(static_cast<std::size_t>(built.layer_count) * cell_count, 1);
+        for (std::size_t i = 0; i < built.idomain.size(); i++)
+            if (active[i % static_cast<std::size_t>(cell_count)] == 0) built.idomain[i] = 0;
     }
     TriangleUtilsLayers * layers = nullptr;
     check_status(triangle_utils_grid_layers(grid, built.layer_count, cell_count, built.top.data(),
@@ -1652,7 +1725,17 @@ struct RectangleOptions
     std::string delc;
     double x_origin = 0.0;
     double y_origin = 0.0;
+    bool origin_given = false;
+    // the widths graded from features, and the extent they cover
+    double smallest = 0.0;
+    double growth = 1.2;
+    double largest = 0.0;
+    std::vector<std::string> refine_points;
+    std::vector<std::string> refine_lines;
+    double x_length = 0.0;
+    double y_length = 0.0;
     std::string domain;
+    std::vector<std::string> holes;
     bool clip = false;
     double minimum_fraction = 0.0;
 
@@ -1664,11 +1747,42 @@ struct RectangleOptions
         else if (options.is("--delc", "--delc"))
             delc = options.value();
         else if (options.is("--x-origin", "--x-origin"))
+        {
             x_origin = options.number();
+            origin_given = true;
+        }
         else if (options.is("--y-origin", "--y-origin"))
+        {
             y_origin = options.number();
+            origin_given = true;
+        }
+        else if (options.is("--smallest", "--smallest"))
+        {
+            smallest = options.number();
+            graded_options = true;
+        }
+        else if (options.is("--growth", "--growth"))
+        {
+            growth = options.number();
+            graded_options = true;
+        }
+        else if (options.is("--largest", "--largest"))
+        {
+            largest = options.number();
+            graded_options = true;
+        }
+        else if (options.is("--refine-points", "--refine-points"))
+            refine_points.push_back(options.value());
+        else if (options.is("--refine-lines", "--refine-lines"))
+            refine_lines.push_back(options.value());
+        else if (options.is("--x-length", "--x-length"))
+            x_length = options.number();
+        else if (options.is("--y-length", "--y-length"))
+            y_length = options.number();
         else if (options.is("--domain", "--domain"))
             domain = options.value();
+        else if (options.is("--hole", "--hole"))
+            holes.push_back(options.value());
         else if (options.is("--clip", "--clip"))
         {
             clip = true;
@@ -1682,14 +1796,38 @@ struct RectangleOptions
 
     bool given() const { return given_options; }
 
+    // whether the widths are graded from features rather than given
+    bool graded() const { return graded_options; }
+
     // Throw UsageError if the options do not give a grid of rectangles, or
     // also give a mesh's grid.
     void check(const std::string & command, const GridOptions & grid) const
     {
         if (!given()) return;
-        if (delr.empty() || delc.empty())
-            throw UsageError(command + ": give --delr and --delc for a grid of rectangles");
+        if (graded())
+        {
+            if (!delr.empty() || !delc.empty())
+                throw UsageError(command + ": give --delr and --delc, or --smallest and "
+                                           "--largest, not both");
+            if (!(smallest > 0.0) || !(largest >= smallest))
+                throw UsageError(triangle_utils::message(command, ": --smallest (", smallest,
+                                                         ") must be over 0 and --largest (",
+                                                         largest, ") not under it"));
+            if ((x_length == 0.0 || y_length == 0.0) && domain.empty())
+                throw UsageError(command + ": give --x-length and --y-length, or --domain, for "
+                                           "the extent of graded widths");
+            if (x_length < 0.0 || y_length < 0.0)
+                throw UsageError(command + ": --x-length and --y-length must not be negative");
+        }
+        else if (delr.empty() || delc.empty())
+            throw UsageError(command + ": give --delr and --delc, or --smallest and --largest, "
+                                       "for a grid of rectangles");
+        else if (!refine_points.empty() || !refine_lines.empty() || x_length != 0.0 ||
+                 y_length != 0.0)
+            throw UsageError(command + ": --refine-points, --refine-lines, --x-length, and "
+                                       "--y-length are for graded widths (--smallest)");
         if (clip && domain.empty()) throw UsageError(command + ": --clip needs --domain");
+        if (!holes.empty() && domain.empty()) throw UsageError(command + ": --hole needs --domain");
         if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
             throw UsageError(triangle_utils::message(command, ": the fraction of --clip (",
                                                      minimum_fraction,
@@ -1702,6 +1840,7 @@ struct RectangleOptions
 
 private:
     bool given_options = false;
+    bool graded_options = false;
 };
 
 // The grid of rectangles the options give, its rectangles, and their
@@ -1752,6 +1891,15 @@ int submodel_count(const std::string & text)
 std::vector<int> shapefile_cell_polygons(const std::string & name, const TriangleUtilsGrid * grid,
                                          int cell_count);
 
+// The columns and rows the options give, and their lower left corner.
+struct RectangleLayout
+{
+    std::vector<double> delr;
+    std::vector<double> delc;
+    double x_origin = 0.0;
+    double y_origin = 0.0;
+};
+
 // Split the layers into submodels, given a file of the submodel of each
 // cell, from 1, or a shapefile of polygons, each record a submodel, and
 // write each one's files, <output>.<m>.disv or .disu (format disv, mf6, or
@@ -1759,7 +1907,8 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
 // <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
 void write_submodels(const std::string & output_base, const TriangleUtilsGrid * grid,
                      const BuiltLayers & built, int cell_count, const std::string & partition,
-                     int balanced_count, const std::string & format, bool ghost_nodes)
+                     int balanced_count, const std::string & format, bool ghost_nodes,
+                     const RectangleLayout * layout = nullptr)
 {
     // the submodels from 1, from METIS, a shapefile, or a file
     const std::string source = balanced_count > 0 ? std::string("the METIS split") : partition;
@@ -1799,6 +1948,11 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     int model_count = 0, exchange_count = 0;
     check_status(triangle_utils_submodels_count(submodels.get(), &model_count, &exchange_count));
     const bool disv = format == "disv";
+    const bool dis = format == "dis";
+    // for DIS, each submodel's cells of the whole grid, and the first row and
+    // column and the columns of the rows and columns that hold them
+    std::vector<std::vector<int>> model_whole_cells;
+    std::vector<std::array<int, 3>> model_boxes;
     std::vector<LayersHandle> model_layers;
     std::vector<int> model_cell_counts;
     // each submodel's DISU node of each cell in its layers
@@ -1826,7 +1980,55 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
         check_status(
             triangle_utils_layers_cell_nodes(layers, static_cast<int>(values), nodes.data()));
         model_nodes.push_back(nodes);
-        if (disv)
+        if (dis)
+        {
+            const int columns = static_cast<int>(layout->delr.size());
+            const int rows = static_cast<int>(layout->delc.size());
+            int r0 = rows, r1 = -1, c0 = columns, c1 = -1;
+            std::vector<bool> in_model(static_cast<std::size_t>(cell_count), false);
+            for (const int cell : cells)
+            {
+                in_model[cell] = true;
+                r0 = std::min(r0, cell / columns);
+                r1 = std::max(r1, cell / columns);
+                c0 = std::min(c0, cell % columns);
+                c1 = std::max(c1, cell % columns);
+            }
+            triangle_utils::DisFile file;
+            file.delr.assign(layout->delr.begin() + c0, layout->delr.begin() + c1 + 1);
+            file.delc.assign(layout->delc.begin() + r0, layout->delc.begin() + r1 + 1);
+            // the lower left corner: past the columns west of it and the rows
+            // south of it
+            file.x_origin = layout->x_origin;
+            for (int c = 0; c < c0; c++) file.x_origin += layout->delr[c];
+            file.y_origin = layout->y_origin;
+            for (int r = r1 + 1; r < rows; r++) file.y_origin += layout->delc[r];
+            file.layer_count = built.layer_count;
+            for (int r = r0; r <= r1; r++)
+                for (int c = c0; c <= c1; c++) file.top.push_back(built.top[r * columns + c]);
+            int active = 0;
+            for (int layer = 0; layer < built.layer_count; layer++)
+                for (int r = r0; r <= r1; r++)
+                    for (int c = c0; c <= c1; c++)
+                    {
+                        const int cell = r * columns + c;
+                        const std::size_t at = static_cast<std::size_t>(layer) * cell_count + cell;
+                        file.bottoms.push_back(built.bottoms[at]);
+                        // a cell of another submodel is not in this one
+                        file.idomain.push_back(in_model[cell] ? built.idomain[at] : 0);
+                        if (file.idomain.back() > 0) active++;
+                    }
+            std::ostringstream text;
+            triangle_utils::write_dis(text, file);
+            write_text_file(name + ".dis", text.str(), "the DIS file");
+            std::cout << name << ".dis: " << r1 - r0 + 1 << " rows and " << c1 - c0 + 1
+                      << " columns in " << built.layer_count
+                      << (built.layer_count == 1 ? " layer" : " layers") << ", " << active
+                      << " active cells\n";
+            model_whole_cells.push_back(cells);
+            model_boxes.push_back({r0, c0, columns});
+        }
+        else if (disv)
         {
             triangle_utils::DisvFile file;
             file.grid = std::move(data.cells);
@@ -1881,7 +2083,7 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
         const std::size_t size = static_cast<std::size_t>(count);
         std::vector<int> cells1(size), cells2(size), nodes1(size), nodes2(size);
         triangle_utils::ExchangeFile file;
-        file.cellid_size = disv ? 2 : 1;
+        file.cellid_size = dis ? 3 : (disv ? 2 : 1);
         file.distances1.resize(size);
         file.distances2.resize(size);
         file.widths.resize(size);
@@ -1891,8 +2093,28 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
             nodes2.data(), file.distances1.data(), file.distances2.data(), file.widths.data(),
             file.angles.data()));
         const int n1 = model_cell_counts[first], n2 = model_cell_counts[second];
-        file.cellids1 = cellids_of(cells1, n1, model_nodes[first], disv);
-        file.cellids2 = cellids_of(cells2, n2, model_nodes[second], disv);
+        if (dis)
+        {
+            // each cell's layer, and its row and column in its submodel
+            const auto dis_cellids = [&](const std::vector<int> & cells, int n, int model)
+            {
+                std::vector<int> ids;
+                const auto [r0, c0, columns] = model_boxes[model];
+                for (const int cell : cells)
+                {
+                    const int whole = model_whole_cells[model][cell % n];
+                    ids.insert(ids.end(), {cell / n, whole / columns - r0, whole % columns - c0});
+                }
+                return ids;
+            };
+            file.cellids1 = dis_cellids(cells1, n1, first);
+            file.cellids2 = dis_cellids(cells2, n2, second);
+        }
+        else
+        {
+            file.cellids1 = cellids_of(cells1, n1, model_nodes[first], disv);
+            file.cellids2 = cellids_of(cells2, n2, model_nodes[second], disv);
+        }
         const std::string name =
             triangle_utils::message(output_base, ".", first + 1, "-", second + 1);
         if (ghost_nodes)
@@ -2714,48 +2936,199 @@ std::vector<double> widths(const std::string & text)
     return std::vector<double>(static_cast<std::size_t>(count), width);
 }
 
-// The points of the polygon of a domain: the one polygon of a shapefile, or
-// x and y on each line of a file.
-std::vector<double> domain_xy(const std::string & name)
+// Polygons of a domain or its holes, the points of each in xy from its
+// offset: a file's x and y, or a shapefile's polygons, with the rings of
+// their holes as holes unless all are holes.
+struct DomainPolygons
 {
-    if (!is_shapefile(name)) return read_line(name);
-    const FeaturesHandle features = read_shapefile(name, {});
-    const FeatureData data = feature_data(features.get());
+    std::vector<int> offsets{0};
     std::vector<double> xy;
-    int polygons = 0;
-    for (std::size_t i = 0; i < data.kinds.size(); i++)
+    std::vector<int> holes;
+
+    void add(const double * begin, const double * end, bool hole)
     {
-        if (data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON)
-            throw triangle_utils::Error(triangle_utils::message(
-                "record ", data.rows[i] + 1, " of ", name,
-                " has a hole, or an outer ring wound counterclockwise; the domain is one polygon"));
-        if (data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
-        polygons++;
-        xy.assign(data.xy.begin() + 2 * data.offsets[i], data.xy.begin() + 2 * data.offsets[i + 1]);
+        xy.insert(xy.end(), begin, end);
+        offsets.push_back(static_cast<int>(xy.size() / 2));
+        holes.push_back(hole ? 1 : 0);
     }
-    if (polygons != 1)
-        throw triangle_utils::Error(
-            triangle_utils::message(name, " has ", polygons, " polygons, but the domain is one"));
-    return xy;
+
+    void read(const std::string & name, bool all_holes)
+    {
+        if (!is_shapefile(name))
+        {
+            const std::vector<double> points = read_line(name);
+            add(points.data(), points.data() + points.size(), all_holes);
+            return;
+        }
+        const FeaturesHandle features = read_shapefile(name, {});
+        const FeatureData data = feature_data(features.get());
+        int count = 0;
+        for (std::size_t i = 0; i < data.kinds.size(); i++)
+        {
+            const bool hole = data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON;
+            if (!hole && data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
+            add(data.xy.data() + 2 * data.offsets[i], data.xy.data() + 2 * data.offsets[i + 1],
+                all_holes || hole);
+            count++;
+        }
+        if (count == 0)
+            throw triangle_utils::Error(triangle_utils::message(name, " has no polygons"));
+    }
+};
+
+// The spans along x and y that graded widths refine: each point's x and y,
+// and across each segment of a line or polygon, its x span where it runs
+// more north and south and its y span where it runs more east and west.
+struct FeatureSpans
+{
+    std::vector<double> lows[2];
+    std::vector<double> highs[2];
+
+    void add(int axis, double a, double b)
+    {
+        lows[axis].push_back(std::min(a, b));
+        highs[axis].push_back(std::max(a, b));
+    }
+
+    // Add the points of a file or a shapefile's points, or with lines a
+    // file's line or a shapefile's lines and polygons.
+    void read(const std::string & name, bool lines)
+    {
+        const auto add_points = [&](const double * xy, std::size_t count)
+        {
+            for (std::size_t k = 0; k < count; k++)
+            {
+                add(0, xy[2 * k], xy[2 * k]);
+                add(1, xy[2 * k + 1], xy[2 * k + 1]);
+            }
+        };
+        const auto add_line = [&](const double * xy, std::size_t count, bool closed)
+        {
+            for (std::size_t k = 0; k + 1 < count + (closed ? 1 : 0); k++)
+            {
+                const std::size_t next = (k + 1) % count;
+                const double dx = xy[2 * next] - xy[2 * k];
+                const double dy = xy[2 * next + 1] - xy[2 * k + 1];
+                if (std::abs(dy) >= std::abs(dx))
+                    add(0, xy[2 * k], xy[2 * next]);
+                else
+                    add(1, xy[2 * k + 1], xy[2 * next + 1]);
+            }
+        };
+        if (!is_shapefile(name))
+        {
+            const std::vector<double> xy = read_line(name);
+            if (lines)
+                add_line(xy.data(), xy.size() / 2, false);
+            else
+                add_points(xy.data(), xy.size() / 2);
+            return;
+        }
+        const FeaturesHandle features = read_shapefile(name, {});
+        const FeatureData data = feature_data(features.get());
+        int found = 0;
+        for (std::size_t i = 0; i < data.kinds.size(); i++)
+        {
+            const double * xy = data.xy.data() + 2 * data.offsets[i];
+            const auto count = static_cast<std::size_t>(data.offsets[i + 1] - data.offsets[i]);
+            const bool point = data.kinds[i] == TRIANGLE_UTILS_POINT;
+            if (point == lines) continue;
+            found++;
+            if (point)
+                add_points(xy, count);
+            else
+                add_line(xy, count, data.kinds[i] != TRIANGLE_UTILS_LINE);
+        }
+        if (found == 0)
+            throw triangle_utils::Error(
+                triangle_utils::message(name, " has no ", lines ? "lines or polygons" : "points"));
+    }
+};
+
+// Widths graded from the features' spans along x (axis 0) or y (axis 1).
+std::vector<double> graded(double start, double end, const FeatureSpans & spans, int axis,
+                           const RectangleOptions & options)
+{
+    const std::vector<double> & lows = spans.lows[axis];
+    const std::vector<double> & highs = spans.highs[axis];
+    int count = 0;
+    const auto call = [&](int capacity, double * widths)
+    {
+        check_status(triangle_utils_graded_widths(
+            start, end, static_cast<int>(lows.size()), lows.data(), highs.data(), options.smallest,
+            options.growth, options.largest, capacity, widths, &count));
+    };
+    call(0, nullptr);
+    std::vector<double> widths(static_cast<std::size_t>(count));
+    call(count, widths.data());
+    return widths;
+}
+
+RectangleLayout rectangle_layout(const RectangleOptions & options)
+{
+    RectangleLayout layout;
+    layout.x_origin = options.x_origin;
+    layout.y_origin = options.y_origin;
+    if (!options.graded())
+    {
+        layout.delr = widths(options.delr);
+        layout.delc = widths(options.delc);
+        return layout;
+    }
+    // the extent: the lengths from the origin, or the domain's box
+    double x_end = options.x_origin + options.x_length;
+    double y_end = options.y_origin + options.y_length;
+    if (!options.domain.empty())
+    {
+        DomainPolygons polygons;
+        polygons.read(options.domain, false);
+        double west = polygons.xy[0], east = west, south = polygons.xy[1], north = south;
+        for (std::size_t k = 0; k < polygons.xy.size() / 2; k++)
+        {
+            west = std::min(west, polygons.xy[2 * k]);
+            east = std::max(east, polygons.xy[2 * k]);
+            south = std::min(south, polygons.xy[2 * k + 1]);
+            north = std::max(north, polygons.xy[2 * k + 1]);
+        }
+        if (!options.origin_given)
+        {
+            layout.x_origin = west;
+            layout.y_origin = south;
+        }
+        x_end = options.x_length > 0.0 ? layout.x_origin + options.x_length : east;
+        y_end = options.y_length > 0.0 ? layout.y_origin + options.y_length : north;
+    }
+    FeatureSpans spans;
+    for (const std::string & name : options.refine_points) spans.read(name, false);
+    for (const std::string & name : options.refine_lines) spans.read(name, true);
+    layout.delr = graded(layout.x_origin, x_end, spans, 0, options);
+    layout.delc = graded(layout.y_origin, y_end, spans, 1, options);
+    // DELC runs from the top down
+    std::reverse(layout.delc.begin(), layout.delc.end());
+    return layout;
 }
 
 GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectangles, int & columns)
 {
-    const std::vector<double> delr = widths(options.delr);
-    const std::vector<double> delc = widths(options.delc);
+    const RectangleLayout layout = rectangle_layout(options);
+    const std::vector<double> & delr = layout.delr;
+    const std::vector<double> & delc = layout.delc;
     if (delr.size() * delc.size() > static_cast<std::size_t>(INT_MAX))
         throw triangle_utils::Error("the grid has too many rectangles");
     TriangleUtilsGrid * built = nullptr;
     if (options.domain.empty())
         check_status(triangle_utils_grid_structured(static_cast<int>(delr.size()), delr.data(),
                                                     static_cast<int>(delc.size()), delc.data(),
-                                                    options.x_origin, options.y_origin, 1, &built));
+                                                    layout.x_origin, layout.y_origin, 1, &built));
     else
     {
-        const std::vector<double> xy = domain_xy(options.domain);
+        DomainPolygons polygons;
+        polygons.read(options.domain, false);
+        for (const std::string & hole : options.holes) polygons.read(hole, true);
         check_status(triangle_utils_grid_structured_domain(
             static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
-            options.x_origin, options.y_origin, static_cast<int>(xy.size() / 2), xy.data(),
+            layout.x_origin, layout.y_origin, static_cast<int>(polygons.holes.size()),
+            polygons.offsets.data(), polygons.xy.data(), polygons.holes.data(),
             options.clip ? 1 : 0, options.minimum_fraction, &built));
     }
     GridHandle grid(built);
@@ -2798,6 +3171,125 @@ std::vector<double> shapefile_xyz(const std::string & name, int kind, std::vecto
             name, kind == TRIANGLE_UTILS_POINT ? " has no points" : " has no lines"));
     starts.push_back(static_cast<int>(xyz.size() / 3));
     return xyz;
+}
+
+int dis_command(const std::vector<std::string> & arguments)
+{
+    std::string output_base;
+    RectangleOptions rectangle_options;
+    LayerOptions layer_options;
+    bool geojson = false, vtk = false;
+    std::string partition;
+    int balanced_count = 0;
+    std::vector<std::string> bases;
+    Options options("dis", arguments);
+    while (options.next())
+    {
+        if (options.is_flag("-h", "--help"))
+        {
+            std::cout << DIS_USAGE;
+            return EXIT_OK;
+        }
+        if (options.is("-o", "--output"))
+            output_base = options.value();
+        else if (rectangle_options.take(options))
+            continue;
+        else if (options.is_flag("-J", "--geojson"))
+            geojson = true;
+        else if (options.is_flag("-K", "--vtk"))
+            vtk = true;
+        else if (options.is("-P", "--partition"))
+        {
+            partition = options.value();
+            if (partition.empty()) throw UsageError("give -P a file");
+        }
+        else if (options.is("-M", "--metis"))
+            balanced_count = submodel_count(options.value());
+        else if (layer_options.take(options))
+            continue;
+        else if (options.is_option())
+            options.unknown();
+        else
+            bases.push_back(options.argument());
+    }
+    if (bases.size() != 1) throw UsageError("dis: give one <base>");
+    if (!rectangle_options.given())
+        throw UsageError("dis: give --delr and --delc, or --smallest and --largest");
+    rectangle_options.check("dis", GridOptions{});
+    if (rectangle_options.clip)
+        throw UsageError("dis: --clip is for disv and disu; DIS cells are whole rectangles");
+    layer_options.check("dis");
+    if (!partition.empty() && balanced_count > 0) throw UsageError("dis: give -P or -M, not both");
+    if (output_base.empty()) output_base = bases[0];
+
+    const RectangleLayout layout = rectangle_layout(rectangle_options);
+    const int columns = static_cast<int>(layout.delr.size());
+    const int rows = static_cast<int>(layout.delc.size());
+    if (static_cast<double>(columns) * rows > INT_MAX)
+        throw triangle_utils::Error("the grid has too many cells");
+    const int cell_count = columns * rows;
+    TriangleUtilsGrid * built_grid = nullptr;
+    check_status(triangle_utils_grid_structured(columns, layout.delr.data(), rows,
+                                                layout.delc.data(), layout.x_origin,
+                                                layout.y_origin, 1, &built_grid));
+    const GridHandle grid(built_grid);
+    // the cells in the model: centered inside the domain and in no hole
+    std::vector<int> active;
+    if (!rectangle_options.domain.empty())
+    {
+        active.assign(static_cast<std::size_t>(cell_count), 0);
+        DomainPolygons polygons;
+        polygons.read(rectangle_options.domain, false);
+        for (const std::string & hole : rectangle_options.holes) polygons.read(hole, true);
+        TriangleUtilsGrid * in_domain = nullptr;
+        check_status(triangle_utils_grid_structured_domain(
+            columns, layout.delr.data(), rows, layout.delc.data(), layout.x_origin, layout.y_origin,
+            static_cast<int>(polygons.holes.size()), polygons.offsets.data(), polygons.xy.data(),
+            polygons.holes.data(), 0, 0.0, &in_domain));
+        const GridHandle domain_grid(in_domain);
+        int vertex_count = 0, kept_count = 0, corner_count = 0;
+        check_status(triangle_utils_grid_counts(domain_grid.get(), &vertex_count, &kept_count,
+                                                &corner_count));
+        std::vector<int> sources(static_cast<std::size_t>(kept_count));
+        check_status(triangle_utils_grid_sources(domain_grid.get(), kept_count, sources.data()));
+        for (const int source : sources) active[source] = 1;
+    }
+    BuiltLayers built = build_layers(layer_options, grid.get(), nullptr, cell_count, {}, active);
+    if (!partition.empty() || balanced_count > 0)
+        write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
+                        "dis", false, &layout);
+    else
+    {
+        triangle_utils::DisFile file;
+        file.delr = layout.delr;
+        file.delc = layout.delc;
+        file.x_origin = layout.x_origin;
+        file.y_origin = layout.y_origin;
+        file.layer_count = built.layer_count;
+        file.top = built.top;
+        file.bottoms = built.bottoms;
+        file.idomain = built.idomain;
+        std::ostringstream text;
+        triangle_utils::write_dis(text, file);
+        write_text_file(output_base + ".dis", text.str(), "the DIS file");
+        const auto in_model =
+            std::count_if(built.idomain.begin(), built.idomain.end(), [](int i) { return i > 0; });
+        std::cout << output_base << ".dis: " << rows << " rows and " << columns << " columns in "
+                  << built.layer_count << (built.layer_count == 1 ? " layer" : " layers") << ", "
+                  << in_model << " active cells, " << pass_through_count(built.idomain)
+                  << " pass-through\n";
+    }
+    if (geojson) write_geojson_file(output_base + ".geojson", grid.get());
+    if (vtk)
+    {
+        const GridData data = grid_data(grid.get());
+        triangle_utils::DisuFile disu;
+        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
+                       triangle_utils_layers_disu_nodes);
+        write_layers_vtk_file(output_base + ".vtu", data.cells, disu.node_cells, cell_count,
+                              disu.top, disu.bottom);
+    }
+    return EXIT_OK;
 }
 
 int cells_command(const std::vector<std::string> & arguments)
@@ -3215,6 +3707,7 @@ int run(const std::vector<std::string> & arguments)
     if (first == "generate") return generate_command(rest);
     if (first == "refine") return refine_command(rest);
     if (first == "improve") return improve_command(rest);
+    if (first == "dis") return dis_command(rest);
     if (first == "disv") return disv_command(rest);
     if (first == "disu") return disu_command(rest);
     if (first == "quality") return quality_command(rest);

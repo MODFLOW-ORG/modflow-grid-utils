@@ -357,12 +357,25 @@ centroid, or each divided into 2 triangles by the diagonal from its upper
 left corner or into 4 around its center (parts 1, 2, or 4), a cell's source
 its rectangle; widths that are not finite and positive are an error.
 `triangle_utils_grid_structured_domain()`, `structured_grid()` with
-`domain`, keeps the rectangles whose centers are inside a polygon, or with
-`clip`, those with over that fraction of their area inside, cut to it and
-centered on the centroid of the part inside; a cut cell's neighbors take its
-new corners on their sides, and its connections need ghost nodes or XT3D. A
-polygon that crosses a rectangle more than once, leaving it in pieces, is an
-error when cutting.
+`domain` and `holes`, keeps the rectangles whose centers are inside a
+polygon of the domain and in no hole, or with `clip`, those with over that
+fraction of their area so, cut to it and centered on the centroid of the
+part kept; a cut cell's neighbors take its new corners on their sides, and
+its connections need ghost nodes or XT3D. Overlapping polygons, or holes,
+count as their union. When cutting, a polygon that crosses a rectangle more
+than once, leaving it in pieces, two polygons that cross one, or a hole
+inside one are errors. `triangle_utils_graded_widths()`, `graded_widths()`
+in Python, gives DIS widths from a start to an end: whole cells of the
+smallest width over each feature, a point centered in a cell (unless it
+shares a span with another feature or an end) or the span of a line, growing by at most the growth (over 1) away from them up to the
+largest, with a warning for a growth over 1.5. Features, or a feature and
+an end, with too little room between them for two grown cells share one
+span; where a gap is still too short to grow across evenly, its cells are
+those that fit stretched to it, or, where that would pass the largest, a
+few equal ones no wider than the largest, so neighboring widths can differ
+by more than the growth there, and where no whole number of cells between
+the smallest and the largest fills a length, a width falls just outside
+them.
 `triangle_utils_grids_merge()`, `merge_grids()`, joins several grids' cells
 into one, keeping their centers: vertices within the tolerance of a vertex
 already kept become it, a vertex on another cell's side becomes its
@@ -416,6 +429,7 @@ published to PyPI as `triangle-utils` with the first release.
 triangle-utils generate [options] <base>  # mesh <base>.poly to <base>.1.*
 triangle-utils refine [options] <base>    # refine <base>.node and .ele
 triangle-utils improve [options] <base>   # move its vertices
+triangle-utils dis [options] <base>       # write <base>.dis of rows and columns
 triangle-utils disv [options] <base>      # write <base>.disv for MODFLOW 6
 triangle-utils disu [options] <base>      # write <base>.disu, MODFLOW 6 or USG
 triangle-utils quality [options] <base>   # report the quality of its grid
@@ -501,6 +515,27 @@ and `-L` are for a mesh's grid and are errors with them. `cells` (`-p` and
 ```shell
 triangle-utils disv --delr 200x50 --delc 120x50 --x-origin 500000 \
     --y-origin 4100000 --domain basin.shp --clip 0.1 -n -t land.txt -b -50 basin
+```
+
+`dis` writes the same rows and columns as a MODFLOW 6 DIS file, with
+IDOMAIN 0 for the cells centered outside `--domain` or in a hole
+(`--hole`, or a hole of a domain polygon); `--clip` is not for DIS, whose
+cells are whole rectangles. With `--smallest` and `--largest` in place of
+`--delr` and `--delc`, `dis`, `disv`, and `disu` grade the widths from
+features: the smallest width over each point of `--refine-points`,
+centered in a cell, and across each segment of the lines and polygons of
+`--refine-lines`, the columns it spans where it runs more north and south
+and the rows where it runs more east and west, growing by at most
+`--growth` (default 1.2) away from them, over `--x-length` and
+`--y-length` from the origin or the box of `--domain`. With `-P` or `-M`,
+each submodel is a DIS file over the rows and columns its cells span, with
+IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids are
+layer, row, and column.
+
+```shell
+triangle-utils dis --smallest 10 --largest 200 --growth 1.2 \
+    --refine-points wells.shp --refine-lines rivers.shp --domain basin.shp \
+    --hole quarry.shp -t land.txt -b -50 -b -120 -M 4 basin
 ```
 
 `pixi run get-mf6` downloads MODFLOW 6 into the pixi environment,

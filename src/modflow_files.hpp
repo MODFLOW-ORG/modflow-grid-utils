@@ -79,9 +79,29 @@ struct GncFile
 
 // A MODFLOW 6 GWF-GWF exchange: a horizontal connection for each face that
 // a cell of the first model shares with a cell of the second.
+// A layered DIS grid of rows and columns; values of each cell in each layer
+// are layer by layer, each layer row by row from the top.
+struct DisFile
+{
+    std::vector<double> delr;
+    std::vector<double> delc;
+    // the lower left corner of the grid
+    double x_origin = 0.0;
+    double y_origin = 0.0;
+    int layer_count = 1;
+    std::vector<double> top;
+    std::vector<double> bottoms;
+    std::vector<int> idomain;
+};
+
+// Write a MODFLOW 6 DIS file. Throws Error if the counts do not match or a
+// value is not finite.
+void write_dis(std::ostream & output, const DisFile & dis);
+
 struct ExchangeFile
 {
-    // 2 for DISV, a layer and a cell, or 1 for DISU, a node
+    // 3 for DIS, a layer, row, and column, 2 for DISV, a layer and a cell, or
+    // 1 for DISU, a node
     int cellid_size = 2;
     // the cellids of each connection's cell in each model
     std::vector<int> cellids1;

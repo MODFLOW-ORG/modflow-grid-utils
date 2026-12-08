@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -2578,8 +2579,9 @@ int triangle_utils_grid_structured(int column_count, const double * delr, int ro
 
 int triangle_utils_grid_structured_domain(int column_count, const double * delr, int row_count,
                                           const double * delc, double x_origin, double y_origin,
-                                          int point_count, const double * domain_xy, int clip,
-                                          double minimum_fraction, TriangleUtilsGrid ** grid)
+                                          int polygon_count, const int * offsets, const double * xy,
+                                          const int * holes, int clip, double minimum_fraction,
+                                          TriangleUtilsGrid ** grid)
 {
     return call(
         [&]
@@ -2592,19 +2594,64 @@ int triangle_utils_grid_structured_domain(int column_count, const double * delr,
                                                             ", but each must be at least 1"));
             check_pointer(delr, "column width");
             check_pointer(delc, "row width");
-            if (point_count < 3)
-                throw ArgumentError(triangle_utils::message("the domain has ", point_count,
-                                                            " points, but at least 3 are needed"));
-            check_pointer(domain_xy, "domain");
-            std::vector<triangle_utils::Point> domain;
-            for (int i = 0; i < point_count; i++)
-                domain.push_back({domain_xy[2 * i], domain_xy[2 * i + 1]});
+            if (polygon_count < 1)
+                throw ArgumentError(triangle_utils::message("the polygon count is ", polygon_count,
+                                                            ", but at least 1 is needed"));
+            check_pointer(offsets, "polygon offsets");
+            check_pointer(xy, "polygon points");
+            std::vector<triangle_utils::DomainPolygon> domain;
+            for (int i = 0; i < polygon_count; i++)
+            {
+                if (offsets[i] < 0 || offsets[i + 1] < offsets[i])
+                    throw ArgumentError(triangle_utils::message(
+                        "the offsets of polygon ", i, " are ", offsets[i], " and ", offsets[i + 1],
+                        ", but they must be at least 0 and not decrease"));
+                triangle_utils::DomainPolygon polygon;
+                for (int k = offsets[i]; k < offsets[i + 1]; k++)
+                    polygon.points.push_back({xy[2 * k], xy[2 * k + 1]});
+                polygon.hole = holes != nullptr && holes[i] != 0;
+                domain.push_back(std::move(polygon));
+            }
             auto stored = std::make_unique<TriangleUtilsGrid>();
             stored->grid =
                 triangle_utils::domain_grid(std::vector<double>(delr, delr + column_count),
                                             std::vector<double>(delc, delc + row_count), x_origin,
                                             y_origin, domain, clip != 0, minimum_fraction);
             *grid = stored.release();
+        });
+}
+
+int triangle_utils_graded_widths(double start, double end, int feature_count, const double * lows,
+                                 const double * highs, double smallest, double growth,
+                                 double largest, int capacity, double * widths, int * width_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(width_count, "width count");
+            *width_count = 0;
+            if (feature_count < 0)
+                throw ArgumentError(
+                    triangle_utils::message("the feature count is ", feature_count, ", negative"));
+            if (feature_count > 0)
+            {
+                check_pointer(lows, "feature lows");
+                check_pointer(highs, "feature highs");
+            }
+            std::vector<std::pair<double, double>> features;
+            for (int i = 0; i < feature_count; i++) features.push_back({lows[i], highs[i]});
+            const std::vector<double> found =
+                triangle_utils::graded_widths(start, end, features, smallest, growth, largest);
+            if (found.size() > static_cast<std::size_t>(INT_MAX))
+                throw triangle_utils::Error("there are too many widths");
+            if (widths != nullptr)
+            {
+                if (capacity < static_cast<int>(found.size()))
+                    throw ArgumentError(triangle_utils::message(
+                        "there are ", found.size(), " widths, but room for ", capacity));
+                std::copy(found.begin(), found.end(), widths);
+            }
+            *width_count = static_cast<int>(found.size());
         });
 }
 

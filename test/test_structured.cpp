@@ -20,6 +20,12 @@ namespace
 
 constexpr double TOLERANCE = 1e-12;
 
+// A domain of one polygon.
+std::vector<DomainPolygon> rings_of(const std::vector<Point> & points)
+{
+    return {{points, false}};
+}
+
 double area(const Grid & grid, std::size_t cell)
 {
     const auto & corners = grid.cells[cell];
@@ -157,8 +163,8 @@ TEST(Structured, DomainKeepsTheRectanglesCenteredInIt)
 {
     // a triangle, clockwise, over 4 by 4 unit squares
     const std::vector<Point> domain{{0.0, 0.0}, {0.0, 4.0}, {4.0, 0.0}};
-    const Grid grid =
-        domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0, domain, false, 0.0);
+    const Grid grid = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                  rings_of(domain), false, 0.0);
     // the squares below the diagonal, numbered from the top row
     EXPECT_EQ(grid.sources, (std::vector<int>{4, 8, 9, 12, 13, 14}));
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
@@ -168,8 +174,8 @@ TEST(Structured, DomainKeepsTheRectanglesCenteredInIt)
 TEST(Structured, CutCellsTileTheDomain)
 {
     const std::vector<Point> domain{{0.0, 0.0}, {0.0, 4.0}, {4.0, 0.0}};
-    const Grid grid =
-        domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0, domain, true, 0.0);
+    const Grid grid = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                  rings_of(domain), true, 0.0);
     // the 6 squares below the diagonal and the 4 halves on it
     EXPECT_EQ(grid.sources, (std::vector<int>{0, 4, 5, 8, 9, 10, 12, 13, 14, 15}));
     double total = 0.0;
@@ -182,7 +188,7 @@ TEST(Structured, CutCellsTileTheDomain)
     EXPECT_NEAR(total, -8.0, TOLERANCE);
     // the same cells from the domain counterclockwise
     const Grid reversed = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                      {{0.0, 0.0}, {4.0, 0.0}, {0.0, 4.0}}, true, 0.0);
+                                      rings_of({{0.0, 0.0}, {4.0, 0.0}, {0.0, 4.0}}), true, 0.0);
     EXPECT_EQ(reversed.sources, grid.sources);
     // the half on the diagonal is centered on its centroid
     EXPECT_NEAR(grid.centers[0].x, 1.0 / 3.0, TOLERANCE);
@@ -197,9 +203,9 @@ TEST(Structured, CutCellsBelowTheFractionAreLeftOut)
 {
     // 0.1 of the top row's squares
     const std::vector<Point> domain{{0.0, 0.0}, {0.0, 1.1}, {2.0, 1.1}, {2.0, 0.0}};
-    const Grid kept = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, domain, true, 0.0);
+    const Grid kept = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, rings_of(domain), true, 0.0);
     EXPECT_EQ(kept.cells.size(), 4u);
-    const Grid left = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, domain, true, 0.5);
+    const Grid left = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, rings_of(domain), true, 0.5);
     EXPECT_EQ(left.sources, (std::vector<int>{2, 3}));
 }
 
@@ -208,19 +214,19 @@ TEST(Structured, DomainPointsByCornersAreCorners)
     // a domain point 1e-12 from a corner is the corner, so the cut cell is
     // in one piece and its neighbors take the same corner
     const Grid one = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                 {{2.999999999999, 1.999999999999},
-                                  {1.5, 1.5},
-                                  {3.500000000001, 6.500000000001},
-                                  {-1e-12, 1.000000000001},
-                                  {4.0, 1.499999999999},
-                                  {4.0, 2.499999999999}},
+                                 rings_of({{2.999999999999, 1.999999999999},
+                                           {1.5, 1.5},
+                                           {3.500000000001, 6.500000000001},
+                                           {-1e-12, 1.000000000001},
+                                           {4.0, 1.499999999999},
+                                           {4.0, 2.499999999999}}),
                                  true, 0.0);
     EXPECT_FALSE(one.cells.empty());
     const Grid two = domain_grid({1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                 {{0.999999999999, 3.0},
-                                  {1.499999999999, 7.0},
-                                  {0.499999999999, 6.000000000001},
-                                  {0.499999999999, 5.500000000001}},
+                                 rings_of({{0.999999999999, 3.0},
+                                           {1.499999999999, 7.0},
+                                           {0.499999999999, 6.000000000001},
+                                           {0.499999999999, 5.500000000001}}),
                                  true, 0.0);
     for (const auto & corners : two.cells)
         for (std::size_t i = 0; i < corners.size(); i++)
@@ -230,20 +236,21 @@ TEST(Structured, DomainPointsByCornersAreCorners)
 TEST(Structured, DomainErrors)
 {
     const std::vector<double> widths{1.0, 1.0};
-    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, {{0.0, 0.0}, {1.0, 1.0}}, false, 0.0),
-                 Error);
+    EXPECT_THROW(
+        domain_grid(widths, widths, 0.0, 0.0, rings_of({{0.0, 0.0}, {1.0, 1.0}}), false, 0.0),
+        Error);
     // far from the grid
-    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, {{10.0, 10.0}, {10.0, 11.0}, {11.0, 10.0}},
-                             false, 0.0),
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0,
+                             rings_of({{10.0, 10.0}, {10.0, 11.0}, {11.0, 10.0}}), false, 0.0),
                  Error);
     const std::vector<Point> square{{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 0.0}};
-    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, square, true, 1.0), Error);
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, rings_of(square), true, 1.0), Error);
     // a notch that splits the upper right square in two
     const std::vector<Point> notched{{0.0, 0.0}, {0.0, 2.0}, {1.4, 2.0}, {1.4, 0.8},
                                      {1.6, 0.8}, {1.6, 2.0}, {2.0, 2.0}, {2.0, 0.0}};
     try
     {
-        domain_grid(widths, widths, 0.0, 0.0, notched, true, 0.0);
+        domain_grid(widths, widths, 0.0, 0.0, rings_of(notched), true, 0.0);
         FAIL() << "no error";
     }
     catch (const Error & error)
@@ -251,4 +258,105 @@ TEST(Structured, DomainErrors)
         EXPECT_NE(std::string(error.what()).find("row 1, column 2 more than once"),
                   std::string::npos);
     }
+}
+
+TEST(Structured, HolesAreLeftOut)
+{
+    // a 4 by 4 square with a hole over the middle 2 by 2 squares, and one
+    // crossing the upper left square's corner
+    const std::vector<DomainPolygon> domain{
+        {{{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}, false},
+        {{{1.0, 1.0}, {1.0, 3.0}, {3.0, 3.0}, {3.0, 1.0}}, true}};
+    const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
+    const Grid kept = domain_grid(widths, widths, 0.0, 0.0, domain, false, 0.0);
+    EXPECT_EQ(kept.cells.size(), 12u);
+    std::vector<DomainPolygon> corner = domain;
+    corner[1].points = {{1.5, 2.5}, {1.5, 3.5}, {2.5, 3.5}, {2.5, 2.5}};
+    const Grid cut = domain_grid(widths, widths, 0.0, 0.0, corner, true, 0.0);
+    // the four squares around the hole lose a quarter each
+    double total = 0.0;
+    for (std::size_t cell = 0; cell < cut.cells.size(); cell++) total += area(cut, cell);
+    EXPECT_EQ(cut.cells.size(), 16u);
+    EXPECT_NEAR(total, -15.0, TOLERANCE);
+    // a hole inside one square would leave it with a hole
+    corner[1].points = {{1.2, 1.2}, {1.2, 1.8}, {1.8, 1.8}, {1.8, 1.2}};
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, corner, true, 0.0), Error);
+    // overlapping holes leave out both
+    std::vector<DomainPolygon> overlapping = domain;
+    overlapping.push_back({{{2.0, 1.0}, {2.0, 3.0}, {3.6, 3.0}, {3.6, 1.0}}, true});
+    EXPECT_EQ(domain_grid(widths, widths, 0.0, 0.0, overlapping, false, 0.0).cells.size(), 10u);
+}
+
+TEST(Structured, GradedWidthsGrowFromTheFeatures)
+{
+    // a point at 300 and a line from 600 to 700, from 0 to 1000
+    const std::vector<double> widths =
+        graded_widths(0.0, 1000.0, {{300.0, 300.0}, {600.0, 700.0}}, 10.0, 1.3, 100.0);
+    double at = 0.0, largest_ratio = 1.0;
+    bool centered = false;
+    for (std::size_t i = 0; i < widths.size(); i++)
+    {
+        EXPECT_GE(widths[i], 10.0 * (1.0 - 1e-9));
+        EXPECT_LE(widths[i], 100.0 * (1.0 + 1e-9));
+        if (std::abs(at + 0.5 * widths[i] - 300.0) < 1e-9) centered = true;
+        if (i > 0)
+            largest_ratio = std::max(
+                largest_ratio, std::max(widths[i] / widths[i - 1], widths[i - 1] / widths[i]));
+        at += widths[i];
+    }
+    EXPECT_TRUE(centered);
+    EXPECT_LE(largest_ratio, 1.3 + 1e-9);
+    EXPECT_EQ(at, 1000.0);
+    // no features: the fewest widths of at most the largest
+    EXPECT_EQ(graded_widths(0.0, 95.0, {}, 10.0, 1.3, 30.0), std::vector<double>(4, 23.75));
+    EXPECT_THROW(graded_widths(0.0, 10.0, {}, 0.0, 1.3, 30.0), Error);
+    EXPECT_THROW(graded_widths(0.0, 10.0, {}, 1.0, 1.0, 30.0), Error);
+    // a gap too short to grow across stays within the largest, a gap between
+    // two features grows from both toward the largest, and a long extent is
+    // quick
+    for (const double largest : {2.0, 3.0})
+        for (const double width : graded_widths(0.0, 5.89, {{0.0, 1.99}}, 1.0, 1.5, largest))
+            EXPECT_LE(width, largest * (1.0 + 1e-9));
+    const std::vector<double> between =
+        graded_widths(0.0, 200.0, {{10.0, 10.0}, {190.0, 190.0}}, 1.0, 1.2, 20.0);
+    double widest = 0.0;
+    for (std::size_t i = 0; i < between.size(); i++)
+    {
+        widest = std::max(widest, between[i]);
+        EXPECT_LE(between[i], 20.0 * (1.0 + 1e-9));
+        if (i > 0)
+            EXPECT_LE(std::max(between[i] / between[i - 1], between[i - 1] / between[i]),
+                      1.2 + 1e-9);
+    }
+    EXPECT_GT(widest, 10.0);
+    EXPECT_LT(graded_widths(0.0, 1e6, {{5e5, 5e5}}, 1.0, 1.2, 100.0).size(), 10100u);
+    EXPECT_THROW(graded_widths(0.0, 1e12, {}, 1.0, 1.2, 1.0), Error);
+    // a long gap grows to the largest, rather than staying at the smallest
+    // where the grown widths do not fill it exactly
+    for (const double end : {40.15, 472.31})
+    {
+        const std::vector<double> long_gap = graded_widths(0.0, end, {{0.5, 0.5}}, 1.0, 1.2, 100.0);
+        EXPECT_LT(long_gap.size(), 30u);
+        for (std::size_t i = 1; i < long_gap.size(); i++)
+            EXPECT_LE(long_gap[i] / long_gap[i - 1], 1.2 + 1e-9);
+    }
+    // a line not a whole number of the smallest widths, and points just past
+    // the ends: no width under the smallest, and the growth kept
+    for (const auto & features : std::vector<std::vector<std::pair<double, double>>>{
+             {{40.0, 41.01}}, {{104.99, 104.99}}, {{-4.99, -4.99}}, {{99.98, 115.0}}})
+    {
+        const std::vector<double> graded = graded_widths(0.0, 100.0, features, 1.0, 1.1, 10.0);
+        double sum = 0.0, ratio = 1.0;
+        for (std::size_t i = 0; i < graded.size(); i++)
+        {
+            EXPECT_GE(graded[i], 1.0 - 1e-9);
+            if (i > 0)
+                ratio =
+                    std::max(ratio, std::max(graded[i] / graded[i - 1], graded[i - 1] / graded[i]));
+            sum += graded[i];
+        }
+        EXPECT_LE(ratio, 1.1 + 1e-9);
+        EXPECT_NEAR(sum, 100.0, 1e-9);
+    }
+    EXPECT_THROW(graded_widths(10.0, 0.0, {}, 1.0, 1.3, 30.0), Error);
 }

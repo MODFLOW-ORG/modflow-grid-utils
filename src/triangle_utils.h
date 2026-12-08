@@ -591,15 +591,27 @@ int triangle_utils_grid_structured(int column_count, const double * delr, int ro
                                    TriangleUtilsGrid ** grid);
 
 /* The rectangles of DIS column and row widths, as
-   triangle_utils_grid_structured() numbers them, in a polygon of
-   point_count points (x and y of each in turn): those whose center is
-   inside it, or with clip not 0, those with over minimum_fraction of their
-   area inside, cut to it. Each cell's source is its rectangle. *grid is NULL
-   after a failure. */
+   triangle_utils_grid_structured() numbers them, in a domain of
+   polygon_count polygons (the points of polygon i are xy[2 * offsets[i]]
+   up to xy[2 * offsets[i + 1]], x and y of each in turn), each a hole where
+   holes[i] is not 0 (none if holes is NULL): those whose center is inside a
+   polygon and not in a hole, or with clip not 0, those with over
+   minimum_fraction of their area so, cut to it. Each cell's source is its
+   rectangle; see README.md. *grid is NULL after a failure. */
 int triangle_utils_grid_structured_domain(int column_count, const double * delr, int row_count,
                                           const double * delc, double x_origin, double y_origin,
-                                          int point_count, const double * domain_xy, int clip,
-                                          double minimum_fraction, TriangleUtilsGrid ** grid);
+                                          int polygon_count, const int * offsets, const double * xy,
+                                          const int * holes, int clip, double minimum_fraction,
+                                          TriangleUtilsGrid ** grid);
+
+/* Widths of DIS columns or rows from start to end, graded from the smallest
+   width over each of feature_count features, from lows[i] to highs[i] (a
+   point where they are equal), growing by at most growth (over 1) away from
+   them up to largest where the room between them allows; see README.md. *width_count is the number of widths, and
+   widths, if not NULL, gets them, given room for capacity. */
+int triangle_utils_graded_widths(double start, double end, int feature_count, const double * lows,
+                                 const double * highs, double smallest, double growth,
+                                 double largest, int capacity, double * widths, int * width_count);
 
 /* One grid of the cells of grid_count grids, a vertex on another cell's
    side becoming its corner; see README.md. *merged is NULL after a

@@ -3,6 +3,8 @@ cells' connections, its streams, boundary, and wells mapped to the grid's
 cells, and the grid given three layers, with the wells' screens mapped to
 their cells."""
 
+import itertools
+
 import numpy as np
 import triangle_utils as tu
 
@@ -97,6 +99,12 @@ CLAY_RAISE = 1.0
 # when the squares are cut to it
 SQUARE_SIDE = 200.0
 CUT_FRACTION = 0.1
+# the widths of a structured model graded from the wells and streams: the
+# smallest over them, the largest, and the most a width grows from the one
+# beside it, in meters and as a ratio
+GRADED_SMALLEST = 25.0
+GRADED_LARGEST = 200.0
+GRADED_GROWTH = 1.2
 # the elevations of the top and bottom of each well's screen
 SCREEN_TOP = -2.0
 SCREEN_BOTTOM = -30.0
@@ -185,6 +193,47 @@ square_rows = round(max(y for _, y in BOUNDARY) / SQUARE_SIDE)
 delr, delc = [SQUARE_SIDE] * square_columns, [SQUARE_SIDE] * square_rows
 kept_squares = tu.structured_grid(delr, delc, domain=BOUNDARY)
 cut_squares = tu.structured_grid(delr, delc, domain=BOUNDARY, clip=CUT_FRACTION)
+
+
+def spans_across(lines, axis):
+    """The spans along x (axis 0) of the segments of lines that run more
+    north and south, or along y (axis 1) of those that run more east and
+    west, which a stream's cells must be narrow across."""
+    spans = []
+    for line in lines:
+        for (x1, y1), (x2, y2) in itertools.pairwise(line):
+            north_south = abs(y2 - y1) >= abs(x2 - x1)
+            if north_south == (axis == 0):
+                low, high = sorted((x1, x2) if axis == 0 else (y1, y2))
+                spans.append((low, high))
+    return spans
+
+
+# rows and columns graded from the wells, each centered in a cell, and
+# across the streams, over the valley's box; the cells centered outside the
+# valley are inactive (IDOMAIN 0) in a DIS model
+west, south = np.min(BOUNDARY, axis=0)
+east, north = np.max(BOUNDARY, axis=0)
+graded_delr = tu.graded_widths(
+    west,
+    east,
+    [x for x, _ in WELLS] + spans_across(STREAMS, 0),
+    GRADED_SMALLEST,
+    GRADED_GROWTH,
+    GRADED_LARGEST,
+)
+graded_delc = tu.graded_widths(
+    south,
+    north,
+    [y for _, y in WELLS] + spans_across(STREAMS, 1),
+    GRADED_SMALLEST,
+    GRADED_GROWTH,
+    GRADED_LARGEST,
+)[::-1]
+graded_rows = tu.structured_grid(graded_delr, graded_delc, west, south)
+graded_active = tu.structured_grid(
+    graded_delr, graded_delc, west, south, domain=BOUNDARY
+).sources
 
 # the quality of the Voronoi grid, the hybrid grid, and the improved mesh's
 # triangles centered on their centroids: for each face, how far the line

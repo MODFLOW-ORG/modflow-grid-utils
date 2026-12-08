@@ -68,6 +68,7 @@ __all__ = [
     "feature_vertices",
     "field_area_limits",
     "generate",
+    "graded_widths",
     "grid_quality",
     "has_metis",
     "hybrid_grid",
@@ -2741,16 +2742,17 @@ def voronoi_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
 
 
 def structured_grid(
-    delr, delc, x_origin=0.0, y_origin=0.0, parts=1, domain=None, clip=None
+    delr, delc, x_origin=0.0, y_origin=0.0, parts=1, domain=None, clip=None, holes=()
 ):
     """The grid of the rectangles of DIS column widths (delr, along x) and
     row widths (delc, along y), its lower left corner at the origin, cells
     numbered row by row from the top, as MODFLOW numbers them; parts is 1
     for each rectangle as a cell, or 2 or 4 for its triangles, split by the
     diagonal from its upper left corner or around its center. A cell's
-    source is its rectangle. With domain, a polygon of x and y, only the
-    rectangles whose center is inside it are cells, or with clip, those with
-    over that fraction of their area inside, cut to it."""
+    source is its rectangle. With domain, a polygon of x and y or a list of
+    them, and holes, a list of polygons, only the rectangles whose center is
+    inside a polygon and not in a hole are cells, or with clip, those with
+    over that fraction of their area so, cut to it."""
     delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
     delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
     if delr.ndim != 1 or delc.ndim != 1:
@@ -2759,13 +2761,29 @@ def structured_grid(
     delc, delc_pointer = _doubles(delc)
     api = _api()
     handle = GRID_POINTER()
+    holes = list(holes)
+    if domain is None and holes:
+        raise ValueError("holes are for a grid with a domain")
     if domain is not None:
-        domain = np.asarray(domain, dtype=np.float64)
-        if domain.ndim != 2 or domain.shape[1] != 2:
-            raise ValueError("domain must be an array of x and y of each point")
         if parts != 1:
             raise ValueError("a domain is for rectangles as cells (parts=1)")
-        domain, domain_pointer = _doubles(domain)
+        first = np.asarray(domain[0], dtype=np.float64)
+        polygons = [domain] if first.ndim == 1 else list(domain)
+        arrays = [
+            np.asarray(polygon, dtype=np.float64) for polygon in [*polygons, *holes]
+        ]
+        for array in arrays:
+            if array.ndim != 2 or array.shape[1] != 2:
+                raise ValueError(
+                    "each polygon must be an array of x and y of each point"
+                )
+        _offsets, offset_pointer = _ints(
+            np.r_[0, np.cumsum([len(array) for array in arrays])]
+        )
+        _xy, xy_pointer = _doubles(np.concatenate(arrays))
+        _is_hole, hole_pointer = _ints(
+            np.r_[np.zeros(len(polygons)), np.ones(len(holes))]
+        )
         _check(
             api.triangle_utils_grid_structured_domain(
                 len(delr),
@@ -2774,8 +2792,10 @@ def structured_grid(
                 delc_pointer,
                 float(x_origin),
                 float(y_origin),
-                len(domain),
-                domain_pointer,
+                len(arrays),
+                offset_pointer,
+                xy_pointer,
+                hole_pointer,
                 0 if clip is None else 1,
                 0.0 if clip is None else float(clip),
                 ctypes.byref(handle),
@@ -2803,6 +2823,49 @@ def structured_grid(
         return _grid_from_handle(handle)
     finally:
         api.triangle_utils_grid_free(handle)
+
+
+def graded_widths(start, end, features, smallest, growth, largest):
+    """DIS column or row widths from start to end: the smallest width over
+    each feature, a coordinate for a point, centered in a cell unless it
+    shares a span with another feature or an end, or a low
+    and high pair for a line's span, growing by at most growth (over 1)
+    away from them up to largest, where the room between them allows. For
+    DELC, give y and reverse the widths, since DELC runs from the top."""
+    lows, highs = [], []
+    for feature in features:
+        values = np.atleast_1d(np.asarray(feature, dtype=np.float64))
+        if values.shape not in ((1,), (2,)):
+            raise ValueError("each feature must be a coordinate or a low and high pair")
+        lows.append(values[0])
+        highs.append(values[-1])
+    lows, lows_pointer = _doubles(np.array(lows, dtype=np.float64))
+    highs, highs_pointer = _doubles(np.array(highs, dtype=np.float64))
+    api = _api()
+    count = ctypes.c_int()
+    arguments = [
+        float(start),
+        float(end),
+        len(lows),
+        lows_pointer,
+        highs_pointer,
+        float(smallest),
+        float(growth),
+        float(largest),
+    ]
+    # the count only; the call that fills the widths gives the warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", TriangleUtilsWarning)
+        _check(
+            api.triangle_utils_graded_widths(*arguments, 0, None, ctypes.byref(count))
+        )
+    widths, widths_pointer = _doubles(np.zeros(count.value))
+    _check(
+        api.triangle_utils_graded_widths(
+            *arguments, count.value, widths_pointer, ctypes.byref(count)
+        )
+    )
+    return widths
 
 
 def merge_grids(grids, tolerance=0.0):

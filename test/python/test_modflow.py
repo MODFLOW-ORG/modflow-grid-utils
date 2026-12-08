@@ -45,6 +45,11 @@ Cases:
                          and give it with the Python module's, and with the
                          DISV, DISU, and GNC files disv and disu write with
                          --delr, --delc, --domain, and --clip.
+  - test_dis_runs      : rows and columns graded from a well and a river, in
+                         the DIS file dis writes, give the linear head
+                         between fixed heads at the ends; cut to a domain
+                         with a hole and split into two DIS submodels joined
+                         by an exchange, they give the whole model's heads.
   - test_submodels_run : the layers of test_layers_run split into three
                          submodels joined by GWF-GWF exchanges, across a
                          pass-through band and inactive cells, give the
@@ -759,6 +764,149 @@ def test_clipped_rectangles_run(tmp_path):
             fixed_cells=cut,
         )[0]
         np.testing.assert_allclose(heads, expected, atol=1e-8)
+
+
+def read_dis_widths(name):
+    """The DELR and DELC of a DIS file."""
+    words = open(name).read().split()
+    columns = int(words[words.index("NCOL") + 1])
+    rows = int(words[words.index("NROW") + 1])
+    at = words.index("DELR") + 2
+    delr = [float(w) for w in words[at : at + columns]]
+    at = words.index("DELC") + 2
+    delc = [float(w) for w in words[at : at + rows]]
+    return delr, delc
+
+
+def run_dis(workspace, models, exchanges=()):
+    """The heads of each model of DIS files, each (name, file, fixed), fixed
+    the heads of cells (layer, row, column), joined by the exchange files'
+    rows, each (first, second, file), first and second numbered from 0."""
+    simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(
+        simulation,
+        outer_dvclose=1e-11,
+        inner_dvclose=1e-12,
+        rcloserecord=[1e-10, "strict"],
+        inner_maximum=1000,
+        linear_acceleration="bicgstab",
+    )
+    gwfs = []
+    for name, dis_file, fixed in models:
+        model = flopy.mf6.ModflowGwf(simulation, modelname=name)
+        delr, delc = read_dis_widths(dis_file)
+        flopy.mf6.ModflowGwfdis(
+            model,
+            nlay=2,
+            nrow=len(delc),
+            ncol=len(delr),
+            delr=delr,
+            delc=delc,
+            top=1.0,
+            botm=[0.5, 0.0],
+            filename=f"{name}.dis",
+        )
+        flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+        flopy.mf6.ModflowGwfic(model, strt=0.5)
+        if fixed:
+            flopy.mf6.ModflowGwfchd(model, stress_period_data=fixed)
+        flopy.mf6.ModflowGwfoc(
+            model, head_filerecord=f"{name}.hds", saverecord=[("HEAD", "ALL")]
+        )
+        gwfs.append(model)
+    for first, second, exchange_file in exchanges:
+        rows = []
+        for line in open(exchange_file):
+            values = line.split()
+            if len(values) == 11:
+                ids = [int(v) - 1 for v in values[:6]]
+                rows.append(
+                    [tuple(ids[:3]), tuple(ids[3:]), 1, *map(float, values[7:11])]
+                )
+        flopy.mf6.ModflowGwfgwf(
+            simulation,
+            exgtype="GWF6-GWF6",
+            exgmnamea=models[first][0],
+            exgmnameb=models[second][0],
+            nexg=len(rows),
+            auxiliary=["ANGLDEGX"],
+            exchangedata=rows,
+            filename=f"{first}_{second}.gwfgwf",
+        )
+    simulation.write_simulation(silent=True)
+    for name, dis_file, _ in models:
+        shutil.copy(dis_file, workspace / f"{name}.dis")
+    success, _ = simulation.run_simulation(silent=True)
+    assert success
+    return [model.output.head().get_data() for model in gwfs]
+
+
+def test_dis_runs(tmp_path):
+    # rows and columns graded from a well and a north-south river
+    (tmp_path / "well.txt").write_text("3.3 1.7\n")
+    (tmp_path / "river.txt").write_text("6.6 0\n7.1 4\n")
+    graded = ["--smallest", "0.1", "--largest", "0.8", "--growth", "1.3"]
+    graded += ["--x-length", str(LENGTH), "--y-length", str(WIDTH)]
+    graded += ["--refine-points", str(tmp_path / "well.txt")]
+    graded += ["--refine-lines", str(tmp_path / "river.txt")]
+    base = str(tmp_path / "graded")
+    run_program("dis", *graded, "-t", "1", "-b", "0.5", "-b", "0", base)
+    delr, delc = read_dis_widths(f"{base}.dis")
+    columns = len(delr)
+    x = np.cumsum(delr) - 0.5 * np.array(delr)
+    ends = [
+        [(layer, row, column), linear_head(x[column])]
+        for layer in range(2)
+        for row in range(len(delc))
+        for column in (0, columns - 1)
+    ]
+    heads = run_dis(tmp_path / "whole", [("whole", f"{base}.dis", ends)])[0]
+    np.testing.assert_allclose(
+        heads, np.broadcast_to(linear_head(x), heads.shape), atol=1e-8
+    )
+
+    # cut to a domain with a hole and split by METIS or by a file
+    (tmp_path / "domain.txt").write_text("0 0\n0 4\n9 4\n10 2\n10 0\n")
+    (tmp_path / "hole.txt").write_text("4.5 1\n4.5 3\n5.5 3\n5.5 1\n")
+    cut = [*graded, "--domain", str(tmp_path / "domain.txt")]
+    cut += ["--hole", str(tmp_path / "hole.txt"), "-t", "1", "-b", "0.5", "-b", "0"]
+    base = str(tmp_path / "cut")
+    run_program("dis", *cut, base)
+    fixed = [
+        [(layer, row, column), linear_head(x[column])]
+        for layer in range(2)
+        for row in range(len(delc))
+        for column in (0,)
+    ]
+    whole = run_dis(tmp_path / "cut", [("whole", f"{base}.dis", fixed)])[0]
+    rows = len(delc)
+    model_of = (np.arange(rows * columns) % columns >= columns // 2).astype(int) + 1
+    partition = tmp_path / "parts.txt"
+    np.savetxt(partition, model_of, fmt="%d")
+    split = str(tmp_path / "split")
+    run_program("dis", *cut, "-P", str(partition), "-o", split, base)
+    models = []
+    offsets = []
+    for number in (1, 2):
+        cells = np.loadtxt(f"{split}.{number}.cells", skiprows=2, dtype=int)[:, 1] - 1
+        r0, c0 = (cells // columns).min(), (cells % columns).min()
+        offsets.append((r0, c0, cells))
+        part_fixed = [
+            [(layer, row - r0, column - c0), head]
+            for (layer, row, column), head in fixed
+            if row * columns + column in set(cells)
+        ]
+        models.append((f"part{number}", f"{split}.{number}.dis", part_fixed))
+    heads = run_dis(tmp_path / "split", models, [(0, 1, f"{split}.1-2.gwfgwf")])
+    for (r0, c0, cells), part in zip(offsets, heads, strict=True):
+        for cell in cells:
+            row, column = divmod(cell, columns)
+            for layer in range(2):
+                if whole[layer, row, column] < 1e20:
+                    assert part[layer, row - r0, column - c0] == pytest.approx(
+                        whole[layer, row, column], abs=1e-8
+                    )
 
 
 def run_submodels(workspace, submodels, disu, xt3d=False):

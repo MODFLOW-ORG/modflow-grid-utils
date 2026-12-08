@@ -3,6 +3,7 @@
 #ifndef TRIANGLE_UTILS_STRUCTURED_HPP
 #define TRIANGLE_UTILS_STRUCTURED_HPP
 
+#include <utility>
 #include <vector>
 
 #include "grid.hpp"
@@ -26,14 +27,33 @@ enum class RectangleParts
 Grid structured_grid(const std::vector<double> & delr, const std::vector<double> & delc,
                      double x_origin, double y_origin, RectangleParts parts);
 
-// The rectangles of DIS column and row widths in a polygon, numbered row by
-// row from the top, each its rectangle's source: those whose center is
-// inside it, or with clip, those with over minimum_fraction of their area
-// inside, cut to it. Throws Error if the polygon has under 3 points, holds
-// no rectangle, or with clip crosses a rectangle more than once.
+// A polygon of a domain, or a hole in it.
+struct DomainPolygon
+{
+    std::vector<Point> points;
+    bool hole = false;
+};
+
+// The rectangles of DIS column and row widths in a domain, inside its
+// polygons and outside its holes, numbered row by row from the top, each
+// its rectangle's source: those whose center is in it, or with clip, those
+// with over minimum_fraction of their area in it, cut to it. Throws Error if
+// a polygon has under 3 points, the domain holds no rectangle, or with clip
+// one polygon crosses a rectangle more than once, two cross one, or one
+// lies inside one.
 Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & delc,
-                 double x_origin, double y_origin, const std::vector<Point> & domain, bool clip,
-                 double minimum_fraction);
+                 double x_origin, double y_origin, const std::vector<DomainPolygon> & rings,
+                 bool clip, double minimum_fraction);
+
+// Widths of DIS columns or rows from start to end, the smallest width over
+// each feature, a point (low equal to high) on a cell's center or a line's
+// span covered, growing by at most growth away from them up to largest
+// where the room between features and ends allows.
+// Throws Error if the values are not finite and ordered, or growth is not over
+// 1; warns if growth is over 1.5.
+std::vector<double> graded_widths(double start, double end,
+                                  const std::vector<std::pair<double, double>> & features,
+                                  double smallest, double growth, double largest);
 
 // One grid of the cells of several, a vertex on another cell's side becoming
 // its corner; each cell's source is its index in the grids' cells in turn.
