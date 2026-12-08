@@ -7,6 +7,7 @@ Voronoi grids, around the well, its structured rectangles are merged with a
 finer grid around the well, and it is meshed with hole polygons.
 """
 
+import itertools
 import warnings
 
 import numpy as np
@@ -351,6 +352,51 @@ patch_mesh = tu.generate(
 )
 merged_grid = tu.merge_grids(
     [structured.select(~in_patch), tu.triangle_grid(patch_mesh, "centroid")]
+)
+
+# the square's rectangles split as a quadtree: to level 3 at the well and
+# level 2 along the stream and the fault, neighbors at most a level apart
+QUADTREE_SIDE = 40.0
+quadtree_columns = round(SIDE / QUADTREE_SIDE)
+quadtree_grid = tu.quadtree_grid(
+    [QUADTREE_SIDE] * quadtree_columns,
+    [QUADTREE_SIDE] * quadtree_columns,
+    features=[("point", [WELL], 3), ("line", STREAM, 2), ("line", FAULT, 2)],
+)
+
+# rows and columns graded from the well and across the stream: 5 m at them,
+# growing by 1.2 to 40 m
+GRADED_SMALLEST, GRADED_GROWTH = 5.0, 1.2
+
+
+def stream_spans(axis):
+    """The spans along x (axis 0) of the stream's segments that run more
+    north and south, or along y (axis 1) of those that run more east and
+    west."""
+    spans = []
+    for (xa, ya), (xb, yb) in itertools.pairwise(STREAM):
+        if (abs(yb - ya) >= abs(xb - xa)) == (axis == 0):
+            spans.append(tuple(sorted((xa, xb) if axis == 0 else (ya, yb))))
+    return spans
+
+
+graded_grid = tu.structured_grid(
+    tu.graded_widths(
+        0.0,
+        SIDE,
+        [WELL[0], *stream_spans(0)],
+        GRADED_SMALLEST,
+        GRADED_GROWTH,
+        QUADTREE_SIDE,
+    ),
+    tu.graded_widths(
+        0.0,
+        SIDE,
+        [WELL[1], *stream_spans(1)],
+        GRADED_SMALLEST,
+        GRADED_GROWTH,
+        QUADTREE_SIDE,
+    )[::-1],
 )
 
 # a mesh that is not conforming Delaunay, whose triangles on the boundary

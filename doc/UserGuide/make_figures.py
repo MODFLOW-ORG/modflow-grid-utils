@@ -189,6 +189,7 @@ EXCERPTS = {
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
     "graded": ("valley.py", "def spans_across(", "graded_active ="),
+    "quadtree": ("valley.py", "QUADTREE_WELL_LEVEL =", "quadtree = tu.quadtree_grid("),
     "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
@@ -1354,6 +1355,8 @@ GALLERY_PANELS = {
     "J": ("field_grid", "Refined by drawdown"),
     "K": ("merged_grid", "Structured, merged"),
     "L": ("boundary_grid", "Nodes moved to the boundary"),
+    "M": ("quadtree_grid", "Quadtree"),
+    "N": ("graded_grid", "Graded rows and columns"),
 }
 # the panels whose fault is on cell faces
 GALLERY_FACES = ("F", "H")
@@ -1388,10 +1391,11 @@ def gallery_figure():
                 ["D", "E", "F"],
                 ["G", "H", "I"],
                 ["J", "K", "L"],
+                ["M", "N", "."],
                 ["key", "key", "key"],
             ],
-            height_ratios=[1, 1, 1, 1, 0.35],
-            figsize=(7.0, 9.9),
+            height_ratios=[1, 1, 1, 1, 1, 0.35],
+            figsize=(7.0, 12.2),
             layout="constrained",
         )
         for letter, (name, heading) in GALLERY_PANELS.items():
@@ -1428,11 +1432,11 @@ def gallery_figure():
             ax.set_xticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
             ax.set_yticks([0.0, 0.5 * gallery.SIDE, gallery.SIDE])
             # labels on the outer panels only
-            if letter in "ADGJ":
+            if letter in "ADGJM":
                 styles.ylabel(ax=ax, label="y, in meters")
             else:
                 ax.tick_params(labelleft=False)
-            if letter in "JKL":
+            if letter in "MNL":
                 styles.xlabel(ax=ax, label="x, in meters")
             else:
                 ax.tick_params(labelbottom=False)
@@ -1683,6 +1687,60 @@ def graded_figure():
         "gradedrows": len(valley.graded_delc),
         "gradedactive": f"{len(valley.graded_active):,}",
         "gradeduniform": f"{len(uniform.cells):,}",
+    }
+
+
+def quadtree_figure():
+    """The valley's squares as a quadtree split at the wells and along the
+    streams, each cell shaded by its level."""
+    grid = valley.quadtree
+    side = valley.SQUARE_SIDE
+    levels = grid.attributes[:, 0].astype(int)
+    shades = ["#f7fbff", "#c6dbef", "#6baed6", "#2171b5"]
+    boundary = np.array(valley.BOUNDARY, dtype=float)
+    ghost_nodes = tu.layer_grid(grid, 1.0, [0.0]).ghost_nodes()
+    with styles.USGSMap():
+        fig, ax = plt.subplots(figsize=(4.6, 6.4), layout="constrained")
+        ax.add_collection(
+            PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                facecolors=[shades[level] for level in levels],
+                edgecolors="0.45",
+                linewidths=0.15,
+            )
+        )
+        ax.plot(*np.vstack([boundary, boundary[:1]]).T, color="black", lw=1.0)
+        for stream in valley.STREAMS:
+            ax.plot(*np.array(stream).T, color="tab:red", lw=1.0)
+        ax.plot(*np.array(valley.WELLS).T, marker="o", color="black", ms=3, ls="none")
+        ax.set_xlim(boundary[:, 0].min(), boundary[:, 0].max())
+        ax.set_ylim(boundary[:, 1].min(), boundary[:, 1].max())
+        ax.set_aspect("equal")
+        styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=ax, label="y, in meters")
+        handles = [
+            Patch(
+                facecolor=shades[level],
+                edgecolor="0.45",
+                label=f"{valley.SQUARE_SIDE / 2**level:g}-m cell",
+            )
+            for level in range(levels.max() + 1)
+        ]
+        handles += [
+            plt.Line2D([], [], color="tab:red", lw=1.0, label="Stream"),
+            well_handle(),
+        ]
+        explanation(fig, handles, columns=3)
+        plain_axes(fig)
+        save(fig, "quadtree.pdf")
+        plt.close(fig)
+    return {
+        "quadtreecells": f"{len(grid.cells):,}",
+        "quadtreewelllevel": valley.QUADTREE_WELL_LEVEL,
+        "quadtreestreamlevel": valley.QUADTREE_STREAM_LEVEL,
+        "quadtreewellside": f"{side / 2**valley.QUADTREE_WELL_LEVEL:g}",
+        "quadtreestreamside": f"{side / 2**valley.QUADTREE_STREAM_LEVEL:g}",
+        "quadtreeghostnodes": f"{len(ghost_nodes.weights):,}",
     }
 
 
@@ -3340,6 +3398,7 @@ def main():
     merged_values = merged_figure()
     square_values = squares_figure()
     graded_values = graded_figure()
+    quadtree_values = quadtree_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     quality_figure(windows)
@@ -3387,6 +3446,7 @@ def main():
         **merged_values,
         **square_values,
         **graded_values,
+        **quadtree_values,
         **hole_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",

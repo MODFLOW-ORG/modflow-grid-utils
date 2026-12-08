@@ -294,9 +294,15 @@ or of the polygons of --hole, are cells, so no inactive cells are needed
 outside the model; with --clip, those with over that fraction of their area
 in the model are cells, cut to it and centered on the centroid of the part
 in it, an error where the cut leaves a rectangle in pieces or with a hole,
-or two polygons cross one. Cut cells need ghost nodes (-n). Each cell's row and
-column go to <output>.cells, and a top, bottom, or idomain file may have
-one value for each rectangle, row by row, in place of one for each cell.
+or two polygons cross one. Cut cells need ghost nodes (-n). With
+--quadtree-points, --quadtree-lines, or --quadtree-polygons, files of x and
+y or shapefiles, each rectangle is split into four, level by level, where a
+point is, a line runs, or a polygon shares area, to the --quadtree-level
+given before the file (default 1), and cells sharing a face are kept at
+most one level apart; the cells of different levels need ghost nodes (-n).
+Each cell's row and column, and a quadtree cell's level, go to
+<output>.cells, and a top, bottom, or idomain file may have one value for
+each rectangle, row by row, in place of one for each cell.
 
 With -P, the layers are split into the submodels of a MODFLOW 6
 simulation: a file gives the submodel of each cell, numbered from 1, or a
@@ -343,6 +349,10 @@ Options:
   --hole <file>           leave out those centered in its polygons
   --clip <f>              keep those with over the fraction f of their area
                           in the model, cut to it
+  --quadtree-level <n>    the level of the quadtree files after it
+  --quadtree-points <file>, --quadtree-lines <file>,
+  --quadtree-polygons <file>
+                          split the rectangles where these features are
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -J, --geojson           write the grid's cells to <output>.geojson, for a
                           GIS
@@ -414,7 +424,8 @@ Options:
                           voronoi
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip          a grid of rectangles, as for disv
+  --hole, --clip, --quadtree-level, --quadtree-points, --quadtree-lines,
+  --quadtree-polygons     a grid of rectangles or a quadtree, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
@@ -457,7 +468,8 @@ Options:
   -o, --output <output>   write each cell's quality to <output>.quality
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip          a grid of rectangles, as for disv
+  --hole, --clip, --quadtree-level, --quadtree-points, --quadtree-lines,
+  --quadtree-polygons     a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
@@ -495,7 +507,8 @@ Options:
   -s, --both-sides        a line or segments along a face in both cells
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip          a grid of rectangles, as for disv
+  --hole, --clip, --quadtree-level, --quadtree-points, --quadtree-lines,
+  --quadtree-polygons     a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
@@ -531,7 +544,8 @@ Options:
   -h, --help              show this help
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip          a grid of rectangles, as for disv
+  --hole, --clip, --quadtree-level, --quadtree-points, --quadtree-lines,
+  --quadtree-polygons     a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
@@ -1304,10 +1318,17 @@ void write_cells(const std::string & output_base, const std::string & grid_name,
     const std::size_t cell_count = data.sources.size();
     if (grid_name == "rectangles")
     {
-        file << "# cell, row, and column\n" << cell_count << "\n";
+        // a quadtree's cells have their level
+        const bool levels = data.attribute_count == 1;
+        file << (levels ? "# cell, row, column, and level\n" : "# cell, row, and column\n")
+             << cell_count << "\n";
         for (std::size_t cell = 0; cell < cell_count; cell++)
+        {
             file << cell + 1 << " " << data.sources[cell] / data.columns + 1 << " "
-                 << data.sources[cell] % data.columns + 1 << "\n";
+                 << data.sources[cell] % data.columns + 1;
+            if (levels) file << " " << data.attributes[cell];
+            file << "\n";
+        }
         close_output(file, "the cells file");
         return;
     }
@@ -1734,6 +1755,16 @@ struct RectangleOptions
     std::vector<std::string> refine_lines;
     double x_length = 0.0;
     double y_length = 0.0;
+    // the quadtree's features: each file, its kind (0 points, 1 lines, 2
+    // polygons), and the level its cells are split to
+    struct QuadtreeFile
+    {
+        std::string name;
+        int kind = 0;
+        int level = 1;
+    };
+    std::vector<QuadtreeFile> quadtree;
+    int quadtree_level = 1;
     std::string domain;
     std::vector<std::string> holes;
     bool clip = false;
@@ -1779,6 +1810,14 @@ struct RectangleOptions
             x_length = options.number();
         else if (options.is("--y-length", "--y-length"))
             y_length = options.number();
+        else if (options.is("--quadtree-level", "--quadtree-level"))
+            quadtree_level = options.integer();
+        else if (options.is("--quadtree-points", "--quadtree-points"))
+            quadtree.push_back({options.value(), 0, quadtree_level});
+        else if (options.is("--quadtree-lines", "--quadtree-lines"))
+            quadtree.push_back({options.value(), 1, quadtree_level});
+        else if (options.is("--quadtree-polygons", "--quadtree-polygons"))
+            quadtree.push_back({options.value(), 2, quadtree_level});
         else if (options.is("--domain", "--domain"))
             domain = options.value();
         else if (options.is("--hole", "--hole"))
@@ -3116,11 +3155,11 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
     if (delr.size() * delc.size() > static_cast<std::size_t>(INT_MAX))
         throw triangle_utils::Error("the grid has too many rectangles");
     TriangleUtilsGrid * built = nullptr;
-    if (options.domain.empty())
+    if (options.quadtree.empty() && options.domain.empty())
         check_status(triangle_utils_grid_structured(static_cast<int>(delr.size()), delr.data(),
                                                     static_cast<int>(delc.size()), delc.data(),
                                                     layout.x_origin, layout.y_origin, 1, &built));
-    else
+    else if (options.quadtree.empty())
     {
         DomainPolygons polygons;
         polygons.read(options.domain, false);
@@ -3130,6 +3169,65 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
             layout.x_origin, layout.y_origin, static_cast<int>(polygons.holes.size()),
             polygons.offsets.data(), polygons.xy.data(), polygons.holes.data(),
             options.clip ? 1 : 0, options.minimum_fraction, &built));
+    }
+    else
+    {
+        // each feature of each file, with the file's kind and level
+        std::vector<int> kinds, levels, feature_offsets{0};
+        std::vector<double> feature_xy;
+        const auto add = [&](const double * begin, std::size_t count, int kind, int level)
+        {
+            feature_xy.insert(feature_xy.end(), begin, begin + 2 * count);
+            feature_offsets.push_back(static_cast<int>(feature_xy.size() / 2));
+            kinds.push_back(kind);
+            levels.push_back(level);
+        };
+        for (const auto & file : options.quadtree)
+        {
+            if (!is_shapefile(file.name))
+            {
+                const std::vector<double> xy = read_line(file.name);
+                if (file.kind == 0)
+                    for (std::size_t k = 0; k < xy.size() / 2; k++)
+                        add(xy.data() + 2 * k, 1, 0, file.level);
+                else
+                    add(xy.data(), xy.size() / 2, file.kind, file.level);
+                continue;
+            }
+            const FeaturesHandle features = read_shapefile(file.name, {});
+            const FeatureData data = feature_data(features.get());
+            const int wanted = file.kind == 0   ? TRIANGLE_UTILS_POINT
+                               : file.kind == 1 ? TRIANGLE_UTILS_LINE
+                                                : TRIANGLE_UTILS_POLYGON;
+            int found = 0;
+            for (std::size_t i = 0; i < data.kinds.size(); i++)
+            {
+                if (data.kinds[i] != wanted) continue;
+                found++;
+                const double * xy = data.xy.data() + 2 * data.offsets[i];
+                const auto count = static_cast<std::size_t>(data.offsets[i + 1] - data.offsets[i]);
+                if (file.kind == 0)
+                    for (std::size_t k = 0; k < count; k++) add(xy + 2 * k, 1, 0, file.level);
+                else
+                    add(xy, count, file.kind, file.level);
+            }
+            if (found == 0)
+                throw triangle_utils::Error(triangle_utils::message(
+                    file.name, " has no ",
+                    file.kind == 0 ? "points" : (file.kind == 1 ? "lines" : "polygons")));
+        }
+        DomainPolygons polygons;
+        if (!options.domain.empty())
+        {
+            polygons.read(options.domain, false);
+            for (const std::string & hole : options.holes) polygons.read(hole, true);
+        }
+        check_status(triangle_utils_grid_quadtree(
+            static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
+            layout.x_origin, layout.y_origin, static_cast<int>(kinds.size()), kinds.data(),
+            levels.data(), feature_offsets.data(), feature_xy.data(),
+            static_cast<int>(polygons.holes.size()), polygons.offsets.data(), polygons.xy.data(),
+            polygons.holes.data(), options.clip ? 1 : 0, options.minimum_fraction, &built));
     }
     GridHandle grid(built);
     int vertex_count = 0, cell_count = 0, corner_count = 0;
@@ -3218,6 +3316,8 @@ int dis_command(const std::vector<std::string> & arguments)
     rectangle_options.check("dis", GridOptions{});
     if (rectangle_options.clip)
         throw UsageError("dis: --clip is for disv and disu; DIS cells are whole rectangles");
+    if (!rectangle_options.quadtree.empty())
+        throw UsageError("dis: a quadtree is for disv and disu; DIS cells are rows and columns");
     layer_options.check("dis");
     if (!partition.empty() && balanced_count > 0) throw UsageError("dis: give -P or -M, not both");
     if (output_base.empty()) output_base = bases[0];

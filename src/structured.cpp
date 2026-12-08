@@ -3,6 +3,8 @@
 #include "structured.hpp"
 
 #include <algorithm>
+#include <string>
+#include <queue>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -345,6 +347,99 @@ Grid structured_grid(const std::vector<double> & delr, const std::vector<double>
     return grid;
 }
 
+namespace
+{
+
+// Whether a point is inside a polygon, by the crossings of a ray east of it.
+bool is_inside(const Point & p, const std::vector<Point> & polygon)
+{
+    bool inside = false;
+    for (std::size_t k = 0, j = polygon.size() - 1; k < polygon.size(); j = k++)
+        if ((polygon[k].y > p.y) != (polygon[j].y > p.y) &&
+            p.x < polygon[j].x + (p.y - polygon[j].y) * (polygon[k].x - polygon[j].x) /
+                                     (polygon[k].y - polygon[j].y))
+            inside = !inside;
+    return inside;
+}
+
+// A rectangle's part in a model: out of it, whole, or cut to it, clockwise.
+struct CellPart
+{
+    enum Kind
+    {
+        OUT,
+        WHOLE,
+        CUT
+    } kind = OUT;
+    std::vector<Point> points;
+};
+
+// The part in the model of the rectangle from ul to lr, given the polygon or
+// hole that reaches into it (rings.size() for none) and whether the others
+// put its center in a polygon and in a hole; where names it in errors.
+CellPart cut_rectangle(const std::vector<DomainPolygon> & rings, std::size_t ring, bool in_domain,
+                       bool in_hole, const Point & ul, const Point & lr, bool clip,
+                       double minimum_fraction, const std::string & where)
+{
+    // in the model: inside a polygon and in no hole
+    if (ring == rings.size()) return {in_domain && !in_hole ? CellPart::WHOLE : CellPart::OUT, {}};
+    if (in_hole || (rings[ring].hole && !in_domain)) return {};
+    if (!rings[ring].hole && in_domain) return {CellPart::WHOLE, {}};
+    if (!clip)
+    {
+        // by its center, inside the polygon or outside the hole
+        const Point center{0.5 * (ul.x + lr.x), 0.5 * (ul.y + lr.y)};
+        return {is_inside(center, rings[ring].points) != rings[ring].hole ? CellPart::WHOLE
+                                                                          : CellPart::OUT,
+                {}};
+    }
+    // the part inside the polygon, or outside the hole
+    std::vector<Point> part =
+        !rings[ring].hole ? rings[ring].points : outside_of(rings[ring].points, ul, lr);
+    if (part.empty())
+        throw Error(message("a hole lies inside the cell ", where,
+                            ", which would have a hole; use smaller cells there"));
+    part = clip_side(part, 0, ul.x, true);
+    part = clip_side(part, 0, lr.x, false);
+    part = clip_side(part, 1, lr.y, true);
+    part = clip_side(part, 1, ul.y, false);
+    // points this close to a side are on it, so a point by a corner is the
+    // corner, as in the cells beside it
+    const double close = CUT_POINT_FRACTION * std::hypot(lr.x - ul.x, ul.y - lr.y);
+    for (Point & p : part)
+    {
+        for (const double x : {ul.x, lr.x})
+            if (std::abs(p.x - x) <= close) p.x = x;
+        for (const double y : {ul.y, lr.y})
+            if (std::abs(p.y - y) <= close) p.y = y;
+    }
+    // without repeated points, as where a side meets a corner, and without
+    // spikes, which can leave points repeated
+    const auto distinct = [](const std::vector<Point> & in)
+    {
+        std::vector<Point> out;
+        for (const Point & p : in)
+            if (out.empty() || p.x != out.back().x || p.y != out.back().y) out.push_back(p);
+        while (out.size() > 1 && out.front().x == out.back().x && out.front().y == out.back().y)
+            out.pop_back();
+        return out;
+    };
+    CellPart result{CellPart::CUT, distinct(without_spikes(distinct(part)))};
+    if (result.points.size() < 3) return {};
+    const double area = 0.5 * twice_area(result.points);
+    const double fraction = std::abs(area) / ((lr.x - ul.x) * (ul.y - lr.y));
+    if (fraction <= minimum_fraction || fraction < SMALLEST_PART) return {};
+    if (fraction > WHOLE_PART) return {CellPart::WHOLE, {}};
+    if (!is_simple(result.points))
+        throw Error(message("the domain crosses the cell ", where,
+                            " more than once; use smaller cells there"));
+    // clockwise, as DISV lists corners
+    if (area > 0.0) std::reverse(result.points.begin(), result.points.end());
+    return result;
+}
+
+} // namespace
+
 Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & delc,
                  double x_origin, double y_origin, const std::vector<DomainPolygon> & rings,
                  bool clip, double minimum_fraction)
@@ -474,72 +569,15 @@ Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & d
                 std::any_of(odd.begin(), odd.end(), [&](std::size_t i) { return !rings[i].hole; });
             const bool in_hole =
                 std::any_of(odd.begin(), odd.end(), [&](std::size_t i) { return rings[i].hole; });
-            // in the model: inside a polygon and in no hole
-            if (ring == NO_RING || in_hole || (rings[ring].hole && !in_domain))
-            {
-                if (ring == NO_RING && in_domain && !in_hole) keep_whole(cell);
-                continue;
-            }
-            if (!rings[ring].hole && in_domain)
-            {
-                keep_whole(cell);
-                continue;
-            }
-            // the part inside the polygon, or outside the hole
-            const bool inside = !rings[ring].hole;
-            // corners clockwise from the upper left
             const Point & ul = rectangles.vertices[corners[0]];
             const Point & lr = rectangles.vertices[corners[2]];
-            std::vector<Point> part =
-                inside ? rings[ring].points : outside_of(rings[ring].points, ul, lr);
-            if (part.empty())
-                throw Error(message("a hole lies inside the cell in row ", row + 1, ", column ",
-                                    column + 1,
-                                    ", which would have a hole; use smaller cells there"));
-            part = clip_side(part, 0, ul.x, true);
-            part = clip_side(part, 0, lr.x, false);
-            part = clip_side(part, 1, lr.y, true);
-            part = clip_side(part, 1, ul.y, false);
-            // points this close to a side are on it, so a point by a corner
-            // is the corner, as in the cells beside it
-            const double close = CUT_POINT_FRACTION * std::hypot(lr.x - ul.x, ul.y - lr.y);
-            for (Point & p : part)
-            {
-                for (const double x : {ul.x, lr.x})
-                    if (std::abs(p.x - x) <= close) p.x = x;
-                for (const double y : {ul.y, lr.y})
-                    if (std::abs(p.y - y) <= close) p.y = y;
-            }
-            // without repeated points, as where a side meets a corner, and
-            // without spikes, which can leave points repeated
-            const auto distinct = [](const std::vector<Point> & in)
-            {
-                std::vector<Point> out;
-                for (const Point & p : in)
-                    if (out.empty() || p.x != out.back().x || p.y != out.back().y) out.push_back(p);
-                while (out.size() > 1 && out.front().x == out.back().x &&
-                       out.front().y == out.back().y)
-                    out.pop_back();
-                return out;
-            };
-            std::vector<Point> points = distinct(without_spikes(distinct(part)));
-            if (points.size() < 3) continue;
-            const double rectangle_area = (lr.x - ul.x) * (ul.y - lr.y);
-            const double area = 0.5 * twice_area(points);
-            const double fraction = std::abs(area) / rectangle_area;
-            if (fraction <= minimum_fraction || fraction < SMALLEST_PART) continue;
-            if (fraction > WHOLE_PART)
-            {
-                keep_whole(cell);
-                continue;
-            }
-            if (!is_simple(points))
-                throw Error(message("the domain crosses the cell in row ", row + 1, ", column ",
-                                    column + 1, " more than once; use smaller cells there"));
-            // clockwise, as DISV lists corners
-            if (area > 0.0) std::reverse(points.begin(), points.end());
+            const CellPart part = cut_rectangle(
+                rings, ring == NO_RING ? rings.size() : ring, in_domain, in_hole, ul, lr, clip,
+                minimum_fraction, message("in row ", row + 1, ", column ", column + 1));
+            if (part.kind == CellPart::WHOLE) keep_whole(cell);
+            if (part.kind != CellPart::CUT) continue;
             std::vector<int> cut;
-            for (const Point & p : points)
+            for (const Point & p : part.points)
             {
                 cut.push_back(static_cast<int>(kept.vertices.size()));
                 kept.vertices.push_back(p);
@@ -577,8 +615,7 @@ std::vector<double> gap_widths(double length, double before, double after, doubl
         return std::vector<double>(static_cast<std::size_t>(std::max(count, 1.0)),
                                    length / std::max(count, 1.0));
     }
-    // count widths growing by g from the cells beside the gap, each next one
-    // from the side whose next is narrower, up to the largest
+    // count widths growing by g from both sides, the narrower next first
     const auto grown = [&](double g, std::size_t count)
     {
         std::vector<double> front, back;
@@ -625,8 +662,7 @@ std::vector<double> gap_widths(double length, double before, double after, doubl
             (from_front ? next_front : next_back) = std::min(next * growth, largest);
         }
     }
-    // one more, growing by less, so they fill the length; they need room
-    // for that many cells as wide as those beside the gap
+    // one more, growing by less, to fill the length
     const std::size_t count = fit + 1;
     if (sum(grown(1.0, count)) <= length)
     {
@@ -639,8 +675,7 @@ std::vector<double> gap_widths(double length, double before, double after, doubl
         const std::vector<double> widths = grown(low, count);
         return scaled(widths, length / sum(widths));
     }
-    // a gap too short for that: the widths that fit, stretched to it, or
-    // where that passes the largest, one more, narrower than those beside it
+    // too short for that: those that fit, stretched, or equal widths
     if (fit > 0)
     {
         const std::vector<double> widths =
@@ -676,8 +711,7 @@ std::vector<double> graded_widths(double start, double end,
         warn("the growth ", growth, " is over ", LARGEST_ADVISED_GROWTH,
              ", so neighboring cells differ in size more than is usual for an accurate solution");
 
-    // each feature's span: whole cells of the smallest width centered on it,
-    // a point's one cell centered on the point
+    // each feature's span: whole cells of the smallest width, centered
     const auto whole = [&](double a, double b)
     {
         const double count = std::max(1.0, std::ceil((b - a) / smallest - WIDTH_ROUNDING));
@@ -695,10 +729,7 @@ std::vector<double> graded_widths(double start, double end,
         if (span.second > start && span.first < end) spans.push_back(span);
     }
     std::sort(spans.begin(), spans.end());
-    // spans with no room for two grown cells between them are one, centered
-    // on both, which can reach the span before; a span past an end, or with
-    // no room for two grown cells before it, ends there, at least one cell
-    // wide
+    // spans, or a span and an end, too close for two grown cells are one
     // the room two cells growing from the smallest need
     const double room = smallest * growth * (1.0 + growth);
     std::vector<std::pair<double, double>> merged;
@@ -762,11 +793,448 @@ std::vector<double> graded_widths(double start, double end,
         before = cells.back();
         at = merged[k].second;
     }
-    // the last width takes up the rounding, so the widths end at the end
+    // the last width takes up the rounding
     double sum = start;
     for (std::size_t i = 0; i + 1 < widths.size(); i++) sum += widths[i];
     widths.back() = end - sum;
     return widths;
+}
+
+namespace
+{
+
+// the deepest level a quadtree cell is split to
+constexpr int DEEPEST_LEVEL = 20;
+// the part of a cell's area a polygon must share with it, and the part of
+// its size a line must run inside it, to split it
+constexpr double SHARED_PART = 1e-9;
+
+// A quadtree cell: its level and its column and row among the cells of that
+// level, from the west and the north.
+struct Cell
+{
+    int level = 0;
+    std::int64_t column = 0;
+    std::int64_t row = 0;
+
+    bool operator==(const Cell & other) const
+    {
+        return level == other.level && column == other.column && row == other.row;
+    }
+};
+
+struct CellHash
+{
+    std::size_t operator()(const Cell & cell) const
+    {
+        return std::hash<std::int64_t>()(cell.column) ^
+               (std::hash<std::int64_t>()(cell.row) * GOLDEN_RATIO_BITS) ^
+               static_cast<std::size_t>(cell.level);
+    }
+};
+
+// The sides of a domain's polygons, found by the rows of a band of y.
+class DomainSides
+{
+public:
+    explicit DomainSides(const std::vector<DomainPolygon> & rings) : rings_(rings)
+    {
+        double low = INFINITY, high = -INFINITY;
+        for (std::size_t i = 0; i < rings.size(); i++)
+        {
+            const auto & points = rings[i].points;
+            for (std::size_t k = 0; k < points.size(); k++)
+            {
+                sides_.push_back({i, points[(k + points.size() - 1) % points.size()], points[k]});
+                low = std::min(low, points[k].y);
+                high = std::max(high, points[k].y);
+            }
+        }
+        low_ = low;
+        bands_ = std::max<std::size_t>(1, sides_.size() / 4);
+        band_ = high > low ? (high - low) / static_cast<double>(bands_) : 1.0;
+        by_band_.resize(bands_);
+        for (std::size_t k = 0; k < sides_.size(); k++)
+        {
+            const auto [first, last] = bands(std::min(sides_[k].a.y, sides_[k].b.y),
+                                             std::max(sides_[k].a.y, sides_[k].b.y));
+            for (std::size_t b = first; b <= last; b++) by_band_[b].push_back(k);
+        }
+        seen_.assign(sides_.size(), 0);
+    }
+
+    // The ring whose sides reach into the box from ul to lr (rings.size()
+    // for none, or SIZE_MAX for two), and whether the others put its center
+    // in a polygon and in a hole.
+    void classify(const Point & ul, const Point & lr, bool reach, std::size_t & ring,
+                  bool & in_domain, bool & in_hole)
+    {
+        ring = rings_.size();
+        stamp_++;
+        const auto [first, last] = bands(lr.y, ul.y);
+        if (reach)
+            for (std::size_t b = first; b <= last; b++)
+                for (const std::size_t k : by_band_[b])
+                {
+                    if (seen_[k] == stamp_) continue;
+                    seen_[k] = stamp_;
+                    if (!reaches(sides_[k].a, sides_[k].b, ul, lr)) continue;
+                    if (ring != rings_.size() && ring != sides_[k].ring)
+                    {
+                        ring = SIZE_MAX;
+                        return;
+                    }
+                    ring = sides_[k].ring;
+                }
+        // the rings with an odd number of crossings east of the center
+        const Point c{0.5 * (ul.x + lr.x), 0.5 * (ul.y + lr.y)};
+        odd_.clear();
+        const auto [band, unused] = bands(c.y, c.y);
+        (void)unused;
+        for (const std::size_t k : by_band_[band])
+        {
+            const Point & a = sides_[k].a;
+            const Point & b = sides_[k].b;
+            if (sides_[k].ring == ring || (b.y > c.y) == (a.y > c.y)) continue;
+            if (!(c.x < a.x + (c.y - a.y) * (b.x - a.x) / (b.y - a.y))) continue;
+            const auto found = std::find(odd_.begin(), odd_.end(), sides_[k].ring);
+            if (found == odd_.end())
+                odd_.push_back(sides_[k].ring);
+            else
+                odd_.erase(found);
+        }
+        in_domain =
+            std::any_of(odd_.begin(), odd_.end(), [&](std::size_t i) { return !rings_[i].hole; });
+        in_hole =
+            std::any_of(odd_.begin(), odd_.end(), [&](std::size_t i) { return rings_[i].hole; });
+    }
+
+private:
+    struct Side
+    {
+        std::size_t ring;
+        Point a, b;
+    };
+
+    std::pair<std::size_t, std::size_t> bands(double low, double high) const
+    {
+        const auto band = [&](double y)
+        {
+            const double b = std::floor((y - low_) / band_);
+            return static_cast<std::size_t>(std::clamp(b, 0.0, static_cast<double>(bands_ - 1)));
+        };
+        return {band(low), band(high)};
+    }
+
+    // Whether a segment runs into the open box from ul to lr.
+    static bool reaches(const Point & a, const Point & b, const Point & ul, const Point & lr)
+    {
+        double t0 = 0.0, t1 = 1.0;
+        const double dx = b.x - a.x, dy = b.y - a.y;
+        const auto clip = [&](double p, double q)
+        {
+            if (p == 0.0) return q > 0.0;
+            const double t = q / p;
+            if (p < 0.0)
+                t0 = std::max(t0, t);
+            else
+                t1 = std::min(t1, t);
+            return t0 < t1;
+        };
+        if (!clip(-dx, a.x - ul.x) || !clip(dx, lr.x - a.x) || !clip(-dy, a.y - lr.y) ||
+            !clip(dy, ul.y - a.y))
+            return false;
+        // the middle of its part in the box, off the box's sides
+        const double t = 0.5 * (t0 + t1);
+        const double x = a.x + t * dx, y = a.y + t * dy;
+        return x > ul.x && x < lr.x && y > lr.y && y < ul.y;
+    }
+
+    const std::vector<DomainPolygon> & rings_;
+    std::vector<Side> sides_;
+    double low_ = 0.0;
+    double band_ = 1.0;
+    std::size_t bands_ = 1;
+    std::vector<std::vector<std::size_t>> by_band_;
+    std::vector<std::size_t> seen_;
+    std::size_t stamp_ = 0;
+    std::vector<std::size_t> odd_;
+};
+
+} // namespace
+
+Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> & delc,
+                   double x_origin, double y_origin, const std::vector<QuadtreeFeature> & features,
+                   const std::vector<DomainPolygon> & rings, bool clip, double minimum_fraction)
+{
+    check_widths(delr, "column");
+    check_widths(delc, "row");
+    for (const QuadtreeFeature & feature : features)
+    {
+        if (feature.level < 0 || feature.level > DEEPEST_LEVEL)
+            throw Error(message("a feature's level is ", feature.level, ", but it must be 0 to ",
+                                DEEPEST_LEVEL));
+        if (feature.points.empty() ||
+            (feature.kind == QuadtreeFeature::LINE && feature.points.size() < 2) ||
+            (feature.kind == QuadtreeFeature::POLYGON && feature.points.size() < 3))
+            throw Error("a feature has too few points for its kind");
+        for (const Point & p : feature.points)
+            if (!std::isfinite(p.x) || !std::isfinite(p.y))
+                throw Error("a point of a feature is not finite");
+    }
+    if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
+        throw Error(message("the minimum fraction is ", minimum_fraction,
+                            ", but it must be at least 0 and below 1"));
+    const Grid rectangles = structured_grid(delr, delc, x_origin, y_origin, RectangleParts::WHOLE);
+    const std::int64_t columns = static_cast<std::int64_t>(delr.size());
+    const std::int64_t rows = static_cast<std::int64_t>(delc.size());
+    std::vector<double> xs, ys;
+    for (std::int64_t c = 0; c <= columns; c++) xs.push_back(rectangles.vertices[c].x);
+    for (std::int64_t r = 0; r <= rows; r++) ys.push_back(rectangles.vertices[r * (columns + 1)].y);
+
+    // a line between cells of a level, k from the west or north of the
+    // rectangle's, the same at every level that has it
+    const auto x_at = [&](std::int64_t c, std::int64_t k, int level)
+    {
+        return k == (std::int64_t{1} << level) ? xs[c + 1]
+                                               : xs[c] + delr[c] * k / std::ldexp(1.0, level);
+    };
+    const auto y_at = [&](std::int64_t r, std::int64_t k, int level)
+    {
+        return k == (std::int64_t{1} << level) ? ys[r + 1]
+                                               : ys[r] - delc[r] * k / std::ldexp(1.0, level);
+    };
+    // a cell's upper left and lower right corners
+    const auto corners = [&](const Cell & cell)
+    {
+        const std::int64_t c = cell.column >> cell.level, r = cell.row >> cell.level;
+        const std::int64_t i = cell.column - (c << cell.level), j = cell.row - (r << cell.level);
+        return std::pair<Point, Point>{{x_at(c, i, cell.level), y_at(r, j, cell.level)},
+                                       {x_at(c, i + 1, cell.level), y_at(r, j + 1, cell.level)}};
+    };
+
+    DomainSides domain(rings);
+    // each cell made: split, or a leaf in the model or not
+    enum State : char
+    {
+        OUT,
+        LEAF,
+        SPLIT
+    };
+    std::unordered_map<Cell, State, CellHash> cells;
+    // whether a leaf is in the model: without clip, by its center
+    const auto state_of = [&](const Cell & cell)
+    {
+        if (rings.empty() || clip) return LEAF;
+        const auto [ul, lr] = corners(cell);
+        std::size_t ring = 0;
+        bool in_domain = false, in_hole = false;
+        domain.classify(ul, lr, false, ring, in_domain, in_hole);
+        return in_domain && !in_hole ? LEAF : OUT;
+    };
+    for (std::int64_t r = 0; r < rows; r++)
+        for (std::int64_t c = 0; c < columns; c++)
+        {
+            const Cell cell{0, c, r};
+            cells[cell] = state_of(cell);
+        }
+    const auto children = [](const Cell & cell)
+    {
+        const int l = cell.level + 1;
+        const std::int64_t c = 2 * cell.column, r = 2 * cell.row;
+        // NW, NE, SW, and SE, the order they are numbered in
+        return std::array<Cell, 4>{Cell{l, c, r}, Cell{l, c + 1, r}, Cell{l, c, r + 1},
+                                   Cell{l, c + 1, r + 1}};
+    };
+    const auto split = [&](const Cell & cell)
+    {
+        cells[cell] = SPLIT;
+        for (const Cell & child : children(cell)) cells[child] = state_of(child);
+    };
+
+    // split the cells where each feature is to its level, descending from
+    // the rectangles its box overlaps
+    for (const QuadtreeFeature & feature : features)
+    {
+        double west = INFINITY, east = -INFINITY, south = INFINITY, north = -INFINITY;
+        for (const Point & p : feature.points)
+        {
+            west = std::min(west, p.x);
+            east = std::max(east, p.x);
+            south = std::min(south, p.y);
+            north = std::max(north, p.y);
+        }
+        // whether the feature is in a cell: holds the point, a line runs
+        // inside it, or a polygon shares area with it
+        const auto meets = [&](const Point & ul, const Point & lr)
+        {
+            if (feature.kind == QuadtreeFeature::POINT)
+            {
+                for (const Point & p : feature.points)
+                    if (p.x >= ul.x && p.x <= lr.x && p.y >= lr.y && p.y <= ul.y) return true;
+                return false;
+            }
+            if (feature.kind == QuadtreeFeature::LINE)
+            {
+                for (std::size_t k = 0; k + 1 < feature.points.size(); k++)
+                {
+                    const Point & a = feature.points[k];
+                    const Point & b = feature.points[k + 1];
+                    double t0 = 0.0, t1 = 1.0;
+                    const double dx = b.x - a.x, dy = b.y - a.y;
+                    bool inside = true;
+                    for (const auto & [p, q] :
+                         {std::pair{-dx, a.x - ul.x}, std::pair{dx, lr.x - a.x},
+                          std::pair{-dy, a.y - lr.y}, std::pair{dy, ul.y - a.y}})
+                    {
+                        if (p == 0.0)
+                        {
+                            if (q < 0.0) inside = false;
+                            continue;
+                        }
+                        (p < 0.0 ? t0 : t1) = p < 0.0 ? std::max(t0, q / p) : std::min(t1, q / p);
+                    }
+                    if (!inside || t1 <= t0) continue;
+                    // a part longer than a sliver of the cell, off its sides
+                    const double length = (t1 - t0) * std::hypot(dx, dy);
+                    const double t = 0.5 * (t0 + t1);
+                    const double x = a.x + t * dx, y = a.y + t * dy;
+                    if (length > SHARED_PART * std::hypot(lr.x - ul.x, ul.y - lr.y) && x > ul.x &&
+                        x < lr.x && y > lr.y && y < ul.y)
+                        return true;
+                }
+                return false;
+            }
+            std::vector<Point> part = feature.points;
+            part = clip_side(part, 0, ul.x, true);
+            part = clip_side(part, 0, lr.x, false);
+            part = clip_side(part, 1, lr.y, true);
+            part = clip_side(part, 1, ul.y, false);
+            return part.size() >= 3 &&
+                   std::abs(0.5 * twice_area(part)) > SHARED_PART * (lr.x - ul.x) * (ul.y - lr.y);
+        };
+        const auto c0 = std::max<std::int64_t>(0, std::upper_bound(xs.begin(), xs.end(), west) -
+                                                      xs.begin() - 1);
+        const auto c1 = std::min<std::int64_t>(
+            columns - 1, std::lower_bound(xs.begin(), xs.end(), east) - xs.begin());
+        const auto r0 = std::max<std::int64_t>(
+            0, std::upper_bound(ys.begin(), ys.end(), north, std::greater<>()) - ys.begin() - 1);
+        const auto r1 = std::min<std::int64_t>(
+            rows - 1, std::lower_bound(ys.begin(), ys.end(), south, std::greater<>()) - ys.begin());
+        std::vector<Cell> stack;
+        for (std::int64_t r = r0; r <= r1; r++)
+            for (std::int64_t c = c0; c <= c1; c++) stack.push_back({0, c, r});
+        while (!stack.empty())
+        {
+            const Cell cell = stack.back();
+            stack.pop_back();
+            const auto [ul, lr] = corners(cell);
+            if (!meets(ul, lr)) continue;
+            State & state = cells[cell];
+            if (state != SPLIT)
+            {
+                if (cell.level >= feature.level || state == OUT) continue;
+                split(cell);
+            }
+            for (const Cell & child : children(cell)) stack.push_back(child);
+        }
+    }
+
+    // cells in the model sharing a face at most one level apart: split the
+    // coarser neighbor of each, deepest first
+    std::priority_queue<std::pair<int, std::array<std::int64_t, 2>>> deepest;
+    for (const auto & [cell, state] : cells)
+        if (state == LEAF) deepest.push({cell.level, {cell.column, cell.row}});
+    while (!deepest.empty())
+    {
+        const auto [level, at] = deepest.top();
+        deepest.pop();
+        const Cell cell{level, at[0], at[1]};
+        const auto found = cells.find(cell);
+        if (found == cells.end() || found->second != LEAF) continue;
+        bool changed = false;
+        for (const auto & [dc, dr] :
+             {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}})
+        {
+            const std::int64_t c = cell.column + dc, r = cell.row + dr;
+            if (c < 0 || r < 0 || c >= (columns << level) || r >= (rows << level)) continue;
+            // the leaf beside it at its level or coarser
+            for (int l = level; l >= 0; l--)
+            {
+                const Cell beside{l, c >> (level - l), r >> (level - l)};
+                const auto it = cells.find(beside);
+                if (it == cells.end()) continue;
+                if (it->second == LEAF && l < level - 1)
+                {
+                    split(beside);
+                    for (const Cell & child : children(beside))
+                        if (cells[child] == LEAF)
+                            deepest.push({child.level, {child.column, child.row}});
+                    changed = true;
+                }
+                break;
+            }
+        }
+        if (changed) deepest.push({level, at});
+    }
+
+    // the leaves in the model, by rectangle row by row, then NW, NE, SW, SE
+    Grid grid;
+    grid.attribute_count = 1;
+    std::vector<int> sources;
+    std::vector<std::pair<Point, Point>> kept_boxes;
+    std::vector<Cell> stack;
+    for (std::int64_t r = 0; r < rows; r++)
+        for (std::int64_t c = 0; c < columns; c++)
+        {
+            stack.push_back({0, c, r});
+            while (!stack.empty())
+            {
+                const Cell cell = stack.back();
+                stack.pop_back();
+                const State state = cells[cell];
+                if (state == SPLIT)
+                {
+                    const auto four = children(cell);
+                    for (auto it = four.rbegin(); it != four.rend(); ++it) stack.push_back(*it);
+                    continue;
+                }
+                if (state == OUT) continue;
+                const auto [ul, lr] = corners(cell);
+                std::vector<Point> points{ul, {lr.x, ul.y}, lr, {ul.x, lr.y}};
+                if (!rings.empty() && clip)
+                {
+                    std::size_t ring = 0;
+                    bool in_domain = false, in_hole = false;
+                    domain.classify(ul, lr, true, ring, in_domain, in_hole);
+                    const std::string where =
+                        message("at (", 0.5 * (ul.x + lr.x), ", ", 0.5 * (ul.y + lr.y), ")");
+                    if (ring == SIZE_MAX)
+                        throw Error(message("two of the domain's polygons cross the cell ", where,
+                                            "; use smaller cells there"));
+                    const CellPart part = cut_rectangle(rings, ring, in_domain, in_hole, ul, lr,
+                                                        true, minimum_fraction, where);
+                    if (part.kind == CellPart::OUT) continue;
+                    if (part.kind == CellPart::CUT) points = part.points;
+                }
+                std::vector<int> corners_of;
+                for (const Point & p : points)
+                {
+                    corners_of.push_back(static_cast<int>(grid.vertices.size()));
+                    grid.vertices.push_back(p);
+                }
+                grid.centers.push_back(centroid(grid.vertices, corners_of));
+                grid.cells.push_back(std::move(corners_of));
+                grid.attributes.push_back(static_cast<double>(cell.level));
+                sources.push_back(static_cast<int>((cell.row >> cell.level) * columns +
+                                                   (cell.column >> cell.level)));
+            }
+        }
+    if (grid.cells.empty()) throw Error("the domain holds no cell of the grid");
+    // the cells' corners joined, a finer neighbor's corner on a side
+    Grid merged = merge_grids({grid}, 0.0);
+    merged.sources = std::move(sources);
+    return merged;
 }
 
 Grid merge_grids(const std::vector<Grid> & grids, double tolerance)

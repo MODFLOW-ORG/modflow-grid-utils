@@ -121,7 +121,9 @@ Cases:
                          the rectangles centered in it, or cut to it, a
                          wavy ring of many points cut to it keeping its area,
                          holes left out, and a domain holding none raises
-                         Error; graded widths fill the extent from the
+                         Error; a quadtree splits at a point to its level,
+                         and cut to a domain keeps its area; graded widths
+                         fill the extent from the
                          smallest, grow by at most the growth, and warn above
                          1.5; a hole selected
                          out of it, filled with a finer grid and merged, gives
@@ -858,6 +860,22 @@ def test_structured_and_merged():
     assert len(tu.structured_grid([1.0] * 4, [1.0] * 4, domain=halves).cells) == 16
     with pytest.raises(ValueError, match="holes are for a grid with a domain"):
         tu.structured_grid([1.0], [1.0], holes=[middle])
+    # a quadtree split at a point and kept within the domain
+    quad = tu.quadtree_grid([1.0] * 4, [1.0] * 2, features=[("point", [(0.3, 1.7)], 2)])
+    assert quad.attributes[:, 0].max() == 2 and quad.sources[0] == 0
+    cut = tu.quadtree_grid(
+        [1.0] * 4,
+        [1.0] * 2,
+        features=[("point", [(0.3, 1.7)], 2)],
+        domain=[(0, 0), (0, 2), (3, 0)],
+        clip=0.0,
+    )
+    assert sum(
+        0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+        for x, y in (cut.vertices[c].T for c in cut.cells)
+    ) == pytest.approx(3.0)
+    with pytest.raises(ValueError, match="kind must be point, line, or polygon"):
+        tu.quadtree_grid([1.0], [1.0], features=[("area", [(0, 0)], 1)])
     # widths graded from a point and a line's extent
     widths = tu.graded_widths(0, 1000, [300, (600, 700)], 10, 1.3, 100)
     assert widths.sum() == pytest.approx(1000)

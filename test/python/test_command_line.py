@@ -111,6 +111,10 @@ Cases:
                          IDOMAIN 0 outside the domain and in a hole; and DIS
                          submodels over the rows and columns of their cells,
                          with (layer, row, column) cellids in the exchange.
+  - test_quadtree      : disv and disu with --quadtree-points and
+                         --quadtree-lines at levels split the cells there,
+                         write each cell's level to .cells and ghost nodes
+                         with -n; dis with a quadtree exits 2.
   - test_rectangle_errors : --delr without --delc, a malformed width,
                          --clip without --domain or out of range, or with -g,
                          -s, -L, or cells -m, dis with no grid, with --clip,
@@ -1271,6 +1275,30 @@ def test_dis(tmp_path):
     assert status == 0
     assert "rows.1.dis: 4 rows and 2 columns in 1 layer, 6 active cells" in out
     assert "rows.2.dis: 4 rows and 3 columns in 1 layer, 6 active cells" in out
+
+
+def test_quadtree(tmp_path):
+    output = str(tmp_path / "quad")
+    (tmp_path / "well.txt").write_text("0.3 1.7\n")
+    (tmp_path / "river.txt").write_text("2.5 0\n2.6 2\n")
+    options = ["--delr", "4x1", "--delc", "2x1", "--quadtree-level", "2"]
+    options += [
+        "--quadtree-points",
+        str(tmp_path / "well.txt"),
+        "--quadtree-level",
+        "1",
+    ]
+    options += ["--quadtree-lines", str(tmp_path / "river.txt")]
+    for command in ("disv", "disu"):
+        status, out, _ = run(command, *options, "-n", output)
+        assert status == 0, out
+    lines = Path(f"{output}.cells").read_text().splitlines()
+    assert lines[0] == "# cell, row, column, and level"
+    assert lines[2] == "1 1 1 2"
+    assert Path(f"{output}.gnc").exists()
+    status, _, errors = run("dis", *options, output)
+    assert status == 2
+    assert "a quadtree is for disv and disu" in errors
 
 
 def test_rectangle_errors(tmp_path):
