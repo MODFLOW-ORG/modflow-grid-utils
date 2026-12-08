@@ -110,7 +110,8 @@ Cases:
                          extent, a north-running river refining columns only;
                          IDOMAIN 0 outside the domain and in a hole; and DIS
                          submodels over the rows and columns of their cells,
-                         with (layer, row, column) cellids in the exchange.
+                         with (layer, row, column) cellids in the exchange;
+                         ten submodels' file names padded to two digits.
   - test_quadtree      : disv and disu with --quadtree-points and
                          --quadtree-lines at levels split the cells there,
                          write each cell's level to .cells and ghost nodes
@@ -1286,6 +1287,18 @@ def test_dis(tmp_path):
     assert status == 0
     assert "rows.1.dis: 4 rows and 2 columns in 1 layer, 6 active cells" in out
     assert "rows.2.dis: 4 rows and 3 columns in 1 layer, 6 active cells" in out
+    # ten submodels, one a column: their numbers padded to two digits
+    ten = str(tmp_path / "ten")
+    parts.write_text(" ".join(str(k + 1) for k in range(10)) + "\n")
+    status, out, _ = run(
+        "dis", "--delr", "10x1", "--delc", "1x1", "-P", str(parts), ten
+    )
+    assert status == 0
+    assert "ten.01.dis: 1 rows and 1 columns" in out
+    assert "ten.10.dis: 1 rows and 1 columns" in out
+    assert "ten.09-10.gwfgwf" in out
+    assert not os.path.exists(f"{ten}.1.dis")
+    assert "XORIGIN 9" in Path(f"{ten}.10.dis").read_text()
 
 
 def test_quadtree(tmp_path):

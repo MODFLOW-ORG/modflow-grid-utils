@@ -325,7 +325,9 @@ layer goes to <output>.<m>-<n>.gwfgwf, with ANGLDEGX. With -n, each
 submodel's ghost nodes go to <output>.<m>.gnc, and an exchange's, a row for
 each connection, applied explicitly, to <output>.<m>-<n>.gnc, named in the
 exchange file. MODFLOW 6 takes ghost nodes on an exchange only without XT3D
-and in a serial run. <output>.cells, -J, and -K are of the whole grid.
+and in a serial run. The submodel numbers in the file names are padded to
+the digits of the submodel count, from out.01 to out.10 for ten submodels.
+<output>.cells, -J, and -K are of the whole grid.
 
 With -M in place of -P, METIS splits the layers into that many submodels
 of about the same number of active cells, cutting few connections, each in
@@ -2045,7 +2047,8 @@ struct RectangleLayout
 // cell, from 1, or a shapefile of polygons, each record a submodel, and
 // write each one's files, <output>.<m>.disv or .disu (format disv, mf6, or
 // usg), .cells, and with ghost nodes .gnc, and each exchange's to
-// <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
+// <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc, the numbers padded to
+// the digits of the submodel count.
 void write_submodels(const std::string & output_base, const TriangleUtilsGrid * grid,
                      const BuiltLayers & built, int cell_count, const std::string & partition,
                      int balanced_count, const std::string & format, bool ghost_nodes,
@@ -2088,6 +2091,13 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     const SubmodelsHandle submodels(split);
     int model_count = 0, exchange_count = 0;
     check_status(triangle_utils_submodels_count(submodels.get(), &model_count, &exchange_count));
+    // a submodel's number from 1, padded to the digits of the submodel count
+    const std::size_t digits = std::to_string(model_count).size();
+    const auto number = [digits](int model)
+    {
+        std::string text = std::to_string(model + 1);
+        return std::string(digits - text.size(), '0') + text;
+    };
     const bool disv = format == "disv";
     const bool dis = format == "dis";
     // for DIS, each submodel's cells of the whole grid, and the first row and
@@ -2100,7 +2110,7 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     std::vector<std::vector<int>> model_nodes;
     for (int model = 0; model < model_count; model++)
     {
-        const std::string name = triangle_utils::message(output_base, ".", model + 1);
+        const std::string name = output_base + "." + number(model);
         int count = 0;
         check_status(triangle_utils_submodels_cells(submodels.get(), model, &count, nullptr));
         std::vector<int> cells(static_cast<std::size_t>(count));
@@ -2254,8 +2264,7 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
             file.cellids1 = cellids_of(cells1, n1, model_nodes[first], disv);
             file.cellids2 = cellids_of(cells2, n2, model_nodes[second], disv);
         }
-        const std::string name =
-            triangle_utils::message(output_base, ".", first + 1, "-", second + 1);
+        const std::string name = output_base + "." + number(first) + "-" + number(second);
         if (ghost_nodes)
         {
             std::vector<int> ghost_cells(2 * size);
