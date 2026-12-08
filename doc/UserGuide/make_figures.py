@@ -187,6 +187,7 @@ EXCERPTS = {
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
+    "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
     "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
     "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
@@ -1539,6 +1540,90 @@ def merged_figure():
         "mergedlargest": max(len(cell) for cell in grid.cells),
         "mergedghostnodes": f"{len(ghost_nodes.weights):,}",
         "mergedwindow": f"{0.5 * MERGED_WINDOW:g}",
+    }
+
+
+def polygon_area(points):
+    """The area of a polygon, in square meters."""
+    x, y = np.asarray(points, dtype=float).T
+    return 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+
+def polygon_areas(grid):
+    """The area of each cell, in square meters."""
+    return np.array([polygon_area(grid.vertices[cell]) for cell in grid.cells])
+
+
+def squares_figure():
+    """The valley as squares centered inside its boundary, and as squares
+    cut to it."""
+    square = valley.SQUARE_SIDE**2
+    boundary = np.array(valley.BOUNDARY, dtype=float)
+    valley_area = polygon_area(boundary)
+    cut_areas = polygon_areas(valley.cut_squares)
+    # the area of each square inside the valley, from every square cut to it
+    whole_cut = tu.structured_grid(
+        [valley.SQUARE_SIDE] * valley.square_columns,
+        [valley.SQUARE_SIDE] * valley.square_rows,
+        domain=valley.BOUNDARY,
+        clip=0.0,
+    )
+    inside = np.zeros(valley.square_columns * valley.square_rows)
+    inside[whole_cut.sources] = polygon_areas(whole_cut)
+    # the area of the cells outside the valley and of the valley outside the
+    # cells
+    kept = np.isin(np.arange(len(inside)), valley.kept_squares.sources)
+    kept_misplaced = (square - inside[kept]).sum() + inside[~kept].sum()
+    cut_kept = np.isin(np.arange(len(inside)), valley.cut_squares.sources)
+    cut_misplaced = inside[~cut_kept].sum()
+    is_cut = cut_areas < square * (1.0 - 1e-9)
+    ghost_nodes = tu.layer_grid(valley.cut_squares, 1.0, [0.0]).ghost_nodes()
+    with styles.USGSMap():
+        fig, axes = plt.subplots(1, 2, figsize=(6.5, 5.6), layout="constrained")
+        whole = np.zeros(len(valley.kept_squares.cells), dtype=bool)
+        for ax, grid, cut, letter, heading in (
+            (axes[0], valley.kept_squares, whole, "A", "Centered inside"),
+            (axes[1], valley.cut_squares, is_cut, "B", "Cut to the boundary"),
+        ):
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors=[MERGED_COLORS[int(c)] for c in cut],
+                    edgecolors="0.35",
+                    linewidths=0.3,
+                )
+            )
+            ax.plot(*np.vstack([boundary, boundary[:1]]).T, color="black", lw=1.0)
+            ax.set_xlim(-200.0, 4800.0)
+            ax.set_ylim(-200.0, 8200.0)
+            ax.set_aspect("equal")
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=axes[0], label="y, in meters")
+        handles = [
+            Patch(facecolor=MERGED_COLORS[0], edgecolor="0.35", label="Whole square"),
+            Patch(
+                facecolor=MERGED_COLORS[1],
+                edgecolor="0.35",
+                label="Square cut to the boundary",
+            ),
+            plt.Line2D([], [], color="black", lw=1.0, label="Valley boundary"),
+        ]
+        explanation(fig, handles, columns=3)
+        plain_axes(fig)
+        save(fig, "squares.pdf")
+        plt.close(fig)
+    return {
+        "squareside": f"{valley.SQUARE_SIDE:g}",
+        "squarecolumns": valley.square_columns,
+        "squarerows": valley.square_rows,
+        "squarekept": f"{len(valley.kept_squares.cells):,}",
+        "squarecells": f"{len(valley.cut_squares.cells):,}",
+        "squarecut": f"{int(is_cut.sum()):,}",
+        "squarefraction": f"{valley.CUT_FRACTION:g}",
+        "squarekeptmisplaced": f"{100.0 * kept_misplaced / valley_area:.1f}",
+        "squarecutmisplaced": f"{100.0 * cut_misplaced / valley_area:.2f}",
+        "squareghostnodes": f"{len(ghost_nodes.weights):,}",
     }
 
 
@@ -3194,6 +3279,7 @@ def main():
     galleried = gallery_figure()
     split_values = split_layers_figure()
     merged_values = merged_figure()
+    square_values = squares_figure()
     connections_figure(grid, tu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     quality_figure(windows)
@@ -3239,6 +3325,7 @@ def main():
         **vtk_values,
         **valley_model_values,
         **merged_values,
+        **square_values,
         **hole_values,
         **field_values,
         "voronoicells": f"{len(grid.cells):,}",

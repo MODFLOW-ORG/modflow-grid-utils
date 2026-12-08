@@ -40,6 +40,11 @@ Cases:
                          elsewhere, misses the uniform flow without ghost
                          nodes, and gives it, in DISV and DISU, with the
                          ghost nodes of its triangles and the cells between.
+  - test_clipped_rectangles_run : squares cut to a hexagon miss the linear
+                         head, fixed in the cut cells, without ghost nodes,
+                         and give it with the Python module's, and with the
+                         DISV, DISU, and GNC files disv and disu write with
+                         --delr, --delc, --domain, and --clip.
   - test_submodels_run : the layers of test_layers_run split into three
                          submodels joined by GWF-GWF exchanges, across a
                          pass-through band and inactive cells, give the
@@ -497,11 +502,13 @@ def run_usg(workspace, layers, disu_file, program_name):
     return result
 
 
-def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
+def run_triangles(
+    workspace, layers, disu=False, gncdata=None, files=(), fixed_cells=None
+):
     """The heads, specific discharge, and inflow through the west end of a
     steady one-layer model of the layers between fixed linear heads in the
-    cells on the ends, in DISV or DISU, with the ghost nodes of gncdata if
-    given; files replace FloPy's, by extension."""
+    cells on the ends, or fixed_cells if given, in DISV or DISU, with the
+    ghost nodes of gncdata if given; files replace FloPy's, by extension."""
     centers = layers.grid.centers
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
@@ -521,7 +528,7 @@ def run_triangles(workspace, layers, disu=False, gncdata=None, files=()):
         flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
     flopy.mf6.ModflowGwfnpf(model, k=1.0, save_specific_discharge=True)
     flopy.mf6.ModflowGwfic(model, strt=0.5)
-    ends = end_cells(layers.grid)
+    ends = end_cells(layers.grid) if fixed_cells is None else fixed_cells
     flopy.mf6.ModflowGwfchd(
         model,
         stress_period_data=[
@@ -712,6 +719,46 @@ def test_hybrid_grid_uniform_flow(tmp_path):
         np.testing.assert_allclose(heads, linear_head(grid.centers[:, 0]), atol=1e-8)
         np.testing.assert_allclose(discharge[interior], exact, atol=1e-6)
         assert inflow == pytest.approx(gradient * WIDTH, abs=1e-7)
+
+
+def test_clipped_rectangles_run(tmp_path):
+    # a hexagon, clockwise, over squares of 0.5, cut to it
+    domain = [(0.3, 2.0), (2.0, 3.8), (8.1, 3.7), (9.7, 2.0), (8.0, 0.25), (2.0, 0.3)]
+    widths = ["--delr", "20x0.5", "--delc", "8x0.5", "--clip", "0.1"]
+    grid = tu.structured_grid([0.5] * 20, [0.5] * 8, domain=domain, clip=0.1)
+    layers = tu.layer_grid(grid, 1.0, [0.0])
+    areas = np.array(
+        [
+            0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+            for x, y in (grid.vertices[corners].T for corners in grid.cells)
+        ]
+    )
+    cut = np.flatnonzero(areas < 0.25 - 1e-12)
+    expected = linear_head(grid.centers[:, 0])
+    heads = run_triangles(tmp_path / "none", layers, fixed_cells=cut)[0]
+    assert np.max(np.abs(heads - expected)) > 1e-3
+
+    found = layers.ghost_nodes()
+    assert found.left_out == 0
+    heads = run_triangles(
+        tmp_path / "python", layers, gncdata=found.gncdata(), fixed_cells=cut
+    )[0]
+    np.testing.assert_allclose(heads, expected, atol=1e-8)
+    (tmp_path / "domain.txt").write_text("".join(f"{x} {y}\n" for x, y in domain))
+    base = str(tmp_path / "hexagon")
+    for command in ("disv", "disu"):
+        run_program(
+            command, *widths, "--domain", str(tmp_path / "domain.txt"), "-n", base
+        )
+        heads = run_triangles(
+            tmp_path / command,
+            layers,
+            command == "disu",
+            found.gncdata(command),
+            [(command, f"{base}.{command}"), ("gnc", f"{base}.gnc")],
+            fixed_cells=cut,
+        )[0]
+        np.testing.assert_allclose(heads, expected, atol=1e-8)
 
 
 def run_submodels(workspace, submodels, disu, xt3d=False):

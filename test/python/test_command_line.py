@@ -98,6 +98,19 @@ Cases:
                          a file of the wrong length, a submodel numbered 0
                          or above the cell count, or a number with no
                          cells, exits 1 with the reason.
+  - test_rectangles    : disv and disu with --delr and --delc write a grid of
+                         rectangles with no mesh, each cell's row and column
+                         in .cells; --domain, a file of points or a
+                         shapefile of one polygon, keeps the rectangles
+                         centered in it, and --clip cuts them to it; a file
+                         of one value for each rectangle gives the layers;
+                         cells, layer-cells, and quality find the cells of a
+                         point and a line, a point's layer, and the quality.
+  - test_rectangle_errors : --delr without --delc, a malformed width,
+                         --clip without --domain or out of range, or with -g,
+                         -s, -L, or cells -m exits 2; a
+                         shapefile of two polygons, a domain crossing a cell
+                         twice, or a layer file of the wrong length exits 1.
   - test_ghost_nodes   : disv and disu with -n write no GNC file for a Voronoi
                          grid; for a triangle grid on centroids, a MODFLOW 6
                          GNC file of active cells, the same ghost nodes as
@@ -1098,6 +1111,128 @@ def test_split_metis(tmp_path):
             lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
             whole += [int(line.split()[1]) for line in lines if line]
         assert sorted(whole) == list(range(1, len(centers) + 1))
+
+
+def test_rectangles(tmp_path):
+    output = str(tmp_path / "squares")
+    status, out, _ = run("disv", "--delr", "3x1", "--delc", "2x1", output)
+    assert status == 0
+    assert "squares.disv: 6 cells and 12 vertices" in out
+    lines = Path(f"{output}.cells").read_text().splitlines()
+    assert lines[0] == "# cell, row, and column"
+    assert lines[2:] == ["1 1 1", "2 1 2", "3 1 3", "4 2 1", "5 2 2", "6 2 3"]
+
+    # a triangle, below the diagonal of 4 by 4 squares at (10, 20)
+    domain = tmp_path / "domain.txt"
+    domain.write_text("10 20\n10 24\n14 20\n")
+    widths = tmp_path / "widths.txt"
+    widths.write_text("1 1\n1 1\n")
+    options = ["--delr", str(widths), "--delc", "4x1", "--x-origin", "10"]
+    options += ["--y-origin", "20", "--domain", str(domain)]
+    status, out, _ = run("disv", *options, output)
+    assert status == 0
+    assert "6 cells" in out
+    status, out, _ = run("disv", *options, "--clip", "0", output)
+    assert status == 0
+    assert "10 cells" in out
+    rows = Path(f"{output}.cells").read_text().splitlines()[2:]
+    assert [row.split()[1:] for row in rows][:2] == [["1", "1"], ["2", "1"]]
+    # bottoms of each rectangle, taken for its cell
+    bottoms = tmp_path / "bottoms.txt"
+    bottoms.write_text(" ".join(str(-k) for k in range(16)))
+    status, out, _ = run("disu", *options, "-b", str(bottoms), output)
+    assert status == 0
+    text = Path(f"{output}.disu").read_text()
+    bottom = text.split("BOT")[1].split("AREA")[0].split()
+    rows = Path(f"{output}.cells").read_text().splitlines()[2:]
+    rectangles = [4 * (int(r) - 1) + int(c) - 1 for _, r, c in map(str.split, rows)]
+    assert [float(v) for v in bottom[-6:]] == [-k for k in rectangles]
+
+    # the cells of a point and a line, the layer of a point, and the quality
+    squares = ["--delr", "4x1", "--delc", "4x1"]
+    (tmp_path / "point.txt").write_text("2.5 1.5\n")
+    status, out, _ = run("cells", *squares, "-p", str(tmp_path / "point.txt"), output)
+    assert status == 0
+    assert out.splitlines()[1] == "1 11"
+    (tmp_path / "line.txt").write_text("0.5 0.5\n3.5 0.5\n")
+    status, out, _ = run("cells", *squares, "-l", str(tmp_path / "line.txt"), output)
+    assert status == 0
+    assert [row.split()[0] for row in out.splitlines()[1:]] == ["13", "14", "15", "16"]
+    (tmp_path / "point_z.txt").write_text("2.5 1.5 -1.5\n")
+    status, out, _ = run(
+        "layer-cells",
+        *squares,
+        "-b",
+        "-1",
+        "-b",
+        "-2",
+        "-p",
+        str(tmp_path / "point_z.txt"),
+        output,
+    )
+    assert status == 0
+    assert out.splitlines()[1] == "1 2 11 27"
+    status, out, _ = run("quality", *squares, output)
+    assert status == 0
+    assert "16 cells" in out
+
+    geopandas = pytest.importorskip("geopandas")
+    from shapely.geometry import Polygon
+
+    geopandas.GeoDataFrame(
+        geometry=[Polygon([(10, 20), (10, 24), (14, 20)])], crs="EPSG:26916"
+    ).to_file(tmp_path / "domain.shp")
+    options[-1] = str(tmp_path / "domain.shp")
+    status, out, _ = run("disv", *options, output)
+    assert status == 0
+    assert "6 cells" in out
+
+
+def test_rectangle_errors(tmp_path):
+    output = str(tmp_path / "squares")
+    domain = tmp_path / "domain.txt"
+    domain.write_text("0 0\n0 2\n2 0\n")
+    rectangles = ["--delr", "2x1", "--delc", "2x1"]
+    for command, options in (
+        ("disv", ["--delr", "2x1"]),
+        ("disv", [*rectangles, "--clip", "0"]),
+        ("disv", [*rectangles, "--domain", str(domain), "--clip", "1"]),
+        ("disv", [*rectangles, "-g", "centroid"]),
+        ("disv", ["--delr", "2x", "--delc", "2x1"]),
+        ("disu", [*rectangles, "-s", "0"]),
+        ("disu", [*rectangles, "-L", output]),
+        ("cells", [*rectangles, "-m", "1"]),
+    ):
+        status, _, errors = run(command, *options, output)
+        assert status == 2, options
+        assert "usage" in errors.lower() or "Run 'triangle-utils -h'" in errors
+    # a notch splits the upper right square in two
+    notched = tmp_path / "notched.txt"
+    notched.write_text("0 0\n0 2\n1.4 2\n1.4 0.8\n1.6 0.8\n1.6 2\n2 2\n2 0\n")
+    status, _, errors = run(
+        "disv", *rectangles, "--domain", str(notched), "--clip", "0", output
+    )
+    assert status == 1
+    assert "row 1, column 2 more than once" in errors
+    (tmp_path / "three.txt").write_text("0 0 0")
+    status, _, errors = run(
+        "disv", *rectangles, "-b", str(tmp_path / "three.txt"), output
+    )
+    assert status == 1
+    assert "has 3 values, but the grid has 4 cells of 4 rectangles" in errors
+
+    geopandas = pytest.importorskip("geopandas")
+    from shapely.geometry import Polygon
+
+    geopandas.GeoDataFrame(
+        geometry=[Polygon([(0, 0), (0, 1), (1, 0)]), Polygon([(1, 1), (1, 2), (2, 1)])],
+        crs="EPSG:26916",
+    ).to_file(tmp_path / "two.shp")
+    status, _, errors = run(
+        "disv", *rectangles, "--domain", str(tmp_path / "two.shp"), output
+    )
+    assert status == 1
+    assert "has 2 polygons, but the domain is one" in errors
 
 
 def test_split_errors(tmp_path):

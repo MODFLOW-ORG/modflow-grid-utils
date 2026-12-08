@@ -590,6 +590,17 @@ int triangle_utils_grid_structured(int column_count, const double * delr, int ro
                                    const double * delc, double x_origin, double y_origin, int parts,
                                    TriangleUtilsGrid ** grid);
 
+/* The rectangles of DIS column and row widths, as
+   triangle_utils_grid_structured() numbers them, in a polygon of
+   point_count points (x and y of each in turn): those whose center is
+   inside it, or with clip not 0, those with over minimum_fraction of their
+   area inside, cut to it. Each cell's source is its rectangle. *grid is NULL
+   after a failure. */
+int triangle_utils_grid_structured_domain(int column_count, const double * delr, int row_count,
+                                          const double * delc, double x_origin, double y_origin,
+                                          int point_count, const double * domain_xy, int clip,
+                                          double minimum_fraction, TriangleUtilsGrid ** grid);
+
 /* One grid of the cells of grid_count grids, a vertex on another cell's
    side becoming its corner; see README.md. *merged is NULL after a
    failure. */

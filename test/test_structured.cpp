@@ -1,7 +1,8 @@
 // Tests structured and merged grids: rectangles numbered from the top row,
 // divided into two or four triangles that tile them, and grids merged so a
 // vertex on another cell's side becomes its corner and the cells connect,
-// with vertices within the tolerance made one.
+// with vertices within the tolerance made one; rectangles in a domain, kept
+// by their centers or cut to it, tile the domain.
 
 #include <cmath>
 #include <vector>
@@ -150,4 +151,104 @@ TEST(Structured, AttributesAreKeptWhereEveryGridHasAsMany)
     // a count its attributes do not fill is an error
     right.attribute_count = 2;
     EXPECT_THROW(merge_grids({left, right}, 0.0), Error);
+}
+
+TEST(Structured, DomainKeepsTheRectanglesCenteredInIt)
+{
+    // a triangle, clockwise, over 4 by 4 unit squares
+    const std::vector<Point> domain{{0.0, 0.0}, {0.0, 4.0}, {4.0, 0.0}};
+    const Grid grid =
+        domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0, domain, false, 0.0);
+    // the squares below the diagonal, numbered from the top row
+    EXPECT_EQ(grid.sources, (std::vector<int>{4, 8, 9, 12, 13, 14}));
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+        EXPECT_NEAR(area(grid, cell), -1.0, TOLERANCE);
+}
+
+TEST(Structured, CutCellsTileTheDomain)
+{
+    const std::vector<Point> domain{{0.0, 0.0}, {0.0, 4.0}, {4.0, 0.0}};
+    const Grid grid =
+        domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0, domain, true, 0.0);
+    // the 6 squares below the diagonal and the 4 halves on it
+    EXPECT_EQ(grid.sources, (std::vector<int>{0, 4, 5, 8, 9, 10, 12, 13, 14, 15}));
+    double total = 0.0;
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+    {
+        // clockwise
+        EXPECT_LT(area(grid, cell), 0.0);
+        total += area(grid, cell);
+    }
+    EXPECT_NEAR(total, -8.0, TOLERANCE);
+    // the same cells from the domain counterclockwise
+    const Grid reversed = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                      {{0.0, 0.0}, {4.0, 0.0}, {0.0, 4.0}}, true, 0.0);
+    EXPECT_EQ(reversed.sources, grid.sources);
+    // the half on the diagonal is centered on its centroid
+    EXPECT_NEAR(grid.centers[0].x, 1.0 / 3.0, TOLERANCE);
+    EXPECT_NEAR(grid.centers[0].y, 3.0 + 1.0 / 3.0, TOLERANCE);
+    const Connections connections = connect_cells(grid);
+    // 3 faces in each of the 4 rows and columns of the staircase, less the
+    // outer ones: 6 between squares and 6 between squares and halves
+    EXPECT_EQ(connections.cells.size(), 2u * 12u);
+}
+
+TEST(Structured, CutCellsBelowTheFractionAreLeftOut)
+{
+    // 0.1 of the top row's squares
+    const std::vector<Point> domain{{0.0, 0.0}, {0.0, 1.1}, {2.0, 1.1}, {2.0, 0.0}};
+    const Grid kept = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, domain, true, 0.0);
+    EXPECT_EQ(kept.cells.size(), 4u);
+    const Grid left = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, domain, true, 0.5);
+    EXPECT_EQ(left.sources, (std::vector<int>{2, 3}));
+}
+
+TEST(Structured, DomainPointsByCornersAreCorners)
+{
+    // a domain point 1e-12 from a corner is the corner, so the cut cell is
+    // in one piece and its neighbors take the same corner
+    const Grid one = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                 {{2.999999999999, 1.999999999999},
+                                  {1.5, 1.5},
+                                  {3.500000000001, 6.500000000001},
+                                  {-1e-12, 1.000000000001},
+                                  {4.0, 1.499999999999},
+                                  {4.0, 2.499999999999}},
+                                 true, 0.0);
+    EXPECT_FALSE(one.cells.empty());
+    const Grid two = domain_grid({1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
+                                 {{0.999999999999, 3.0},
+                                  {1.499999999999, 7.0},
+                                  {0.499999999999, 6.000000000001},
+                                  {0.499999999999, 5.500000000001}},
+                                 true, 0.0);
+    for (const auto & corners : two.cells)
+        for (std::size_t i = 0; i < corners.size(); i++)
+            for (std::size_t j = i + 1; j < corners.size(); j++) EXPECT_NE(corners[i], corners[j]);
+}
+
+TEST(Structured, DomainErrors)
+{
+    const std::vector<double> widths{1.0, 1.0};
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, {{0.0, 0.0}, {1.0, 1.0}}, false, 0.0),
+                 Error);
+    // far from the grid
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, {{10.0, 10.0}, {10.0, 11.0}, {11.0, 10.0}},
+                             false, 0.0),
+                 Error);
+    const std::vector<Point> square{{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 0.0}};
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, square, true, 1.0), Error);
+    // a notch that splits the upper right square in two
+    const std::vector<Point> notched{{0.0, 0.0}, {0.0, 2.0}, {1.4, 2.0}, {1.4, 0.8},
+                                     {1.6, 0.8}, {1.6, 2.0}, {2.0, 2.0}, {2.0, 0.0}};
+    try
+    {
+        domain_grid(widths, widths, 0.0, 0.0, notched, true, 0.0);
+        FAIL() << "no error";
+    }
+    catch (const Error & error)
+    {
+        EXPECT_NE(std::string(error.what()).find("row 1, column 2 more than once"),
+                  std::string::npos);
+    }
 }
