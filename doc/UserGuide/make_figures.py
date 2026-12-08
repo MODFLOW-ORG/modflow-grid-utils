@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import LogNorm, to_rgba
-from matplotlib.patches import Patch, Rectangle
+from matplotlib.patches import Patch, Polygon, Rectangle
 from matplotlib.ticker import FuncFormatter
 
 HERE = Path(__file__).resolve().parent
@@ -2657,8 +2657,9 @@ WORKFLOW_ROWS = (
         "dis, disv --delr",
     ),
     ("Quadtree", "tu.quadtree_grid", "disv --quadtree-points"),
-    ("Cut or merged", "clip=, tu.merge_grids", "disv --clip"),
 )
+# rows and columns cut to the boundary, or merged with a mesh's triangles
+WORKFLOW_CUT = ("Cut or merged", "clip=, tu.merge_grids", "disv --clip")
 WORKFLOW_MESH = (
     ("Generate a mesh", "tu.generate", "generate"),
     ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
@@ -2692,7 +2693,7 @@ WORKFLOW_LAST = (
 def workflow_box(ax, x, y, width, step):
     """A step centered at (x, y), with its name, functions, and command."""
     name, function, command = step
-    height = 0.8
+    height = 0.9
     ax.add_patch(
         Rectangle(
             (x - 0.5 * width, y - 0.5 * height),
@@ -2703,10 +2704,10 @@ def workflow_box(ax, x, y, width, step):
             lw=0.8,
         )
     )
-    ax.text(x, y + 0.2, name, ha="center", va="center", fontsize=9, weight="bold")
+    ax.text(x, y + 0.24, name, ha="center", va="center", fontsize=9, weight="bold")
     ax.text(
         x,
-        y - 0.12,
+        y - 0.05,
         function,
         ha="center",
         va="center",
@@ -2716,7 +2717,7 @@ def workflow_box(ax, x, y, width, step):
     )
     ax.text(
         x,
-        y - 0.3,
+        y - 0.24,
         command,
         ha="center",
         va="center",
@@ -2737,44 +2738,136 @@ def workflow_arrow(ax, start, end, **style):
     )
 
 
+def workflow_decision(ax, x, y, question, width=2.4, height=1.0):
+    """A yes-or-no question in a diamond centered at (x, y)."""
+    ax.add_patch(
+        Polygon(
+            [
+                (x - 0.5 * width, y),
+                (x, y + 0.5 * height),
+                (x + 0.5 * width, y),
+                (x, y - 0.5 * height),
+            ],
+            facecolor="white",
+            edgecolor="0.35",
+            lw=0.8,
+        )
+    )
+    ax.text(x, y, question, ha="center", va="center", fontsize=7.5, linespacing=1.0)
+
+
+def workflow_terminal(ax, x, y, name):
+    """A rounded box centered at (x, y) for an action outside the grid."""
+    ax.text(
+        x,
+        y,
+        name,
+        ha="center",
+        va="center",
+        fontsize=9,
+        weight="bold",
+        bbox={
+            "boxstyle": "round,pad=0.4",
+            "facecolor": "white",
+            "edgecolor": "0.35",
+            "lw": 0.8,
+        },
+    )
+
+
+def workflow_path(ax, points, answer=None, **style):
+    """An arrow along a path of points, labeled with an answer at its start."""
+    xs, ys = zip(*points)
+    ax.plot(xs[:-1], ys[:-1], color="0.2", lw=0.8, **style)
+    workflow_arrow(ax, points[-2], points[-1], **style)
+    if answer is not None:
+        (x0, y0), (x1, y1) = points[0], points[1]
+        if y0 == y1:
+            ax.text(
+                x0 + 0.12 * np.sign(x1 - x0),
+                y0 + 0.08,
+                answer,
+                ha="left" if x1 > x0 else "right",
+                va="bottom",
+                fontsize=7,
+            )
+        else:
+            ax.text(x0 + 0.2, y0 + 0.02, answer, ha="left", va="top", fontsize=7)
+
+
 def workflow_figure():
-    """The steps of building a model grid, with rows and columns and a mesh
-    as the two paths of step 2, and a model run feeding the refinement
-    back."""
-    half = 0.4
+    """The steps of building a model grid as a flow chart, with rows and
+    columns and a mesh as the two paths of step 2, and a model run feeding
+    the refinement back."""
+    half = 0.45
+    tip = 0.5
     gap = 1.15
-    left, right, middle = 2.3, 7.2, 4.75
+    left, right, middle = 2.1, 7.9, 4.95
+    edge = -0.3
     with styles.USGSMap():
-        fig, ax = plt.subplots(figsize=(6.7, 7.4), layout="constrained")
+        fig, ax = plt.subplots(figsize=(6.7, 8.6), layout="constrained")
         workflow_box(ax, middle, 0.0, 6.0, WORKFLOW_FIRST[0])
-        top = -gap - 0.35
+        # step 2: rows and columns or a mesh
+        choose = -1.3
         ax.text(
-            middle,
-            -0.5 * gap - 0.15,
+            middle + 0.15,
+            -0.66,
             "2. Build the grid",
-            ha="center",
+            ha="left",
             va="center",
             fontsize=9,
             weight="bold",
-            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.0},
-            zorder=3,
         )
-        for column, steps in ((left, WORKFLOW_ROWS), (right, WORKFLOW_MESH)):
-            workflow_arrow(ax, (middle, -half), (column, top + half))
-            for k, step in enumerate(steps):
-                y = top - k * gap
-                workflow_box(ax, column, y, 4.0, step)
-                if k + 1 < len(steps):
-                    workflow_arrow(ax, (column, y - half), (column, y - gap + half))
-        # the mesh's triangles fill a hole of merged rows and columns
+        workflow_arrow(ax, (middle, -half), (middle, choose + tip))
+        workflow_decision(ax, middle, choose, "Rows and\ncolumns?")
+        top = choose - gap
+        workflow_path(
+            ax, [(middle - 1.2, choose), (left, choose), (left, top + half)], "Yes"
+        )
+        workflow_path(
+            ax, [(middle + 1.2, choose), (right, choose), (right, top + half)], "No"
+        )
+        # rows and columns, split further by a quadtree near the features
+        rows, quadtree = WORKFLOW_ROWS
+        workflow_box(ax, left, top, 4.0, rows)
+        split = top - gap
+        workflow_arrow(ax, (left, top - half), (left, split + tip))
+        workflow_decision(ax, left, split, "Refine near\nfeatures?")
+        workflow_path(ax, [(left, split - tip), (left, split - gap + half)], "Yes")
+        workflow_box(ax, left, split - gap, 4.0, quadtree)
+        fit = split - 2 * gap - 0.35
+        join = split - gap - half - 0.3
+        workflow_path(
+            ax,
+            [(left - 1.2, split), (edge, split), (edge, join), (left, join)],
+            "No",
+        )
+        workflow_arrow(ax, (left, split - gap - half), (left, fit + tip))
+        workflow_decision(ax, left, fit, "Cut or\nmerge?")
+        # the mesh, generated, refined, improved, and made a grid
+        for k, step in enumerate(WORKFLOW_MESH):
+            y = top - k * gap
+            workflow_box(ax, right, y, 4.5, step)
+            if k + 1 < len(WORKFLOW_MESH):
+                workflow_arrow(ax, (right, y - half), (right, y - gap + half))
         mesh_end = top - (len(WORKFLOW_MESH) - 1) * gap
-        rows_end = top - (len(WORKFLOW_ROWS) - 1) * gap
-        workflow_arrow(
-            ax, (right - 2.0, mesh_end + 0.1), (left + 2.0, rows_end - 0.1), ls=":"
+        fill = fit - gap
+        workflow_arrow(ax, (right, mesh_end - half), (right, fill + tip))
+        workflow_decision(ax, right, fill, "Merge with\nrows and\ncolumns?", 2.0, 1.1)
+        # rows and columns cut or merged, between the two paths
+        cut = fill
+        workflow_box(ax, middle, cut, 2.8, WORKFLOW_CUT)
+        workflow_path(ax, [(left, fit - tip), (left, cut), (middle - 1.4, cut)], "Yes")
+        workflow_path(ax, [(right - 1.0, fill), (middle + 1.4, fill)], "Yes", ls=":")
+        # steps 3 to 6, which every grid takes
+        first = cut - gap - 0.2
+        workflow_path(
+            ax,
+            [(left - 1.2, fit), (edge, fit), (edge, first), (middle - 3.0, first)],
+            "No",
         )
-        first = mesh_end - gap - 0.15
-        for column, end in ((left, rows_end), (right, mesh_end)):
-            workflow_arrow(ax, (column, end - half), (middle, first + half))
+        workflow_path(ax, [(right, fill - 0.55), (right, first + half)], "No")
+        workflow_arrow(ax, (middle, cut - half), (middle, first + half))
         for k, step in enumerate(WORKFLOW_LAST):
             y = first - k * gap
             workflow_box(ax, middle, y, 6.0, step)
@@ -2782,21 +2875,29 @@ def workflow_figure():
                 workflow_arrow(ax, (middle, y - half), (middle, y - gap + half))
         # a model run's heads refine the mesh again
         last = first - (len(WORKFLOW_LAST) - 1) * gap
+        run = last - 0.95
+        workflow_arrow(ax, (middle, last - half), (middle, run + 0.25))
+        workflow_terminal(ax, middle, run, "Run the model")
+        again = run - 1.0
+        workflow_arrow(ax, (middle, run - 0.25), (middle, again + 0.55))
+        workflow_decision(ax, middle, again, "Refine by\nthe heads?", 2.4, 1.1)
         refine = top - gap
-        bend = right + 2.4
-        ax.plot([middle + 3.0, bend, bend], [last, last, refine], color="0.2", lw=0.8)
-        workflow_arrow(ax, (bend, refine), (right + 2.0, refine))
-        ax.text(
-            bend + 0.25,
-            0.5 * (last + refine),
-            "Refine by the heads of a model run",
-            rotation=90,
-            ha="center",
-            va="center",
-            fontsize=8,
+        bend = right + 2.6
+        workflow_path(
+            ax,
+            [
+                (middle + 1.2, again),
+                (bend, again),
+                (bend, refine),
+                (right + 2.25, refine),
+            ],
+            "Yes",
         )
-        ax.set_xlim(0.0, bend + 0.5)
-        ax.set_ylim(last - 0.5, 0.5)
+        done = again - 1.1
+        workflow_path(ax, [(middle, again - 0.55), (middle, done + 0.25)], "No")
+        workflow_terminal(ax, middle, done, "Done")
+        ax.set_xlim(edge - 0.4, bend + 0.3)
+        ax.set_ylim(done - 0.5, 0.5)
         ax.set_axis_off()
         save(fig, "workflow.pdf")
         plt.close(fig)
