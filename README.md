@@ -324,7 +324,8 @@ a build gives the same split on every run. METIS can leave a submodel empty
 when there are nearly as many as cells, which is an error. METIS is optional: the Meson option `metis`
 builds it in, from `metis_dir`, and `pixi run setup` enables it with the
 pixi environment's METIS from conda-forge, a shared library found through
-an rpath to that environment. The wheels are built without it until METIS
+an rpath to that environment, or on Windows through PATH, as the pixi
+environment sets it. The wheels are built without it until METIS
 is built from source with the library; `triangle_utils_has_metis()`,
 `has_metis()` in Python, says whether it is there, and the split is an
 error without it.
