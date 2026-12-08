@@ -304,6 +304,11 @@ exchange, and each submodel's layers give its own ghost nodes. MODFLOW 6
 takes ghost nodes on an exchange only in a serial run without XT3D, and in
 6.9.0.dev0 gives the exact head of a linear flow with them EXPLICIT but not
 implicit.
+On the command line, `disv -P` and `disu -P` take a file of the submodel of
+each cell, numbered from 1, and write each submodel's DISV or DISU file and
+the GWF-GWF exchange files, with `-n` each submodel's GNC file and each
+exchange's, EXPLICIT and named in the exchange file; `disu -P` is an error
+with `-f usg`, `-s`, or `-L`.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them

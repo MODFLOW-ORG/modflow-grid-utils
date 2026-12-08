@@ -374,7 +374,8 @@ void write_gnc(std::ostream & output, const GncFile & gnc)
 {
     const std::size_t count = ghost_node_count(gnc);
     output << "# MODFLOW 6 GNC written by triangle-utils, " << count << " ghost nodes\n"
-           << "BEGIN OPTIONS\nEND OPTIONS\n\n"
+           << "BEGIN OPTIONS\n"
+           << (gnc.explicit_correction ? "  EXPLICIT\n" : "") << "END OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n  NUMGNC " << count << "\n  NUMALPHAJ 2\nEND DIMENSIONS\n\n"
            << "BEGIN GNCDATA\n";
     for (std::size_t row = 0; row < count; row++)
@@ -384,6 +385,37 @@ void write_gnc(std::ostream & output, const GncFile & gnc)
     }
     output << "END GNCDATA\n";
     if (!output) throw Error("the GNC file could not be written");
+}
+
+void write_exchange(std::ostream & output, const ExchangeFile & exchange)
+{
+    const std::size_t size = static_cast<std::size_t>(exchange.cellid_size);
+    const std::size_t count = exchange.widths.size();
+    if ((size != 1 && size != 2) || exchange.cellids1.size() != size * count ||
+        exchange.cellids2.size() != size * count || exchange.distances1.size() != count ||
+        exchange.distances2.size() != count || exchange.angles.size() != count)
+        throw Error("the exchange's cellids and connections do not match");
+    if (count == 0) throw Error("the exchange has no connections");
+    check_finite(exchange.distances1, "CL1");
+    check_finite(exchange.distances2, "CL2");
+    check_finite(exchange.widths, "HWVA");
+    check_finite(exchange.angles, "ANGLDEGX");
+    output << "# MODFLOW 6 GWF-GWF exchange written by triangle-utils, " << count
+           << " connections\nBEGIN OPTIONS\n  AUXILIARY ANGLDEGX\n";
+    if (!exchange.gnc_file.empty()) output << "  GNC6 FILEIN " << exchange.gnc_file << "\n";
+    output << "END OPTIONS\n\nBEGIN DIMENSIONS\n  NEXG " << count
+           << "\nEND DIMENSIONS\n\nBEGIN EXCHANGEDATA\n";
+    for (std::size_t i = 0; i < count; i++)
+    {
+        output << " ";
+        for (std::size_t k = 0; k < size; k++) output << " " << exchange.cellids1[size * i + k] + 1;
+        for (std::size_t k = 0; k < size; k++) output << " " << exchange.cellids2[size * i + k] + 1;
+        // IHC 1, horizontal
+        output << " 1 " << exact(exchange.distances1[i]) << " " << exact(exchange.distances2[i])
+               << " " << exact(exchange.widths[i]) << " " << exact(exchange.angles[i]) << "\n";
+    }
+    output << "END EXCHANGEDATA\n";
+    if (!output) throw Error("the exchange file could not be written");
 }
 
 void write_usg_gnc(std::ostream & output, const GncFile & gnc)

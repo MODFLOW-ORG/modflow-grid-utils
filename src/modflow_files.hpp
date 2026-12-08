@@ -5,6 +5,7 @@
 #define TRIANGLE_UTILS_MODFLOW_FILES_HPP
 
 #include <ostream>
+#include <string>
 #include <vector>
 
 #include <span>
@@ -72,6 +73,26 @@ struct GncFile
     std::vector<int> cellids;
     // the two contributing weights of each ghost node
     std::vector<double> weights;
+    // whether MODFLOW 6 applies the correction explicitly
+    bool explicit_correction = false;
+};
+
+// A MODFLOW 6 GWF-GWF exchange: a horizontal connection for each face that
+// a cell of the first model shares with a cell of the second.
+struct ExchangeFile
+{
+    // 2 for DISV, a layer and a cell, or 1 for DISU, a node
+    int cellid_size = 2;
+    // the cellids of each connection's cell in each model
+    std::vector<int> cellids1;
+    std::vector<int> cellids2;
+    // CL1, CL2, HWVA, and ANGLDEGX
+    std::vector<double> distances1;
+    std::vector<double> distances2;
+    std::vector<double> widths;
+    std::vector<double> angles;
+    // the name of the exchange's GNC file, or empty for none
+    std::string gnc_file;
 };
 
 // Write a MODFLOW 6 DISV file. Throws Error if a cell refers to a vertex
@@ -93,9 +114,14 @@ void write_disu(std::ostream & output, const DisuFile & disu);
 // layer has no nodes.
 void write_usg_disu(std::ostream & output, const DisuFile & disu);
 
-// Write a MODFLOW 6 GNC file, implicit. Throws Error if the counts do not
+// Write a MODFLOW 6 GNC file, implicit unless explicit_correction. Throws Error if the counts do not
 // match or there are no ghost nodes.
 void write_gnc(std::ostream & output, const GncFile & gnc);
+
+// Write a MODFLOW 6 GWF-GWF exchange file, with ANGLDEGX. Throws Error if
+// the counts do not match, a value is not finite, or there are no
+// connections.
+void write_exchange(std::ostream & output, const ExchangeFile & exchange);
 
 // Write a MODFLOW-USG GNC file, implicit. Throws Error if the counts do not
 // match, the cellids are not nodes, or there are no ghost nodes.
