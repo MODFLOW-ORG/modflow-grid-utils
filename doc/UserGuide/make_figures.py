@@ -2693,7 +2693,7 @@ WORKFLOW_LAST = (
 def workflow_box(ax, x, y, width, step):
     """A step centered at (x, y), with its name, functions, and command."""
     name, function, command = step
-    height = 0.8
+    height = 0.9
     ax.add_patch(
         Rectangle(
             (x - 0.5 * width, y - 0.5 * height),
@@ -2704,10 +2704,10 @@ def workflow_box(ax, x, y, width, step):
             lw=0.8,
         )
     )
-    ax.text(x, y + 0.2, name, ha="center", va="center", fontsize=9, weight="bold")
+    ax.text(x, y + 0.24, name, ha="center", va="center", fontsize=9, weight="bold")
     ax.text(
         x,
-        y - 0.12,
+        y - 0.05,
         function,
         ha="center",
         va="center",
@@ -2717,7 +2717,7 @@ def workflow_box(ax, x, y, width, step):
     )
     ax.text(
         x,
-        y - 0.3,
+        y - 0.24,
         command,
         ha="center",
         va="center",
@@ -2792,17 +2792,17 @@ def workflow_path(ax, points, answer=None, **style):
                 fontsize=7,
             )
         else:
-            ax.text(x0 + 0.1, y0 - 0.08, answer, ha="left", va="top", fontsize=7)
+            ax.text(x0 + 0.2, y0 + 0.02, answer, ha="left", va="top", fontsize=7)
 
 
 def workflow_figure():
     """The steps of building a model grid as a flow chart, with rows and
     columns and a mesh as the two paths of step 2, and a model run feeding
     the refinement back."""
-    half = 0.4
+    half = 0.45
     tip = 0.5
     gap = 1.15
-    left, right, middle = 2.1, 7.6, 4.85
+    left, right, middle = 2.1, 7.9, 4.95
     edge = -0.3
     with styles.USGSMap():
         fig, ax = plt.subplots(figsize=(6.7, 8.6), layout="constrained")
@@ -2811,7 +2811,7 @@ def workflow_figure():
         choose = -1.3
         ax.text(
             middle + 0.15,
-            -0.6,
+            -0.66,
             "2. Build the grid",
             ha="left",
             va="center",
@@ -2847,15 +2847,13 @@ def workflow_figure():
         # the mesh, generated, refined, improved, and made a grid
         for k, step in enumerate(WORKFLOW_MESH):
             y = top - k * gap
-            workflow_box(ax, right, y, 4.0, step)
+            workflow_box(ax, right, y, 4.5, step)
             if k + 1 < len(WORKFLOW_MESH):
                 workflow_arrow(ax, (right, y - half), (right, y - gap + half))
         mesh_end = top - (len(WORKFLOW_MESH) - 1) * gap
         fill = fit - gap
         workflow_arrow(ax, (right, mesh_end - half), (right, fill + tip))
-        workflow_decision(
-            ax, right, fill, "Fill a hole in\nrows and\ncolumns?", 2.0, 1.1
-        )
+        workflow_decision(ax, right, fill, "Merge with\nrows and\ncolumns?", 2.0, 1.1)
         # rows and columns cut or merged, between the two paths
         cut = fill
         workflow_box(ax, middle, cut, 2.8, WORKFLOW_CUT)
@@ -2884,14 +2882,14 @@ def workflow_figure():
         workflow_arrow(ax, (middle, run - 0.25), (middle, again + 0.55))
         workflow_decision(ax, middle, again, "Refine by\nthe heads?", 2.4, 1.1)
         refine = top - gap
-        bend = right + 2.4
+        bend = right + 2.6
         workflow_path(
             ax,
             [
                 (middle + 1.2, again),
                 (bend, again),
                 (bend, refine),
-                (right + 2.0, refine),
+                (right + 2.25, refine),
             ],
             "Yes",
         )
