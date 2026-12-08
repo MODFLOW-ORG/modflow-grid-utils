@@ -436,6 +436,8 @@ SIGNATURES = {
         INT,
         [GRID_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY, INT, INT_ARRAY],
     ),
+    "has_metis": (INT, []),
+    "layers_balanced_submodels": (INT, [LAYERS_POINTER, INT, INT, INT_ARRAY]),
     "layers_split": (
         INT,
         [LAYERS_POINTER, INT, INT_ARRAY, ctypes.POINTER(SUBMODELS_POINTER)],

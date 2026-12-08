@@ -316,6 +316,19 @@ submodel. A cell goes to the first polygon that holds its centroid, and a
 cell in none is an error. `-P` takes a shapefile of polygons the same way,
 each record a submodel; a record with a hole, or one that holds no cell, is
 an error.
+`triangle_utils_layers_balanced_submodels()`, the layers'
+`balanced_submodels()` in Python, and `disv -M` and `disu -M` split the
+layers into a number of submodels of about the same number of active cells,
+cutting few connections, by METIS, each in one piece where the grid allows;
+a build gives the same split on every run. METIS can leave a submodel empty
+when there are nearly as many as cells, which is an error. METIS is optional: the Meson option `metis`
+builds it in, from `metis_dir`, and `pixi run setup` enables it with the
+pixi environment's METIS from conda-forge, a shared library found through
+an rpath to that environment, or on Windows through PATH, as the pixi
+environment sets it. The wheels are built without it until METIS
+is built from source with the library; `triangle_utils_has_metis()`,
+`has_metis()` in Python, says whether it is there, and the split is an
+error without it.
 `triangle_utils_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
 centers are joined across it an odd number of times, so the faces between them

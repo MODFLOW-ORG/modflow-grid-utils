@@ -22,12 +22,14 @@ python-build = "*"
 geopandas = "*"
 # the coverage report
 gcovr = ">=8.9,<9"
+# the balanced split of a grid into submodels, built where METIS is found
+metis = ">=5.2,<6"
 
 [tasks]
 
 # build
 clean = { cmd = "rm -rf builddir" }
-setup = { cmd = "meson setup --prefix=$(pwd) --bindir=bin --libdir=lib builddir" }
+setup = { cmd = "meson setup --prefix=$(pwd) --bindir=bin --libdir=lib -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir" }
 build = "meson install -C builddir"
 
 # the Python package's wheel, in dist/, from the packages in the environment
@@ -54,14 +56,14 @@ check-models = { cmd = "python test/python/model_checks.py", env = { PYTHONPATH 
 # they report fails the test, and so does a leak where the leak sanitizer runs
 # by default (Linux). -O1 with frame pointers, as the AddressSanitizer
 # documentation recommends
-sanitize = { cmd = "rm -rf builddir-sanitize && meson setup -Db_sanitize=address,undefined -Db_lundef=false -Ddebug=true -Doptimization=1 \"-Dc_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-Dcpp_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" builddir-sanitize && meson compile -C builddir-sanitize && meson test -C builddir-sanitize --print-errorlogs", env = { ASAN_OPTIONS = "halt_on_error=1", UBSAN_OPTIONS = "print_stacktrace=1:halt_on_error=1" } }
+sanitize = { cmd = "rm -rf builddir-sanitize && meson setup -Db_sanitize=address,undefined -Db_lundef=false -Ddebug=true -Doptimization=1 \"-Dc_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" \"-Dcpp_args=-fno-sanitize-recover=undefined -fno-omit-frame-pointer\" -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir-sanitize && meson compile -C builddir-sanitize && meson test -C builddir-sanitize --print-errorlogs", env = { ASAN_OPTIONS = "halt_on_error=1", UBSAN_OPTIONS = "print_stacktrace=1:halt_on_error=1" } }
 # the lines of the library the tests run, in a text summary and
 # coverage/index.html, with gcc or clang (not MSVC); gcovr.cfg leaves out
 # shapelib and the tests
-coverage = { cmd = "rm -rf builddir-coverage coverage && meson setup -Db_coverage=true -Ddebug=true -Doptimization=0 builddir-coverage && meson compile -C builddir-coverage && meson test -C builddir-coverage --print-errorlogs && mkdir coverage && gcovr --root . --object-directory builddir-coverage --txt --html-details coverage/index.html" }
+coverage = { cmd = "rm -rf builddir-coverage coverage && meson setup -Db_coverage=true -Ddebug=true -Doptimization=0 -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir-coverage && meson compile -C builddir-coverage && meson test -C builddir-coverage --print-errorlogs && mkdir coverage && gcovr --root . --object-directory builddir-coverage --txt --html-details coverage/index.html" }
 # the improve tests built with the thread sanitizer, which fail on a data race
 # between the threads of a sweep
-sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thread -Db_lundef=false -Ddebug=true -Doptimization=1 builddir-tsan && meson compile -C builddir-tsan && meson test -C builddir-tsan improve --print-errorlogs", env = { TSAN_OPTIONS = "halt_on_error=1" } }
+sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thread -Db_lundef=false -Ddebug=true -Doptimization=1 -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir-tsan && meson compile -C builddir-tsan && meson test -C builddir-tsan improve --print-errorlogs", env = { TSAN_OPTIONS = "halt_on_error=1" } }
 
 # style (ruff.toml, .codespellrc, .clang-format)
 check-format = { cmd = "ruff format --check . && ruff check . && codespell && python scripts/clang_format.py" }

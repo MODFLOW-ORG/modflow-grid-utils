@@ -242,6 +242,11 @@ each connection, applied explicitly, to <output>.<m>-<n>.gnc, named in the
 exchange file. MODFLOW 6 takes ghost nodes on an exchange only without XT3D
 and in a serial run. <output>.cells, -J, and -K are of the whole grid.
 
+With -M in place of -P, METIS splits the layers into that many submodels
+of about the same number of active cells, cutting few connections, each in
+one piece where the grid allows; a build gives the same split on every
+run. -M needs triangle-utils built with METIS, and is not given with -P.
+
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
@@ -263,6 +268,7 @@ Options:
                           and cell, to <output>.vtu, for viewing in 3D
   -P, --partition <file>  split the layers into submodels, given the
                           submodel of each cell or a shapefile of polygons
+  -M, --metis <n>         split the layers into n balanced submodels
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -312,10 +318,10 @@ gives them in degrees. With -n, the ghost nodes are written to
 <output>.gnc, as disv writes them, with nodes for cellids, in the format of
 the DISU file.
 
-With -P, the layers are split into submodels as disv splits them, each
+With -P or -M, the layers are split into submodels as disv splits them, each
 written to <output>.<m>.disu, with its nodes in <output>.<m>.nodes, and
-the exchanges' cellids are nodes. -P is for MODFLOW 6, not -f usg, and not
-with -s or -L.
+the exchanges' cellids are nodes. -P and -M are for MODFLOW 6, not -f usg,
+and not with -s or -L.
 
 Options:
   -h, --help              show this help
@@ -338,6 +344,8 @@ Options:
                           every layer or none)
   -P, --partition <file>  split the layers into submodels, given the
                           submodel of each cell, as for disv
+  -M, --metis <n>         split the layers into n balanced submodels, as for
+                          disv
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -1567,6 +1575,18 @@ std::vector<int> cellids_of(const std::vector<int> & cells, int cell_count,
 }
 
 bool is_shapefile(const std::string & name);
+
+// The number of submodels -M gives, a whole number of at least 2.
+int submodel_count(const std::string & text)
+{
+    double number = 0.0;
+    if (!parse_number(text, number) || number != std::floor(number) || number < 2.0 ||
+        number > INT_MAX)
+        throw UsageError(triangle_utils::message("give -M a whole number of submodels of at "
+                                                 "least 2, not ",
+                                                 text));
+    return static_cast<int>(number);
+}
 std::vector<int> shapefile_cell_polygons(const std::string & name, const TriangleUtilsGrid * grid,
                                          int cell_count);
 
@@ -1577,29 +1597,39 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
 // <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
 void write_submodels(const std::string & output_base, const TriangleUtilsGrid * grid,
                      const BuiltLayers & built, int cell_count, const std::string & partition,
-                     const std::string & format, bool ghost_nodes)
+                     int balanced_count, const std::string & format, bool ghost_nodes)
 {
-    std::vector<int> models = is_shapefile(partition)
-                                  ? shapefile_cell_polygons(partition, grid, cell_count)
-                                  : cell_idomain(partition, cell_count, "submodel");
+    // the submodels from 1, from METIS, a shapefile, or a file
+    const std::string source = balanced_count > 0 ? std::string("the METIS split") : partition;
+    std::vector<int> models(static_cast<std::size_t>(cell_count));
+    if (balanced_count > 0)
+    {
+        check_status(triangle_utils_layers_balanced_submodels(built.layers.get(), balanced_count,
+                                                              cell_count, models.data()));
+        for (int & model : models) model++;
+    }
+    else if (is_shapefile(partition))
+        models = shapefile_cell_polygons(partition, grid, cell_count);
+    else
+        models = cell_idomain(partition, cell_count, "submodel");
     for (int & model : models)
     {
         if (model < 1)
-            throw triangle_utils::Error(triangle_utils::message(
-                "the submodel ", model, " in ", partition, " is not numbered from 1"));
+            throw triangle_utils::Error(triangle_utils::message("the submodel ", model, " in ",
+                                                                source, " is not numbered from 1"));
         model--;
     }
     const int largest = *std::max_element(models.begin(), models.end());
     if (largest >= cell_count)
         throw triangle_utils::Error(triangle_utils::message("the submodel ", largest + 1, " in ",
-                                                            partition, " is more than the ",
+                                                            source, " is more than the ",
                                                             cell_count, " cells"));
     std::vector<bool> used(static_cast<std::size_t>(largest) + 1);
     for (const int model : models) used[model] = true;
     for (std::size_t model = 0; model < used.size(); model++)
         if (!used[model])
             throw triangle_utils::Error(
-                triangle_utils::message("submodel ", model + 1, " has no cells in ", partition));
+                triangle_utils::message("submodel ", model + 1, " has no cells in ", source));
     TriangleUtilsSubmodels * split = nullptr;
     check_status(
         triangle_utils_layers_split(built.layers.get(), cell_count, models.data(), &split));
@@ -1779,6 +1809,7 @@ int disv_command(const std::vector<std::string> & arguments)
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
     std::string partition;
+    int balanced_count = 0;
     std::vector<std::string> bases;
     Options options("disv", arguments);
     while (options.next())
@@ -1803,6 +1834,8 @@ int disv_command(const std::vector<std::string> & arguments)
             partition = options.value();
             if (partition.empty()) throw UsageError("give -P a file");
         }
+        else if (options.is("-M", "--metis"))
+            balanced_count = submodel_count(options.value());
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -1811,6 +1844,7 @@ int disv_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("disv: give one <base>");
+    if (!partition.empty() && balanced_count > 0) throw UsageError("disv: give -P or -M, not both");
     grid_options.check("disv");
     layer_options.check("disv");
     const std::string & base = bases[0];
@@ -1825,9 +1859,10 @@ int disv_command(const std::vector<std::string> & arguments)
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
-    if (!partition.empty())
+    if (!partition.empty() || balanced_count > 0)
     {
-        write_submodels(output_base, grid.get(), built, cell_count, partition, "disv", ghost_nodes);
+        write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
+                        "disv", ghost_nodes);
         write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
                                grid.get(), built, geojson, vtk);
         return EXIT_OK;
@@ -2150,6 +2185,7 @@ int disu_command(const std::vector<std::string> & arguments)
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
     std::string partition;
+    int balanced_count = 0;
     std::vector<std::string> bases;
     Options options("disu", arguments);
     while (options.next())
@@ -2176,6 +2212,8 @@ int disu_command(const std::vector<std::string> & arguments)
             partition = options.value();
             if (partition.empty()) throw UsageError("give -P a file");
         }
+        else if (options.is("-M", "--metis"))
+            balanced_count = submodel_count(options.value());
         else if (options.is_flag("-J", "--geojson"))
             geojson = true;
         else if (options.is_flag("-K", "--vtk"))
@@ -2195,12 +2233,14 @@ int disu_command(const std::vector<std::string> & arguments)
     layer_options.check("disu");
     if (!split.empty() && !layer_mesh_bases.empty())
         throw UsageError("disu: give -s or -L, not both");
-    if (!partition.empty())
+    if (!partition.empty() && balanced_count > 0) throw UsageError("disu: give -P or -M, not both");
+    if (!partition.empty() || balanced_count > 0)
     {
         if (format == "usg")
-            throw UsageError("disu: -P is for MODFLOW 6 (-f mf6), whose models exchange flow");
+            throw UsageError(
+                "disu: -P and -M are for MODFLOW 6 (-f mf6), whose models exchange flow");
         if (!split.empty() || !layer_mesh_bases.empty())
-            throw UsageError("disu: -P is for layers of one grid, not with -s or -L");
+            throw UsageError("disu: -P and -M are for layers of one grid, not with -s or -L");
     }
     if (!layer_mesh_bases.empty())
     {
@@ -2253,9 +2293,10 @@ int disu_command(const std::vector<std::string> & arguments)
     GridData data = grid_data(grid.get());
     const int cell_count = static_cast<int>(data.sources.size());
     const BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count);
-    if (!partition.empty())
+    if (!partition.empty() || balanced_count > 0)
     {
-        write_submodels(output_base, grid.get(), built, cell_count, partition, format, ghost_nodes);
+        write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
+                        format, ghost_nodes);
         write_whole_grid_files(output_base, grid_options.name, data, vertices.first_number,
                                grid.get(), built, geojson, vtk);
         return EXIT_OK;

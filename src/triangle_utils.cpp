@@ -37,6 +37,7 @@
 #include "mesh.hpp"
 #include "modflow_files.hpp"
 #include "parallel.hpp"
+#include "partition.hpp"
 #include "quality.hpp"
 #include "refine.hpp"
 #include "shapefile.hpp"
@@ -2323,6 +2324,26 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
         {
             check_pointer(layers, "layers");
             put_ghost_nodes(layers_ghost_nodes(layers), ghost_node_count, cells, weights);
+        });
+}
+
+int triangle_utils_has_metis(void)
+{
+    return triangle_utils::has_metis() ? 1 : 0;
+}
+
+int triangle_utils_layers_balanced_submodels(const TriangleUtilsLayers * layers, int model_count,
+                                             int cell_count, int * models)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
+            if (cell_count > 0) check_pointer(models, "submodel");
+            const auto found = triangle_utils::balanced_submodels(layers_connections(layers),
+                                                                  layers->layers, model_count);
+            std::copy(found.begin(), found.end(), models);
         });
 }
 

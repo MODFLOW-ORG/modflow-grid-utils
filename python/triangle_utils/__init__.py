@@ -69,6 +69,7 @@ __all__ = [
     "field_area_limits",
     "generate",
     "grid_quality",
+    "has_metis",
     "hybrid_grid",
     "improve",
     "join",
@@ -1297,6 +1298,12 @@ def _cell_pairs(build):
         api.triangle_utils_cell_pairs_free(handle)
 
 
+def has_metis():
+    """Whether the library was built with METIS, for
+    Layers.balanced_submodels()."""
+    return bool(_api().triangle_utils_has_metis())
+
+
 def cell_polygons(grid, polygons):
     """The polygon that holds the centroid of each cell's area, the first
     that holds it, numbered from 0, such as the basin of each cell of joined
@@ -1851,6 +1858,27 @@ class Layers:
         return layer_grid(
             self.grid, top, botm, self.given_idomain, self.minimum_thickness
         )
+
+    def balanced_submodels(self, count):
+        """The submodel of each cell, numbered from 0, that splits the layers
+        into count submodels of about the same number of active cells,
+        cutting few connections, by METIS, for split(). Raises Error if the
+        library was built without METIS (has_metis())."""
+        found = np.zeros(len(self.grid.cells), dtype=np.intc)
+        api = _api()
+        handle = self._handle()
+        try:
+            _check(
+                api.triangle_utils_layers_balanced_submodels(
+                    handle,
+                    _int(count, "count"),
+                    len(found),
+                    found.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+                )
+            )
+        finally:
+            api.triangle_utils_layers_free(handle)
+        return found
 
     def split(self, models):
         """The layers split into the submodels of a MODFLOW 6 simulation,

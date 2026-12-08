@@ -89,7 +89,12 @@ Cases:
                          cell in the submodel of the record whose polygon
                          holds it; a cell in no polygon, a record with a
                          hole, or one that holds no cell exits 1.
-  - test_split_errors  : -P with -f usg, -s, or -L, or with no file, exits 2;
+  - test_split_metis   : disv -M 2 and disu -M 2 put each cell in one of
+                         two submodels joined by an exchange (skipped
+                         without METIS).
+  - test_split_errors  : -P with -f usg, -s, or -L, or with no file, -M of
+                         under 2 or not a number, -M with -P, or -M with
+                         -f usg exits 2;
                          a file of the wrong length, a submodel numbered 0
                          or above the cell count, or a number with no
                          cells, exits 1 with the reason.
@@ -1079,6 +1084,22 @@ def test_disu_errors(tmp_path):
     assert not Path(f"{base}.nodes").exists()
 
 
+def test_split_metis(tmp_path):
+    base, centers, _ = layer_files(tmp_path)
+    for command in ("disv", "disu"):
+        output = str(tmp_path / f"metis_{command}")
+        status, out, errors = run(command, "-M", "2", "-o", output, base)
+        if status == 1 and "without METIS" in errors:
+            pytest.skip("built without METIS")
+        assert status == 0
+        assert f"metis_{command}.1-2.gwfgwf" in out
+        whole = []
+        for model in (1, 2):
+            lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
+            whole += [int(line.split()[1]) for line in lines if line]
+        assert sorted(whole) == list(range(1, len(centers) + 1))
+
+
 def test_split_errors(tmp_path):
     base, centers, _ = layer_files(tmp_path)
     partition = tmp_path / "submodels.txt"
@@ -1086,14 +1107,14 @@ def test_split_errors(tmp_path):
     for options in (["-f", "usg"], ["-g", "centroid", "-s", "0"]):
         status, _, errors = run("disu", *options, "-P", str(partition), base)
         assert status == 2
-        assert "-P is for" in errors
+        assert "-P and -M are for" in errors
     (tmp_path / "zero.txt").write_text("0\n" * len(centers))
     status, _, errors = run("disv", "-P", str(tmp_path / "zero.txt"), base)
     assert status == 1
     assert "the submodel 0 in " in errors and "is not numbered from 1" in errors
     status, _, errors = run("disu", "-P", str(partition), "-L", base, base)
     assert status == 2
-    assert "-P is for" in errors
+    assert "-P and -M are for" in errors
     status, _, errors = run("disv", "-P", "", base)
     assert status == 2
     (tmp_path / "short.txt").write_text("1 2")
@@ -1104,6 +1125,12 @@ def test_split_errors(tmp_path):
     status, _, errors = run("disv", "-P", str(tmp_path / "big.txt"), base)
     assert status == 1
     assert "is more than the" in errors
+    for options in (["-M", "1"], ["-M", "two"], ["-P", str(partition), "-M", "2"]):
+        status, _, errors = run("disv", *options, base)
+        assert status == 2
+    status, _, errors = run("disu", "-f", "usg", "-M", "2", base)
+    assert status == 2
+    assert "-P and -M are for" in errors
     (tmp_path / "gap.txt").write_text("2\n" * len(centers))
     status, _, errors = run("disv", "-P", str(tmp_path / "gap.txt"), base)
     assert status == 1

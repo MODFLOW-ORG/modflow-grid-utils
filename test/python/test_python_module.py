@@ -13,6 +13,9 @@ Cases:
                          and the divides derived from the shared edges give
                          the same vertices;
                          a basin a divide does not bound is an error.
+  - test_balanced_submodels : METIS splits a grid's layers into three
+                         submodels, none empty, and a count of 0 is an
+                         error; without METIS, the split is an error.
   - test_cell_polygons : the Voronoi grid of those joined basins has each
                          cell in its basin; a cell in no polygon, or a
                          polygon of 2 points, is an error.
@@ -1377,6 +1380,27 @@ def test_cell_polygons():
         tu.cell_polygons(grid, basins[:2])
     with pytest.raises(tu.Error, match="polygon 0 has 2 points"):
         tu.cell_polygons(grid, [[(0, 0), (1, 1)]])
+
+
+def test_balanced_submodels():
+    grid = tu.voronoi(
+        tu.generate(
+            square_geometry(),
+            maximum_area=0.05,
+            minimum_angle=28,
+            conforming_delaunay=True,
+        )
+    )
+    layers = tu.layer_grid(grid, 1.0, [0.0])
+    if not tu.has_metis():
+        with pytest.raises(tu.Error, match="without METIS"):
+            layers.balanced_submodels(2)
+        return
+    models = layers.balanced_submodels(3)
+    assert len(models) == len(grid.cells)
+    assert np.bincount(models).min() > 0
+    with pytest.raises(tu.Error, match="the submodel count is 0"):
+        layers.balanced_submodels(0)
 
 
 def test_geometry_identity():
