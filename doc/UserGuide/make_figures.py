@@ -186,6 +186,11 @@ EXCERPTS = {
     "lloyd": ("valley.py", "smoothed = tu.improve(", "smoothed_grid ="),
     "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
+    "quadtreelayers": (
+        "gallery.py",
+        "quadtree_layers = tu.stacked_layers(",
+        "quadtree_ghost_nodes =",
+    ),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
     "graded": ("valley.py", "def spans_across(", "graded_active ="),
@@ -1763,11 +1768,12 @@ def split_layers_figure():
     rows = (
         (gallery.split_layers, gallery.split_ghost_nodes, "ABC", "Triangles"),
         (gallery.voronoi_layers, gallery.voronoi_ghost_nodes, "DEF", "Voronoi"),
+        (gallery.quadtree_layers, gallery.quadtree_ghost_nodes, "GHI", "Quadtree"),
     )
     headings = ("upper layer", "middle layer", "lower layer")
     values = {}
     with styles.USGSMap():
-        fig, axs = plt.subplots(2, 3, figsize=(7.0, 5.3), layout="constrained")
+        fig, axs = plt.subplots(3, 3, figsize=(6.7, 7.6), layout="constrained")
         for row, (layers, ghost_nodes, letters, kind) in enumerate(rows):
             vertical = ghost_nodes.layers[:, 0] != ghost_nodes.layers[:, 1]
             for layer, grid in enumerate(layers.grids):
@@ -1803,14 +1809,18 @@ def split_layers_figure():
                 styles.heading(
                     ax=ax, letter=letters[layer], heading=f"{kind}, {headings[layer]}"
                 )
-                if row == 1:
+                if row == len(rows) - 1:
                     styles.xlabel(ax=ax, label="x, in meters")
                 else:
                     ax.tick_params(labelbottom=False)
                 if layer:
                     ax.tick_params(labelleft=False)
             styles.ylabel(ax=axs[row, 0], label="y, in meters")
-            name = {"Triangles": "triangle", "Voronoi": "voronoi"}[kind]
+            name = {
+                "Triangles": "triangle",
+                "Voronoi": "voronoi",
+                "Quadtree": "quadtree",
+            }[kind]
             counts = [len(grid.cells) for grid in layers.grids]
             values |= {
                 f"{name}uppercells": f"{counts[0]:,}",

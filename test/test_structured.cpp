@@ -444,3 +444,26 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
                                {}, false, 0.0),
                  Error);
 }
+
+TEST(Structured, QuadtreeLayersStayALevelApart)
+{
+    // a point split to level 3 in the lowest of three layers: the layers
+    // above split to levels 2 and 1 over it
+    const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
+    const std::vector<Grid> grids =
+        quadtree_layer_grids(widths, widths, 0.0, 0.0,
+                             {{}, {}, {{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}}}, {}, false, 0.0);
+    ASSERT_EQ(grids.size(), 3u);
+    for (std::size_t layer = 0; layer < 3; layer++)
+    {
+        double deepest = 0.0, total = 0.0;
+        for (std::size_t cell = 0; cell < grids[layer].cells.size(); cell++)
+        {
+            deepest = std::max(deepest, grids[layer].attributes[cell]);
+            total += area(grids[layer], cell);
+        }
+        EXPECT_EQ(deepest, static_cast<double>(layer + 1));
+        EXPECT_NEAR(total, -16.0, TOLERANCE);
+    }
+    EXPECT_THROW(quadtree_layer_grids(widths, widths, 0.0, 0.0, {}, {}, false, 0.0), Error);
+}

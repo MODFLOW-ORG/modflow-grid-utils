@@ -336,9 +336,13 @@ class Case:
     def expected(self):
         """Whether the case gives the "exact" head, "misses" it, or is
         "approximate", as XT3D is next to the fixed heads."""
-        if self.kind in ("centroid", "split", "voronoi-layers", "merged") and (
-            self.correction == "none"
-        ):
+        if self.kind in (
+            "centroid",
+            "split",
+            "voronoi-layers",
+            "quadtree-layers",
+            "merged",
+        ) and (self.correction == "none"):
             return "misses"
         if self.correction == "xt3d":
             return "approximate"
@@ -374,6 +378,13 @@ def cases():
             # pinched out everywhere has not
             if discretization == "disu"
             and not (geometry == "pinched" and program != "mf6")
+        ]
+        + [
+            # quadtrees refined toward the middle in the lower layers, in
+            # MODFLOW 6 from the Python module's arrays
+            Case("quadtree-layers", geometry, correction, "mf6", "disu")
+            for geometry in ("plain", "pinched")
+            for correction in ("none", "gnc")
         ]
     )
 
@@ -448,6 +459,31 @@ def voronoi_case_layers(pinched=False):
     return meshes, layers
 
 
+def quadtree_case_layers(pinched=False):
+    """Four layers of the square's unit squares as quadtrees, split around
+    its middle once in the second layer and twice in the third, the
+    second pinched out everywhere if pinched."""
+    columns = round(SIDE)
+    middle = [("point", [(0.5 * SIDE, 0.5 * SIDE)], 1)]
+    grids = tu.quadtree_layer_grids(
+        [SIDE / columns] * columns,
+        [SIDE / columns] * columns,
+        layer_features=[
+            [],
+            middle,
+            [("polygon", [(3, 3), (7, 3), (7, 7), (3, 7)], 2)],
+            [],
+        ],
+    )
+    bottoms = case_bottoms(
+        grids, (lambda c: np.ones(len(c), bool)) if pinched else None
+    )
+    layers = tu.stacked_layers(
+        grids, SPLIT_TOP, bottoms, minimum_thickness=PINCHED_THICKNESS
+    )
+    return layers
+
+
 def split_fixed(layers):
     """The DISU nodes of the first and last layers and of the cells on the
     square's sides, and the exact head of every node."""
@@ -476,6 +512,8 @@ def run_split(case, workspace):
     pinched = case.geometry == "pinched"
     if case.kind == "split":
         mesh, _grid, levels, layers = split_case_layers(pinched)
+    elif case.kind == "quadtree-layers":
+        layers = quadtree_case_layers(pinched)
     else:
         meshes, layers = voronoi_case_layers(pinched)
     fixed, exact = split_fixed(layers)
@@ -639,7 +677,7 @@ def side_cells(grid):
 
 def run_case(case, workspace):
     """The result of a case, run in workspace."""
-    if case.kind in ("split", "voronoi-layers"):
+    if case.kind in ("split", "voronoi-layers", "quadtree-layers"):
         return run_split(case, workspace)
     if case.kind == "merged":
         grid = merged_case_grid()

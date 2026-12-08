@@ -115,9 +115,13 @@ Cases:
                          --quadtree-lines at levels split the cells there,
                          write each cell's level to .cells and ghost nodes
                          with -n, and take a top for each rectangle and
-                         features from shapefiles; dis with a quadtree exits
-                         2, and a shapefile with no lines for
-                         --quadtree-lines exits 1.
+                         features from shapefiles; disu with
+                         --quadtree-layers gives each layer its own grid, a
+                         level apart vertically, with ghost nodes; disv with
+                         it, or a reversed range, exits 2, and a range past
+                         the layers exits 1; dis with a quadtree exits 2, and
+                         a shapefile with no lines for --quadtree-lines exits
+                         1.
   - test_rectangle_errors : --delr without --delc, a malformed width,
                          --clip without --domain or out of range, or with -g,
                          -s, -L, or cells -m, dis with no grid, with --clip,
@@ -1310,6 +1314,32 @@ def test_quadtree(tmp_path):
     rows = Path(f"{output}.cells").read_text().splitlines()[2:]
     tops = [4 * (int(r) - 1) + int(c) for _, r, c, _ in map(str.split, rows)]
     assert [float(v) for v in words[1:]] == tops
+    # refined in the second of three layers only, each layer its own grid
+    by_layer = ["--delr", "4x1", "--delc", "2x1", "--quadtree-layers", "2"]
+    by_layer += [
+        "--quadtree-level",
+        "2",
+        "--quadtree-points",
+        str(tmp_path / "well.txt"),
+    ]
+    layers = ["-b", "-1", "-b", "-2", "-b", "-3"]
+    status, out, _ = run("disu", *by_layer, *layers, "-n", output)
+    assert status == 0, out
+    assert "in 3 layers of 11, 14, and 11 cells" in out
+    assert Path(f"{output}.gnc").exists()
+    for command, options, code, message in (
+        ("disv", [*by_layer, *layers], 2, "--quadtree-layers is for disu"),
+        ("disu", [*by_layer, "-b", "-1"], 1, "reach layer 2, but there are 1"),
+        (
+            "disu",
+            [*by_layer[:4], "--quadtree-layers", "3-2", *by_layer[6:], *layers],
+            2,
+            "must be <first>-<last>",
+        ),
+    ):
+        status, _, errors = run(command, *options, output)
+        assert status == code, errors
+        assert message in errors
 
     geopandas = pytest.importorskip("geopandas")
     from shapely.geometry import LineString, Point, Polygon

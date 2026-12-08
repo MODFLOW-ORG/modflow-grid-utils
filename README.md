@@ -530,7 +530,15 @@ and columns, before the cells are balanced, so cells outside the model are
 not split; a cell in the model split into parts all centered outside it
 keeps those the domain's sides run through. The holes of a polygon that refines the grid are not left
 unsplit; the default level is 1. `triangle_utils_grid_quadtree()`, `quadtree_grid()` in Python,
-builds the same grid, each cell's attribute its level.
+builds the same grid, each cell's attribute its level. With
+`--quadtree-layers <first>-<last>` before quadtree files, `disu` refines
+only those layers, each layer its own quadtree, as GRIDGEN does: a cell is
+kept a level from the cells above and below as well as beside it, and
+connects to the cells above and below that share area with it, through
+that area, with vertical ghost nodes (`-n`).
+`triangle_utils_grid_quadtree_layers()`, `quadtree_layer_grids()` in
+Python, builds the layers' grids, and `triangle_utils_stacked_layers()`,
+`stacked_layers()`, their DISU layers, as for Voronoi layers.
 
 ```shell
 triangle-utils disv --delr 100x50 --delc 80x50 --quadtree-level 4 \

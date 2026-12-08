@@ -625,6 +625,18 @@ int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_
                                  const int * holes, int clip, double minimum_fraction,
                                  TriangleUtilsGrid ** grid);
 
+/* The quadtree grids of layer_count layers of the same rectangles, as
+   triangle_utils_grid_quadtree() builds one, feature i splitting the cells
+   of layer feature_layers[i], cells sharing a face in a layer or with the
+   layers above and below at most one level apart; grids gets a grid for
+   each layer, to free each. On a failure every grids[i] is NULL. */
+int triangle_utils_grid_quadtree_layers(
+    int column_count, const double * delr, int row_count, const double * delc, double x_origin,
+    double y_origin, int layer_count, int feature_count, const int * feature_layers,
+    const int * kinds, const int * levels, const int * feature_offsets, const double * feature_xy,
+    int polygon_count, const int * offsets, const double * xy, const int * holes, int clip,
+    double minimum_fraction, TriangleUtilsGrid ** grids);
+
 /* Widths of DIS columns or rows from start to end, graded from the smallest
    width over each of feature_count features, from lows[i] to highs[i] (a
    point where they are equal), growing by at most growth (over 1) away from
@@ -1067,6 +1079,16 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
    is not wholly over the layer below and under the layer above, or as for
    triangle_utils_grid_split_layers(). *layers is NULL after a failure. */
 int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * const * grids,
+                                  int top_count, const double * top, int value_count,
+                                  const double * bottoms, const int * idomain,
+                                  double minimum_thickness, TriangleUtilsLayerGrids ** layers);
+
+/* Layers of grids of the same model area, as
+   triangle_utils_voronoi_layers() takes them without the Voronoi check,
+   such as quadtrees refined differently in each layer
+   (triangle_utils_grid_quadtree_layers()). *layers is NULL after a
+   failure. */
+int triangle_utils_stacked_layers(int layer_count, const TriangleUtilsGrid * const * grids,
                                   int top_count, const double * top, int value_count,
                                   const double * bottoms, const int * idomain,
                                   double minimum_thickness, TriangleUtilsLayerGrids ** layers);
