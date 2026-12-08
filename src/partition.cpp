@@ -70,6 +70,13 @@ std::vector<int> balanced_submodels(const Connections & connections, const Layer
     }
     if (status != METIS_OK) throw Error(message("METIS failed with status ", status));
     std::copy(part.begin(), part.end(), models.begin());
+    // METIS can leave a part empty when there are nearly as many as cells
+    std::vector<bool> used(static_cast<std::size_t>(count), false);
+    for (const int model : models) used[model] = true;
+    for (int model = 0; model < count; model++)
+        if (!used[model])
+            throw Error(message("METIS left submodel ", model, " of ", count,
+                                " empty; split into fewer submodels"));
 #endif
     return models;
 }

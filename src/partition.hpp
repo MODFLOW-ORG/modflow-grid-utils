@@ -17,7 +17,8 @@ bool has_metis();
 // The submodel of each cell, numbered from 0, that splits the layers into
 // count submodels of about the same number of active cells, cutting few
 // connections, by METIS. Throws Error if the library was built without
-// METIS, count is not from 1 to the cell count, or METIS fails.
+// METIS, count is not from 1 to the cell count, METIS fails, or it leaves a
+// submodel empty.
 std::vector<int> balanced_submodels(const Connections & connections, const Layers & layers,
                                     int count);
 

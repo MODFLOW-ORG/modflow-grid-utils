@@ -319,8 +319,9 @@ an error.
 `triangle_utils_layers_balanced_submodels()`, the layers'
 `balanced_submodels()` in Python, and `disv -M` and `disu -M` split the
 layers into a number of submodels of about the same number of active cells,
-cutting few connections, by METIS, each in one piece where the grid allows,
-and the same on every run. METIS is optional: the Meson option `metis`
+cutting few connections, by METIS, each in one piece where the grid allows;
+a build gives the same split on every run. METIS can leave a submodel empty
+when there are nearly as many as cells, which is an error. METIS is optional: the Meson option `metis`
 builds it in, from `metis_dir`, and `pixi run setup` enables it with the
 pixi environment's METIS from conda-forge, a shared library found through
 an rpath to that environment. The wheels are built without it until METIS

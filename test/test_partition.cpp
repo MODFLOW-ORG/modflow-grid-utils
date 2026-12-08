@@ -1,19 +1,24 @@
 // Tests the balanced split by METIS: each submodel of the rectangle's Voronoi
 // grid has about the same number of active cells and is in one piece, the
-// split is the same on every run, and a bad count is an error; skipped where
+// split is the same on every run, a grid in pieces is split, an empty
+// submodel or a bad count is an error; skipped where
 // the library was built without METIS, which is then the error.
 
 #include <algorithm>
 #include <cstddef>
+#include <set>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "connections.hpp"
+#include "error.hpp"
+#include "geometry.hpp"
 #include "grid.hpp"
 #include "helpers.hpp"
 #include "layers.hpp"
+#include "mesh.hpp"
 #include "meshes.hpp"
 #include "partition.hpp"
 
@@ -87,6 +92,47 @@ TEST(Partition, SubmodelsAreBalancedAndWhole)
         }
     }
     EXPECT_EQ(balanced_submodels(split.connections, split.layers, 1), std::vector<int>(count, 0));
+}
+
+TEST(Partition, GridInPiecesIsSplit)
+{
+    if (!has_metis()) GTEST_SKIP() << "built without METIS";
+    // two rectangles apart, which no submodel can join, so the split falls
+    // back from one piece each
+    Geometry geometry;
+    geometry.polygons.push_back({{{0.0, 0.0}, {4.0, 0.0}, {4.0, 3.0}, {0.0, 3.0}}, 0.0, 1});
+    geometry.polygons.push_back({{{6.0, 0.0}, {10.0, 0.0}, {10.0, 3.0}, {6.0, 3.0}}, 0.0, 1});
+    MeshOptions options;
+    options.maximum_area = 0.3;
+    options.minimum_angle = 28.0;
+    options.conforming_delaunay = true;
+    const Grid grid = voronoi_grid(generate_mesh(geometry, options));
+    const std::size_t count = grid.cells.size();
+    const Layers layers = layer_grid(grid, 1, std::vector<double>(count, 1.0),
+                                     std::vector<double>(count, 0.0), {}, 0.0);
+    const auto models = balanced_submodels(connect_cells(grid), layers, 3);
+    for (int model = 0; model < 3; model++)
+        EXPECT_GT(std::count(models.begin(), models.end(), model), 0);
+}
+
+TEST(Partition, EmptySubmodelsAreErrors)
+{
+    if (!has_metis()) GTEST_SKIP() << "built without METIS";
+    const Case split = two_layers();
+    const int cells = static_cast<int>(split.grid.cells.size());
+    // as many submodels as cells leaves some empty, or none, which is fine
+    std::string message;
+    try
+    {
+        const auto models = balanced_submodels(split.connections, split.layers, cells);
+        EXPECT_EQ(std::set<int>(models.begin(), models.end()).size(),
+                  static_cast<std::size_t>(cells));
+    }
+    catch (const Error & error)
+    {
+        message = error.what();
+        EXPECT_NE(message.find("empty"), std::string::npos);
+    }
 }
 
 TEST(Partition, BadCountsAreErrors)

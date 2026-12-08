@@ -244,8 +244,8 @@ and in a serial run. <output>.cells, -J, and -K are of the whole grid.
 
 With -M in place of -P, METIS splits the layers into that many submodels
 of about the same number of active cells, cutting few connections, each in
-one piece where the grid allows; the split is the same on every run. -M
-needs triangle-utils built with METIS.
+one piece where the grid allows; a build gives the same split on every
+run. -M needs triangle-utils built with METIS, and is not given with -P.
 
 Options:
   -h, --help              show this help

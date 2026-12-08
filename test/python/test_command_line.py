@@ -89,6 +89,9 @@ Cases:
                          cell in the submodel of the record whose polygon
                          holds it; a cell in no polygon, a record with a
                          hole, or one that holds no cell exits 1.
+  - test_split_metis   : disv -M 2 and disu -M 2 put each cell in one of
+                         two submodels joined by an exchange (skipped
+                         without METIS).
   - test_split_errors  : -P with -f usg, -s, or -L, or with no file, -M of
                          under 2 or not a number, -M with -P, or -M with
                          -f usg exits 2;
@@ -1079,6 +1082,22 @@ def test_disu_errors(tmp_path):
     assert "layer 1 has no active cells, which MODFLOW-USG needs" in errors
     assert Path(f"{base}.disu").read_text() == "kept"
     assert not Path(f"{base}.nodes").exists()
+
+
+def test_split_metis(tmp_path):
+    base, centers, _ = layer_files(tmp_path)
+    for command in ("disv", "disu"):
+        output = str(tmp_path / f"metis_{command}")
+        status, out, errors = run(command, "-M", "2", "-o", output, base)
+        if status == 1 and "without METIS" in errors:
+            pytest.skip("built without METIS")
+        assert status == 0
+        assert f"metis_{command}.1-2.gwfgwf" in out
+        whole = []
+        for model in (1, 2):
+            lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
+            whole += [int(line.split()[1]) for line in lines if line]
+        assert sorted(whole) == list(range(1, len(centers) + 1))
 
 
 def test_split_errors(tmp_path):

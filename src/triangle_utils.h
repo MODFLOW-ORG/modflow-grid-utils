@@ -917,7 +917,7 @@ int triangle_utils_has_metis(void);
    model_count submodels of about the same number of active cells, cutting
    few connections, by METIS, for triangle_utils_layers_split(). An error if
    the library was built without METIS, model_count is not from 1 to the
-   cell count, or METIS fails. */
+   cell count, METIS fails, or it leaves a submodel empty. */
 int triangle_utils_layers_balanced_submodels(const TriangleUtilsLayers * layers, int model_count,
                                              int cell_count, int * models);
 
