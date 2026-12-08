@@ -1571,9 +1571,10 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
                                          int cell_count);
 
 // Split the layers into submodels, given a file of the submodel of each
-// cell, from 1, or a shapefile of polygons, each record a submodel, and write each one's files, <output>.<m>.disv or .disu
-// (format disv, mf6, or usg), .cells, and with ghost nodes .gnc, and each
-// exchange's to <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
+// cell, from 1, or a shapefile of polygons, each record a submodel, and
+// write each one's files, <output>.<m>.disv or .disu (format disv, mf6, or
+// usg), .cells, and with ghost nodes .gnc, and each exchange's to
+// <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc.
 void write_submodels(const std::string & output_base, const TriangleUtilsGrid * grid,
                      const BuiltLayers & built, int cell_count, const std::string & partition,
                      const std::string & format, bool ghost_nodes)
@@ -2422,7 +2423,8 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
         if (data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON)
             throw triangle_utils::Error(triangle_utils::message(
                 "record ", data.rows[i] + 1, " of ", name,
-                " has a hole; give the area inside it its own record instead"));
+                " has a hole, or an outer ring wound counterclockwise; give the area "
+                "inside a hole its own record"));
         if (data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
         xy.insert(xy.end(), data.xy.begin() + 2 * data.offsets[i],
                   data.xy.begin() + 2 * data.offsets[i + 1]);
