@@ -432,6 +432,10 @@ SIGNATURES = {
         [LAYER_GRIDS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY],
     ),
     "layers_ghost_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY]),
+    "grid_cell_polygons": (
+        INT,
+        [GRID_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY, INT, INT_ARRAY],
+    ),
     "layers_split": (
         INT,
         [LAYERS_POINTER, INT, INT_ARRAY, ctypes.POINTER(SUBMODELS_POINTER)],

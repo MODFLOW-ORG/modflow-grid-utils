@@ -917,6 +917,15 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
 int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_count,
                                 const int * models, TriangleUtilsSubmodels ** submodels);
 
+/* The polygon, numbered from 0, that holds the centroid of each cell's
+   area, the first that holds it, such as the basin of each cell of joined
+   basins' grid, for triangle_utils_layers_split(). Polygon i is points
+   polygon_offsets[i] up to polygon_offsets[i + 1] of polygon_xy. An error if
+   a polygon has under 3 points or a centroid is in none. */
+int triangle_utils_grid_cell_polygons(const TriangleUtilsGrid * grid, int polygon_count,
+                                      const int * polygon_offsets, const double * polygon_xy,
+                                      int cell_count, int * polygons);
+
 /* Free submodels; NULL is ignored. */
 void triangle_utils_submodels_free(TriangleUtilsSubmodels * submodels);
 

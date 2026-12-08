@@ -58,6 +58,7 @@ __all__ = [
     "TriangleUtilsWarning",
     "barrier_pairs",
     "basin_geometries",
+    "cell_polygons",
     "cells_along_line",
     "cells_at_points",
     "cells_on_segments",
@@ -1294,6 +1295,38 @@ def _cell_pairs(build):
         return np.column_stack((left, right)).astype(np.intc), starts
     finally:
         api.triangle_utils_cell_pairs_free(handle)
+
+
+def cell_polygons(grid, polygons):
+    """The polygon that holds the centroid of each cell's area, the first
+    that holds it, numbered from 0, such as the basin of each cell of joined
+    basins' grid, for Layers.split(); polygons are lists of (x, y) points. An
+    error if a polygon has under 3 points or a centroid is in none."""
+    rows = [np.asarray(_rows(p, 2, "polygon", np.float64)) for p in polygons]
+    offsets = np.zeros(len(rows) + 1, dtype=np.intc)
+    offsets[1:] = np.cumsum([len(r) for r in rows])
+    offsets, offset_pointer = _ints(offsets)
+    # kept, so the pointer stays valid
+    _points, point_pointer = _doubles(
+        np.concatenate(rows) if rows else np.zeros((0, 2))
+    )
+    found = np.zeros(len(grid.cells), dtype=np.intc)
+    api = _api()
+    handle = _grid_handle(grid)
+    try:
+        _check(
+            api.triangle_utils_grid_cell_polygons(
+                handle,
+                len(rows),
+                offset_pointer,
+                point_pointer,
+                len(found),
+                found.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+            )
+        )
+    finally:
+        api.triangle_utils_grid_free(handle)
+    return found
 
 
 def barrier_pairs(grid, line):

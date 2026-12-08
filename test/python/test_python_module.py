@@ -13,6 +13,9 @@ Cases:
                          and the divides derived from the shared edges give
                          the same vertices;
                          a basin a divide does not bound is an error.
+  - test_cell_polygons : the Voronoi grid of those joined basins has each
+                         cell in its basin; a cell in no polygon, or a
+                         polygon of 2 points, is an error.
   - test_join          : two boxes meshed with the same seam vertices join
                          into one mesh with each seam vertex once and a
                          Voronoi grid, also within a merge distance, and no
@@ -1342,6 +1345,38 @@ def test_basin_geometries():
             [[(100, 0), (100, 100)]],
             spacing,
         )
+
+
+def test_cell_polygons():
+    spacing = 10.0
+    basins = [
+        [(0, 150), (150, 150), (150, 300), (0, 300)],
+        [(0, 0), (150, 0), (150, 150), (0, 150)],
+        [(150, 0), (300, 0), (300, 300), (150, 300), (150, 150)],
+    ]
+    meshes = [
+        tu.generate(
+            geometry,
+            maximum_area=0.64 * spacing**2,
+            minimum_angle=28.0,
+            conforming_delaunay=True,
+            boundary_points=False,
+        )
+        for geometry in tu.basin_geometries(basins, None, spacing)
+    ]
+    grid = tu.voronoi(tu.join(meshes))
+    found = tu.cell_polygons(grid, basins)
+    assert sorted(set(found)) == [0, 1, 2]
+    # no cell crosses a divide, so each lies in its basin's box
+    for cell, basin in zip(grid.cells, found, strict=True):
+        x, y = grid.vertices[cell].T
+        low, high = np.min(basins[basin], axis=0), np.max(basins[basin], axis=0)
+        assert np.all((x >= low[0] - 1e-9) & (x <= high[0] + 1e-9))
+        assert np.all((y >= low[1] - 1e-9) & (y <= high[1] + 1e-9))
+    with pytest.raises(tu.Error, match="is in no polygon"):
+        tu.cell_polygons(grid, basins[:2])
+    with pytest.raises(tu.Error, match="polygon 0 has 2 points"):
+        tu.cell_polygons(grid, [[(0, 0), (1, 1)]])
 
 
 def test_geometry_identity():

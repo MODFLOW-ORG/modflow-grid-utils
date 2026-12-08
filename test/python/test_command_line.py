@@ -85,6 +85,9 @@ Cases:
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.
+  - test_split_shapefile : -P with a shapefile of two polygons puts each
+                         cell in the submodel of the record whose polygon
+                         holds it; a cell in no polygon exits 1.
   - test_split_errors  : -P with -f usg, -s, or -L, or with no file, exits 2;
                          a file of the wrong length, a submodel numbered 0
                          or above the cell count, or a number with no
@@ -1354,6 +1357,56 @@ def test_layer_cells_errors(tmp_path):
         status, _, errors = run("layer-cells", *options, f"{base}.1")
         assert status == 2
         assert "layer-cells: give one of -l and -p" in errors
+
+
+def test_split_shapefile(tmp_path):
+    geopandas = pytest.importorskip("geopandas")
+    from shapely.geometry import Polygon
+
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.1", "-q", "28", base)[0] == 0
+    # east first, so it is submodel 1
+    polygons = [
+        Polygon([(1.5, -1), (4, -1), (4, 4), (1.5, 4)]),
+        Polygon([(-1, -1), (1.5, -1), (1.5, 4), (-1, 4)]),
+    ]
+    geopandas.GeoDataFrame(geometry=polygons, crs="EPSG:26916").to_file(
+        tmp_path / "parts.shp"
+    )
+    output = str(tmp_path / "split")
+    status, out, _ = run(
+        "disv",
+        "-g",
+        "centroid",
+        "-P",
+        str(tmp_path / "parts.shp"),
+        "-o",
+        output,
+        f"{base}.1",
+    )
+    assert status == 0
+    assert "split.1-2.gwfgwf" in out
+
+    def rows(name):
+        lines = Path(name).read_text().splitlines()[1:]
+        return [line.split() for line in lines if line.split()[:1] != ["#"]]
+
+    node_x = {row[0]: float(row[1]) for row in rows(f"{base}.1.node")}
+    # each triangle's centroid's x
+    x = [sum(node_x[v] for v in row[1:4]) / 3 for row in rows(f"{base}.1.ele")]
+    for model, east in ((1, True), (2, False)):
+        whole = rows(f"{output}.{model}.cells")[1:]
+        assert whole
+        assert all((x[int(row[1]) - 1] > 1.5) == east for row in whole)
+    geopandas.GeoDataFrame(geometry=polygons[:1], crs="EPSG:26916").to_file(
+        tmp_path / "east.shp"
+    )
+    status, _, errors = run(
+        "disv", "-g", "centroid", "-P", str(tmp_path / "east.shp"), f"{base}.1"
+    )
+    assert status == 1
+    assert "is in no polygon" in errors
 
 
 def test_layer_cells_shapefile(tmp_path):

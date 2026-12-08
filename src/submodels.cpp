@@ -206,4 +206,48 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
     return result;
 }
 
+std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & polygons)
+{
+    for (std::size_t polygon = 0; polygon < polygons.size(); polygon++)
+        if (polygons[polygon].points.size() < 3)
+            throw Error(message("polygon ", polygon, " has ", polygons[polygon].points.size(),
+                                " points, but at least 3 are needed"));
+    std::vector<int> found(grid.cells.size(), -1);
+    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
+    {
+        // the centroid of the cell's area, inside it even where its center is
+        // on its edge, as on a divide or the boundary
+        double area = 0.0, x = 0.0, y = 0.0;
+        const auto & corners = grid.cells[cell];
+        for (std::size_t k = 0; k < corners.size(); k++)
+        {
+            const Point & a = grid.vertices[corners[k]];
+            const Point & b = grid.vertices[corners[(k + 1) % corners.size()]];
+            const double cross = a.x * b.y - b.x * a.y;
+            area += cross;
+            x += (a.x + b.x) * cross;
+            y += (a.y + b.y) * cross;
+        }
+        const Point centroid =
+            area == 0.0 ? grid.centers[cell] : Point{x / (3.0 * area), y / (3.0 * area)};
+        for (std::size_t polygon = 0; polygon < polygons.size() && found[cell] < 0; polygon++)
+        {
+            // crossings of a ray east of the centroid
+            const auto & points = polygons[polygon].points;
+            bool inside = false;
+            for (std::size_t k = 0, j = points.size() - 1; k < points.size(); j = k++)
+                if ((points[k].y > centroid.y) != (points[j].y > centroid.y) &&
+                    centroid.x < points[j].x + (centroid.y - points[j].y) *
+                                                   (points[k].x - points[j].x) /
+                                                   (points[k].y - points[j].y))
+                    inside = !inside;
+            if (inside) found[cell] = static_cast<int>(polygon);
+        }
+        if (found[cell] < 0)
+            throw Error(message("cell ", cell, " at (", centroid.x, ", ", centroid.y,
+                                ") is in no polygon"));
+    }
+    return found;
+}
+
 } // namespace triangle_utils
