@@ -1578,8 +1578,12 @@ void write_submodels(const std::string & output_base, const BuiltLayers & built,
                 "the submodel ", model, " in ", partition, " is not numbered from 1"));
         model--;
     }
-    std::vector<bool> used(
-        static_cast<std::size_t>(*std::max_element(models.begin(), models.end())) + 1);
+    const int largest = *std::max_element(models.begin(), models.end());
+    if (largest >= cell_count)
+        throw triangle_utils::Error(triangle_utils::message("the submodel ", largest + 1, " in ",
+                                                            partition, " is more than the ",
+                                                            cell_count, " cells"));
+    std::vector<bool> used(static_cast<std::size_t>(largest) + 1);
     for (const int model : models) used[model] = true;
     for (std::size_t model = 0; model < used.size(); model++)
         if (!used[model])
@@ -1697,10 +1701,9 @@ void write_submodels(const std::string & output_base, const BuiltLayers & built,
             check_status(triangle_utils_submodels_exchange_ghost_nodes(
                 submodels.get(), exchange, count, ghost_cells.data(), gnc.weights.data(),
                 &left_out));
-            const int ghost_count =
-                static_cast<int>(std::count_if(ghost_cells.begin(), ghost_cells.end(),
-                                               [](int cell) { return cell >= 0; }) /
-                                 2);
+            int ghost_count = 0;
+            for (std::size_t i = 0; i < size; i++)
+                if (ghost_cells[2 * i] >= 0) ghost_count++;
             if (ghost_count == 0)
                 std::cout << name << ".gnc: not written, no ghost nodes, " << left_out
                           << " left out\n";
@@ -1785,7 +1788,10 @@ int disv_command(const std::vector<std::string> & arguments)
         else if (options.is_flag("-K", "--vtk"))
             vtk = true;
         else if (options.is("-P", "--partition"))
+        {
             partition = options.value();
+            if (partition.empty()) throw UsageError("give -P a file");
+        }
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -2155,7 +2161,10 @@ int disu_command(const std::vector<std::string> & arguments)
         else if (options.is("-L", "--layer-mesh"))
             layer_mesh_bases.push_back(options.value());
         else if (options.is("-P", "--partition"))
+        {
             partition = options.value();
+            if (partition.empty()) throw UsageError("give -P a file");
+        }
         else if (options.is_flag("-J", "--geojson"))
             geojson = true;
         else if (options.is_flag("-K", "--vtk"))

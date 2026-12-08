@@ -146,4 +146,30 @@ TEST(ExportFiles, ExchangeFilesHoldEachConnection)
     EXPECT_THROW(write_exchange(output, exchange), Error);
     exchange.angles = {};
     EXPECT_THROW(write_exchange(output, exchange), Error);
+    // DISU nodes, and no GNC file
+    exchange.cellid_size = 1;
+    exchange.cellids1 = {3};
+    exchange.cellids2 = {7};
+    exchange.angles = {0.0};
+    exchange.gnc_file.clear();
+    std::ostringstream nodes;
+    write_exchange(nodes, exchange);
+    EXPECT_EQ(nodes.str().find("GNC6"), std::string::npos);
+    EXPECT_NE(nodes.str().find("  4 8 1 0.5 0.25 1 0\n"), std::string::npos);
+    exchange.cellids2.clear();
+    EXPECT_THROW(write_exchange(output, exchange), Error);
+}
+
+TEST(ExportFiles, ExplicitGhostNodesSaySo)
+{
+    GncFile gnc;
+    gnc.cellids = {0, 0, 0, 1, 0, 2, 0, 3};
+    gnc.weights = {0.25, 0.25};
+    std::ostringstream implicit, explicit_output;
+    write_gnc(implicit, gnc);
+    EXPECT_EQ(implicit.str().find("EXPLICIT"), std::string::npos);
+    gnc.explicit_correction = true;
+    write_gnc(explicit_output, gnc);
+    EXPECT_NE(explicit_output.str().find("BEGIN OPTIONS\n  EXPLICIT\nEND OPTIONS"),
+              std::string::npos);
 }

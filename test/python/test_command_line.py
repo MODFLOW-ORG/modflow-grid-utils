@@ -85,8 +85,10 @@ Cases:
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.
-  - test_split_errors  : -P with -f usg or -s exits 2; a submodel numbered 0,
-                         or a number with no cells, exits 1 with the reason.
+  - test_split_errors  : -P with -f usg, -s, or -L, or with no file, exits 2;
+                         a file of the wrong length, a submodel numbered 0
+                         or above the cell count, or a number with no
+                         cells, exits 1 with the reason.
   - test_ghost_nodes   : disv and disu with -n write no GNC file for a Voronoi
                          grid; for a triangle grid on centroids, a MODFLOW 6
                          GNC file of active cells, the same ghost nodes as
@@ -1085,6 +1087,19 @@ def test_split_errors(tmp_path):
     status, _, errors = run("disv", "-P", str(tmp_path / "zero.txt"), base)
     assert status == 1
     assert "the submodel 0 in " in errors and "is not numbered from 1" in errors
+    status, _, errors = run("disu", "-P", str(partition), "-L", base, base)
+    assert status == 2
+    assert "-P is for" in errors
+    status, _, errors = run("disv", "-P", "", base)
+    assert status == 2
+    (tmp_path / "short.txt").write_text("1 2")
+    status, _, errors = run("disv", "-P", str(tmp_path / "short.txt"), base)
+    assert status == 1
+    assert "short.txt has 2 submodel values" in errors
+    (tmp_path / "big.txt").write_text(f"{10**9}\n" * len(centers))
+    status, _, errors = run("disv", "-P", str(tmp_path / "big.txt"), base)
+    assert status == 1
+    assert "is more than the" in errors
     (tmp_path / "gap.txt").write_text("2\n" * len(centers))
     status, _, errors = run("disv", "-P", str(tmp_path / "gap.txt"), base)
     assert status == 1
