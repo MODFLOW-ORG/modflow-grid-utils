@@ -121,9 +121,9 @@ Cases:
                          layer's .cells, and with a domain cut alike in every
                          layer, an idomain for each rectangle, MODFLOW-USG,
                          and a hole; a bottom file that fits another layer
-                         exits 1 naming the layer; disv with it, a reversed or malformed range,
-                         or no file after it exits 2, and a range past the
-                         layers exits 1; dis with a quadtree exits 2, and
+                         exits 1 naming the layer; disv with it, a reversed
+                         or malformed range, or no file after it exits 2,
+                         and a range past the layers exits 1; dis with a quadtree exits 2, and
                          a shapefile with no lines for --quadtree-lines exits
                          1.
   - test_rectangle_errors : --delr without --delc, a malformed width,

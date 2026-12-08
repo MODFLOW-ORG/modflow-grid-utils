@@ -2883,9 +2883,9 @@ def quadtree_layer_grids(
 ):
     """The quadtree grids of layers of the same rectangles, each split where
     its layer's features are (layer_features[layer], a list of features as
-    quadtree_grid takes them), cells sharing a face in a layer or with the layers above and
-    below at most one level apart; a grid for each layer, for
-    stacked_layers."""
+    quadtree_grid takes them), cells sharing a face in a layer or with the
+    layers above and below at most one level apart; a grid for each layer,
+    for stacked_layers."""
     kinds_of = {"point": 0, "line": 1, "polygon": 2}
     delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
     delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))
