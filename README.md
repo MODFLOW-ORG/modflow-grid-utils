@@ -360,7 +360,7 @@ rectangles of DIS column spacing (delr) and row spacing (delc), the lower left
 corner at the origin, numbered row by row from the top, each centered on its
 centroid, or each divided into 2 triangles by the diagonal from its upper
 left corner or into 4 around its center (parts 1, 2, or 4), a cell's source
-its rectangle; spacing that is not finite and positive are an error.
+its rectangle; spacing that is not finite and positive is an error.
 `mgu_grid_structured_domain()`, `structured_grid()` with `domain` and
 `holes`, keeps the rectangles whose centers are inside a polygon of the
 domain and in no hole, or with `clip`, those with over that fraction of
