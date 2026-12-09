@@ -3391,12 +3391,21 @@ def split_figure(results):
     colors = [*plt.get_cmap("Pastel1").colors, *plt.get_cmap("Pastel2").colors[:3]]
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
-            [["A", "B", "C"]], figsize=(7.0, 4.4), layout="constrained"
+            [["A", "B"], ["C", "D"]], figsize=(6.0, 8.4), layout="constrained"
         )
-        for letter, name in (("A", "balanced"), ("C", "kept")):
-            ax = axd[letter]
+        # the upper aquifer's head of each split minus the whole model's, on
+        # one scale, so a rise is water held back by less of the fault
+        changes = {
+            name: heads[name][0] - heads["whole"][0] for name in ("balanced", "kept")
+        }
+        change = changes["balanced"]
+        limit = np.nanmax(np.abs(change))
+        for split_letter, change_letter, name in (
+            ("A", "B", "balanced"),
+            ("C", "D", "kept"),
+        ):
             models = found[name]
-            ax.add_collection(
+            axd[split_letter].add_collection(
                 PolyCollection(
                     [grid.vertices[cell] for cell in grid.cells],
                     facecolors=[colors[model % len(colors)] for model in models],
@@ -3404,15 +3413,25 @@ def split_figure(results):
                     linewidths=0.2,
                 )
             )
-            for a, b in pairs:
-                shared = sorted(set(grid.cells[a]) & set(grid.cells[b]))
-                split = models[a] != models[b]
-                ax.plot(
-                    *grid.vertices[shared].T,
-                    color="black",
-                    lw=2.4 if split else 0.9,
-                    ls=(0, (1.5, 1.0)) if split else "-",
-                )
+            shading = PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                array=changes[name],
+                cmap="RdBu_r",
+                edgecolors="face",
+                linewidths=0.2,
+            )
+            shading.set_clim(-limit, limit)
+            axd[change_letter].add_collection(shading)
+            for letter in (split_letter, change_letter):
+                for a, b in pairs:
+                    shared = sorted(set(grid.cells[a]) & set(grid.cells[b]))
+                    split = models[a] != models[b]
+                    axd[letter].plot(
+                        *grid.vertices[shared].T,
+                        color="black",
+                        lw=2.4 if split else 0.9,
+                        ls=(0, (1.5, 1.0)) if split else "-",
+                    )
         axd["C"].tricontour(
             *grid.centers.T,
             far.astype(float),
@@ -3421,35 +3440,17 @@ def split_figure(results):
             linewidths=0.6,
             linestyles=":",
         )
-        # the upper aquifer's head with the barrier lost minus the whole
-        # model's, so a rise is water held back by less of the fault
-        change = heads["balanced"][0] - heads["whole"][0]
-        limit = np.nanmax(np.abs(change))
-        shade_cells(
-            axd["B"],
-            grid,
-            change,
-            "RdBu_r",
-            (-limit, limit),
-            "Change in head, in meters",
-            fig,
+        bar = fig.colorbar(
+            shading, ax=[axd["B"], axd["D"]], location="right", shrink=0.6, pad=0.02
         )
-        models = found["balanced"]
-        for a, b in pairs:
-            shared = sorted(set(grid.cells[a]) & set(grid.cells[b]))
-            split = models[a] != models[b]
-            axd["B"].plot(
-                *grid.vertices[shared].T,
-                color="black",
-                lw=2.4 if split else 0.9,
-                ls=(0, (1.5, 1.0)) if split else "-",
-            )
+        bar.set_label("Change in head of the upper aquifer, in meters")
         for letter, heading in zip(
-            "ABC",
+            "ABCD",
             (
                 "Split for balance alone",
                 "Head change, barrier lost",
                 "Fault pairs and lake kept whole",
+                "Head change, barrier kept",
             ),
             strict=True,
         ):
@@ -3462,10 +3463,14 @@ def split_figure(results):
             ax.xaxis.set_major_formatter(THOUSANDS)
             ax.yaxis.set_major_formatter(THOUSANDS)
             styles.heading(ax=ax, letter=letter, heading=heading)
-            styles.xlabel(ax=ax, label="x, in meters")
-            if letter != "A":
+            if letter in "CD":
+                styles.xlabel(ax=ax, label="x, in meters")
+            else:
+                ax.tick_params(labelbottom=False)
+            if letter in "BD":
                 ax.tick_params(labelleft=False)
         styles.ylabel(ax=axd["A"], label="y, in meters")
+        styles.ylabel(ax=axd["C"], label="y, in meters")
         handles = [
             plt.Line2D([], [], color="black", lw=0.9, label="Fault (HFB faces)"),
             plt.Line2D(
@@ -3487,7 +3492,7 @@ def split_figure(results):
             ),
             well_handle(),
         ]
-        explanation(fig, handles, columns=3)
+        explanation(fig, handles, columns=2)
         save(fig, "valley_split.pdf")
         plt.close(fig)
     return {
