@@ -1,7 +1,7 @@
 // Writing grids for GIS (GeoJSON) and for viewing in 3D (VTK).
 
-#ifndef TRIANGLE_UTILS_EXPORT_FILES_HPP
-#define TRIANGLE_UTILS_EXPORT_FILES_HPP
+#ifndef MGU_EXPORT_FILES_HPP
+#define MGU_EXPORT_FILES_HPP
 
 #include <ostream>
 #include <string>
@@ -9,7 +9,7 @@
 
 #include "grid.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Values given for each cell, by name.
@@ -41,6 +41,6 @@ struct Prisms
 // vertex is not finite.
 void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & values);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

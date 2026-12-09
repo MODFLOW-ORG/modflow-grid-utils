@@ -16,7 +16,7 @@
 #include "error.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -44,7 +44,7 @@ public:
     // The vertex at the midpoint of two vertices, added if new.
     int midpoint(int a, int b)
     {
-        const Point m = triangle_utils::midpoint(points_[a], points_[b]);
+        const Point m = mgu::midpoint(points_[a], points_[b]);
         const auto [found, added] =
             index_.emplace(std::make_pair(m.x, m.y), static_cast<int>(points_.size()));
         if (added) points_.push_back(m);
@@ -800,4 +800,4 @@ Disu layer_grids_disu(const LayerGrids & layers, const std::vector<Connections> 
     return disu;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

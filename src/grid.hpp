@@ -1,13 +1,13 @@
 // Grids of polygonal cells built from a mesh, for MODFLOW 6 DISV.
 
-#ifndef TRIANGLE_UTILS_GRID_HPP
-#define TRIANGLE_UTILS_GRID_HPP
+#ifndef MGU_GRID_HPP
+#define MGU_GRID_HPP
 
 #include <vector>
 
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // A grid of polygonal cells; indices are zero based.
@@ -61,6 +61,6 @@ std::vector<int> feature_vertices(const Mesh & mesh, const std::vector<int> & ma
 // does not match the cell count.
 void check_grid(const Grid & grid);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

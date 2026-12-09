@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 import flopy
+import mgu
 import numpy as np
-import triangle_utils as tu
 
 # the aquifer: its radius, in meters, around the well at its center
 RADIUS = 1000.0
@@ -42,31 +42,31 @@ angles = np.linspace(
 )
 # the aquifer's edge, a circle of points EDGE_SPACING apart
 edge_points = np.column_stack([RADIUS * np.cos(angles), RADIUS * np.sin(angles)])
-geometry = tu.Geometry()
+geometry = mgu.Geometry()
 geometry.add_polygon(edge_points, marker=EDGE_MARKER)
 geometry.add_ring(
     0.0, 0.0, RING_RADIUS, RING_POINTS, area_limit=RING_AREA, marker=WELL_MARKER
 )
-mesh = tu.generate(
+mesh = mgu.generate(
     geometry,
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-mesh = tu.refine(
+mesh = mgu.refine(
     mesh,
     minimum_angle=MINIMUM_ANGLE,
     maximum_angle=REFINE_ANGLE,
     conforming_delaunay=True,
 )
-mesh = tu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
+mesh = mgu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
 
 # the triangles as cells, with the well on a corner of several, and a hybrid
 # grid, with Voronoi cells around the well
 grids = {
-    "triangles": tu.triangle_grid(mesh, "centroid"),
-    "hybrid": tu.hybrid_grid(
-        mesh, tu.feature_vertices(mesh, [WELL_MARKER], distance=HYBRID_DISTANCE)
+    "triangles": mgu.triangle_grid(mesh, "centroid"),
+    "hybrid": mgu.hybrid_grid(
+        mesh, mgu.feature_vertices(mesh, [WELL_MARKER], distance=HYBRID_DISTANCE)
     ),
 }
 
@@ -83,11 +83,11 @@ def thiem(distance):
 def run(workspace, grid, grid_mesh=None):
     """The heads, the well's cell, and the fixed-head cells of a grid of a
     mesh, the ring's if not given, run with its ghost nodes, if it needs any."""
-    layers = tu.layer_grid(grid, THICKNESS, [0.0])
+    layers = mgu.layer_grid(grid, THICKNESS, [0.0])
     distance = np.hypot(*grid.centers.T)
     # the cells on the edge, held at the Thiem head at their centers
-    edge = tu.cells_on_segments(grid, grid_mesh or mesh, EDGE_MARKER).cells
-    well = tu.cells_at_points(grid, [(0.0, 0.0)])[0]
+    edge = mgu.cells_on_segments(grid, grid_mesh or mesh, EDGE_MARKER).cells
+    well = mgu.cells_at_points(grid, [(0.0, 0.0)])[0]
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
     # the implicit GNC package needs BICGSTAB
@@ -135,10 +135,10 @@ def head_errors(grid, heads, well, edge):
 
 
 # the aquifer meshed coarsely, without the ring, with the well at a vertex
-coarse_geometry = tu.Geometry()
+coarse_geometry = mgu.Geometry()
 coarse_geometry.add_polygon(edge_points, marker=EDGE_MARKER)
 coarse_geometry.add_points([(0.0, 0.0)])
-coarse = tu.generate(
+coarse = mgu.generate(
     coarse_geometry,
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
@@ -154,13 +154,13 @@ def refine_by_heads(workspace):
     """The coarse mesh's Voronoi grid run, its mesh refined where the heads
     change by more than HEAD_CHANGE across a triangle, and a mesh refined
     everywhere to about as many triangles, for comparison."""
-    coarse_grid = tu.voronoi(coarse)
+    coarse_grid = mgu.voronoi(coarse)
     heads = run(workspace / "coarse", coarse_grid, coarse)[0]
     # a Voronoi grid's cells are its mesh's vertices, so these are the heads
     # at the vertices
     vertex_heads = np.full(len(coarse.vertices), np.nan)
     vertex_heads[coarse_grid.sources] = heads
-    by_heads = tu.refine_by_field(
+    by_heads = mgu.refine_by_field(
         coarse,
         vertex_heads,
         HEAD_CHANGE,
@@ -168,7 +168,7 @@ def refine_by_heads(workspace):
         minimum_angle=MINIMUM_ANGLE,
         conforming_delaunay=True,
     )
-    uniform = tu.refine(
+    uniform = mgu.refine(
         coarse,
         maximum_area=MAXIMUM_AREA * len(coarse.triangles) / len(by_heads.triangles),
         minimum_angle=MINIMUM_ANGLE,

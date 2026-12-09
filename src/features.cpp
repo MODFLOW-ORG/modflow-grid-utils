@@ -17,7 +17,7 @@
 
 #include "error.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -1076,4 +1076,4 @@ std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections &
     return found;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

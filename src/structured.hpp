@@ -1,14 +1,14 @@
 // Grids of a structured model's rectangles, and grids merged from pieces.
 
-#ifndef TRIANGLE_UTILS_STRUCTURED_HPP
-#define TRIANGLE_UTILS_STRUCTURED_HPP
+#ifndef MGU_STRUCTURED_HPP
+#define MGU_STRUCTURED_HPP
 
 #include <utility>
 #include <vector>
 
 #include "grid.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // How each rectangle of a structured grid is divided.
@@ -85,14 +85,14 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
 // where the room between features and ends allows.
 // Throws Error if the values are not finite and ordered, or growth is not over
 // 1; warns if growth is over 1.5.
-std::vector<double> graded_widths(double start, double end,
-                                  const std::vector<std::pair<double, double>> & features,
-                                  double smallest, double growth, double largest);
+std::vector<double> graded_spacing(double start, double end,
+                                   const std::vector<std::pair<double, double>> & features,
+                                   double smallest, double growth, double largest);
 
 // One grid of the cells of several, a vertex on another cell's side becoming
 // its corner; each cell's source is its index in the grids' cells in turn.
 Grid merge_grids(const std::vector<Grid> & grids, double tolerance);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

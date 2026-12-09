@@ -8,10 +8,10 @@ import pytest
 
 # the Python module, in python/ of the repository, unless the installed
 # package is being tested
-if not os.environ.get("TRIANGLE_UTILS_TEST_INSTALLED"):
+if not os.environ.get("MGU_TEST_INSTALLED"):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
 
-from triangle_utils._library import load
+from mgu._library import load
 
 
 @pytest.fixture(scope="session")

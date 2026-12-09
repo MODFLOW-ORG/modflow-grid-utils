@@ -19,7 +19,7 @@ import ctypes
 import locale
 
 import pytest
-from triangle_utils._library import ERROR, INVALID_ARGUMENT, MESH_POINTER, OK, doubles
+from mgu._library import ERROR, INVALID_ARGUMENT, MESH_POINTER, OK, doubles
 
 SQUARE = [0.0, 0.0, 4.0, 0.0, 4.0, 4.0, 0.0, 4.0]
 
@@ -32,35 +32,33 @@ def ints(values):
 @pytest.fixture
 def square(library):
     mesh = MESH_POINTER()
-    status = library.triangle_utils_mesh_create(
+    status = library.mgu_mesh_create(
         4, doubles(SQUARE), 2, ints([0, 1, 2, 0, 2, 3]), ctypes.byref(mesh)
     )
     assert status == OK
     yield mesh
-    library.triangle_utils_mesh_free(mesh)
+    library.mgu_mesh_free(mesh)
 
 
 def arrays(library, mesh):
     """The mesh's vertices, triangles, attributes, and segments as lists."""
     vertex_count = ctypes.c_int()
     triangle_count = ctypes.c_int()
-    library.triangle_utils_mesh_counts(
+    library.mgu_mesh_counts(
         mesh, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
     )
     xy = (ctypes.c_double * (2 * vertex_count.value))()
     corners = (ctypes.c_int * (3 * triangle_count.value))()
     attributes = (ctypes.c_double * triangle_count.value)()
-    assert library.triangle_utils_mesh_vertices(mesh, vertex_count, xy) == OK
-    assert library.triangle_utils_mesh_triangles(mesh, triangle_count, corners) == OK
-    status = library.triangle_utils_mesh_triangle_attributes(
-        mesh, triangle_count, attributes
-    )
+    assert library.mgu_mesh_vertices(mesh, vertex_count, xy) == OK
+    assert library.mgu_mesh_triangles(mesh, triangle_count, corners) == OK
+    status = library.mgu_mesh_triangle_attributes(mesh, triangle_count, attributes)
     assert status == OK
     segment_count = ctypes.c_int()
-    library.triangle_utils_mesh_segment_count(mesh, ctypes.byref(segment_count))
+    library.mgu_mesh_segment_count(mesh, ctypes.byref(segment_count))
     ends = (ctypes.c_int * (2 * segment_count.value))()
     markers = (ctypes.c_int * segment_count.value)()
-    status = library.triangle_utils_mesh_segments(mesh, segment_count, ends, markers)
+    status = library.mgu_mesh_segments(mesh, segment_count, ends, markers)
     assert status == OK
     return list(xy), list(corners), list(attributes), list(ends), list(markers)
 
@@ -84,20 +82,13 @@ def test_refine(library, square):
     # the diagonal is a segment, since Triangle averages attributes across an
     # edge it flips that is not one
     ends = ints([0, 1, 1, 2, 2, 3, 3, 0, 0, 2])
-    status = library.triangle_utils_mesh_set_segments(square, 5, ends, ints([5] * 5))
+    status = library.mgu_mesh_set_segments(square, 5, ends, ints([5] * 5))
     assert status == OK
-    status = library.triangle_utils_mesh_set_triangle_attributes(
-        square, 2, 1, doubles([1.0, 2.0])
-    )
+    status = library.mgu_mesh_set_triangle_attributes(square, 2, 1, doubles([1.0, 2.0]))
     assert status == OK
-    assert (
-        library.triangle_utils_mesh_set_area_limits(square, 2, doubles([0.1, 0.0]))
-        == OK
-    )
+    assert library.mgu_mesh_set_area_limits(square, 2, doubles([0.1, 0.0])) == OK
     refined = MESH_POINTER()
-    status = library.triangle_utils_mesh_refine(
-        square, 0.0, 0.0, 0.0, 0, 0, ctypes.byref(refined)
-    )
+    status = library.mgu_mesh_refine(square, 0.0, 0.0, 0.0, 0, 0, ctypes.byref(refined))
     assert status == OK
     try:
         xy, corners, attributes, _, markers = arrays(library, refined)
@@ -113,47 +104,42 @@ def test_refine(library, square):
         assert len(corners) // 3 > 80
         assert set(markers) == {5}
     finally:
-        library.triangle_utils_mesh_free(refined)
+        library.mgu_mesh_free(refined)
 
 
 def test_maximum_angle(library, square):
     over = ctypes.c_int()
-    assert (
-        library.triangle_utils_mesh_count_angles_over(square, 80.0, ctypes.byref(over))
-        == OK
-    )
+    assert library.mgu_mesh_count_angles_over(square, 80.0, ctypes.byref(over)) == OK
     assert over.value == 2
     refined = MESH_POINTER()
-    status = library.triangle_utils_mesh_refine(
+    status = library.mgu_mesh_refine(
         square, 0.0, 20.0, 100.0, 1000, 0, ctypes.byref(refined)
     )
     assert status == OK
     try:
-        status = library.triangle_utils_mesh_count_angles_over(
-            refined, 100.0, ctypes.byref(over)
-        )
+        status = library.mgu_mesh_count_angles_over(refined, 100.0, ctypes.byref(over))
         assert status == OK
         assert over.value == 0
     finally:
-        library.triangle_utils_mesh_free(refined)
+        library.mgu_mesh_free(refined)
 
 
 def refined_count(library, mesh, maximum_area):
     """The number of triangles after refining to an area limit."""
     refined = MESH_POINTER()
-    status = library.triangle_utils_mesh_refine(
+    status = library.mgu_mesh_refine(
         mesh, maximum_area, 0.0, 0.0, 0, 0, ctypes.byref(refined)
     )
     assert status == OK
     try:
         vertex_count = ctypes.c_int()
         triangle_count = ctypes.c_int()
-        library.triangle_utils_mesh_counts(
+        library.mgu_mesh_counts(
             refined, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
         )
         return triangle_count.value
     finally:
-        library.triangle_utils_mesh_free(refined)
+        library.mgu_mesh_free(refined)
 
 
 def test_comma_locale(library, square):
@@ -177,23 +163,23 @@ def test_comma_locale(library, square):
 
 
 def test_refine_errors(library, square):
-    status = library.triangle_utils_mesh_set_segments(square, 1, ints([0, 9]), None)
+    status = library.mgu_mesh_set_segments(square, 1, ints([0, 9]), None)
     assert status == ERROR
-    assert library.triangle_utils_last_error() == (
+    assert library.mgu_last_error() == (
         b"segment 0 refers to vertex 9, but the mesh has 4 vertices"
     )
-    status = library.triangle_utils_mesh_set_area_limits(square, 3, doubles([1.0] * 3))
+    status = library.mgu_mesh_set_area_limits(square, 3, doubles([1.0] * 3))
     assert status == INVALID_ARGUMENT
-    status = library.triangle_utils_mesh_set_triangle_attributes(square, 2, -1, None)
+    status = library.mgu_mesh_set_triangle_attributes(square, 2, -1, None)
     assert status == INVALID_ARGUMENT
     segment_count = ctypes.c_int(-1)
-    library.triangle_utils_mesh_segment_count(square, ctypes.byref(segment_count))
+    library.mgu_mesh_segment_count(square, ctypes.byref(segment_count))
     assert segment_count.value == 0
 
     refined = ctypes.cast(ctypes.c_void_p(1), MESH_POINTER)
-    status = library.triangle_utils_mesh_refine(
+    status = library.mgu_mesh_refine(
         square, 0.0, 0.0, 45.0, 0, 0, ctypes.byref(refined)
     )
     assert status == ERROR
     assert not refined
-    assert library.triangle_utils_last_error().startswith(b"the maximum angle is 45")
+    assert library.mgu_last_error().startswith(b"the maximum angle is 45")

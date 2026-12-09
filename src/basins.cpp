@@ -17,7 +17,7 @@
 #include "error.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -538,4 +538,4 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
     return geometries;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

@@ -1,13 +1,13 @@
 """
-Tests the triangle-utils program.
+Tests the modflow-grid-utils program.
 
-The program is named by the TRIANGLE_UTILS_PROGRAM environment variable,
+The program is named by the MGU_PROGRAM environment variable,
 which meson test sets; each test runs it and checks its output and exit
 status.
 
 Cases:
   - test_help          : -h and --help print the usage and exit 0.
-  - test_version       : --version prints the triangle-utils and Triangle
+  - test_version       : --version prints the modflow-grid-utils and Triangle
                          versions and exits 0.
   - test_license       : --license prints CC0, Triangle's terms, and
                          shapelib's MIT license, and exits 0.
@@ -134,7 +134,7 @@ Cases:
   - test_rectangle_errors : --delr without --delc, a malformed width,
                          --clip without --domain or out of range, or with -g,
                          -s, -L, or cells -m, dis with no grid, with --clip,
-                         with --delr and --smallest, graded widths with no
+                         with --delr and --smallest, graded spacing with no
                          extent or the largest below the smallest, --hole
                          without --domain, or --refine-points with --delr
                          exits 2; a domain crossing a cell twice, or a layer
@@ -207,7 +207,7 @@ from pathlib import Path
 
 import pytest
 
-PROGRAM = os.environ.get("TRIANGLE_UTILS_PROGRAM", "")
+PROGRAM = os.environ.get("MGU_PROGRAM", "")
 
 # the unit square in two triangles, numbered from 1
 SQUARE_NODE = "4 2 0 0\n1 0 0\n2 1 0\n3 1 1\n4 0 1\n"
@@ -238,7 +238,7 @@ def write_mesh(directory, node=SQUARE_NODE, ele=SQUARE_ELE, neigh=None):
 def test_help(option):
     status, output, _ = run(option)
     assert status == 0
-    assert output.startswith("usage: triangle-utils <command>")
+    assert output.startswith("usage: mgu <command>")
     assert "check" in output
 
 
@@ -246,7 +246,7 @@ def test_version():
     status, output, _ = run("--version")
     assert status == 0
     lines = output.splitlines()
-    assert lines[0].startswith("triangle-utils ")
+    assert lines[0].startswith("modflow-grid-utils ")
     assert lines[1].startswith("Triangle 1.6 (MODFLOW-ORG/triangle 1.6.")
 
 
@@ -323,15 +323,15 @@ def test_usage_errors(arguments, reason):
     status, output, errors = run(*arguments)
     assert status == 2
     assert output == ""
-    assert errors.startswith(f"triangle-utils: {reason}\n")
-    assert "triangle-utils -h" in errors
+    assert errors.startswith(f"mgu: {reason}\n")
+    assert "mgu -h" in errors
 
 
 @pytest.mark.parametrize("option", ["-h", "--help"])
 def test_check_help(option):
     status, output, _ = run("check", option)
     assert status == 0
-    assert output.startswith("usage: triangle-utils check")
+    assert output.startswith("usage: mgu check")
 
 
 def test_check(tmp_path):
@@ -379,7 +379,7 @@ def test_check_errors(tmp_path, files, reason):
     status, output, errors = run("check", base)
     assert status == 1
     assert output == ""
-    assert errors.startswith("triangle-utils: error: ")
+    assert errors.startswith("mgu: error: ")
     assert reason in errors
 
 
@@ -1550,7 +1550,7 @@ def test_rectangle_errors(tmp_path):
     ):
         status, _, errors = run(command, *options, output)
         assert status == 2, options
-        assert "usage" in errors.lower() or "Run 'triangle-utils -h'" in errors
+        assert "usage" in errors.lower() or "Run 'mgu -h'" in errors
     # a notch splits the upper right square in two
     notched = tmp_path / "notched.txt"
     notched.write_text("0 0\n0 2\n1.4 2\n1.4 0.8\n1.6 0.8\n1.6 2\n2 2\n2 0\n")
@@ -2027,7 +2027,7 @@ def test_guide_commands(tmp_path):
         if words[0] == "python":
             arguments = [sys.executable, str(guide / words[1]), *words[2:]]
         else:
-            assert words[0] == "triangle-utils"
+            assert words[0] == "mgu"
             arguments = [PROGRAM, *words[1:]]
         result = subprocess.run(
             arguments,
@@ -2110,8 +2110,8 @@ def test_guide_commands(tmp_path):
 
 def test_generate_shapefiles(tmp_path):
     geopandas = pytest.importorskip("geopandas")
+    import mgu
     import numpy as np
-    import triangle_utils as tu
     from shapely.geometry import LineString, MultiPoint, Point, Polygon
 
     square = [(0, 0), (10, 0), (10, 10), (0, 10)]
@@ -2160,17 +2160,17 @@ def test_generate_shapefiles(tmp_path):
     assert status == 0, errors
     assert output.startswith(f"{base}: ")
 
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     values = {"marker": "marker", "spacing": "spacing"}
-    geometry.add_features(tu.read_features(shapefile["areas"], **values))
-    geometry.add_features(tu.read_features(shapefile["river"]))
-    regions = tu.read_features(
+    geometry.add_features(mgu.read_features(shapefile["areas"], **values))
+    geometry.add_features(mgu.read_features(shapefile["river"]))
+    regions = mgu.read_features(
         shapefile["regions"], attribute="zone", area_limit="area"
     )
     geometry.add_features(regions, points="regions")
-    geometry.add_features(tu.read_features(shapefile["wells"]))
-    geometry.add_features(tu.read_features(shapefile["inside"]), points="holes")
-    mesh = tu.generate(
+    geometry.add_features(mgu.read_features(shapefile["wells"]))
+    geometry.add_features(mgu.read_features(shapefile["inside"]), points="holes")
+    mesh = mgu.generate(
         geometry, maximum_area=1, minimum_angle=28, conforming_delaunay=True
     )
     node = np.loadtxt(f"{base}.node", skiprows=1, comments="#", ndmin=2)

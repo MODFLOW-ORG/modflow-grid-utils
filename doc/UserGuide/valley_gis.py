@@ -3,7 +3,7 @@
 The valley's features are written to shapefiles in a temporary folder, with
 the values of valley.py in their columns, and read back with read_features;
 the geometry meshes to the same mesh as valley.py's coordinates. Needs
-geopandas (triangle-utils[gis]).
+geopandas (modflow-grid-utils[gis]).
 """
 
 import atexit
@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 import geopandas
-import triangle_utils as tu
+import mgu
 from shapely.geometry import LineString, Point, Polygon
 from valley import (
     BOUNDARY,
@@ -71,12 +71,12 @@ write_shapefiles(folder)
 # columns of those names; the region points, with the attribute and area
 # limit in the zone and area columns; and a ring around each well
 columns = {"marker": "marker", "spacing": "spacing"}
-geometry = tu.Geometry()
+geometry = mgu.Geometry()
 for name in ["boundary", "streams", "lake"]:
-    geometry.add_features(tu.read_features(folder / f"{name}.shp", **columns))
-regions = tu.read_features(folder / "regions.shp", attribute="zone", area_limit="area")
+    geometry.add_features(mgu.read_features(folder / f"{name}.shp", **columns))
+regions = mgu.read_features(folder / "regions.shp", attribute="zone", area_limit="area")
 geometry.add_features(regions, points="regions")
-for well in tu.read_features(folder / "wells.shp"):
+for well in mgu.read_features(folder / "wells.shp"):
     x, y = well.points[0]
     geometry.add_ring(
         x,
@@ -88,8 +88,8 @@ for well in tu.read_features(folder / "wells.shp"):
         marker=WELL_MARKER,
     )
 
-mesh = tu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE)
+mesh = mgu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE)
 
 # the library reads a shapefile itself, without geopandas, as a C or Fortran
 # program does
-streams = tu.read_shapefile(folder / "streams.shp", **columns)
+streams = mgu.read_shapefile(folder / "streams.shp", **columns)

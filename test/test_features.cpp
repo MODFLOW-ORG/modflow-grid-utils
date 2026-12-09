@@ -26,7 +26,7 @@
 #include "grid.hpp"
 #include "layers.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {

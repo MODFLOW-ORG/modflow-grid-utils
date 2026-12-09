@@ -1,5 +1,5 @@
 """
-Run triangle-utils' grids in MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport.
+Run modflow-grid-utils' grids in MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport.
 
 Each case fixes the heads of the cells on the domain's boundaries at a head
 that varies linearly in x and y, and in z across split layers, which a grid
@@ -17,8 +17,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import mgu
 import numpy as np
-import triangle_utils as tu
 
 # the exact head, H0 + GX x + GY y, in a confined layer 1 thick with a
 # hydraulic conductivity of 1, so the specific discharge is (-GX, -GY)
@@ -46,7 +46,7 @@ def exact_head(points):
 def square_geometry(name):
     """A square, with a square hole ("hole") or with a polygon and a line
     inside it ("interior")."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (SIDE, 0), (SIDE, SIDE), (0, SIDE)], marker=OUTER)
     if name == "hole":
         geometry.add_hole_polygon([(4, 4), (6, 4), (6, 6), (4, 6)], marker=HOLE)
@@ -76,7 +76,7 @@ def lattice_geometry(name):
     boundary = [point(i, 0) for i in range(n)]
     boundary += [point(n - j, j) for j in range(n)]
     boundary += [point(0, n - j) for j in range(n)]
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(boundary, marker=OUTER)
     interior = []
     for j in range(1, n):
@@ -101,21 +101,21 @@ def lattice_geometry(name):
 def build_grid(kind, geometry_name):
     """The mesh and grid of a kind, "voronoi", "centroid", or "circumcenter"."""
     if kind == "circumcenter":
-        mesh = tu.generate(lattice_geometry(geometry_name))
+        mesh = mgu.generate(lattice_geometry(geometry_name))
         if mesh.largest_angles().max() >= 90.0:
             raise ValueError("the lattice has a triangle that is not acute")
-        return mesh, tu.triangle_grid(mesh, "circumcenter")
-    mesh = tu.generate(
+        return mesh, mgu.triangle_grid(mesh, "circumcenter")
+    mesh = mgu.generate(
         square_geometry(geometry_name),
         maximum_area=0.5,
         minimum_angle=28,
         conforming_delaunay=True,
     )
     if kind == "voronoi":
-        return mesh, tu.voronoi(mesh)
-    mesh = tu.refine(mesh, minimum_angle=28, maximum_angle=100)
-    mesh = tu.improve(mesh, maximum_angle=90)
-    return mesh, tu.triangle_grid(mesh, "centroid")
+        return mesh, mgu.voronoi(mesh)
+    mesh = mgu.refine(mesh, minimum_angle=28, maximum_angle=100)
+    mesh = mgu.improve(mesh, maximum_angle=90)
+    return mesh, mgu.triangle_grid(mesh, "centroid")
 
 
 def boundary_cells(grid, mesh):
@@ -123,7 +123,7 @@ def boundary_cells(grid, mesh):
     markers = [OUTER] + [HOLE] * bool((mesh.segment_markers == HOLE).any())
     return np.unique(
         np.concatenate(
-            [tu.cells_on_segments(grid, mesh, marker).cells for marker in markers]
+            [mgu.cells_on_segments(grid, mesh, marker).cells for marker in markers]
         )
     )
 
@@ -232,7 +232,7 @@ def run_usg(workspace, mesh, layers, fixed, kind, correction, program_name):
         options.append("-n")
     subprocess.run(
         [
-            os.environ.get("TRIANGLE_UTILS_PROGRAM", "triangle-utils"),
+            os.environ.get("MGU_PROGRAM", "mgu"),
             "disu",
             *options,
             base,
@@ -423,11 +423,11 @@ def split_case_layers(pinched=False):
     levels[1][distance < 3.0] = 1
     levels[2][distance < 4.5] = 1
     levels[2][distance < 3.0] = 2
-    grids = [tu.split_grid(grid, layer_levels) for layer_levels in levels]
+    grids = [mgu.split_grid(grid, layer_levels) for layer_levels in levels]
     bottoms = case_bottoms(
         grids, (lambda c: np.ones(len(c), bool)) if pinched else None
     )
-    layers = tu.split_layers(
+    layers = mgu.split_layers(
         grid, levels, SPLIT_TOP, bottoms, minimum_thickness=PINCHED_THICKNESS
     )
     return mesh, grid, levels, layers
@@ -443,17 +443,17 @@ def voronoi_case_layers(pinched=False):
         if refined:
             geometry.add_polygon([(3, 3), (7, 3), (7, 7), (3, 7)], marker=INTERIOR)
             geometry.add_region(5, 5, area_limit=0.1)
-        return tu.generate(
+        return mgu.generate(
             geometry, maximum_area=1.0, minimum_angle=28, conforming_delaunay=True
         )
 
     coarse, fine = layer_mesh(False), layer_mesh(True)
     meshes = [coarse, fine, fine, coarse]
-    grids = [tu.voronoi(mesh) for mesh in meshes]
+    grids = [mgu.voronoi(mesh) for mesh in meshes]
     bottoms = case_bottoms(
         grids, (lambda c: np.ones(len(c), bool)) if pinched else None
     )
-    layers = tu.voronoi_layers(
+    layers = mgu.voronoi_layers(
         grids, SPLIT_TOP, bottoms, minimum_thickness=PINCHED_THICKNESS
     )
     return meshes, layers
@@ -465,7 +465,7 @@ def quadtree_case_layers(pinched=False):
     second pinched out everywhere if pinched."""
     columns = round(SIDE)
     middle = [("point", [(0.5 * SIDE, 0.5 * SIDE)], 1)]
-    grids = tu.quadtree_layer_grids(
+    grids = mgu.quadtree_layer_grids(
         [SIDE / columns] * columns,
         [SIDE / columns] * columns,
         layer_features=[
@@ -478,7 +478,7 @@ def quadtree_case_layers(pinched=False):
     bottoms = case_bottoms(
         grids, (lambda c: np.ones(len(c), bool)) if pinched else None
     )
-    layers = tu.stacked_layers(
+    layers = mgu.stacked_layers(
         grids, SPLIT_TOP, bottoms, minimum_thickness=PINCHED_THICKNESS
     )
     return layers
@@ -576,7 +576,7 @@ def run_split(case, workspace):
             options.append("-n")
         subprocess.run(
             [
-                os.environ.get("TRIANGLE_UTILS_PROGRAM", "triangle-utils"),
+                os.environ.get("MGU_PROGRAM", "mgu"),
                 "disu",
                 *options,
                 base,
@@ -650,13 +650,13 @@ def merged_case_grid():
     """The square as rectangles of side 1, with the triangles of a finer mesh
     centered on their centroids in a hole in its middle, merged."""
     columns = round(SIDE)
-    structured = tu.structured_grid([1.0] * columns, [1.0] * columns)
+    structured = mgu.structured_grid([1.0] * columns, [1.0] * columns)
     inside = np.all((structured.centers > 3.0) & (structured.centers < 7.0), axis=1)
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(3, 3), (7, 3), (7, 7), (3, 7)], spacing=0.5, marker=OUTER)
-    patch = tu.generate(geometry, maximum_area=0.1, minimum_angle=28)
-    return tu.merge_grids(
-        [structured.select(~inside), tu.triangle_grid(patch, "centroid")]
+    patch = mgu.generate(geometry, maximum_area=0.1, minimum_angle=28)
+    return mgu.merge_grids(
+        [structured.select(~inside), mgu.triangle_grid(patch, "centroid")]
     )
 
 
@@ -681,7 +681,7 @@ def run_case(case, workspace):
         return run_split(case, workspace)
     if case.kind == "merged":
         grid = merged_case_grid()
-        layers = tu.layer_grid(grid, 1.0, [0.0])
+        layers = mgu.layer_grid(grid, 1.0, [0.0])
         result = run_mf6(
             workspace, layers, side_cells(grid), case.discretization, case.correction
         )
@@ -689,7 +689,7 @@ def run_case(case, workspace):
         return result
     geometry = "" if case.geometry == "plain" else case.geometry
     mesh, grid = build_grid(case.kind, geometry)
-    layers = tu.layer_grid(grid, 1.0, [0.0])
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
     fixed = boundary_cells(grid, mesh)
     if case.program == "mf6":
         result = run_mf6(workspace, layers, fixed, case.discretization, case.correction)

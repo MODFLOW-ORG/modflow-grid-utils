@@ -1,14 +1,14 @@
 // The geometry of basins meshed on their own and joined with their divides on
 // cell faces.
 
-#ifndef TRIANGLE_UTILS_BASINS_HPP
-#define TRIANGLE_UTILS_BASINS_HPP
+#ifndef MGU_BASINS_HPP
+#define MGU_BASINS_HPP
 
 #include <vector>
 
 #include "geometry.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The geometry of each basin, meshed with boundary_points false, so the
@@ -32,6 +32,6 @@ std::vector<Geometry> basin_geometries(const std::vector<Chain> & basins,
 // or a basin is inside another.
 std::vector<Chain> shared_divides(const std::vector<Chain> & basins, double spacing);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

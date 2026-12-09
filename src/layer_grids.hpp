@@ -1,7 +1,7 @@
 // Layers with their own grids: triangles split to nest, or Voronoi grids.
 
-#ifndef TRIANGLE_UTILS_LAYER_GRIDS_HPP
-#define TRIANGLE_UTILS_LAYER_GRIDS_HPP
+#ifndef MGU_LAYER_GRIDS_HPP
+#define MGU_LAYER_GRIDS_HPP
 
 #include <cstdint>
 #include <vector>
@@ -10,7 +10,7 @@
 #include "grid.hpp"
 #include "layers.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // the most times a cell can be split
@@ -109,6 +109,6 @@ std::vector<Overlap> layer_overlaps(const LayerGrids & layers);
 // connections; a vertical one's HWVA is the area its cells share.
 Disu layer_grids_disu(const LayerGrids & layers, const std::vector<Connections> & connections);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

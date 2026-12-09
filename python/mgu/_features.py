@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._library import TriangleUtilsWarning
+from ._library import MguWarning
 
 KINDS = ("polygon", "hole_polygon", "line", "point")
 # the meters in a meter, an international foot, and a US survey foot
@@ -179,7 +179,7 @@ def read_features(
             warnings.warn(
                 f"the coordinates are in {unit.unit_name} ({meters} m), not feet "
                 "or meters, so lengths and areas are in that unit",
-                TriangleUtilsWarning,
+                MguWarning,
                 stacklevel=2,
             )
     # each value's function of a row, with numbers checked now and a

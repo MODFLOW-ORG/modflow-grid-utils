@@ -1,14 +1,14 @@
 // The faces cells of a grid share, for MODFLOW DISU.
 
-#ifndef TRIANGLE_UTILS_CONNECTIONS_HPP
-#define TRIANGLE_UTILS_CONNECTIONS_HPP
+#ifndef MGU_CONNECTIONS_HPP
+#define MGU_CONNECTIONS_HPP
 
 #include <functional>
 #include <vector>
 
 #include "grid.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The connections of each cell to the cells it shares a face with; those of
@@ -56,6 +56,6 @@ void visit_faces(const Grid & grid, const std::function<void(const Face &)> & vi
 // circumcenter is.
 Connections connect_cells(const Grid & grid);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

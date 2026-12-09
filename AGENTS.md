@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents working in the triangle-utils repository. Keep it
+Guidance for AI agents working in the modflow-grid-utils repository. Keep it
 short and current; when a command or convention changes, update this file in
 the same pull request. It points to the documents and files that hold a
 procedure rather than repeating them; follow those instead of re-deriving a
@@ -28,7 +28,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `pixi run -e gcc setup`, and `-e gcc` for the commands above. On macOS
   use Homebrew gcc, as gridgen's CI does: programs the conda-forge g++
   builds there link the conda-forge libc++ and corrupt `std::string`.
-- **Build the user guide** (its figures and `doc/UserGuide/triangle-utils.pdf`;
+- **Build the user guide** (its figures and `doc/UserGuide/modflow-grid-utils.pdf`;
   needs `pixi run build` first, TeX Live, and the usgslatex class from
   MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`
 - **Build the Python package's wheel** (in `dist/`, from the packages in the
@@ -74,11 +74,11 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   cibuildwheel settings that build and test the wheels.
 - `meson.build` — the project, its version, the floating-point options,
   and the dependencies; `src/meson.build` generates
-  `triangle_utils_version.h`, the version as macros, builds the core as a
+  `mgu_version.h`, the version as macros, builds the core as a
   static library (`core_dep`, which the GoogleTest tests link), the C API
   as a shared library that exports only the API (`api_dep`), the file
   readers and writers as a static library (`files_dep`), and the
-  `triangle-utils` program.
+  `mgu` program.
 - `subprojects/triangle.wrap` — Triangle from GitHub's archive of a
   MODFLOW-ORG/triangle commit, or a release's source archive (see
   `PLAN.md`), with its hash; `subprojects/gtest.wrap` — GoogleTest from
@@ -105,20 +105,20 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `.cpp` (the ghost nodes of the GNC package), `shapefile.hpp` and `.cpp`
   (features read from shapefiles, with shapelib), `run_triangle.hpp` (calls
   Triangle and throws its reason for an error), and `error.hpp` (the one
-  error type it throws, and `message()`); the C API: `triangle_utils.h`,
-  its documentation, and `triangle_utils.cpp`. Add a new API function to
-  `src/triangle_utils.def` (Windows), `src/triangle_utils.map` (Linux), and
-  `src/triangle_utils.exports` (macOS). The command line: `main.cpp`, which
+  error type it throws, and `message()`); the C API: `mgu.h`,
+  its documentation, and `mgu.cpp`. Add a new API function to
+  `src/mgu.def` (Windows), `src/mgu.map` (Linux), and
+  `src/mgu.exports` (macOS). The command line: `main.cpp`, which
   reads files into the core's types and calls only the C API for the rest,
   `triangle_files.hpp` and `.cpp`, which read and write Triangle's files, and
   `modflow_files.hpp` and `.cpp`,
   which write MODFLOW 6's DISV, DISU, and GNC files and MODFLOW-USG's DISU
   and GNC files.
-- `python/triangle_utils/` — the Python module over the C API, meshes in
+- `python/mgu/` — the Python module over the C API, meshes in
   and out as NumPy arrays (`_library.py` declares the C functions for
   ctypes, and `_features.py` reads features with geopandas, an optional
   dependency); the user guide's figures and the Python tests use it.
-- `doc/UserGuide/` — the user guide: `triangle-utils.tex` and `.bib`, in the
+- `doc/UserGuide/` — the user guide: `modflow-grid-utils.tex` and `.bib`, in the
   usgslatex class as gridgen's release notes are; `valley.py`, the guide's
   example, which meshes the valley and builds its grid, and a second grid
   with a fault and the lake's shore on its faces; `valley_gis.py`,
@@ -136,7 +136,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   numbers the text quotes and the lines of each excerpt.
 - `test/` — the GoogleTest tests; `test_c_header.c`, which builds the API
   header as C; and `python/`, the pytest tests of the C API through
-  `ctypes` (declared in `python/triangle_utils/_library.py`), of the Python
+  `ctypes` (declared in `python/mgu/_library.py`), of the Python
   module, of reading features (`test_features.py`, skipped without
   geopandas), of the installed package (`test_package.py`), of the user
   guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
@@ -194,7 +194,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   and the API carries a version number. Calls must not run concurrently,
   since Triangle keeps global state; say so in the API documentation.
 - **Threads:** work outside Triangle may run on several threads
-  (`src/parallel.hpp`, set by `triangle_utils_set_threads()`), and its
+  (`src/parallel.hpp`, set by `mgu_set_threads()`), and its
   result must not depend on their number: split the work so no two threads
   write what another reads, and sum in chunks of a fixed size.
 - **File formats:** read and write Triangle's formats (`.node`, `.poly`,
@@ -243,7 +243,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   wrap's archive.
 - shapelib, also in every program and library built from it, is used under
   the MIT license, whose notice must go with each copy: `--license` prints
-  it (`triangle_utils_license()`), and `test_command_line.py` and
+  it (`mgu_license()`), and `test_command_line.py` and
   `test_package.py` check it against `LICENSE-shapelib` and its version
   against the vendored header.
 
@@ -257,7 +257,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   incompatible change to the C API, its ABI, or the command line is a major
   release; a compatible addition is a minor release; a fix is a patch
   release. The shared library's `soversion` is the major version.
-- **Reporting:** the C API returns the triangle-utils version, Triangle's
+- **Reporting:** the C API returns the modflow-grid-utils version, Triangle's
   version, and the MODFLOW-ORG/triangle release it was built with, passed
   through from Triangle's `triangle_version()` and
   `triangle_release_version()`. The public header also
@@ -265,15 +265,15 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 
 ## Command line
 
-- **Form:** `triangle-utils <command> [options]`, with one command per
+- **Form:** `mgu <command> [options]`, with one command per
   utility (`generate`, `refine`, `improve`, `disv`, `disu`, `quality`,
   `cells`, `layer-cells`), and
   `check`, which checks a mesh in Triangle's files.
 - **Information:** `-h` and `--help`, for the program and for each command;
-  `--version`, which prints the triangle-utils version, Triangle's version,
+  `--version`, which prints the modflow-grid-utils version, Triangle's version,
   and the MODFLOW-ORG/triangle release; and `--license`, which prints the
   CC0 notice and Triangle's copyright and terms
-  (`triangle_utils_triangle_copyright()`).
+  (`mgu_triangle_copyright()`).
 - **Exit status:** 0 on success, 1 on an error, and 2 on a usage error.
   Write errors to standard error and results to the named files or
   standard output.
@@ -345,9 +345,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   (`doc/UserGuide/gallery.py`), with a caption naming the section that
   explains it. Write the guide for groundwater modelers, in LaTeX that
   pandoc can read (#22).
-- **Branching:** `origin` is `jdhughes-dev/triangle-utils`, the repository
+- **Branching:** `origin` is `jdhughes-dev/modflow-grid-utils`, the repository
   of record until it moves to MODFLOW-ORG; then `origin` is the fork and
-  `upstream` is `MODFLOW-ORG/triangle-utils`. Cut each branch from an
+  `upstream` is `MODFLOW-ORG/modflow-grid-utils`. Cut each branch from an
   up-to-date default branch of the repository of record, and read its refs,
   not a fork's, for the state of the repository.
 - **Commit messages:** conventional commits (`fix:`, `feat:`, `refactor:`,

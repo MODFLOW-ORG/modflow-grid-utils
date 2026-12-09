@@ -1,8 +1,8 @@
 // Plane geometry of points: midpoints, cross products, angles, circumcenters,
 // and areas.
 
-#ifndef TRIANGLE_UTILS_PLANE_HPP
-#define TRIANGLE_UTILS_PLANE_HPP
+#ifndef MGU_PLANE_HPP
+#define MGU_PLANE_HPP
 
 #include <cmath>
 #include <cstddef>
@@ -11,7 +11,7 @@
 
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 inline Point midpoint(const Point & a, const Point & b)
@@ -72,6 +72,6 @@ inline double twice_area(const std::vector<Point> & polygon)
     return sum;
 }
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

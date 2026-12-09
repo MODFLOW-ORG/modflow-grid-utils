@@ -1,13 +1,13 @@
 // The quality of a grid's cells and of the connections between them.
 
-#ifndef TRIANGLE_UTILS_QUALITY_HPP
-#define TRIANGLE_UTILS_QUALITY_HPP
+#ifndef MGU_QUALITY_HPP
+#define MGU_QUALITY_HPP
 
 #include <vector>
 
 #include "grid.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The quality of each cell, and of each connection in the order of
@@ -35,6 +35,6 @@ struct GridQuality
 // it. Throws Error as visit_faces does.
 GridQuality grid_quality(const Grid & grid);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

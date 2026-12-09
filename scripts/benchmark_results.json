@@ -98,7 +98,7 @@
    "step_mb": 7.390625
   },
   {
-   "step": "graded widths",
+   "step": "graded spacing",
    "size": 10000,
    "cells": null,
    "seconds": 0.0002883749548345804,
@@ -386,7 +386,7 @@
    "step_mb": 78.890625
   },
   {
-   "step": "graded widths",
+   "step": "graded spacing",
    "size": 100000,
    "cells": null,
    "seconds": 0.0002919160760939121,
@@ -674,7 +674,7 @@
    "step_mb": 772.921875
   },
   {
-   "step": "graded widths",
+   "step": "graded spacing",
    "size": 1000000,
    "cells": null,
    "seconds": 0.0003532920964062214,

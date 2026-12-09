@@ -30,7 +30,7 @@ Cases:
                    and the face grid's faces run the length of the fault
                    and each divide, from end to end, as the joined grid's
                    faces do along each divide of the basins meshed from
-                   tu.basin_geometries; the lowest split layer has more
+                   mgu.basin_geometries; the lowest split layer has more
                    cells than the triangles and vertical ghost nodes, and
                    the Voronoi layers vertical ghost nodes only; the grid
                    refined by the well's drawdown has a smaller cell at
@@ -57,9 +57,9 @@ import runpy
 import shutil
 from pathlib import Path
 
+import mgu
 import numpy as np
 import pytest
-import triangle_utils as tu
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 GUIDE = REPOSITORY / "doc" / "UserGuide"
@@ -159,7 +159,7 @@ def test_gis(monkeypatch):
     np.testing.assert_array_equal(mesh.attributes, expected.attributes)
     np.testing.assert_array_equal(mesh.segment_markers, expected.segment_markers)
     # the library's reader gives the streams geopandas does
-    streams = tu.read_features(gis["folder"] / "streams.shp", **gis["columns"])
+    streams = mgu.read_features(gis["folder"] / "streams.shp", **gis["columns"])
     assert len(gis["streams"]) == len(streams) == 2
     for feature, other in zip(gis["streams"], streams, strict=True):
         assert (feature.kind, feature.marker, feature.spacing) == (

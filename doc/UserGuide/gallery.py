@@ -10,8 +10,8 @@ finer grid around the well, and it is meshed with hole polygons.
 import itertools
 import warnings
 
+import mgu
 import numpy as np
-import triangle_utils as tu
 
 # the square's side and the junction of the divides, in meters
 SIDE = 400.0
@@ -79,7 +79,7 @@ BOUNDARY_MARKER, DIVIDE_MARKER, STREAM_MARKER, FAULT_MARKER, WELL_MARKER = (
 def square_geometry(ring=False, boundary_spacing=SPACING):
     """The square with the divides, stream, and fault as lines and the well as
     a point, or at the center of a ring."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(BOUNDARY, spacing=boundary_spacing, marker=BOUNDARY_MARKER)
     for divide in DIVIDES:
         geometry.add_line(divide, spacing=SPACING, marker=DIVIDE_MARKER)
@@ -100,13 +100,13 @@ def square_geometry(ring=False, boundary_spacing=SPACING):
 
 def delaunay(geometry):
     """A conforming Delaunay mesh, generated and refined."""
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry,
         maximum_area=MAXIMUM_AREA,
         minimum_angle=MINIMUM_ANGLE,
         conforming_delaunay=True,
     )
-    return tu.refine(
+    return mgu.refine(
         mesh,
         minimum_angle=MINIMUM_ANGLE,
         maximum_angle=MAXIMUM_ANGLE,
@@ -116,40 +116,42 @@ def delaunay(geometry):
 
 # Voronoi grid, the stream and well on cell centers
 mesh = delaunay(square_geometry())
-voronoi_grid = tu.voronoi(mesh)
+voronoi_grid = mgu.voronoi(mesh)
 
 # smoothed toward a centroidal Voronoi grid (Lloyd's algorithm)
-smoothed = tu.improve(mesh, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0)
-smoothed_grid = tu.voronoi(smoothed)
+smoothed = mgu.improve(
+    mesh, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0
+)
+smoothed_grid = mgu.voronoi(smoothed)
 
 # triangles of the mesh improved toward right angles, centered on centroids
-improved = tu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
-triangle_cells = tu.triangle_grid(improved, "centroid")
+improved = mgu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
+triangle_cells = mgu.triangle_grid(improved, "centroid")
 
 # Voronoi cells along the stream and around the well, triangles elsewhere
 near_well = np.hypot(*(improved.vertices - WELL).T) <= HYBRID_DISTANCE
 features = np.union1d(
-    tu.feature_vertices(improved, [STREAM_MARKER], distance=HYBRID_DISTANCE),
+    mgu.feature_vertices(improved, [STREAM_MARKER], distance=HYBRID_DISTANCE),
     np.flatnonzero(near_well),
 )
-hybrid = tu.hybrid_grid(improved, features)
+hybrid = mgu.hybrid_grid(improved, features)
 
 # the divides and fault on cell faces, for HFB; the stream and well on
 # cell centers
-face_geometry = tu.Geometry()
+face_geometry = mgu.Geometry()
 face_geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=BOUNDARY_MARKER)
 for divide in DIVIDES:
     face_geometry.add_face_line(divide, SPACING)
 face_geometry.add_face_line(FAULT, FEATURE_SPACING)
 face_geometry.add_line(STREAM, spacing=FEATURE_SPACING, marker=STREAM_MARKER)
 face_geometry.add_points([WELL])
-face_mesh = tu.generate(
+face_mesh = mgu.generate(
     face_geometry,
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-face_grid = tu.voronoi(face_mesh)
+face_grid = mgu.voronoi(face_mesh)
 
 
 # the basins meshed separately and joined: each divide densified from the
@@ -188,10 +190,10 @@ def rings(divides):
 
 def mesh_basin(ring, add):
     """Mesh a basin from its ring, with the features add puts in it."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(ring, marker=BOUNDARY_MARKER)
     add(geometry)
-    return tu.generate(
+    return mgu.generate(
         geometry,
         maximum_area=MAXIMUM_AREA,
         minimum_angle=MINIMUM_ANGLE,
@@ -253,18 +255,18 @@ def join_basins(divides):
             order = np.argsort(np.hypot(*(points - JUNCTION).T), kind="stable")
             divides[k] = points[order]
         if not added:
-            return meshes, tu.join(meshes), divides, rounds
+            return meshes, mgu.join(meshes), divides, rounds
 
 
 divides = [densify(*divide) for divide in DIVIDES]
 basin_meshes, joined, settled, rounds = join_basins(divides)
-joined_grid = tu.voronoi(joined)
+joined_grid = mgu.voronoi(joined)
 
 # the basins joined with the divides on cell faces: each basin's geometry
 # from the basins, which share the divides' points, with the divides the
 # edges they share (None), meshed without adding points on its boundary
 basin_rings = rings([densify(*divide) for divide in DIVIDES])
-face_basins = tu.basin_geometries(
+face_basins = mgu.basin_geometries(
     basin_rings,
     None,
     SPACING,
@@ -274,7 +276,7 @@ face_basin_meshes = []
 for geometry, add in zip(face_basins, FACE_BASIN_FEATURES, strict=True):
     add(geometry)
     face_basin_meshes.append(
-        tu.generate(
+        mgu.generate(
             geometry,
             maximum_area=MAXIMUM_AREA,
             minimum_angle=MINIMUM_ANGLE,
@@ -282,12 +284,12 @@ for geometry, add in zip(face_basins, FACE_BASIN_FEATURES, strict=True):
             boundary_points=False,
         )
     )
-face_joined = tu.join(face_basin_meshes)
-face_joined_grid = tu.voronoi(face_joined)
+face_joined = mgu.join(face_basin_meshes)
+face_joined_grid = mgu.voronoi(face_joined)
 
 # finer cells around the well, in a ring of smaller triangles
 ring_mesh = delaunay(square_geometry(ring=True))
-ring_grid = tu.voronoi(ring_mesh)
+ring_grid = mgu.voronoi(ring_mesh)
 
 # three layers of the triangles of A, the lower two split around the well,
 # where the head changes fastest: the second once and the third twice near
@@ -296,7 +298,7 @@ distance = np.hypot(*(triangle_cells.centers - WELL).T)
 split_levels = np.where(
     distance < SPLIT_INNER, 2, np.where(distance < SPLIT_OUTER, 1, 0)
 )
-split_layers = tu.split_layers(
+split_layers = mgu.split_layers(
     triangle_cells,
     [np.zeros_like(split_levels), np.minimum(split_levels, 1), split_levels],
     LAYER_TOP,
@@ -307,7 +309,7 @@ split_ghost_nodes = split_layers.ghost_nodes()
 
 # three layers of Voronoi grids, Voronoi over Voronoi: the grid of B over
 # the grid of D, refined around the well, twice
-voronoi_layers = tu.voronoi_layers(
+voronoi_layers = mgu.voronoi_layers(
     [voronoi_grid, ring_grid, ring_grid], LAYER_TOP, list(LAYER_BOTTOMS)
 )
 voronoi_ghost_nodes = voronoi_layers.ghost_nodes()
@@ -316,7 +318,7 @@ voronoi_ghost_nodes = voronoi_layers.ghost_nodes()
 # equation in place of heads from a model run, changes by more than
 # DRAWDOWN_CHANGE across a triangle
 drawdown = np.log(np.hypot(*(mesh.vertices - WELL).T) + 1.0)
-field_mesh = tu.refine_by_field(
+field_mesh = mgu.refine_by_field(
     mesh,
     drawdown,
     DRAWDOWN_CHANGE,
@@ -324,60 +326,38 @@ field_mesh = tu.refine_by_field(
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-field_grid = tu.voronoi(field_mesh)
+field_grid = mgu.voronoi(field_mesh)
 
 # the square as structured rectangles, with a hole around the well that the
 # triangles of a finer mesh fill, centered on their centroids, merged into
 # one grid
 columns = round(SIDE / STRUCTURED_SPACING)
-structured = tu.structured_grid(
+structured = mgu.structured_grid(
     [STRUCTURED_SPACING] * columns, [STRUCTURED_SPACING] * columns
 )
 (x0, y0), (x1, y1) = PATCH
 in_patch = np.all(
     (structured.centers > (x0, y0)) & (structured.centers < (x1, y1)), axis=1
 )
-patch_geometry = tu.Geometry()
+patch_geometry = mgu.Geometry()
 patch_geometry.add_polygon(
     [(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
     spacing=PATCH_SPACING,
     marker=BOUNDARY_MARKER,
 )
 patch_geometry.add_points([WELL])
-patch_mesh = tu.generate(
+patch_mesh = mgu.generate(
     patch_geometry,
     maximum_area=PATCH_AREA,
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-merged_grid = tu.merge_grids(
-    [structured.select(~in_patch), tu.triangle_grid(patch_mesh, "centroid")]
+merged_grid = mgu.merge_grids(
+    [structured.select(~in_patch), mgu.triangle_grid(patch_mesh, "centroid")]
 )
 
-# the square's rectangles split as a quadtree: to level 3 at the well and
-# level 2 along the stream and the fault, neighbors at most a level apart
+# the side of the square's largest rectangles, graded and unsplit
 QUADTREE_SIDE = 40.0
-quadtree_columns = round(SIDE / QUADTREE_SIDE)
-quadtree_grid = tu.quadtree_grid(
-    [QUADTREE_SIDE] * quadtree_columns,
-    [QUADTREE_SIDE] * quadtree_columns,
-    features=[("point", [WELL], 3), ("line", STREAM, 2), ("line", FAULT, 2)],
-)
-
-# three layers of the square's rectangles as quadtrees, the well's cells
-# split once in the middle layer and three times in the lower one, as where
-# a well's screen is open to the lower layers; the cells above are split to
-# keep each a level from the cells below it
-quadtree_layers = tu.stacked_layers(
-    tu.quadtree_layer_grids(
-        [QUADTREE_SIDE] * quadtree_columns,
-        [QUADTREE_SIDE] * quadtree_columns,
-        layer_features=[[], [("point", [WELL], 1)], [("point", [WELL], 3)]],
-    ),
-    LAYER_TOP,
-    list(LAYER_BOTTOMS),
-)
-quadtree_ghost_nodes = quadtree_layers.ghost_nodes()
 
 # rows and columns graded from the well and across the stream: 5 m at them,
 # growing by 1.2 to 40 m
@@ -395,8 +375,8 @@ def stream_spans(axis):
     return spans
 
 
-graded_grid = tu.structured_grid(
-    tu.graded_widths(
+graded_grid = mgu.structured_grid(
+    mgu.graded_spacing(
         0.0,
         SIDE,
         [WELL[0], *stream_spans(0)],
@@ -404,7 +384,7 @@ graded_grid = tu.structured_grid(
         GRADED_GROWTH,
         QUADTREE_SIDE,
     ),
-    tu.graded_widths(
+    mgu.graded_spacing(
         0.0,
         SIDE,
         [WELL[1], *stream_spans(1)],
@@ -414,17 +394,41 @@ graded_grid = tu.structured_grid(
     )[::-1],
 )
 
+# the square's rectangles split as a quadtree: to level 3 at the well and
+# level 2 along the stream and the fault, neighbors at most a level apart
+quadtree_columns = round(SIDE / QUADTREE_SIDE)
+quadtree_grid = mgu.quadtree_grid(
+    [QUADTREE_SIDE] * quadtree_columns,
+    [QUADTREE_SIDE] * quadtree_columns,
+    features=[("point", [WELL], 3), ("line", STREAM, 2), ("line", FAULT, 2)],
+)
+
+# three layers of the square's rectangles as quadtrees, the well's cells
+# split once in the middle layer and three times in the lower one, as where
+# a well's screen is open to the lower layers; the cells above are split to
+# keep each a level from the cells below it
+quadtree_layers = mgu.stacked_layers(
+    mgu.quadtree_layer_grids(
+        [QUADTREE_SIDE] * quadtree_columns,
+        [QUADTREE_SIDE] * quadtree_columns,
+        layer_features=[[], [("point", [WELL], 1)], [("point", [WELL], 3)]],
+    ),
+    LAYER_TOP,
+    list(LAYER_BOTTOMS),
+)
+quadtree_ghost_nodes = quadtree_layers.ghost_nodes()
+
 # a mesh that is not conforming Delaunay, whose triangles on the boundary
 # can have an angle over 90 degrees opposite it, as from another program;
 # the vertices opposite those edges are moved onto the boundary, so their
 # cells are centered on it
-boundary_mesh = tu.generate(
+boundary_mesh = mgu.generate(
     square_geometry(boundary_spacing=BOUNDARY_NODES_SPACING),
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
 )
-moved_mesh = tu.move_to_boundary(boundary_mesh)
-boundary_grid = tu.voronoi(moved_mesh)
+moved_mesh = mgu.move_to_boundary(boundary_mesh)
+boundary_grid = mgu.voronoi(moved_mesh)
 
 # holes in the square, as a model area with a quarry or an island cut out:
 # two separate holes, two that overlap, one that crosses the boundary, and
@@ -458,7 +462,7 @@ HOLES = {
 # the square with each arrangement of holes
 hole_geometries = {}
 for name, holes in HOLES.items():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(BOUNDARY, spacing=SPACING, marker=SQUARE_MARKER)
     for points, marker in holes:
         geometry.add_hole_polygon(points, spacing=SPACING, marker=marker)
@@ -470,13 +474,13 @@ def hole_grid(geometry):
     gives."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        hole_mesh = tu.generate(
+        hole_mesh = mgu.generate(
             geometry,
             maximum_area=MAXIMUM_AREA,
             minimum_angle=MINIMUM_ANGLE,
             conforming_delaunay=True,
         )
-    return tu.voronoi(hole_mesh), hole_mesh, [str(w.message) for w in caught]
+    return mgu.voronoi(hole_mesh), hole_mesh, [str(w.message) for w in caught]
 
 
 hole_grids = {name: hole_grid(geometry) for name, geometry in hole_geometries.items()}

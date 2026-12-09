@@ -1,14 +1,14 @@
 // A balanced split of layers into submodels, by METIS.
 
-#ifndef TRIANGLE_UTILS_PARTITION_HPP
-#define TRIANGLE_UTILS_PARTITION_HPP
+#ifndef MGU_PARTITION_HPP
+#define MGU_PARTITION_HPP
 
 #include <vector>
 
 #include "connections.hpp"
 #include "layers.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Whether the library was built with METIS.
@@ -22,6 +22,6 @@ bool has_metis();
 std::vector<int> balanced_submodels(const Connections & connections, const Layers & layers,
                                     int count);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

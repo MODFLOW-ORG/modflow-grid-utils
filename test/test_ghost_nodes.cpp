@@ -26,7 +26,7 @@
 #include "layers.hpp"
 #include "meshes.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 using test_helpers::error_message;
 using test_meshes::plane;
 using test_meshes::rectangle_mesh;

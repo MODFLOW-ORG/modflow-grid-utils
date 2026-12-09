@@ -1,13 +1,13 @@
 // Calls to Triangle that report its errors as exceptions.
 
-#ifndef TRIANGLE_UTILS_RUN_TRIANGLE_HPP
-#define TRIANGLE_UTILS_RUN_TRIANGLE_HPP
+#ifndef MGU_RUN_TRIANGLE_HPP
+#define MGU_RUN_TRIANGLE_HPP
 
 #include <string>
 
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Run Triangle quietly (Q is added to the switches). Throws Error with
@@ -20,6 +20,6 @@ void run_triangle(const std::string & switches, triangulateio & input, TriangleO
 // significant digits, since Triangle reads only digits and a point there.
 std::string switch_number(double value);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

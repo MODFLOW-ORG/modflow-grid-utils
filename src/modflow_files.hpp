@@ -1,8 +1,8 @@
 // Writing MODFLOW 6 and MODFLOW-USG files, for the command line; indices in
 // memory are zero based and are written from 1.
 
-#ifndef TRIANGLE_UTILS_MODFLOW_FILES_HPP
-#define TRIANGLE_UTILS_MODFLOW_FILES_HPP
+#ifndef MGU_MODFLOW_FILES_HPP
+#define MGU_MODFLOW_FILES_HPP
 
 #include <ostream>
 #include <string>
@@ -13,7 +13,7 @@
 #include "grid.hpp"
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The cells of a grid, as DISV lists them.
@@ -147,6 +147,6 @@ void write_exchange(std::ostream & output, const ExchangeFile & exchange);
 // match, the cellids are not nodes, or there are no ghost nodes.
 void write_usg_gnc(std::ostream & output, const GncFile & gnc);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

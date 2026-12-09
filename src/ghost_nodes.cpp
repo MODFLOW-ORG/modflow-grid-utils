@@ -14,7 +14,7 @@
 
 #include "error.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -355,4 +355,4 @@ GhostNodes layer_grids_ghost_nodes(const LayerGrids & layers,
     return ghost_nodes;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

@@ -83,9 +83,9 @@ import os
 import shutil
 import subprocess
 
+import mgu
 import numpy as np
 import pytest
-import triangle_utils as tu
 
 flopy = pytest.importorskip("flopy")
 pytestmark = pytest.mark.skipif(
@@ -193,15 +193,15 @@ def add_disu(model, vertices, cell2d, connections):
 
 def run_program(*arguments):
     """Run the command-line program, failing the test if it fails."""
-    program = os.environ["TRIANGLE_UTILS_PROGRAM"]
+    program = os.environ["MGU_PROGRAM"]
     return subprocess.run([program, *arguments], check=True, capture_output=True)
 
 
 def box_mesh_python():
     """The box meshed through the Python module, as the models here mesh it."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-    return tu.generate(
+    return mgu.generate(
         geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
     )
 
@@ -228,12 +228,12 @@ def check_linear(centers, heads):
 
 
 def test_voronoi_grid_runs(tmp_path):
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     centers, heads, _ = run_model(tmp_path, grid.disv_vertices(), grid.disv_cell2d())
     check_linear(centers, heads)
 
@@ -263,13 +263,13 @@ def test_disv_file_runs(tmp_path):
 
 
 def test_write_disv_runs(tmp_path):
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
-    tu.write_disv(tmp_path / "grid.disv", grid, 1.0, 0.0)
+    grid = mgu.voronoi(mesh)
+    mgu.write_disv(tmp_path / "grid.disv", grid, 1.0, 0.0)
     centers, heads, _ = run_model(
         tmp_path / "model",
         grid.disv_vertices(),
@@ -280,15 +280,15 @@ def test_write_disv_runs(tmp_path):
 
 
 def test_disu_runs(tmp_path):
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     arguments = (grid.disv_vertices(), grid.disv_cell2d())
     centers, heads, discharge = run_model(
-        tmp_path / "disu", *arguments, connections=tu.connect_cells(grid)
+        tmp_path / "disu", *arguments, connections=mgu.connect_cells(grid)
     )
     check_linear(centers, heads)
     _, disv_heads, disv_discharge = run_model(tmp_path / "disv", *arguments)
@@ -365,21 +365,21 @@ def run_layers(workspace, layers, disu, dis_file=None, xt3d=False):
 
 
 def test_layers_run(tmp_path):
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=0.2, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     x, y = grid.centers.T
     # a top sloping to the east, from the mesh's vertices, and a middle
     # layer that thins to nothing in a band and is cut out of a patch
-    top = tu.values_at_centers(grid, mesh, 10.0 - 0.2 * mesh.vertices[:, 0])
+    top = mgu.values_at_centers(grid, mesh, 10.0 - 0.2 * mesh.vertices[:, 0])
     middle = np.where(np.abs(x - 5.0) < 1.0, 5.0 - 0.01, 3.0)
     botm = np.array([np.full_like(x, 5.0), middle, np.full_like(x, 0.0)])
     idomain = np.ones(botm.shape, dtype=int)
     idomain[1, (x > 7.0) & (y > 2.0)] = 0
-    layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    layers = mgu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
     assert (layers.idomain[1] == -1).sum() > 0
     assert (layers.idomain == 0).sum() == (idomain == 0).sum()
     disv = run_layers(tmp_path / "disv", layers, disu=False)
@@ -427,19 +427,19 @@ def read_mesh(base):
     """The mesh in Triangle's .node and .ele files, numbered from 1."""
     node = np.loadtxt(f"{base}.node", skiprows=1, comments="#", ndmin=2)
     ele = np.loadtxt(f"{base}.ele", skiprows=1, comments="#", dtype=int, ndmin=2)
-    return tu.Mesh(node[:, 1:3], ele[:, 1:4] - 1)
+    return mgu.Mesh(node[:, 1:3], ele[:, 1:4] - 1)
 
 
 def test_layer_files_run(tmp_path):
     base = box_mesh(tmp_path, 0.2)
     mesh = read_mesh(base)
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     options = layer_options(tmp_path, mesh, grid)
     for command in ("disv", "disu"):
         run_program(command, *options, base)
     top, botm, idomain = lowered_layers(mesh, grid)
-    top = tu.values_at_centers(grid, mesh, top)
-    layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    top = mgu.values_at_centers(grid, mesh, top)
+    layers = mgu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
     expected = run_layers(tmp_path / "python", layers, disu=False)
     disv = run_layers(tmp_path / "disv", layers, False, f"{base}.disv")
     disu = run_layers(tmp_path / "disu", layers, True, f"{base}.disu")
@@ -637,8 +637,8 @@ def run_usg_triangles(workspace, layers, disu_file, gnc_file, program_name):
 
 def test_ghost_nodes_run(tmp_path):
     base = box_mesh(tmp_path, 0.05)
-    grid = tu.triangle_grid(read_mesh(base), "centroid")
-    layers = tu.layer_grid(grid, 1.0, [0.0])
+    grid = mgu.triangle_grid(read_mesh(base), "centroid")
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
     expected = linear_head(grid.centers[:, 0])
     heads = run_triangles(tmp_path / "none", layers)[0]
     assert np.max(np.abs(heads - expected)) > 1e-3
@@ -674,12 +674,12 @@ def test_ghost_nodes_run(tmp_path):
 
 
 def test_ghost_nodes_uniform_flow(tmp_path):
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-    mesh = tu.generate(geometry, maximum_area=0.2, minimum_angle=28)
-    refined = tu.refine(mesh, minimum_angle=28, maximum_angle=100)
-    improved = tu.improve(refined, maximum_angle=90)
-    layers = tu.layer_grid(tu.triangle_grid(improved, "centroid"), 1.0, [0.0])
+    mesh = mgu.generate(geometry, maximum_area=0.2, minimum_angle=28)
+    refined = mgu.refine(mesh, minimum_angle=28, maximum_angle=100)
+    improved = mgu.improve(refined, maximum_angle=90)
+    layers = mgu.layer_grid(mgu.triangle_grid(improved, "centroid"), 1.0, [0.0])
     interior = np.setdiff1d(np.arange(len(layers.grid.cells)), end_cells(layers.grid))
     # Darcy's law with a hydraulic conductivity of 1 and a thickness of 1
     gradient = (WEST_HEAD - EAST_HEAD) / LENGTH
@@ -698,21 +698,21 @@ def test_ghost_nodes_uniform_flow(tmp_path):
 
 
 def test_hybrid_grid_uniform_flow(tmp_path):
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
     geometry.add_line([(2, 2), (8, 2.5)], spacing=0.4, marker=2)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=0.1, minimum_angle=28, conforming_delaunay=True
     )
     # refined and improved toward right triangles before the Voronoi cells
     # are cut out of it
-    mesh = tu.refine(
+    mesh = mgu.refine(
         mesh, minimum_angle=28, maximum_angle=100, conforming_delaunay=True
     )
-    mesh = tu.improve(mesh, maximum_angle=90)
-    grid = tu.hybrid_grid(mesh, tu.feature_vertices(mesh, [2], distance=0.5))
+    mesh = mgu.improve(mesh, maximum_angle=90)
+    grid = mgu.hybrid_grid(mesh, mgu.feature_vertices(mesh, [2], distance=0.5))
     assert grid.around_vertex.any() and not grid.around_vertex.all()
-    layers = tu.layer_grid(grid, 1.0, [0.0])
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
     interior = np.setdiff1d(np.arange(len(grid.cells)), end_cells(grid))
     gradient = (WEST_HEAD - EAST_HEAD) / LENGTH
     exact = np.tile([gradient, 0.0], (len(interior), 1))
@@ -736,8 +736,8 @@ def test_clipped_rectangles_run(tmp_path):
     # a hexagon, clockwise, over squares of 0.5, cut to it
     domain = [(0.3, 2.0), (2.0, 3.8), (8.1, 3.7), (9.7, 2.0), (8.0, 0.25), (2.0, 0.3)]
     widths = ["--delr", "20x0.5", "--delc", "8x0.5", "--clip", "0.1"]
-    grid = tu.structured_grid([0.5] * 20, [0.5] * 8, domain=domain, clip=0.1)
-    layers = tu.layer_grid(grid, 1.0, [0.0])
+    grid = mgu.structured_grid([0.5] * 20, [0.5] * 8, domain=domain, clip=0.1)
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
     areas = np.array(
         [
             0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
@@ -779,8 +779,8 @@ def test_quadtree_runs(tmp_path):
         ("line", [(6.6, 0.0), (7.1, 4.0)], 2),
         ("polygon", [(1.0, 2.5), (2.0, 3.5), (2.5, 2.5)], 2),
     ]
-    grid = tu.quadtree_grid([0.5] * 20, [0.5] * 8, features=features)
-    layers = tu.layer_grid(grid, 1.0, [0.0])
+    grid = mgu.quadtree_grid([0.5] * 20, [0.5] * 8, features=features)
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
     expected = linear_head(grid.centers[:, 0])
     heads = run_triangles(tmp_path / "none", layers)[0]
     assert np.max(np.abs(heads - expected)) > 1e-3
@@ -1065,10 +1065,10 @@ def run_submodels(workspace, submodels, disu, xt3d=False):
 
 def test_submodels_run(tmp_path):
     mesh = box_mesh_python()
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     top, botm, idomain = lowered_layers(mesh, grid)
-    top = tu.values_at_centers(grid, mesh, top)
-    layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    top = mgu.values_at_centers(grid, mesh, top)
+    layers = mgu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
     x, y = grid.centers.T
     # west, east, and a northeast patch, so a pass-through band, inactive
     # cells, and a junction of three submodels lie on the splits
@@ -1079,7 +1079,7 @@ def test_submodels_run(tmp_path):
     # with XT3D, MODFLOW 6's interface model does not give the whole model's
     # heads where cell thickness varies along an exchange (6.9.0.dev0), so the
     # XT3D runs have flat layers, with the inactive patch
-    flat = tu.layer_grid(grid, 10.0, [5.0, 3.0, 0.0], idomain)
+    flat = mgu.layer_grid(grid, 10.0, [5.0, 3.0, 0.0], idomain)
     for disu in (False, True):
         for xt3d, case in ((False, layers), (True, flat)):
             name = f"{disu}{xt3d}"
@@ -1207,18 +1207,18 @@ def test_basin_submodels_run(tmp_path):
         [(5, 2), (10, 2), (10, 4), (5, 4)],
     ]
     meshes = [
-        tu.generate(
+        mgu.generate(
             geometry,
             maximum_area=0.64 * spacing**2,
             minimum_angle=28.0,
             conforming_delaunay=True,
             boundary_points=False,
         )
-        for geometry in tu.basin_geometries(basins, None, spacing)
+        for geometry in mgu.basin_geometries(basins, None, spacing)
     ]
-    grid = tu.voronoi(tu.join(meshes))
-    layers = tu.layer_grid(grid, 10.0, [5.0, 0.0])
-    models = tu.cell_polygons(grid, basins)
+    grid = mgu.voronoi(mgu.join(meshes))
+    layers = mgu.layer_grid(grid, 10.0, [5.0, 0.0])
+    models = mgu.cell_polygons(grid, basins)
     submodels = layers.split(models)
     assert len(submodels.exchanges) == 3
     expected = run_layers(tmp_path / "whole", layers, False)
@@ -1227,13 +1227,13 @@ def test_basin_submodels_run(tmp_path):
         np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
 
 
-@pytest.mark.skipif(not tu.has_metis(), reason="built without METIS")
+@pytest.mark.skipif(not mgu.has_metis(), reason="built without METIS")
 def test_balanced_submodels_run(tmp_path):
     mesh = box_mesh_python()
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     top, botm, idomain = lowered_layers(mesh, grid)
-    top = tu.values_at_centers(grid, mesh, top)
-    layers = tu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    top = mgu.values_at_centers(grid, mesh, top)
+    layers = mgu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
     models = layers.balanced_submodels(4)
     assert sorted(set(models)) == [0, 1, 2, 3]
     submodels = layers.split(models)
@@ -1247,11 +1247,11 @@ def test_balanced_submodels_run(tmp_path):
 
 
 def test_submodel_ghost_nodes_run(tmp_path):
-    mesh = tu.improve(
-        tu.refine(box_mesh_python(), maximum_angle=100.0), maximum_angle=90.0
+    mesh = mgu.improve(
+        mgu.refine(box_mesh_python(), maximum_angle=100.0), maximum_angle=90.0
     )
-    grid = tu.triangle_grid(mesh, "centroid")
-    layers = tu.layer_grid(grid, 1.0, [0.5, 0.0])
+    grid = mgu.triangle_grid(mesh, "centroid")
+    layers = mgu.layer_grid(grid, 1.0, [0.5, 0.0])
     submodels = layers.split(split_models(grid))
     assert all(exchange.ghost_left_out == 0 for exchange in submodels.exchanges)
     for disu in (False, True):
@@ -1260,8 +1260,8 @@ def test_submodel_ghost_nodes_run(tmp_path):
 
 def test_submodel_files_run(tmp_path):
     base = box_mesh(tmp_path, 0.05)
-    grid = tu.triangle_grid(read_mesh(base), "centroid")
-    layers = tu.layer_grid(grid, 1.0, [0.5, 0.0])
+    grid = mgu.triangle_grid(read_mesh(base), "centroid")
+    layers = mgu.layer_grid(grid, 1.0, [0.5, 0.0])
     models = split_models(grid)
     submodels = layers.split(models)
     partition = tmp_path / "submodels.txt"

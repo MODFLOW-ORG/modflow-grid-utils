@@ -16,7 +16,7 @@
 #include "geometry.hpp"
 #include "grid.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {

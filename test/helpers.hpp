@@ -1,8 +1,8 @@
 // Helpers the C++ tests share: the message of an Error, and the segments of
 // a mesh on a line.
 
-#ifndef TRIANGLE_UTILS_TEST_HELPERS_HPP
-#define TRIANGLE_UTILS_TEST_HELPERS_HPP
+#ifndef MGU_TEST_HELPERS_HPP
+#define MGU_TEST_HELPERS_HPP
 
 #include <cmath>
 #include <string>
@@ -23,7 +23,7 @@ template <typename Action> std::string error_message(Action && action)
     {
         action();
     }
-    catch (const triangle_utils::Error & error)
+    catch (const mgu::Error & error)
     {
         return error.what();
     }
@@ -31,8 +31,7 @@ template <typename Action> std::string error_message(Action && action)
 }
 
 // Whether a point lies on the segment from start to end.
-inline bool on_segment(const triangle_utils::Point & point, const triangle_utils::Point & start,
-                       const triangle_utils::Point & end)
+inline bool on_segment(const mgu::Point & point, const mgu::Point & start, const mgu::Point & end)
 {
     const double dx = end.x - start.x, dy = end.y - start.y;
     const double length = std::hypot(dx, dy);
@@ -43,14 +42,13 @@ inline bool on_segment(const triangle_utils::Point & point, const triangle_utils
 }
 
 // The length of the mesh's segments that lie on the line from start to end.
-inline double length_on(const triangle_utils::Mesh & mesh, const triangle_utils::Point & start,
-                        const triangle_utils::Point & end)
+inline double length_on(const mgu::Mesh & mesh, const mgu::Point & start, const mgu::Point & end)
 {
     double length = 0.0;
     for (const auto & segment : mesh.segments)
     {
-        const triangle_utils::Point & first = mesh.vertices[segment[0]];
-        const triangle_utils::Point & second = mesh.vertices[segment[1]];
+        const mgu::Point & first = mesh.vertices[segment[0]];
+        const mgu::Point & second = mesh.vertices[segment[1]];
         if (on_segment(first, start, end) && on_segment(second, start, end))
             length += std::hypot(second.x - first.x, second.y - first.y);
     }

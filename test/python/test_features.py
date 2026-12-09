@@ -48,9 +48,9 @@ import struct
 import warnings
 from pathlib import Path
 
+import mgu
 import numpy as np
 import pytest
-import triangle_utils as tu
 
 geopandas = pytest.importorskip("geopandas")
 shapely = pytest.importorskip("shapely")
@@ -101,10 +101,10 @@ def valley_frames(valley):
 def valley_mesh(valley, boundary, streams, lake, regions, wells, read=None):
     """The valley's mesh from its features, read from files or frames by
     read_features(), or by read if given."""
-    read = read or tu.read_features
+    read = read or mgu.read_features
 
     columns = {"marker": "marker", "spacing": "spacing"}
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_features(read(boundary, **columns))
     geometry.add_features(read(streams, **columns))
     geometry.add_features(read(lake, **columns))
@@ -120,7 +120,7 @@ def valley_mesh(valley, boundary, streams, lake, regions, wells, read=None):
             area_limit=valley["WELL_AREA"],
             marker=valley["WELL_MARKER"],
         )
-    return tu.generate(
+    return mgu.generate(
         geometry,
         maximum_area=valley["MAXIMUM_AREA"],
         minimum_angle=valley["MINIMUM_ANGLE"],
@@ -148,10 +148,10 @@ def test_valley(valley, tmp_path):
     assert_same_mesh(valley_mesh(valley, *paths), valley["mesh"])
     # the library's reader, without geopandas
     assert_same_mesh(
-        valley_mesh(valley, *paths, read=tu.read_shapefile), valley["mesh"]
+        valley_mesh(valley, *paths, read=mgu.read_shapefile), valley["mesh"]
     )
     # each stream's points, ready for cells_along_line()
-    streams = tu.read_features(paths[1])
+    streams = mgu.read_features(paths[1])
     assert [feature.kind for feature in streams] == ["line", "line"]
     for feature, stream in zip(streams, valley["STREAMS"], strict=True):
         np.testing.assert_array_equal(feature.points, stream)
@@ -188,7 +188,7 @@ def test_parts():
             GeometryCollection([Point(5, 6), LineString([(7, 8), (9, 9)])]),
         ],
     )
-    features = tu.read_features(frame, marker="marker", spacing="spacing")
+    features = mgu.read_features(frame, marker="marker", spacing="spacing")
     assert [(f.kind, f.row, f.marker, f.spacing) for f in features] == [
         ("polygon", 0, 1, 1.0),
         ("hole_polygon", 0, 1, 1.0),
@@ -206,27 +206,29 @@ def test_parts():
     np.testing.assert_array_equal(features[3].z, [5, 5])
     assert features[4].z is None
     # z turns with a clockwise ring
-    draped = tu.read_features(Polygon([(0, 0, 1), (0, 10, 2), (10, 10, 3), (10, 0, 4)]))
+    draped = mgu.read_features(
+        Polygon([(0, 0, 1), (0, 10, 2), (10, 10, 3), (10, 0, 4)])
+    )
     np.testing.assert_array_equal(draped[0].z, [1, 4, 3, 2])
     # a clockwise outer boundary, as a shapefile stores it
-    clockwise = tu.read_features(Polygon(square[::-1]))
+    clockwise = mgu.read_features(Polygon(square[::-1]))
     np.testing.assert_array_equal(clockwise[0].points, [square[-1], *square[:-1]])
     # a clockwise 1 mm square at UTM coordinates, whose area from the raw
     # coordinates rounds to zero
     corner = np.array([500000.123, 4500000.456])
     small = corner + 0.001 * np.array(square[::-1], dtype=float) / 10
     np.testing.assert_array_equal(
-        tu.read_features(Polygon(small))[0].points, [small[0], *small[:0:-1]]
+        mgu.read_features(Polygon(small))[0].points, [small[0], *small[:0:-1]]
     )
     # shapely geometries alone, with numbers for the values
-    features = tu.read_features(Polygon(square, [hole]), marker=7, spacing=0.5)
+    features = mgu.read_features(Polygon(square, [hole]), marker=7, spacing=0.5)
     assert [(f.kind, f.marker, f.spacing) for f in features] == [
         ("polygon", 7, 0.5),
         ("hole_polygon", 7, 0.5),
     ]
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_features(features)
-    mesh = tu.generate(geometry, maximum_area=1.0)
+    mesh = mgu.generate(geometry, maximum_area=1.0)
     areas = mesh.triangle_areas()
     assert areas.sum() == pytest.approx(100 - 4)
     assert set(mesh.segment_markers.tolist()) == {7}
@@ -238,18 +240,18 @@ def test_points():
     square = [(0, 0), (10, 0), (10, 10), (0, 10)]
     inner = [(4, 4), (6, 4), (6, 6), (4, 6)]
     points = [(2.5, 7.5), (7.5, 2.5)]
-    geometry = tu.Geometry()
-    geometry.add_features(tu.read_features([Polygon(square), Polygon(inner)]))
-    geometry.add_features(tu.read_features(MultiPoint(points)))
-    mesh = tu.generate(geometry)
+    geometry = mgu.Geometry()
+    geometry.add_features(mgu.read_features([Polygon(square), Polygon(inner)]))
+    geometry.add_features(mgu.read_features(MultiPoint(points)))
+    mesh = mgu.generate(geometry)
     for point in points:
         assert any(np.array_equal(vertex, point) for vertex in mesh.vertices)
     assert mesh.triangle_areas().sum() == pytest.approx(100)
     # a point inside the inner polygon as a hole
-    geometry = tu.Geometry()
-    geometry.add_features(tu.read_features([Polygon(square), Polygon(inner)]))
-    geometry.add_features(tu.read_features(MultiPoint([(5, 5)])), points="holes")
-    mesh = tu.generate(geometry)
+    geometry = mgu.Geometry()
+    geometry.add_features(mgu.read_features([Polygon(square), Polygon(inner)]))
+    geometry.add_features(mgu.read_features(MultiPoint([(5, 5)])), points="holes")
+    mesh = mgu.generate(geometry)
     assert mesh.triangle_areas().sum() == pytest.approx(100 - 4)
 
 
@@ -265,17 +267,17 @@ def test_files(tmp_path):
     package = tmp_path / "features.gpkg"
     lines.to_file(package, layer="lines")
     points.to_file(package, layer="points")
-    features = tu.read_features(package, layer="points", marker="marker")
+    features = mgu.read_features(package, layer="points", marker="marker")
     assert [(f.kind, f.row, f.marker) for f in features] == [("point", 0, 3)]
     lines.to_file(tmp_path / "lines.geojson")
-    features = tu.read_features(tmp_path / "lines.geojson", marker="marker")
+    features = mgu.read_features(tmp_path / "lines.geojson", marker="marker")
     assert [(f.kind, f.marker) for f in features] == [("line", 2)]
     # a shapefile's integer field and null shape
     points.to_file(tmp_path / "points.shp")
     read = geopandas.read_file(tmp_path / "points.shp")
     assert read.geometry.iloc[1] is None
     assert np.issubdtype(read["marker"].dtype, np.integer)
-    features = tu.read_features(tmp_path / "points.shp", marker="marker")
+    features = mgu.read_features(tmp_path / "points.shp", marker="marker")
     assert [(f.kind, f.row, f.marker) for f in features] == [("point", 0, 3)]
 
 
@@ -317,7 +319,7 @@ def test_multipatch(tmp_path):
     hole = np.array([(4, 4), (4, 6), (6, 6), (6, 4), (4, 4)], dtype=float)
     rings = tmp_path / "rings.shp"
     write_multipatch(rings, [(outer, square), (inner, hole)])
-    features = tu.read_features(rings)
+    features = mgu.read_features(rings)
     assert [f.kind for f in features] == ["polygon", "hole_polygon"]
     np.testing.assert_array_equal(features[0].points, square[:-1])
     np.testing.assert_array_equal(features[1].points, [hole[0], *hole[-2:0:-1]])
@@ -326,7 +328,7 @@ def test_multipatch(tmp_path):
         triangles, [(outer, square), (strip, np.array([(20, 0), (22, 0), (20, 2)]))]
     )
     with pytest.raises(ValueError, match="multipatch"):
-        tu.read_features(triangles)
+        mgu.read_features(triangles)
 
 
 def test_crs():
@@ -335,19 +337,19 @@ def test_crs():
     point = [Point(-89.4, 43.1)]
     frame = geopandas.GeoDataFrame(geometry=point, crs="EPSG:4326")
     with pytest.raises(ValueError, match="geographic"):
-        tu.read_features(frame)
-    projected = tu.read_features(frame.to_crs("EPSG:26916"))
+        mgu.read_features(frame)
+    projected = mgu.read_features(frame.to_crs("EPSG:26916"))
     assert projected[0].points[0, 0] > 1000
-    assert len(tu.read_features(geopandas.GeoDataFrame(geometry=point))) == 1
+    assert len(mgu.read_features(geopandas.GeoDataFrame(geometry=point))) == 1
     # a projected CRS in kilometers warns; one in US survey feet does not
     utm = "+proj=utm +zone=16 +datum=NAD83 +units="
-    with pytest.warns(tu.TriangleUtilsWarning, match=r"are in kilometre \(1000"):
-        tu.read_features(frame.to_crs(utm + "km"))
-    with pytest.warns(tu.TriangleUtilsWarning, match="kilometre"):
-        tu.read_features(frame.to_crs(utm + "km +vunits=m"))
+    with pytest.warns(mgu.MguWarning, match=r"are in kilometre \(1000"):
+        mgu.read_features(frame.to_crs(utm + "km"))
+    with pytest.warns(mgu.MguWarning, match="kilometre"):
+        mgu.read_features(frame.to_crs(utm + "km +vunits=m"))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        tu.read_features(frame.to_crs(utm + "us-ft"))
+        mgu.read_features(frame.to_crs(utm + "us-ft"))
 
 
 def test_bad_values():
@@ -358,46 +360,46 @@ def test_bad_values():
         geometry=[Point(0, 0), Point(1, 1)],
     )
     with pytest.raises(ValueError, match="lacks"):
-        tu.read_features(frame, marker="markers")
+        mgu.read_features(frame, marker="markers")
     with pytest.raises(ValueError, match="no value in row 1"):
-        tu.read_features(frame, marker="marker")
+        mgu.read_features(frame, marker="marker")
     with pytest.raises(ValueError, match="whole number"):
-        tu.read_features(frame, marker="fraction")
+        mgu.read_features(frame, marker="fraction")
     for value in (np.inf, np.nan, None):
         with pytest.raises(ValueError, match="must be a"):
-            tu.read_features(frame, spacing=value)
+            mgu.read_features(frame, spacing=value)
     with pytest.raises(ValueError, match="'text' in row 0 must be a number"):
-        tu.read_features(frame.assign(text=["abc", "1"]), spacing="text")
+        mgu.read_features(frame.assign(text=["abc", "1"]), spacing="text")
     with pytest.raises(ValueError, match="names a column"):
-        tu.read_features([Point(0, 0)], marker="marker")
+        mgu.read_features([Point(0, 0)], marker="marker")
     with pytest.raises(ValueError, match="repeats"):
-        tu.read_features(frame.assign(m=1, n=2).rename(columns={"n": "m"}), marker="m")
+        mgu.read_features(frame.assign(m=1, n=2).rename(columns={"n": "m"}), marker="m")
     with pytest.raises(ValueError, match="not a shapely geometry"):
-        tu.read_features([b"abc"])
+        mgu.read_features([b"abc"])
     with pytest.raises(ValueError, match="layer"):
-        tu.read_features(frame, layer="wells")
-    geometry = tu.Geometry()
+        mgu.read_features(frame, layer="wells")
+    geometry = mgu.Geometry()
     with pytest.raises(ValueError, match="points must be"):
         geometry.add_features([], points="wells")
     with pytest.raises(ValueError, match="kind"):
         geometry.add_features(
             [
-                tu.Feature("point", np.zeros((1, 2)), 0),
-                tu.Feature("ring", np.zeros((1, 2)), 0),
+                mgu.Feature("point", np.zeros((1, 2)), 0),
+                mgu.Feature("ring", np.zeros((1, 2)), 0),
             ]
         )
     with pytest.raises(ValueError, match="columns"):
         geometry.add_features(
             [
-                tu.Feature("polygon", np.eye(3, 2), 0),
-                tu.Feature("line", np.zeros((2, 3)), 1),
+                mgu.Feature("polygon", np.eye(3, 2), 0),
+                mgu.Feature("line", np.zeros((2, 3)), 1),
             ]
         )
     with pytest.raises(ValueError, match="whole number"):
         geometry.add_features(
             [
-                tu.Feature("polygon", np.eye(3, 2), 0),
-                tu.Feature("line", np.eye(2), 1, marker=1.5),
+                mgu.Feature("polygon", np.eye(3, 2), 0),
+                mgu.Feature("line", np.eye(2), 1, marker=1.5),
             ]
         )
     # nothing was added
@@ -478,54 +480,56 @@ def test_read_shapefile(tmp_path):
         frame.to_file(path)
         values = {"marker": "marker", "spacing": "spacing", "attribute": "zone"}
         assert_same_features(
-            tu.read_shapefile(path, **values, area_limit=0.25),
-            tu.read_features(path, **values, area_limit=0.25),
+            mgu.read_shapefile(path, **values, area_limit=0.25),
+            mgu.read_features(path, **values, area_limit=0.25),
         )
-        assert_same_features(tu.read_shapefile(path), tu.read_features(path))
-    with pytest.raises(tu.Error, match=r"the marker field missing is not in the \.dbf"):
-        tu.read_shapefile(tmp_path / "points.shp", marker="missing")
+        assert_same_features(mgu.read_shapefile(path), mgu.read_features(path))
+    with pytest.raises(
+        mgu.Error, match=r"the marker field missing is not in the \.dbf"
+    ):
+        mgu.read_shapefile(tmp_path / "points.shp", marker="missing")
     with pytest.raises(ValueError, match="marker"):
-        tu.read_shapefile(tmp_path / "points.shp", marker=1.5)
-    with pytest.raises(tu.Error, match="cannot open the shapefile"):
-        tu.read_shapefile(tmp_path / "none.shp")
+        mgu.read_shapefile(tmp_path / "points.shp", marker=1.5)
+    with pytest.raises(mgu.Error, match="cannot open the shapefile"):
+        mgu.read_shapefile(tmp_path / "none.shp")
     # a .prj file of latitude and longitude, as geopandas writes it
     geographic = tmp_path / "geographic.shp"
     geopandas.GeoDataFrame(
         geometry=[MultiPoint([(-89.4, 43.1)])], crs="EPSG:4326"
     ).to_file(geographic)
-    with pytest.raises(tu.Error, match=r"are geographic \(.*\), in degrees"):
-        tu.read_shapefile(geographic)
+    with pytest.raises(mgu.Error, match=r"are geographic \(.*\), in degrees"):
+        mgu.read_shapefile(geographic)
     # after a UTF-8 byte-order mark, which the process's locale may count as
     # letters
     prj = geographic.with_suffix(".prj")
     prj.write_bytes(b"\xef\xbb\xbf" + prj.read_bytes())
-    with pytest.raises(tu.Error, match="are geographic"):
-        tu.read_shapefile(geographic)
+    with pytest.raises(mgu.Error, match="are geographic"):
+        mgu.read_shapefile(geographic)
     # a .prj file in kilometers, as geopandas writes it
     kilometers = tmp_path / "kilometers.shp"
     geopandas.GeoDataFrame(
         geometry=[MultiPoint([(300.0, 4775.0)])],
         crs="+proj=utm +zone=16 +datum=NAD83 +units=km",
     ).to_file(kilometers)
-    with pytest.warns(tu.TriangleUtilsWarning, match=r"\(1000 m\), not feet or meters"):
-        tu.read_shapefile(kilometers)
+    with pytest.warns(mgu.MguWarning, match=r"\(1000 m\), not feet or meters"):
+        mgu.read_shapefile(kilometers)
 
     outer, inner, strip = 2, 3, 0
     ring = np.array([*square, square[0]], dtype=float)
     inside = np.array([*hole, hole[0]], dtype=float)
     rings = tmp_path / "rings.shp"
     write_multipatch(rings, [(outer, ring), (inner, inside)])
-    assert_same_features(tu.read_shapefile(rings), tu.read_features(rings))
+    assert_same_features(mgu.read_shapefile(rings), mgu.read_features(rings))
     triangles = tmp_path / "triangles.shp"
     write_multipatch(triangles, [(strip, np.array([(20, 0), (22, 0), (20, 2)]))])
-    with pytest.raises(tu.Error, match="is a multipatch of triangles"):
-        tu.read_shapefile(triangles)
+    with pytest.raises(mgu.Error, match="is a multipatch of triangles"):
+        mgu.read_shapefile(triangles)
 
 
 def test_c_api_features(library, tmp_path):
     import ctypes
 
-    from triangle_utils._library import FEATURES_POINTER, GEOMETRY_POINTER
+    from mgu._library import FEATURES_POINTER, GEOMETRY_POINTER
 
     ok, error, invalid = 0, 1, 2
     from shapely.geometry import Point
@@ -535,14 +539,14 @@ def test_c_api_features(library, tmp_path):
     ).to_file(tmp_path / "points.shp")
     name = str(tmp_path / "points.shp").encode()
     features = ctypes.cast(ctypes.c_void_p(1), FEATURES_POINTER)
-    read = library.triangle_utils_shapefile_read
+    read = library.mgu_shapefile_read
     assert (
         read(name, None, 2, None, 0.0, b"zone", 0.0, b"", 9.0, ctypes.byref(features))
         == ok
     )
     try:
         counts = [ctypes.c_int(-1), ctypes.c_int(-1)]
-        status = library.triangle_utils_features_count(
+        status = library.mgu_features_count(
             features, *[ctypes.byref(c) for c in counts]
         )
         assert status == ok
@@ -552,7 +556,7 @@ def test_c_api_features(library, tmp_path):
         xy = (ctypes.c_double * 4)()
         spacings, attributes, limits = ((ctypes.c_double * 2)() for _ in range(3))
         arguments = [kinds, rows, offsets, 2, xy, markers, spacings, attributes, limits]
-        assert library.triangle_utils_features(features, 2, *arguments) == ok
+        assert library.mgu_features(features, 2, *arguments) == ok
         assert list(kinds) == [3, 3]
         assert list(rows) == [0, 1]
         assert list(offsets) == [0, 1, 2]
@@ -562,38 +566,36 @@ def test_c_api_features(library, tmp_path):
         assert list(limits) == [9, 9]
         has_z = (ctypes.c_int * 2)(9, 9)
         z = (ctypes.c_double * 2)(9, 9)
-        assert library.triangle_utils_features_z(features, 2, has_z, 2, z) == ok
+        assert library.mgu_features_z(features, 2, has_z, 2, z) == ok
         assert list(has_z) == [0, 0]
         assert list(z) == [0, 0]
-        assert library.triangle_utils_features_z(features, 2, has_z, 3, z) == invalid
-        assert library.triangle_utils_features_z(features, 2, None, 2, z) == invalid
-        assert library.triangle_utils_features(features, 3, *arguments) == invalid
+        assert library.mgu_features_z(features, 2, has_z, 3, z) == invalid
+        assert library.mgu_features_z(features, 2, None, 2, z) == invalid
+        assert library.mgu_features(features, 3, *arguments) == invalid
         assert (
-            library.triangle_utils_features(
-                features, 2, *arguments[:2], None, *arguments[3:]
-            )
+            library.mgu_features(features, 2, *arguments[:2], None, *arguments[3:])
             == invalid
         )
         geometry = GEOMETRY_POINTER()
-        assert library.triangle_utils_geometry_create(ctypes.byref(geometry)) == ok
+        assert library.mgu_geometry_create(ctypes.byref(geometry)) == ok
         try:
-            add = library.triangle_utils_geometry_add_features
+            add = library.mgu_geometry_add_features
             assert add(geometry, features, 1) == ok
             assert add(geometry, features, 3) == invalid
             assert add(geometry, None, 0) == invalid
             assert add(None, features, 0) == invalid
         finally:
-            library.triangle_utils_geometry_free(geometry)
+            library.mgu_geometry_free(geometry)
     finally:
-        library.triangle_utils_features_free(features)
-    library.triangle_utils_features_free(None)
+        library.mgu_features_free(features)
+    library.mgu_features_free(None)
     features = ctypes.cast(ctypes.c_void_p(1), FEATURES_POINTER)
     status = read(
         b"none.shp", None, 0, None, 0, None, 0, None, 0, ctypes.byref(features)
     )
     assert status == error
     assert not features
-    assert library.triangle_utils_last_error().startswith(b"cannot open the shapefile")
+    assert library.mgu_last_error().startswith(b"cannot open the shapefile")
     assert (
         read(None, None, 0, None, 0, None, 0, None, 0, ctypes.byref(features))
         == invalid
@@ -610,8 +612,8 @@ def test_c_api_features(library, tmp_path):
     try:
         has_z = (ctypes.c_int * 2)()
         z = (ctypes.c_double * 2)()
-        assert library.triangle_utils_features_z(features, 2, has_z, 2, z) == ok
+        assert library.mgu_features_z(features, 2, has_z, 2, z) == ok
         assert list(has_z) == [1, 1]
         assert list(z) == [3, 6]
     finally:
-        library.triangle_utils_features_free(features)
+        library.mgu_features_free(features)

@@ -35,8 +35,8 @@ test(
 # runtime must be loaded before Python starts
 python = import('python').find_installation(modules: ['pytest'])
 python_env = environment()
-python_env.set('TRIANGLE_UTILS_LIBRARY', api_lib.full_path())
-python_env.set('TRIANGLE_UTILS_PROGRAM', program.full_path())
+python_env.set('MGU_LIBRARY', api_lib.full_path())
+python_env.set('MGU_PROGRAM', program.full_path())
 python_env.set('PYTHONDONTWRITEBYTECODE', '1')
 # where Windows finds the library's DLL for the program
 python_env.prepend('PATH', meson.project_build_root() / 'src')

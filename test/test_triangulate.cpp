@@ -9,8 +9,8 @@
 #include "mesh.hpp"
 #include "run_triangle.hpp"
 
-using triangle_utils::run_triangle;
-using triangle_utils::TriangleOutput;
+using mgu::run_triangle;
+using mgu::TriangleOutput;
 
 namespace
 {
@@ -73,7 +73,7 @@ TEST(Triangulate, ErrorGivesTriangleReason)
         run_triangle("z", input, output);
         ADD_FAILURE() << "two vertices did not throw";
     }
-    catch (const triangle_utils::Error & error)
+    catch (const mgu::Error & error)
     {
         EXPECT_STREQ(error.what(), "Triangle could not mesh the input: Input must have at "
                                    "least three input vertices.");

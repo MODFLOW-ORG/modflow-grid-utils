@@ -2,7 +2,7 @@
 The C API's functions, status codes, and handles for ctypes.
 
 load() opens the library and declares each function's types: the library
-named by the TRIANGLE_UTILS_LIBRARY environment variable, which meson test
+named by the MGU_LIBRARY environment variable, which meson test
 sets, or else the one installed beside the module, or else the one
 `pixi run build` installs in the repository.
 """
@@ -72,18 +72,18 @@ DOUBLE = ctypes.c_double
 INT_ARRAY = ctypes.POINTER(ctypes.c_int)
 DOUBLE_ARRAY = ctypes.POINTER(ctypes.c_double)
 # added to a smoothing to fix the neighbors of fixed vertices, as in
-# triangle_utils.h
+# mgu.h
 FIX_NEIGHBORS = 256
 # generate: no point added on the boundary
 NO_BOUNDARY_POINTS = 2
 
 
-class TriangleUtilsWarning(UserWarning):
+class MguWarning(UserWarning):
     """A warning the library reports, such as a feature outside the domain."""
 
 
 # the result and argument types of each function, by name without its
-# triangle_utils_ prefix
+# mgu_ prefix
 SIGNATURES = {
     "last_error": (ctypes.c_char_p, []),
     "warning_count": (INT, []),
@@ -392,7 +392,7 @@ SIGNATURES = {
             ctypes.POINTER(GRID_POINTER),
         ],
     ),
-    "graded_widths": (
+    "graded_spacing": (
         INT,
         [
             DOUBLE,
@@ -663,30 +663,30 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 def library_path():
     """The library to load."""
-    if os.environ.get("TRIANGLE_UTILS_LIBRARY"):
-        return Path(os.environ["TRIANGLE_UTILS_LIBRARY"])
+    if os.environ.get("MGU_LIBRARY"):
+        return Path(os.environ["MGU_LIBRARY"])
     # the library installed with the package, beside the module
     for name in (
-        "libtriangle_utils.so",
-        "libtriangle_utils.dylib",
-        "libtriangle_utils.dll",
+        "libmgu.so",
+        "libmgu.dylib",
+        "libmgu.dll",
     ):
         bundled = Path(__file__).parent / name
         if bundled.exists():
             return bundled
     # the shared library, or its DLL, which Windows installs in bin
     for pattern in (
-        "lib/libtriangle_utils.so",
-        "lib/libtriangle_utils.dylib",
-        "bin/*triangle_utils*.dll",
+        "lib/libmgu.so",
+        "lib/libmgu.dylib",
+        "bin/*mgu*.dll",
     ):
         found = sorted(REPOSITORY.glob(pattern))
         if found:
             return found[0]
     raise FileNotFoundError(
-        "the triangle-utils library was not found beside the module or in the "
+        "the modflow-grid-utils library was not found beside the module or in the "
         "repository; reinstall the package, run `pixi run build` in a clone, or set "
-        "TRIANGLE_UTILS_LIBRARY to its path"
+        "MGU_LIBRARY to its path"
     )
 
 
@@ -700,7 +700,7 @@ def load():
     winmode = 0 if os.name == "nt" and not bundled else None
     library = ctypes.CDLL(str(path), winmode=winmode)
     for name, (result, arguments) in SIGNATURES.items():
-        function = getattr(library, f"triangle_utils_{name}")
+        function = getattr(library, f"mgu_{name}")
         function.restype = result
         function.argtypes = arguments
     return library

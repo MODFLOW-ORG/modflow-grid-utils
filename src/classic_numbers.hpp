@@ -1,8 +1,8 @@
 // A scope in which this thread reads and writes numbers with a '.', whatever
 // locale the host program has set.
 
-#ifndef TRIANGLE_UTILS_CLASSIC_NUMBERS_HPP
-#define TRIANGLE_UTILS_CLASSIC_NUMBERS_HPP
+#ifndef MGU_CLASSIC_NUMBERS_HPP
+#define MGU_CLASSIC_NUMBERS_HPP
 
 #include <clocale>
 #include <cstdlib>
@@ -15,7 +15,7 @@
 #endif
 #endif
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Set this thread's numeric locale to "C" until the scope ends; on POSIX the
@@ -61,6 +61,6 @@ private:
 #endif
 };
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

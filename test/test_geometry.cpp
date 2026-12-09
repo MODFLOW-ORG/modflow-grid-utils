@@ -18,7 +18,7 @@
 #include "geometry.hpp"
 #include "helpers.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 using test_helpers::error_message;
 using test_helpers::length_on;
 using test_helpers::on_segment;

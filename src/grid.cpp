@@ -16,7 +16,7 @@
 #include "error.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -710,4 +710,4 @@ void check_grid(const Grid & grid)
                             grid.around_vertex.size(), " values of around_vertex"));
 }
 
-} // namespace triangle_utils
+} // namespace mgu

@@ -13,7 +13,7 @@
 #include "error.hpp"
 #include "structured.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {
@@ -291,7 +291,7 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
 {
     // a point at 300 and a line from 600 to 700, from 0 to 1000
     const std::vector<double> widths =
-        graded_widths(0.0, 1000.0, {{300.0, 300.0}, {600.0, 700.0}}, 10.0, 1.3, 100.0);
+        graded_spacing(0.0, 1000.0, {{300.0, 300.0}, {600.0, 700.0}}, 10.0, 1.3, 100.0);
     double at = 0.0, largest_ratio = 1.0;
     bool centered = false;
     for (std::size_t i = 0; i < widths.size(); i++)
@@ -308,17 +308,17 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
     EXPECT_LE(largest_ratio, 1.3 + 1e-9);
     EXPECT_EQ(at, 1000.0);
     // no features: the fewest widths of at most the largest
-    EXPECT_EQ(graded_widths(0.0, 95.0, {}, 10.0, 1.3, 30.0), std::vector<double>(4, 23.75));
-    EXPECT_THROW(graded_widths(0.0, 10.0, {}, 0.0, 1.3, 30.0), Error);
-    EXPECT_THROW(graded_widths(0.0, 10.0, {}, 1.0, 1.0, 30.0), Error);
+    EXPECT_EQ(graded_spacing(0.0, 95.0, {}, 10.0, 1.3, 30.0), std::vector<double>(4, 23.75));
+    EXPECT_THROW(graded_spacing(0.0, 10.0, {}, 0.0, 1.3, 30.0), Error);
+    EXPECT_THROW(graded_spacing(0.0, 10.0, {}, 1.0, 1.0, 30.0), Error);
     // a gap too short to grow across stays within the largest, a gap between
     // two features grows from both toward the largest, and a long extent is
     // quick
     for (const double largest : {2.0, 3.0})
-        for (const double width : graded_widths(0.0, 5.89, {{0.0, 1.99}}, 1.0, 1.5, largest))
+        for (const double width : graded_spacing(0.0, 5.89, {{0.0, 1.99}}, 1.0, 1.5, largest))
             EXPECT_LE(width, largest * (1.0 + 1e-9));
     const std::vector<double> between =
-        graded_widths(0.0, 200.0, {{10.0, 10.0}, {190.0, 190.0}}, 1.0, 1.2, 20.0);
+        graded_spacing(0.0, 200.0, {{10.0, 10.0}, {190.0, 190.0}}, 1.0, 1.2, 20.0);
     double widest = 0.0;
     for (std::size_t i = 0; i < between.size(); i++)
     {
@@ -329,13 +329,14 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
                       1.2 + 1e-9);
     }
     EXPECT_GT(widest, 10.0);
-    EXPECT_LT(graded_widths(0.0, 1e6, {{5e5, 5e5}}, 1.0, 1.2, 100.0).size(), 10100u);
-    EXPECT_THROW(graded_widths(0.0, 1e12, {}, 1.0, 1.2, 1.0), Error);
+    EXPECT_LT(graded_spacing(0.0, 1e6, {{5e5, 5e5}}, 1.0, 1.2, 100.0).size(), 10100u);
+    EXPECT_THROW(graded_spacing(0.0, 1e12, {}, 1.0, 1.2, 1.0), Error);
     // a long gap grows to the largest, rather than staying at the smallest
     // where the grown widths do not fill it exactly
     for (const double end : {40.15, 472.31})
     {
-        const std::vector<double> long_gap = graded_widths(0.0, end, {{0.5, 0.5}}, 1.0, 1.2, 100.0);
+        const std::vector<double> long_gap =
+            graded_spacing(0.0, end, {{0.5, 0.5}}, 1.0, 1.2, 100.0);
         EXPECT_LT(long_gap.size(), 30u);
         for (std::size_t i = 1; i < long_gap.size(); i++)
             EXPECT_LE(long_gap[i] / long_gap[i - 1], 1.2 + 1e-9);
@@ -345,7 +346,7 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
     for (const auto & features : std::vector<std::vector<std::pair<double, double>>>{
              {{40.0, 41.01}}, {{104.99, 104.99}}, {{-4.99, -4.99}}, {{99.98, 115.0}}})
     {
-        const std::vector<double> graded = graded_widths(0.0, 100.0, features, 1.0, 1.1, 10.0);
+        const std::vector<double> graded = graded_spacing(0.0, 100.0, features, 1.0, 1.1, 10.0);
         double sum = 0.0, ratio = 1.0;
         for (std::size_t i = 0; i < graded.size(); i++)
         {
@@ -358,7 +359,7 @@ TEST(Structured, GradedWidthsGrowFromTheFeatures)
         EXPECT_LE(ratio, 1.1 + 1e-9);
         EXPECT_NEAR(sum, 100.0, 1e-9);
     }
-    EXPECT_THROW(graded_widths(10.0, 0.0, {}, 1.0, 1.3, 30.0), Error);
+    EXPECT_THROW(graded_spacing(10.0, 0.0, {}, 1.0, 1.3, 30.0), Error);
 }
 
 TEST(Structured, QuadtreeSplitsAtItsFeatures)

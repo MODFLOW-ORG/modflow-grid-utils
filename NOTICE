@@ -1,4 +1,4 @@
-triangle-utils links Triangle 1.6, by Jonathan Richard Shewchuk, into its
+modflow-grid-utils links Triangle 1.6, by Jonathan Richard Shewchuk, into its
 library, as modified by MODFLOW-ORG/triangle; the modifications are listed
 under Modifications in that repository's README.md, each marked in
 src/triangle.c. Triangle's terms are in LICENSE-Triangle. The source of the
@@ -6,7 +6,7 @@ Triangle built here, free of charge:
 
 https://github.com/MODFLOW-ORG/triangle/archive/c0eee16a76f6edb2992beb25fddf050f30dd0fcf.tar.gz
 
-triangle-utils also links shapelib 1.6.3, by Frank Warmerdam and Even
+modflow-grid-utils also links shapelib 1.6.3, by Frank Warmerdam and Even
 Rouault, which reads shapefiles, into its library, unmodified from its
 release archive (src/shapelib/README.md). shapelib is used under the MIT
 license, in LICENSE-shapelib:

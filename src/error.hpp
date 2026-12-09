@@ -1,15 +1,15 @@
 // The error the core throws when it cannot complete an action, and the
 // warnings it keeps when it completes one with part of its input left out.
 
-#ifndef TRIANGLE_UTILS_ERROR_HPP
-#define TRIANGLE_UTILS_ERROR_HPP
+#ifndef MGU_ERROR_HPP
+#define MGU_ERROR_HPP
 
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-namespace triangle_utils
+namespace mgu
 {
 
 // An error with a message that names the input and what is wrong with it.
@@ -40,6 +40,6 @@ template <typename... Parts> void warn(const Parts &... parts)
     warnings().push_back(message(parts...));
 }
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

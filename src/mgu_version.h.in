@@ -1,0 +1,11 @@
+/* The modflow-grid-utils version. */
+
+#ifndef MGU_VERSION_H
+#define MGU_VERSION_H
+
+#mesondefine MGU_VERSION
+#mesondefine MGU_VERSION_MAJOR
+#mesondefine MGU_VERSION_MINOR
+#mesondefine MGU_VERSION_PATCH
+
+#endif

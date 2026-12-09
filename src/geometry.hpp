@@ -1,15 +1,15 @@
 // Geometry to mesh: polygons, holes, regions, points, lines, and rings, and
 // the triangular mesh Triangle builds from them.
 
-#ifndef TRIANGLE_UTILS_GEOMETRY_HPP
-#define TRIANGLE_UTILS_GEOMETRY_HPP
+#ifndef MGU_GEOMETRY_HPP
+#define MGU_GEOMETRY_HPP
 
 #include <string>
 #include <vector>
 
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // A region: a point inside it, its attribute, and its maximum triangle area,
@@ -177,6 +177,6 @@ std::vector<Point> densify(const Chain & chain, bool closed);
 // throws Error if none is found.
 Point point_inside(const std::vector<Point> & polygon);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

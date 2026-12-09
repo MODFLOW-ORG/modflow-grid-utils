@@ -1,12 +1,12 @@
 // Running work on several threads.
 
-#ifndef TRIANGLE_UTILS_PARALLEL_HPP
-#define TRIANGLE_UTILS_PARALLEL_HPP
+#ifndef MGU_PARALLEL_HPP
+#define MGU_PARALLEL_HPP
 
 #include <cstddef>
 #include <functional>
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The threads parallel work uses: the number set, or every core if 0.
@@ -22,6 +22,6 @@ void set_thread_count(int threads);
 void parallel_ranges(std::size_t count, std::size_t minimum_size,
                      const std::function<void(int, std::size_t, std::size_t)> & work);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

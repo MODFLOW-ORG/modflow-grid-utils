@@ -17,7 +17,7 @@
 #include "parallel.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -890,4 +890,4 @@ Mesh move_to_boundary(const Mesh & mesh)
     return result;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

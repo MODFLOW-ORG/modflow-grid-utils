@@ -5,8 +5,8 @@ their cells."""
 
 import itertools
 
+import mgu
 import numpy as np
-import triangle_utils as tu
 
 # the valley, in meters: its boundary, a river that crosses it from north to
 # south, starting and ending on boundary edges, a tributary that enters
@@ -99,7 +99,7 @@ CLAY_RAISE = 1.0
 # when the squares are cut to it
 SQUARE_SIDE = 200.0
 CUT_FRACTION = 0.1
-# the widths of a structured model graded from the wells and streams: the
+# the spacing of a structured model graded from the wells and streams: the
 # smallest over them, the largest, and the most a width grows from the one
 # beside it, in meters and as a ratio
 GRADED_SMALLEST = 25.0
@@ -121,7 +121,7 @@ REGIONS = [
     ((1100, 5400), LAKE_REGION, LAKE_AREA),
 ]
 
-geometry = tu.Geometry()
+geometry = mgu.Geometry()
 geometry.add_polygon(BOUNDARY, spacing=BOUNDARY_SPACING, marker=BOUNDARY_MARKER)
 # each stream with the river's spacing and marker; the point the tributary
 # shares with the river becomes one vertex of the mesh
@@ -141,49 +141,49 @@ for x, y in WELLS:
         marker=WELL_MARKER,
     )
 
-mesh = tu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE)
-refined = tu.refine(mesh, minimum_angle=MINIMUM_ANGLE, maximum_angle=MAXIMUM_ANGLE)
-improved = tu.improve(refined, maximum_angle=IMPROVE_ANGLE)
+mesh = mgu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE)
+refined = mgu.refine(mesh, minimum_angle=MINIMUM_ANGLE, maximum_angle=MAXIMUM_ANGLE)
+improved = mgu.improve(refined, maximum_angle=IMPROVE_ANGLE)
 
 # the Voronoi grid needs conforming Delaunay triangles, so every corner of a
 # cell is inside the model area
-delaunay_mesh = tu.generate(
+delaunay_mesh = mgu.generate(
     geometry,
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-delaunay_refined = tu.refine(
+delaunay_refined = mgu.refine(
     delaunay_mesh,
     minimum_angle=MINIMUM_ANGLE,
     maximum_angle=MAXIMUM_ANGLE,
     conforming_delaunay=True,
 )
-grid = tu.voronoi(delaunay_refined)
+grid = mgu.voronoi(delaunay_refined)
 # the grid in the form FloPy's DISV package takes
 disv_vertices = grid.disv_vertices()
 disv_cell2d = grid.disv_cell2d()
 
 # the conforming Delaunay mesh smoothed toward a centroidal Voronoi grid
 # (Lloyd's algorithm), so each cell's head is calculated nearer its middle
-smoothed = tu.improve(
+smoothed = mgu.improve(
     delaunay_refined, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0
 )
-smoothed_grid = tu.voronoi(smoothed)
+smoothed_grid = mgu.voronoi(smoothed)
 
 # the connections between the grid's cells, for DISU: for each face two cells
 # share, the distance from each center to the face, the face's width, and
 # the direction of its normal
-connections = tu.connect_cells(grid)
+connections = mgu.connect_cells(grid)
 
 # a hybrid grid of the conforming Delaunay mesh improved toward right
 # triangles: Voronoi cells for the vertices of the streams and the wells'
 # rings, and those near them, and the triangles as cells elsewhere
-delaunay_improved = tu.improve(delaunay_refined, maximum_angle=IMPROVE_ANGLE)
-features = tu.feature_vertices(
+delaunay_improved = mgu.improve(delaunay_refined, maximum_angle=IMPROVE_ANGLE)
+features = mgu.feature_vertices(
     delaunay_improved, [RIVER_MARKER, WELL_MARKER], distance=HYBRID_DISTANCE
 )
-hybrid = tu.hybrid_grid(delaunay_improved, features)
+hybrid = mgu.hybrid_grid(delaunay_improved, features)
 
 # the valley as the squares of a structured model, its lower left corner at
 # the origin: those centered inside the boundary, and those with over a
@@ -191,8 +191,8 @@ hybrid = tu.hybrid_grid(delaunay_improved, features)
 square_columns = round(max(x for x, _ in BOUNDARY) / SQUARE_SIDE)
 square_rows = round(max(y for _, y in BOUNDARY) / SQUARE_SIDE)
 delr, delc = [SQUARE_SIDE] * square_columns, [SQUARE_SIDE] * square_rows
-kept_squares = tu.structured_grid(delr, delc, domain=BOUNDARY)
-cut_squares = tu.structured_grid(delr, delc, domain=BOUNDARY, clip=CUT_FRACTION)
+kept_squares = mgu.structured_grid(delr, delc, domain=BOUNDARY)
+cut_squares = mgu.structured_grid(delr, delc, domain=BOUNDARY, clip=CUT_FRACTION)
 
 
 def spans_across(lines, axis):
@@ -214,7 +214,7 @@ def spans_across(lines, axis):
 # valley are inactive (IDOMAIN 0) in a DIS model
 west, south = np.min(BOUNDARY, axis=0)
 east, north = np.max(BOUNDARY, axis=0)
-graded_delr = tu.graded_widths(
+graded_delr = mgu.graded_spacing(
     west,
     east,
     [x for x, _ in WELLS] + spans_across(STREAMS, 0),
@@ -222,7 +222,7 @@ graded_delr = tu.graded_widths(
     GRADED_GROWTH,
     GRADED_LARGEST,
 )
-graded_delc = tu.graded_widths(
+graded_delc = mgu.graded_spacing(
     south,
     north,
     [y for _, y in WELLS] + spans_across(STREAMS, 1),
@@ -230,8 +230,8 @@ graded_delc = tu.graded_widths(
     GRADED_GROWTH,
     GRADED_LARGEST,
 )[::-1]
-graded_rows = tu.structured_grid(graded_delr, graded_delc, west, south)
-graded_active = tu.structured_grid(
+graded_rows = mgu.structured_grid(graded_delr, graded_delc, west, south)
+graded_active = mgu.structured_grid(
     graded_delr, graded_delc, west, south, domain=BOUNDARY
 ).sources
 
@@ -240,7 +240,7 @@ graded_active = tu.structured_grid(
 # most a level apart, those centered outside the valley left out
 QUADTREE_WELL_LEVEL = 3
 QUADTREE_STREAM_LEVEL = 2
-quadtree = tu.quadtree_grid(
+quadtree = mgu.quadtree_grid(
     delr,
     delc,
     features=[("point", WELLS, QUADTREE_WELL_LEVEL)]
@@ -252,17 +252,17 @@ quadtree = tu.quadtree_grid(
 # triangles centered on their centroids: for each face, how far the line
 # joining the two cells' centers is from perpendicular to it
 quality = {
-    "Voronoi": tu.grid_quality(grid),
-    "Hybrid": tu.grid_quality(hybrid),
-    "Triangles": tu.grid_quality(tu.triangle_grid(delaunay_improved, "centroid")),
+    "Voronoi": mgu.grid_quality(grid),
+    "Hybrid": mgu.grid_quality(hybrid),
+    "Triangles": mgu.grid_quality(mgu.triangle_grid(delaunay_improved, "centroid")),
 }
 
 # each stream's cells, in order, with the length of stream in each, for
 # streamflow routing reaches, the cells on the boundary, with the length of
 # boundary in each, for boundary conductances, and the wells' cells
-stream_cells = [tu.cells_along_line(grid, stream) for stream in STREAMS]
-boundary_cells = tu.cells_on_segments(grid, delaunay_refined, BOUNDARY_MARKER)
-well_cells = tu.cells_at_points(grid, WELLS)
+stream_cells = [mgu.cells_along_line(grid, stream) for stream in STREAMS]
+boundary_cells = mgu.cells_on_segments(grid, delaunay_refined, BOUNDARY_MARKER)
+well_cells = mgu.cells_at_points(grid, WELLS)
 
 
 def inside_polygon(points, polygon):
@@ -283,7 +283,7 @@ def inside_polygon(points, polygon):
 # for a horizontal-flow barrier (HFB) between the cells on either side, and
 # the shore so each cell is wholly in or out of the lake. Neither is a
 # segment, so the lake is not a region; its cells are those centered in it
-face_geometry = tu.Geometry()
+face_geometry = mgu.Geometry()
 face_geometry.add_polygon(BOUNDARY, spacing=BOUNDARY_SPACING, marker=BOUNDARY_MARKER)
 for stream in STREAMS:
     face_geometry.add_line(stream, spacing=RIVER_SPACING, marker=RIVER_MARKER)
@@ -301,15 +301,15 @@ for well in WELLS:
         area_limit=WELL_AREA,
         marker=WELL_MARKER,
     )
-face_mesh = tu.generate(
+face_mesh = mgu.generate(
     face_geometry,
     maximum_area=MAXIMUM_AREA,
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-face_grid = tu.voronoi(face_mesh)
+face_grid = mgu.voronoi(face_mesh)
 # the HFB's cell pairs: the connected cells on either side of the fault
-hfb_pairs = tu.barrier_pairs(face_grid, FAULT).cells
+hfb_pairs = mgu.barrier_pairs(face_grid, FAULT).cells
 lake_cells = np.flatnonzero(inside_polygon(face_grid.centers, LAKE))
 
 
@@ -359,10 +359,10 @@ def surfaces(vertices):
 
 
 land_surface, clay_base, aquifer_base = surfaces(delaunay_refined.vertices)
-top = tu.values_at_centers(grid, delaunay_refined, land_surface)
-clay_bottom = tu.values_at_centers(grid, delaunay_refined, clay_base)
-bottom = tu.values_at_centers(grid, delaunay_refined, aquifer_base)
-layers = tu.layer_grid(
+top = mgu.values_at_centers(grid, delaunay_refined, land_surface)
+clay_bottom = mgu.values_at_centers(grid, delaunay_refined, clay_base)
+bottom = mgu.values_at_centers(grid, delaunay_refined, aquifer_base)
+layers = mgu.layer_grid(
     grid,
     top,
     [UPPER_BOTTOM, clay_bottom, bottom],
@@ -387,14 +387,14 @@ screens = [
 # the same layers of the mesh's triangles, centered on their centroids, and
 # the ghost nodes that correct the flow across their faces, as the rows of
 # FloPy's ModflowGwfgnc
-triangles = tu.triangle_grid(delaunay_refined, "centroid")
-triangle_layers = tu.layer_grid(
+triangles = mgu.triangle_grid(delaunay_refined, "centroid")
+triangle_layers = mgu.layer_grid(
     triangles,
-    tu.values_at_centers(triangles, delaunay_refined, land_surface),
+    mgu.values_at_centers(triangles, delaunay_refined, land_surface),
     [
         UPPER_BOTTOM,
-        tu.values_at_centers(triangles, delaunay_refined, clay_base),
-        tu.values_at_centers(triangles, delaunay_refined, aquifer_base),
+        mgu.values_at_centers(triangles, delaunay_refined, clay_base),
+        mgu.values_at_centers(triangles, delaunay_refined, aquifer_base),
     ],
     minimum_thickness=MINIMUM_THICKNESS,
 )
@@ -404,13 +404,13 @@ gncdata = ghost_nodes.gncdata()
 # the same layers of the hybrid grid, and the ghost nodes of its triangles
 # and of the cells between them and the Voronoi cells
 land, clay, base = surfaces(delaunay_improved.vertices)
-hybrid_layers = tu.layer_grid(
+hybrid_layers = mgu.layer_grid(
     hybrid,
-    tu.values_at_centers(hybrid, delaunay_improved, land),
+    mgu.values_at_centers(hybrid, delaunay_improved, land),
     [
         UPPER_BOTTOM,
-        tu.values_at_centers(hybrid, delaunay_improved, clay),
-        tu.values_at_centers(hybrid, delaunay_improved, base),
+        mgu.values_at_centers(hybrid, delaunay_improved, clay),
+        mgu.values_at_centers(hybrid, delaunay_improved, base),
     ],
     minimum_thickness=MINIMUM_THICKNESS,
 )
@@ -422,13 +422,13 @@ hybrid_gncdata = hybrid_ghost_nodes.gncdata()
 face_land, face_clay, face_base = surfaces(face_mesh.vertices)
 face_idomain = np.ones((3, len(face_grid.cells)), dtype=int)
 face_idomain[0, lake_cells] = 0
-face_layers = tu.layer_grid(
+face_layers = mgu.layer_grid(
     face_grid,
-    tu.values_at_centers(face_grid, face_mesh, face_land),
+    mgu.values_at_centers(face_grid, face_mesh, face_land),
     [
         UPPER_BOTTOM,
-        tu.values_at_centers(face_grid, face_mesh, face_clay),
-        tu.values_at_centers(face_grid, face_mesh, face_base),
+        mgu.values_at_centers(face_grid, face_mesh, face_clay),
+        mgu.values_at_centers(face_grid, face_mesh, face_base),
     ],
     idomain=face_idomain,
     minimum_thickness=MINIMUM_THICKNESS,
@@ -437,9 +437,9 @@ face_layers = tu.layer_grid(
 # each with the width of its faces on the shore and the distance from its
 # center to them; the shore is counterclockwise, so the lake's cell of each
 # pair is on the left
-face_connections = tu.connect_cells(face_grid)
+face_connections = mgu.connect_cells(face_grid)
 shore_faces = {}
-for lake_cell, cell in tu.barrier_pairs(face_grid, [*LAKE, LAKE[0]]).cells:
+for lake_cell, cell in mgu.barrier_pairs(face_grid, [*LAKE, LAKE[0]]).cells:
     k = (
         face_connections.offsets[cell]
         + np.flatnonzero(
@@ -478,6 +478,6 @@ lak_connectiondata = [
 def write_for_gis_and_3d(directory):
     """Write the grid's cells for a GIS and its layers as prisms for viewing
     in 3D, with each cell's thickness, to a directory."""
-    tu.write_geojson(directory / "valley.geojson", grid)
+    mgu.write_geojson(directory / "valley.geojson", grid)
     d = layers.disu
-    tu.write_vtk(directory / "valley.vtu", layers, {"thickness": d.top - d.bot})
+    mgu.write_vtk(directory / "valley.vtu", layers, {"thickness": d.top - d.bot})

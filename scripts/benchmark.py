@@ -1,4 +1,4 @@
-"""Time each step of triangle-utils and record its peak memory on inputs of
+"""Time each step of modflow-grid-utils and record its peak memory on inputs of
 increasing size.
 
 Each case, a step at a size, runs in a process of its own, which builds the
@@ -29,7 +29,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
 
-import triangle_utils as tu  # noqa: E402
+import mgu  # noqa: E402
 
 # a square model area, its side in meters, with a boundary of many points
 # as a shapefile of a real boundary has, a river across it, and wells
@@ -52,7 +52,7 @@ LARGEST_GROWTH = 1.2
 # the cell counts aimed at; the meshes give about these many triangles
 SIZES = (10000, 100000, 1000000)
 QUICK_SIZES = (1000, 10000)
-PROGRAM = os.environ.get("TRIANGLE_UTILS_PROGRAM", str(ROOT / "bin" / "triangle-utils"))
+PROGRAM = os.environ.get("MGU_PROGRAM", str(ROOT / "bin" / "mgu"))
 
 
 def peak_megabytes():
@@ -123,7 +123,7 @@ class Model:
         )
 
     def make_geometry(self):
-        geometry = tu.Geometry()
+        geometry = mgu.Geometry()
         geometry.add_polygon(self.boundary, marker=BOUNDARY_MARKER)
         geometry.add_line(self.river, spacing=self.cell, marker=RIVER_MARKER)
         geometry.add_points(self.wells)
@@ -134,7 +134,7 @@ class Model:
         return 0.5 * self.cell**2
 
     def make_mesh(self):
-        return tu.generate(
+        return mgu.generate(
             self.geometry,
             maximum_area=self.area,
             minimum_angle=30.0,
@@ -142,29 +142,29 @@ class Model:
         )
 
     def make_refined(self):
-        return tu.refine(
+        return mgu.refine(
             self.mesh, minimum_angle=30.0, maximum_angle=100.0, conforming_delaunay=True
         )
 
     def make_improved(self):
-        return tu.improve(self.refined, maximum_angle=90.0)
+        return mgu.improve(self.refined, maximum_angle=90.0)
 
     def make_voronoi(self):
-        return tu.voronoi(self.mesh)
+        return mgu.voronoi(self.mesh)
 
     def make_triangles(self):
-        return tu.triangle_grid(self.improved, "centroid")
+        return mgu.triangle_grid(self.improved, "centroid")
 
     def make_hybrid_vertices(self):
-        return tu.feature_vertices(
+        return mgu.feature_vertices(
             self.improved, [RIVER_MARKER], HYBRID_CELLS * self.cell
         )
 
     def make_layers(self):
-        return tu.layer_grid(self.triangles, LAYER_TOP, LAYER_BOTTOMS)
+        return mgu.layer_grid(self.triangles, LAYER_TOP, LAYER_BOTTOMS)
 
     def make_voronoi_layers(self):
-        return tu.layer_grid(self.voronoi, LAYER_TOP, LAYER_BOTTOMS)
+        return mgu.layer_grid(self.voronoi, LAYER_TOP, LAYER_BOTTOMS)
 
     def make_split_levels(self):
         # split once near the wells
@@ -205,10 +205,10 @@ class Model:
                 ring = np.vstack([south[:-1], divide[:-1], north[:-1], side[:-1]])
             else:
                 ring = np.vstack([south[:-1], side[:-1], north[:-1], divide[::-1][:-1]])
-            geometry = tu.Geometry()
+            geometry = mgu.Geometry()
             geometry.add_polygon(ring, marker=BOUNDARY_MARKER)
             meshes.append(
-                tu.generate(
+                mgu.generate(
                     geometry,
                     maximum_area=self.area,
                     minimum_angle=30.0,
@@ -222,7 +222,7 @@ class Model:
         return [self.cell] * round(SIDE / self.cell)
 
     def make_structured(self):
-        return tu.structured_grid(self.widths, self.widths)
+        return mgu.structured_grid(self.widths, self.widths)
 
     def make_patch(self):
         # the rectangles in a square hole in the middle, and its triangles
@@ -233,12 +233,12 @@ class Model:
         centers = self.structured.centers
         inside = np.all((centers > low) & (centers < high), axis=1)
         square = [(low, low), (high, low), (high, high), (low, high)]
-        geometry = tu.Geometry()
+        geometry = mgu.Geometry()
         geometry.add_polygon(square, spacing=0.5 * self.cell)
-        mesh = tu.generate(
+        mesh = mgu.generate(
             geometry, maximum_area=0.1 * self.cell**2, minimum_angle=30.0
         )
-        return inside, tu.triangle_grid(mesh, "centroid")
+        return inside, mgu.triangle_grid(mesh, "centroid")
 
     def make_quadtree_widths(self):
         # coarse rectangles split twice near the features, so the cells are
@@ -301,11 +301,11 @@ def run(arguments):
 
 def cells_of(result):
     """The cells a step gives, if it gives a grid or layers of one."""
-    if isinstance(result, tu.Grid):
+    if isinstance(result, mgu.Grid):
         return len(result.cells)
-    if isinstance(result, tu.Mesh):
+    if isinstance(result, mgu.Mesh):
         return len(result.triangles)
-    if isinstance(result, tuple) and result and isinstance(result[0], tu.Grid):
+    if isinstance(result, tuple) and result and isinstance(result[0], mgu.Grid):
         return len(result[0].cells)
     return None
 
@@ -315,7 +315,7 @@ def cells_of(result):
 STEPS = {
     "generate": (
         ("geometry",),
-        lambda m: tu.generate(
+        lambda m: mgu.generate(
             m.geometry,
             maximum_area=m.area,
             minimum_angle=30.0,
@@ -324,59 +324,59 @@ STEPS = {
     ),
     "refine": (
         ("mesh",),
-        lambda m: tu.refine(
+        lambda m: mgu.refine(
             m.mesh, minimum_angle=30.0, maximum_angle=100.0, conforming_delaunay=True
         ),
     ),
-    "improve": (("refined",), lambda m: tu.improve(m.refined, maximum_angle=90.0)),
-    "voronoi grid": (("mesh",), lambda m: tu.voronoi(m.mesh)),
+    "improve": (("refined",), lambda m: mgu.improve(m.refined, maximum_angle=90.0)),
+    "voronoi grid": (("mesh",), lambda m: mgu.voronoi(m.mesh)),
     "triangle grid": (
         ("improved",),
-        lambda m: tu.triangle_grid(m.improved, "centroid"),
+        lambda m: mgu.triangle_grid(m.improved, "centroid"),
     ),
     "hybrid grid": (
         ("improved", "hybrid_vertices"),
-        lambda m: tu.hybrid_grid(m.improved, m.hybrid_vertices),
+        lambda m: mgu.hybrid_grid(m.improved, m.hybrid_vertices),
     ),
-    "structured grid": (("widths",), lambda m: tu.structured_grid(m.widths, m.widths)),
+    "structured grid": (("widths",), lambda m: mgu.structured_grid(m.widths, m.widths)),
     "structured in domain": (
         ("widths", "boundary"),
-        lambda m: tu.structured_grid(m.widths, m.widths, domain=m.boundary),
+        lambda m: mgu.structured_grid(m.widths, m.widths, domain=m.boundary),
     ),
     "structured cut": (
         ("widths", "boundary"),
-        lambda m: tu.structured_grid(m.widths, m.widths, domain=m.boundary, clip=0.1),
+        lambda m: mgu.structured_grid(m.widths, m.widths, domain=m.boundary, clip=0.1),
     ),
     "merged grid": (
         ("structured", "patch"),
-        lambda m: tu.merge_grids([m.structured.select(~m.patch[0]), m.patch[1]]),
+        lambda m: mgu.merge_grids([m.structured.select(~m.patch[0]), m.patch[1]]),
     ),
-    "graded widths": (
+    "graded spacing": (
         ("wells",),
-        lambda m: tu.graded_widths(
+        lambda m: mgu.graded_spacing(
             0.0, SIDE, list(m.wells[:, 0]), 0.25 * m.cell, 1.2, 4.0 * m.cell
         ),
     ),
     "quadtree grid": (
         ("quadtree_widths", "wells", "river", "boundary"),
-        lambda m: tu.quadtree_grid(
+        lambda m: mgu.quadtree_grid(
             m.quadtree_widths,
             m.quadtree_widths,
             features=[("point", m.wells, 3), ("line", m.river, 2)],
             domain=m.boundary,
         ),
     ),
-    "connections": (("triangles",), lambda m: tu.connect_cells(m.triangles)),
-    "quality": (("triangles",), lambda m: tu.grid_quality(m.triangles)),
+    "connections": (("triangles",), lambda m: mgu.connect_cells(m.triangles)),
+    "quality": (("triangles",), lambda m: mgu.grid_quality(m.triangles)),
     "layers": (
         ("triangles",),
-        lambda m: tu.layer_grid(m.triangles, LAYER_TOP, LAYER_BOTTOMS),
+        lambda m: mgu.layer_grid(m.triangles, LAYER_TOP, LAYER_BOTTOMS),
     ),
     "ghost nodes": (("layers",), lambda m: m.layers.ghost_nodes()),
     "disu": (("layers",), lambda m: m.layers.disu_arguments()),
     "split layers": (
         ("triangles", "split_levels"),
-        lambda m: tu.split_layers(
+        lambda m: mgu.split_layers(
             m.triangles,
             [np.zeros_like(m.split_levels), m.split_levels],
             LAYER_TOP,
@@ -385,21 +385,21 @@ STEPS = {
     ),
     "voronoi layers": (
         ("voronoi",),
-        lambda m: tu.voronoi_layers([m.voronoi, m.voronoi], LAYER_TOP, LAYER_BOTTOMS),
+        lambda m: mgu.voronoi_layers([m.voronoi, m.voronoi], LAYER_TOP, LAYER_BOTTOMS),
     ),
     "cells along line": (
         ("voronoi", "river"),
-        lambda m: tu.cells_along_line(m.voronoi, m.river),
+        lambda m: mgu.cells_along_line(m.voronoi, m.river),
     ),
     "cells on segments": (
         ("voronoi", "mesh"),
-        lambda m: tu.cells_on_segments(m.voronoi, m.mesh, BOUNDARY_MARKER),
+        lambda m: mgu.cells_on_segments(m.voronoi, m.mesh, BOUNDARY_MARKER),
     ),
     "cells at points": (
         ("voronoi", "points"),
-        lambda m: tu.cells_at_points(m.voronoi, m.points),
+        lambda m: mgu.cells_at_points(m.voronoi, m.points),
     ),
-    "join": (("halves",), lambda m: tu.join(m.halves)),
+    "join": (("halves",), lambda m: mgu.join(m.halves)),
     "balanced submodels": (
         ("voronoi_layers",),
         lambda m: m.voronoi_layers.balanced_submodels(SUBMODEL_COUNT),
@@ -410,17 +410,17 @@ STEPS = {
     ),
     "write disv": (
         ("voronoi",),
-        lambda m: tu.write_disv(
+        lambda m: mgu.write_disv(
             m.folder / "model.disv", m.voronoi, LAYER_TOP, LAYER_BOTTOMS
         ),
     ),
     "write geojson": (
         ("voronoi",),
-        lambda m: tu.write_geojson(m.folder / "model.geojson", m.voronoi),
+        lambda m: mgu.write_geojson(m.folder / "model.geojson", m.voronoi),
     ),
     "write vtk": (
         ("voronoi_layers",),
-        lambda m: tu.write_vtk(m.folder / "model.vtk", m.voronoi_layers),
+        lambda m: mgu.write_vtk(m.folder / "model.vtk", m.voronoi_layers),
     ),
     "command generate": (
         ("files", "area"),
@@ -488,8 +488,8 @@ def run_case(step, size):
         model = Model(size, folder)
         for name in needs:
             getattr(model, name)
-        api = TimedApi(tu._api())
-        tu._loaded = api
+        api = TimedApi(mgu._api())
+        mgu._loaded = api
         before = peak_megabytes()
         start = time.perf_counter()
         result = function(model)
@@ -575,7 +575,7 @@ def main():
         return
     sizes = options.sizes or (QUICK_SIZES if options.quick else SIZES)
     steps = options.steps or list(STEPS)
-    if not tu.has_metis():
+    if not mgu.has_metis():
         steps = [s for s in steps if s not in METIS_STEPS]
     records = []
     for size in sizes:
@@ -620,7 +620,7 @@ def main():
             "processor": platform.processor() or platform.machine(),
             "cpus": os.cpu_count(),
             "python": platform.python_version(),
-            "threads": tu.threads(),
+            "threads": mgu.threads(),
         }
         options.output.write_text(
             json.dumps({"machine": machine, "records": records}, indent=1) + "\n"
