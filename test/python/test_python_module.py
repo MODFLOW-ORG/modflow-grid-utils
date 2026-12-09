@@ -23,8 +23,9 @@ Cases:
                          and DISU numbering, weight their cells largest and
                          the cells around them by rings, and node 0, no
                          change, is skipped; a file from two models, naming a
-                         node not in the layers, with no row, or without the
-                         IMS columns is an error.
+                         node not in the layers or blank, with no row, or
+                         without the IMS columns, or a bad argument, is an
+                         error; an outer file is read as an inner one.
   - test_cell_polygons : the Voronoi grid of those joined basins has each
                          cell in its basin; a cell in no polygon, or a
                          polygon of 2 points, is an error.
@@ -1530,6 +1531,19 @@ def test_convergence_weights(tmp_path):
     # one row, with node 0 for no change, gives all 1
     write([0])
     assert np.all(layers.convergence_weights(path) == 1)
+    path.write_text("solution_inner_dvmax_model,solution_inner_dvmax_node\n1,\n")
+    with pytest.raises(ValueError, match="blank or unreadable"):
+        layers.convergence_weights(path)
+    # an outer file, its package column empty
+    path.write_text(
+        "nouter,solution_outer_dvmax_model,solution_outer_dvmax_package,"
+        "solution_outer_dvmax_node\n1,1,,6\n2,1,,8\n"
+    )
+    weights = layers.convergence_weights(path, largest=11, rings=0)
+    assert weights[5] == weights[7] == 11
+    for arguments in ({"discretization": "dis"}, {"largest": 0}, {"rings": -1}):
+        with pytest.raises(ValueError):
+            layers.convergence_weights(path, **arguments)
     write([])
     with pytest.raises(ValueError, match="holds no iteration"):
         layers.convergence_weights(path)

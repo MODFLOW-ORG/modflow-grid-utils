@@ -1912,11 +1912,14 @@ class Layers:
             raise ValueError(f"{path} is not an IMS CSV file")
         if len(table) == 0:
             raise ValueError(f"{path} holds no iteration")
-        if len(np.unique(table[model_name])) > 1:
-            raise ValueError(f"{path} is from more than one model")
         nodes = table[node_name]
+        if not np.all(np.isfinite(nodes)):
+            raise ValueError(f"{path} has a blank or unreadable node")
         # node 0 is an iteration with no head change
-        nodes = nodes[np.isfinite(nodes) & (nodes != 0)]
+        changed = nodes != 0
+        if len(np.unique(table[model_name][changed])) > 1:
+            raise ValueError(f"{path} is from more than one model")
+        nodes = nodes[changed]
         if np.any(nodes != np.rint(nodes)):
             raise ValueError(f"{path} has a node that is not a whole number")
         # MODFLOW node numbers are one based
