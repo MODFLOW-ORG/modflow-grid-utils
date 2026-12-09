@@ -1,10 +1,14 @@
 // Tests the balanced split by METIS: each submodel of the rectangle's Voronoi
 // grid has about the same number of active cells and is in one piece, the
-// split is the same on every run, a grid in pieces is split, an empty
-// submodel or a bad count is an error; skipped where
-// the library was built without METIS, which is then the error.
+// split is the same on every run, a grid in pieces is split, a fault's and a
+// lake's cells stay in one submodel, heavy weights keep the split out of an
+// area, an empty submodel, a bad count, a group too large, a bad weight, or
+// weights that sum past METIS's integers are errors; skipped where the library
+// was built without METIS, which is then the error.
 
 #include <algorithm>
+#include <climits>
+#include <cmath>
 #include <cstddef>
 #include <set>
 #include <string>
@@ -148,5 +152,90 @@ TEST(Partition, BadCountsAreErrors)
     for (const int parts : {0, static_cast<int>(split.grid.cells.size()) + 1})
         EXPECT_NE(error_message([&] { balanced_submodels(split.connections, split.layers, parts); })
                       .find("the submodel count is"),
+                  std::string::npos);
+}
+
+TEST(Partition, GroupsStayInOneSubmodel)
+{
+    if (!has_metis()) GTEST_SKIP() << "built without METIS";
+    const Case split = two_layers();
+    const std::size_t count = split.grid.cells.size();
+    // a fault across the middle, where a split in two would cut, and a lake
+    std::vector<int> fault, lake;
+    for (std::size_t cell = 0; cell < count; cell++)
+    {
+        const Point & center = split.grid.centers[cell];
+        if (center.x > 4.0 && center.x < 6.0 && center.y < 3.0) fault.push_back(cell);
+        if (std::hypot(center.x - 8.0, center.y - 2.0) < 1.2) lake.push_back(cell);
+    }
+    ASSERT_GT(fault.size(), 1u);
+    ASSERT_GT(lake.size(), 1u);
+    for (const int parts : {2, 3})
+    {
+        const auto models =
+            balanced_submodels(split.connections, split.layers, parts, {fault, lake});
+        for (const auto & group : {fault, lake})
+            for (const int cell : group) EXPECT_EQ(models[cell], models[group[0]]) << parts;
+        for (int model = 0; model < parts; model++)
+            EXPECT_GT(std::count(models.begin(), models.end(), model), 0) << parts;
+    }
+}
+
+TEST(Partition, WeightsKeepTheSplitOutOfAnArea)
+{
+    if (!has_metis()) GTEST_SKIP() << "built without METIS";
+    const Case split = two_layers();
+    const std::size_t count = split.grid.cells.size();
+    // the lower middle, where a split in two would cut
+    std::vector<int> weights(count, 1);
+    for (std::size_t cell = 0; cell < count; cell++)
+    {
+        const Point & center = split.grid.centers[cell];
+        if (center.x > 3.5 && center.x < 6.5 && center.y < 2.5) weights[cell] = 1000;
+    }
+    const auto cut_inside = [&](const std::vector<int> & models)
+    {
+        int cut = 0;
+        for (std::size_t cell = 0; cell < count; cell++)
+            for (int k = split.connections.offsets[cell]; k < split.connections.offsets[cell + 1];
+                 k++)
+            {
+                const int other = split.connections.cells[k];
+                if (models[cell] != models[other] && weights[cell] > 1 && weights[other] > 1) cut++;
+            }
+        return cut;
+    };
+    const int plain = cut_inside(balanced_submodels(split.connections, split.layers, 2));
+    const int weighted =
+        cut_inside(balanced_submodels(split.connections, split.layers, 2, {}, weights));
+    EXPECT_GT(plain, 0);
+    EXPECT_LT(weighted, plain);
+}
+
+TEST(Partition, BadGroupsAndWeightsAreErrors)
+{
+    if (!has_metis()) GTEST_SKIP() << "built without METIS";
+    const Case split = two_layers();
+    const int count = static_cast<int>(split.grid.cells.size());
+    const auto fails = [&](const std::vector<std::vector<int>> & together,
+                           const std::vector<int> & weights, int parts)
+    {
+        return error_message(
+            [&] { balanced_submodels(split.connections, split.layers, parts, together, weights); });
+    };
+    std::vector<int> all(count), most(count * 3 / 4);
+    for (int cell = 0; cell < count; cell++) all[cell] = cell;
+    for (int cell = 0; cell < count * 3 / 4; cell++) most[cell] = cell;
+    EXPECT_NE(fails({all}, {}, 2).find("leave only 1"), std::string::npos);
+    EXPECT_NE(fails({most}, {}, 2).find("group 0 keeps"), std::string::npos);
+    EXPECT_NE(fails({{0, count}}, {}, 2).find("is not from 0"), std::string::npos);
+    EXPECT_NE(fails({}, std::vector<int>(count, 0), 2).find("at least 1"), std::string::npos);
+    EXPECT_NE(fails({}, {1, 1}, 2).find("weights, but"), std::string::npos);
+    // weights whose sum passes METIS's integers, where an int can give them
+    const long long connections = split.connections.cells.size();
+    const long long weight = metis_integer_max() / connections + 1;
+    if (weight <= INT_MAX)
+        EXPECT_NE(fails({}, std::vector<int>(count, static_cast<int>(weight)), 2)
+                      .find("more than METIS takes"),
                   std::string::npos);
 }

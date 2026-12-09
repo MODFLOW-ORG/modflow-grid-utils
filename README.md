@@ -321,39 +321,47 @@ submodel. A cell goes to the first polygon that holds its centroid, and a
 cell in none is an error. `-P` takes a shapefile of polygons the same way,
 each record a submodel; a record with a hole, or one that holds no cell, is
 an error.
-`mgu_layers_balanced_submodels()`, the layers'
-`balanced_submodels()` in Python, and `disv -M` and `disu -M` split the
-layers into a number of submodels of about the same number of active cells,
-cutting few connections, by METIS, each in one piece where the grid allows;
-a build gives the same split on every run. METIS can leave a submodel empty
-when there are nearly as many as cells, which is an error. METIS is optional: the Meson option `metis`
-builds it in, from `metis_dir`, and `pixi run setup` enables it with the
-pixi environment's METIS from conda-forge, a shared library found through
-an rpath to that environment, or on Windows through PATH, as the pixi
-environment sets it. The wheels are built without it until METIS
-is built from source with the library; `mgu_has_metis()`,
-`has_metis()` in Python, says whether it is there, and the split is an
-error without it.
-`mgu_grid_barrier_pairs()` gives the pairs of connected cells on
+`mgu_layers_balanced_submodels()`, the layers' `balanced_submodels()` in
+Python, and `disv -M` and `disu -M` split the layers into a number of
+submodels of about the same number of active cells, cutting few connections,
+by METIS, each in one piece where the grid allows; a build gives the same
+split on every run. METIS can leave a submodel empty when there are nearly
+as many as cells, which is an error.
+`mgu_layers_balanced_submodels_grouped()`, `balanced_submodels()` with
+`together` and `weights`, and `--together` and `--split-weights` with `-M`
+keep groups of cells in one submodel and steer the split. A group, such as
+each of an HFB fault's barrier pairs, which a GWF-GWF exchange cannot carry,
+or the cells of a lake, becomes one vertex of METIS's graph, so it is never
+cut, and a group with more active cells than one submodel holds is an error.
+A weight of at least 1 for each cell makes a connection cost the larger of
+its cells' weights to cut, which keeps the boundaries out of an area, such
+as one that converges slowly; it steers the split but does not forbid a cut,
+and weights that sum past METIS's integers are an error. METIS is optional:
+the Meson option `metis` builds it in, from `metis_dir`, and `pixi run
+setup` enables it with the pixi environment's METIS from conda-forge, a
+shared library found through an rpath to that environment, or on Windows
+through PATH, as the pixi environment sets it. The wheels are built without
+it until METIS is built from source with the library; `mgu_has_metis()`,
+`has_metis()` in Python, says whether it is there, and the split is an error
+without it. `mgu_grid_barrier_pairs()` gives the pairs of connected cells on
 either side of a line, such as a fault, for the HFB package: those whose
-centers are joined across it an odd number of times, so the faces between them
-form one barrier along it, on a face line or zigzagging across triangles. A
-line through a cell's center, as through a Voronoi grid's, is an error. An
-open line's end on the grid's edge, at a corner two cells share that the
-connection between their centers passes through, as in a Voronoi grid,
-separates them, so a fault on the model boundary has a pair there.
-`mgu_layers_barrier_pairs()` gives those of active cells, layer by
-layer; in Python, the layers' `barrier_pairs()` gives them, and its
-`hfbdata()` gives the rows of FloPy's HFB package.
-`mgu_grid_create()` makes a grid from a caller's arrays, and
-`mgu_grid_set_sources()` gives its cells their mesh vertices or
-triangles, so a grid passed back from Python to be split or layered keeps
-them and its attributes. `mgu_grid_write_disv()`, `write_disv()`
-in Python, writes a grid and its layers to a MODFLOW 6 DISV file from the
-library, without building FloPy's arrays; each number has the fewest digits
-that read back to its value. The API also returns the versions of
-modflow-grid-utils and Triangle, the license, and Triangle's copyright notice.
-Calls must not run concurrently, since Triangle keeps global state.
+centers are joined across it an odd number of times, so the faces between
+them form one barrier along it, on a face line or zigzagging across
+triangles. A line through a cell's center, as through a Voronoi grid's, is
+an error. An open line's end on the grid's edge, at a corner two cells share
+that the connection between their centers passes through, as in a Voronoi
+grid, separates them, so a fault on the model boundary has a pair there.
+`mgu_layers_barrier_pairs()` gives those of active cells, layer by layer; in
+Python, the layers' `barrier_pairs()` gives them, and its `hfbdata()` gives
+the rows of FloPy's HFB package. `mgu_grid_create()` makes a grid from a
+caller's arrays, and `mgu_grid_set_sources()` gives its cells their mesh
+vertices or triangles, so a grid passed back from Python to be split or
+layered keeps them and its attributes. `mgu_grid_write_disv()`,
+`write_disv()` in Python, writes a grid and its layers to a MODFLOW 6 DISV
+file from the library, without building FloPy's arrays; each number has the
+fewest digits that read back to its value. The API also returns the versions
+of modflow-grid-utils and Triangle, the license, and Triangle's copyright
+notice. Calls must not run concurrently, since Triangle keeps global state.
 
 `mgu_grid_structured()`, `structured_grid()` in Python, gives the
 rectangles of DIS column spacing (delr) and row spacing (delc), the lower left

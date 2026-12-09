@@ -14,8 +14,11 @@ Cases:
                          the same vertices;
                          a basin a divide does not bound is an error.
   - test_balanced_submodels : METIS splits a grid's layers into three
-                         submodels, none empty, and a count of 0 is an
-                         error; without METIS, the split is an error.
+                         submodels, none empty, keeping a fault's pairs and
+                         a lake's cells together, and heavy weights keep a
+                         split in two out of the middle; a count of 0, a
+                         group too large, or the wrong number of weights is
+                         an error; without METIS, the split is an error.
   - test_cell_polygons : the Voronoi grid of those joined basins has each
                          cell in its basin; a cell in no polygon, or a
                          polygon of 2 points, is an error.
@@ -1525,6 +1528,32 @@ def test_balanced_submodels():
     assert np.bincount(models).min() > 0
     with pytest.raises(mgu.Error, match="the submodel count is 0"):
         layers.balanced_submodels(0)
+    # a fault across the middle and a lake's cells each stay in one submodel
+    fault = mgu.barrier_pairs(grid, [(5.03, 0.5), (5.03, 9.5)])
+    x, y = np.asarray(grid.centers).T
+    lake = np.flatnonzero(np.hypot(x - 2.0, y - 7.0) < 1.0)
+    assert len(fault.cells) and len(lake) > 1
+    models = layers.balanced_submodels(3, together=[fault, lake])
+    assert np.all(models[fault.cells[:, 0]] == models[fault.cells[:, 1]])
+    assert len(set(models[lake])) == 1
+    assert np.bincount(models).min() > 0
+    # heavy weights in the middle keep the split in two out of it
+    middle = np.abs(x - 5.0) < 1.0
+    weights = np.where(middle, 1000, 1)
+    connections = mgu.connect_cells(grid)
+    first = np.repeat(np.arange(len(grid.cells)), np.diff(connections.offsets))
+    inside = middle[first] & middle[connections.cells]
+
+    def cut(models):
+        return np.count_nonzero(inside & (models[first] != models[connections.cells]))
+
+    plain = cut(layers.balanced_submodels(2))
+    assert plain > 0
+    assert cut(layers.balanced_submodels(2, weights=weights)) < plain
+    with pytest.raises(mgu.Error, match="keeps"):
+        layers.balanced_submodels(2, together=[np.arange(len(grid.cells) * 3 // 4)])
+    with pytest.raises(ValueError, match="weights must have"):
+        layers.balanced_submodels(2, weights=[1, 1])
 
 
 def test_geometry_identity():

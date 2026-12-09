@@ -89,6 +89,7 @@ EXPORTS
   mgu_grid_cell_polygons
   mgu_has_metis
   mgu_layers_balanced_submodels
+  mgu_layers_balanced_submodels_grouped
   mgu_layers_split
   mgu_submodels_free
   mgu_submodels_count

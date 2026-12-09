@@ -239,6 +239,9 @@ Options:
   -P, --partition <file>  split the layers into submodels, given the
                           submodel of each cell or a shapefile of polygons
   -M, --metis <n>         split the layers into n balanced submodels
+  --together <file>       with -M, cells kept in one submodel: a fault's
+                          pairs or a lake's polygons
+  --split-weights <file>  with -M, each cell's weight against a cut
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -333,6 +336,14 @@ With -M in place of -P, METIS splits the layers into that many submodels
 of about the same number of active cells, cutting few connections, each in
 one piece where the grid allows; a build gives the same split on every
 run. -M needs modflow-grid-utils built with METIS, and is not given with -P.
+With -M, each --together file keeps cells in one submodel: each pair of
+cells a line separates, as across an HFB fault, which a GWF-GWF exchange
+cannot carry, and the cells centered in each polygon, less its holes, as
+of a lake, from a shapefile, or a file of x and y, a polygon if it ends on
+its first point.
+--split-weights gives each cell a whole number of at least 1, and a
+connection costs more to cut the larger its cells' weights, which keeps
+the submodel boundaries out of an area, such as one that converges slowly.
 
 Options:
   -h, --help              show this help
@@ -372,6 +383,9 @@ Options:
   -P, --partition <file>  split the layers into submodels, given the
                           submodel of each cell or a shapefile of polygons
   -M, --metis <n>         split the layers into n balanced submodels
+  --together <file>       with -M, cells kept in one submodel: a fault's
+                          pairs or a lake's polygons
+  --split-weights <file>  with -M, each cell's weight against a cut
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -463,6 +477,8 @@ Options:
                           submodel of each cell, as for disv
   -M, --metis <n>         split the layers into n balanced submodels, as for
                           disv
+  --together <file>, --split-weights <file>
+                          with -M, as for disv
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
   -i, --idomain <i>       the idomain of a layer (default 1)
@@ -2000,6 +2016,38 @@ int submodel_count(const std::string & text)
 }
 std::vector<int> shapefile_cell_polygons(const std::string & name, const MguGrid * grid,
                                          int cell_count);
+std::vector<double> read_line(const std::string & name, bool with_z);
+std::vector<std::vector<int>> together_groups(const std::string & name, const MguGrid * grid,
+                                              int cell_count);
+
+// The METIS split: the submodel count (0 for none), the files of the
+// features whose cells stay in one submodel, and the file of each cell's
+// weight against a cut.
+struct Balance
+{
+    int count = 0;
+    std::vector<std::string> together;
+    std::string weights;
+
+    bool take(Options & options)
+    {
+        if (options.is("-M", "--metis"))
+            count = submodel_count(options.value());
+        else if (options.is("--together", "--together"))
+            together.push_back(options.value());
+        else if (options.is("--split-weights", "--split-weights"))
+            weights = options.value();
+        else
+            return false;
+        return true;
+    }
+
+    void check(const char * command) const
+    {
+        if (count == 0 && (!together.empty() || !weights.empty()))
+            throw UsageError(mgu::message(command, ": --together and --split-weights need -M"));
+    }
+};
 
 // The columns and rows the options give, and their lower left corner.
 struct RectangleLayout
@@ -2018,16 +2066,28 @@ struct RectangleLayout
 // the digits of the submodel count.
 void write_submodels(const std::string & output_base, const MguGrid * grid,
                      const BuiltLayers & built, int cell_count, const std::string & partition,
-                     int balanced_count, const std::string & format, bool ghost_nodes,
+                     const Balance & balance, const std::string & format, bool ghost_nodes,
                      const RectangleLayout * layout = nullptr)
 {
     // the submodels from 1, from METIS, a shapefile, or a file
-    const std::string source = balanced_count > 0 ? std::string("the METIS split") : partition;
+    const std::string source = balance.count > 0 ? std::string("the METIS split") : partition;
     std::vector<int> models(static_cast<std::size_t>(cell_count));
-    if (balanced_count > 0)
+    if (balance.count > 0)
     {
-        check_status(mgu_layers_balanced_submodels(built.layers.get(), balanced_count, cell_count,
-                                                   models.data()));
+        std::vector<int> offsets{0}, cells;
+        for (const std::string & name : balance.together)
+            for (const auto & group : together_groups(name, grid, cell_count))
+            {
+                cells.insert(cells.end(), group.begin(), group.end());
+                offsets.push_back(static_cast<int>(cells.size()));
+            }
+        const std::vector<int> weights = balance.weights.empty()
+                                             ? std::vector<int>{}
+                                             : cell_idomain(balance.weights, cell_count, "weight");
+        check_status(mgu_layers_balanced_submodels_grouped(
+            built.layers.get(), balance.count, cell_count, static_cast<int>(offsets.size()) - 1,
+            offsets.data(), cells.data(), weights.empty() ? nullptr : weights.data(),
+            models.data()));
         for (int & model : models) model++;
     }
     else if (is_shapefile(partition))
@@ -2298,7 +2358,7 @@ int disv_command(const std::vector<std::string> & arguments)
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
     std::string partition;
-    int balanced_count = 0;
+    Balance balance;
     std::vector<std::string> bases;
     RectangleOptions rectangle_options;
     Options options("disv", arguments);
@@ -2324,8 +2384,8 @@ int disv_command(const std::vector<std::string> & arguments)
             partition = options.value();
             if (partition.empty()) throw UsageError("give -P a file");
         }
-        else if (options.is("-M", "--metis"))
-            balanced_count = submodel_count(options.value());
+        else if (balance.take(options))
+            continue;
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -2334,7 +2394,8 @@ int disv_command(const std::vector<std::string> & arguments)
             bases.push_back(options.argument());
     }
     if (bases.size() != 1) throw UsageError("disv: give one <base>");
-    if (!partition.empty() && balanced_count > 0) throw UsageError("disv: give -P or -M, not both");
+    if (!partition.empty() && balance.count > 0) throw UsageError("disv: give -P or -M, not both");
+    balance.check("disv");
     grid_options.check("disv");
     rectangle_options.check("disv", grid_options);
     layer_options.check("disv");
@@ -2348,10 +2409,10 @@ int disv_command(const std::vector<std::string> & arguments)
     data.columns = columns;
     const int cell_count = static_cast<int>(data.sources.size());
     BuiltLayers built = build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
-    if (!partition.empty() || balanced_count > 0)
+    if (!partition.empty() || balance.count > 0)
     {
-        write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
-                        "disv", ghost_nodes);
+        write_submodels(output_base, grid.get(), built, cell_count, partition, balance, "disv",
+                        ghost_nodes);
         write_whole_grid_files(output_base, grid_name, data, vertices.first_number, grid.get(),
                                built, geojson, vtk);
         return EXIT_OK;
@@ -2687,7 +2748,7 @@ int disu_command(const std::vector<std::string> & arguments)
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
     std::string partition;
-    int balanced_count = 0;
+    Balance balance;
     std::vector<std::string> bases;
     RectangleOptions rectangle_options;
     Options options("disu", arguments);
@@ -2715,8 +2776,8 @@ int disu_command(const std::vector<std::string> & arguments)
             partition = options.value();
             if (partition.empty()) throw UsageError("give -P a file");
         }
-        else if (options.is("-M", "--metis"))
-            balanced_count = submodel_count(options.value());
+        else if (balance.take(options))
+            continue;
         else if (options.is_flag("-J", "--geojson"))
             geojson = true;
         else if (options.is_flag("-K", "--vtk"))
@@ -2738,8 +2799,9 @@ int disu_command(const std::vector<std::string> & arguments)
     layer_options.check("disu");
     if (!split.empty() && !layer_mesh_bases.empty())
         throw UsageError("disu: give -s or -L, not both");
-    if (!partition.empty() && balanced_count > 0) throw UsageError("disu: give -P or -M, not both");
-    if (!partition.empty() || balanced_count > 0)
+    if (!partition.empty() && balance.count > 0) throw UsageError("disu: give -P or -M, not both");
+    balance.check("disu");
+    if (!partition.empty() || balance.count > 0)
     {
         if (format == "usg")
             throw UsageError(
@@ -2787,7 +2849,7 @@ int disu_command(const std::vector<std::string> & arguments)
     // quadtrees that differ by layer, each layer its own grid
     if (rectangle_options.by_layer())
     {
-        if (!partition.empty() || balanced_count > 0)
+        if (!partition.empty() || balance.count > 0)
             throw UsageError("disu: -P and -M are for layers of one grid, not with "
                              "--quadtree-layers");
         std::vector<Rectangles> layer_rectangles;
@@ -2820,10 +2882,10 @@ int disu_command(const std::vector<std::string> & arguments)
     const int cell_count = static_cast<int>(data.sources.size());
     const BuiltLayers built =
         build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
-    if (!partition.empty() || balanced_count > 0)
+    if (!partition.empty() || balance.count > 0)
     {
-        write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
-                        format, ghost_nodes);
+        write_submodels(output_base, grid.get(), built, cell_count, partition, balance, format,
+                        ghost_nodes);
         write_whole_grid_files(output_base, grid_name, data, vertices.first_number, grid.get(),
                                built, geojson, vtk);
         return EXIT_OK;
@@ -3013,6 +3075,115 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const MguGrid
     return models;
 }
 
+// The pairs of cells on both sides of a line, its barrier pairs, as for an
+// HFB fault, each a group.
+std::vector<std::vector<int>> barrier_cells(const MguGrid * grid, const std::vector<double> & xy)
+{
+    MguCellPairs * found = nullptr;
+    const int status =
+        mgu_grid_barrier_pairs(grid, static_cast<int>(xy.size() / 2), xy.data(), &found);
+    const std::unique_ptr<MguCellPairs, void (*)(MguCellPairs *)> pairs(found, mgu_cell_pairs_free);
+    check_status(status);
+    int count = 0;
+    check_status(mgu_cell_pairs_count(pairs.get(), &count));
+    std::vector<int> left(static_cast<std::size_t>(count)), right(left.size());
+    std::vector<double> starts(left.size());
+    check_status(mgu_cell_pairs(pairs.get(), count, left.data(), right.data(), starts.data()));
+    std::vector<std::vector<int>> groups;
+    for (std::size_t k = 0; k < left.size(); k++) groups.push_back({left[k], right[k]});
+    return groups;
+}
+
+// The cells centered inside a polygon, as for a lake.
+std::vector<int> polygon_cells(const std::vector<double> & centers, const std::vector<double> & xy)
+{
+    const std::size_t points = xy.size() / 2;
+    std::vector<int> cells;
+    for (std::size_t cell = 0; 2 * cell < centers.size(); cell++)
+    {
+        const double x = centers[2 * cell], y = centers[2 * cell + 1];
+        bool inside = false;
+        for (std::size_t i = 0, j = points - 1; i < points; j = i++)
+        {
+            const double xi = xy[2 * i], yi = xy[2 * i + 1], xj = xy[2 * j], yj = xy[2 * j + 1];
+            if ((yi > y) != (yj > y) && x < xi + (y - yi) * (xj - xi) / (yj - yi)) inside = !inside;
+        }
+        if (inside) cells.push_back(static_cast<int>(cell));
+    }
+    return cells;
+}
+
+// The groups of cells kept in one submodel by the features of a file: each
+// of a line's barrier pairs, and a polygon's cells centered inside it less
+// those of its record's holes, from a shapefile, or from a file of x and y,
+// a polygon if it ends on its first point.
+std::vector<std::vector<int>> together_groups(const std::string & name, const MguGrid * grid,
+                                              int cell_count)
+{
+    std::vector<double> centers(2 * static_cast<std::size_t>(cell_count));
+    check_status(mgu_grid_centers(grid, cell_count, centers.data()));
+    std::vector<std::vector<int>> groups;
+    const auto add_polygon = [&](const std::vector<double> & xy)
+    {
+        groups.push_back(polygon_cells(centers, xy));
+        if (groups.back().empty())
+            throw mgu::Error(mgu::message("a polygon of ", name, " holds the center of no cell"));
+    };
+    if (is_shapefile(name))
+    {
+        const FeaturesHandle features = read_shapefile(name, {});
+        const FeatureData data = feature_data(features.get());
+        const auto points = [&](std::size_t i)
+        {
+            return std::vector<double>(data.xy.begin() + 2 * data.offsets[i],
+                                       data.xy.begin() + 2 * data.offsets[i + 1]);
+        };
+        const auto has_polygon = [&](int row)
+        {
+            for (std::size_t k = 0; k < data.kinds.size(); k++)
+                if (data.kinds[k] == MGU_POLYGON && data.rows[k] == row) return true;
+            return false;
+        };
+        for (std::size_t i = 0; i < data.kinds.size(); i++)
+        {
+            if (data.kinds[i] == MGU_LINE)
+                for (auto & pair : barrier_cells(grid, points(i))) groups.push_back(pair);
+            else if (data.kinds[i] == MGU_POINT)
+                throw mgu::Error(mgu::message("record ", data.rows[i] + 1, " of ", name,
+                                              " is a point; give lines or polygons"));
+            else if (data.kinds[i] == MGU_HOLE_POLYGON && !has_polygon(data.rows[i]))
+                throw mgu::Error(mgu::message(
+                    "record ", data.rows[i] + 1, " of ", name,
+                    " has a hole, or an outer ring wound counterclockwise, with no polygon"));
+            else if (data.kinds[i] == MGU_POLYGON)
+            {
+                // the cells of the record's holes, as a lake's islands, are not kept
+                add_polygon(points(i));
+                for (std::size_t j = 0; j < data.kinds.size(); j++)
+                {
+                    if (data.kinds[j] != MGU_HOLE_POLYGON || data.rows[j] != data.rows[i]) continue;
+                    const std::vector<int> inside = polygon_cells(centers, points(j));
+                    auto & group = groups.back();
+                    group.erase(
+                        std::remove_if(
+                            group.begin(), group.end(), [&](int cell)
+                            { return std::binary_search(inside.begin(), inside.end(), cell); }),
+                        group.end());
+                }
+            }
+        }
+        if (groups.empty()) throw mgu::Error(mgu::message(name, " has no lines or polygons"));
+        return groups;
+    }
+    const std::vector<double> xy = read_line(name, false);
+    const std::size_t n = xy.size();
+    if (n >= 8 && xy[0] == xy[n - 2] && xy[1] == xy[n - 1])
+        add_polygon(xy);
+    else
+        groups = barrier_cells(grid, xy);
+    return groups;
+}
+
 // The points of a file: x and y, or x, y, and z if with_z, on each line,
 // with # comments.
 std::vector<double> read_line(const std::string & name, bool with_z = false)
@@ -3139,7 +3310,7 @@ struct FeatureSpans
         };
         if (!is_shapefile(name))
         {
-            const std::vector<double> xy = read_line(name);
+            const std::vector<double> xy = read_line(name, false);
             if (lines)
                 add_line(xy.data(), xy.size() / 2, false);
             else
@@ -3417,7 +3588,7 @@ int dis_command(const std::vector<std::string> & arguments)
     LayerOptions layer_options;
     bool geojson = false, vtk = false;
     std::string partition;
-    int balanced_count = 0;
+    Balance balance;
     std::vector<std::string> bases;
     Options options("dis", arguments);
     while (options.next())
@@ -3440,8 +3611,8 @@ int dis_command(const std::vector<std::string> & arguments)
             partition = options.value();
             if (partition.empty()) throw UsageError("give -P a file");
         }
-        else if (options.is("-M", "--metis"))
-            balanced_count = submodel_count(options.value());
+        else if (balance.take(options))
+            continue;
         else if (layer_options.take(options))
             continue;
         else if (options.is_option())
@@ -3458,7 +3629,8 @@ int dis_command(const std::vector<std::string> & arguments)
     if (!rectangle_options.quadtree.empty())
         throw UsageError("dis: a quadtree is for disv and disu; DIS cells are rows and columns");
     layer_options.check("dis");
-    if (!partition.empty() && balanced_count > 0) throw UsageError("dis: give -P or -M, not both");
+    if (!partition.empty() && balance.count > 0) throw UsageError("dis: give -P or -M, not both");
+    balance.check("dis");
     if (output_base.empty()) output_base = bases[0];
 
     const RectangleLayout layout = rectangle_layout(rectangle_options);
@@ -3492,9 +3664,9 @@ int dis_command(const std::vector<std::string> & arguments)
         for (const int source : sources) active[source] = 1;
     }
     BuiltLayers built = build_layers(layer_options, grid.get(), nullptr, cell_count, {}, active);
-    if (!partition.empty() || balanced_count > 0)
-        write_submodels(output_base, grid.get(), built, cell_count, partition, balanced_count,
-                        "dis", false, &layout);
+    if (!partition.empty() || balance.count > 0)
+        write_submodels(output_base, grid.get(), built, cell_count, partition, balance, "dis",
+                        false, &layout);
     else
     {
         mgu::DisFile file;
