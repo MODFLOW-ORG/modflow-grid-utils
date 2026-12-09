@@ -1888,27 +1888,39 @@ class Layers:
         return found
 
     def convergence_weights(self, path, discretization="disv", largest=100, rings=2):
-        """Weights for balanced_submodels() from the IMS CSV_INNER_OUTPUT or
-        CSV_OUTER_OUTPUT file of a run of these layers as one model: 1, up to
+        """Weights for balanced_submodels(), one for each cell, from the IMS
+        CSV_INNER_OUTPUT or CSV_OUTER_OUTPUT file of a run of these layers as
+        one model, written as discretization, disv or disu: from 1 up to
         largest for the cells most often with the largest head change, and
         for the cells within rings connections of them. Raises ValueError if
-        the file is from more than one model or names a node not in it."""
+        the file holds no iteration, is from more than one model, or names a
+        node not in the layers."""
         if discretization not in ("disv", "disu"):
             raise ValueError(
                 f"discretization must be disv or disu, not {discretization!r}"
             )
         if _int(largest, "largest") < 1 or _int(rings, "rings") < 0:
             raise ValueError("largest must be at least 1 and rings at least 0")
+        with open(path) as file:
+            if not file.readline().strip():
+                raise ValueError(f"{path} is not an IMS CSV file")
         table = np.genfromtxt(path, delimiter=",", names=True, ndmin=1)
         names = table.dtype.names or ()
         node_name = next((n for n in names if n.endswith("_dvmax_node")), None)
         model_name = next((n for n in names if n.endswith("_dvmax_model")), None)
         if node_name is None or model_name is None:
             raise ValueError(f"{path} is not an IMS CSV file")
+        if len(table) == 0:
+            raise ValueError(f"{path} holds no iteration")
         if len(np.unique(table[model_name])) > 1:
             raise ValueError(f"{path} is from more than one model")
+        nodes = table[node_name]
+        # node 0 is an iteration with no head change
+        nodes = nodes[np.isfinite(nodes) & (nodes != 0)]
+        if np.any(nodes != np.rint(nodes)):
+            raise ValueError(f"{path} has a node that is not a whole number")
         # MODFLOW node numbers are one based
-        nodes = table[node_name].astype(np.int64) - 1
+        nodes = nodes.astype(np.int64) - 1
         cell_count = len(self.grid.cells)
         if discretization == "disv":
             node_count = self.nodes.size

@@ -339,8 +339,8 @@ as one that converges slowly; it steers the split but does not forbid a cut,
 and weights that sum past METIS's integers are an error. The layers'
 `convergence_weights()` makes such weights from the IMS CSV_INNER_OUTPUT or
 CSV_OUTER_OUTPUT file of a run of the whole model, from the cells most often
-with the largest head change and those within `rings` connections of them. METIS is optional:
-the Meson option `metis` builds it in, from `metis_dir`, and `pixi run
+with the largest head change and those within `rings` connections of them.
+METIS is optional: the Meson option `metis` builds it in, from `metis_dir`, and `pixi run
 setup` enables it with the pixi environment's METIS from conda-forge, a
 shared library found through an rpath to that environment, or on Windows
 through PATH, as the pixi environment sets it. The wheels are built without

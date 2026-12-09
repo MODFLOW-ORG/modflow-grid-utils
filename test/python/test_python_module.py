@@ -21,9 +21,10 @@ Cases:
                          an error; without METIS, the split is an error.
   - test_convergence_weights : an IMS CSV file's largest-change nodes, in DISV
                          and DISU numbering, weight their cells largest and
-                         the cells around them by rings; a file from two
-                         models or naming a node not in the layers is an
-                         error.
+                         the cells around them by rings, and node 0, no
+                         change, is skipped; a file from two models, naming a
+                         node not in the layers, with no row, or without the
+                         IMS columns is an error.
   - test_cell_polygons : the Voronoi grid of those joined basins has each
                          cell in its basin; a cell in no polygon, or a
                          polygon of 2 points, is an error.
@@ -1525,6 +1526,15 @@ def test_convergence_weights(tmp_path):
         layers.convergence_weights(path)
     write([2 * count + 1])
     with pytest.raises(ValueError, match="not in the layers"):
+        layers.convergence_weights(path)
+    # one row, with node 0 for no change, gives all 1
+    write([0])
+    assert np.all(layers.convergence_weights(path) == 1)
+    write([])
+    with pytest.raises(ValueError, match="holds no iteration"):
+        layers.convergence_weights(path)
+    path.write_text("a,b\n1,2\n")
+    with pytest.raises(ValueError, match="not an IMS CSV file"):
         layers.convergence_weights(path)
 
 
