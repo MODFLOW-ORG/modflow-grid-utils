@@ -91,10 +91,8 @@ def add_stresses(model, layers, cells, streams, lake, screens, pairs):
         flopy.mf6.ModflowGwfchd(model, stress_period_data=stage)
     wells = []
     for screen in screens:
-        whole = layers_idomain = None
-        del whole, layers_idomain
-        held = [cell in local for cell in screen.cells]
-        if not any(held):
+        # a screen is in one column, so in one model
+        if screen.cells[0] not in local:
             continue
         active = np.array(
             [

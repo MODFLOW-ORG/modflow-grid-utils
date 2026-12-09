@@ -3387,7 +3387,8 @@ def split_figure(results):
         and np.nanmax(errors["balanced"]) > 0.5
     ):
         raise ValueError("the valley's split no longer compares as the guide says")
-    colors = plt.get_cmap("Paired").colors
+    # pale colors, so the fault drawn over them stands out
+    colors = [*plt.get_cmap("Pastel1").colors, *plt.get_cmap("Pastel2").colors[:3]]
     with styles.USGSMap():
         fig, axd = plt.subplot_mosaic(
             [["A", "B", "C"]], figsize=(7.0, 4.4), layout="constrained"
@@ -3408,8 +3409,9 @@ def split_figure(results):
                 split = models[a] != models[b]
                 ax.plot(
                     *grid.vertices[shared].T,
-                    color=FAULT_COLOR if split else "black",
-                    lw=2.0 if split else 0.9,
+                    color="black",
+                    lw=2.4 if split else 0.9,
+                    ls=(0, (1.5, 1.0)) if split else "-",
                 )
         axd["C"].tricontour(
             *grid.centers.T,
@@ -3419,20 +3421,34 @@ def split_figure(results):
             linewidths=0.6,
             linestyles=":",
         )
+        # the upper aquifer's head with the barrier lost minus the whole
+        # model's, so a rise is water held back by less of the fault
+        change = heads["balanced"][0] - heads["whole"][0]
+        limit = np.nanmax(np.abs(change))
         shade_cells(
             axd["B"],
             grid,
-            errors["balanced"],
-            "Reds",
-            (0.0, np.nanmax(errors["balanced"])),
-            "Head error, in meters",
+            change,
+            "RdBu_r",
+            (-limit, limit),
+            "Change in head, in meters",
             fig,
         )
+        models = found["balanced"]
+        for a, b in pairs:
+            shared = sorted(set(grid.cells[a]) & set(grid.cells[b]))
+            split = models[a] != models[b]
+            axd["B"].plot(
+                *grid.vertices[shared].T,
+                color="black",
+                lw=2.4 if split else 0.9,
+                ls=(0, (1.5, 1.0)) if split else "-",
+            )
         for letter, heading in zip(
             "ABC",
             (
                 "Split for balance alone",
-                "Error from the lost barrier",
+                "Head change, barrier lost",
                 "Fault pairs and lake kept whole",
             ),
             strict=True,
@@ -3453,7 +3469,12 @@ def split_figure(results):
         handles = [
             plt.Line2D([], [], color="black", lw=0.9, label="Fault (HFB faces)"),
             plt.Line2D(
-                [], [], color=FAULT_COLOR, lw=2.0, label="Fault split between submodels"
+                [],
+                [],
+                color="black",
+                lw=2.4,
+                ls=(0, (1.5, 1.0)),
+                label="Fault split between submodels",
             ),
             plt.Line2D([], [], color="#08306b", lw=0.8, ls="--", label="Lake shore"),
             plt.Line2D(
@@ -3475,6 +3496,8 @@ def split_figure(results):
         "vssplitpairs": f"{split_pairs['balanced']}",
         "vslakeparts": f"{lake_parts['balanced']}",
         "vserror": up(np.nanmax(errors["balanced"]), 1),
+        "vsrise": up(np.nanmax(change), 1),
+        "vsfall": up(-np.nanmin(change), 1),
         "vskepterror": "0.001",
         "vsfardistance": f"{valley_split.FAR_DISTANCE:g}",
         "vsfarweight": f"{valley_split.FAR_WEIGHT}",

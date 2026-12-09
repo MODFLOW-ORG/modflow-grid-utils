@@ -359,5 +359,5 @@ def test_valley_split(tmp_path, monkeypatch):
     # between submodels loses its barrier and changes them
     np.testing.assert_allclose(heads["kept"], heads["whole"], atol=1e-4)
     balanced = found["balanced"]
-    if np.any(balanced[pairs[:, 0]] != balanced[pairs[:, 1]]):
-        assert np.nanmax(np.abs(heads["balanced"] - heads["whole"])) > 0.1
+    assert np.any(balanced[pairs[:, 0]] != balanced[pairs[:, 1]])
+    assert np.nanmax(np.abs(heads["balanced"] - heads["whole"])) > 0.5
