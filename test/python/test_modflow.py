@@ -985,8 +985,8 @@ def check_split_dis(tmp_path, name, cut, base, model_of, fixed, whole, xt3d):
                         whole[layer, row, column], abs=1e-7 if xt3d else 1e-8
                     )
     if xt3d:
-        # the heads vary along columns, so a submodel offset in x or y
-        # changes them
+        # the heads vary in y, across the rows of a column, as well as in x,
+        # so the flow crosses the exchanges at an angle
         heads = np.where(whole < 1e20, whole, np.nan)
         assert np.nanmax(np.nanmax(heads, axis=1) - np.nanmin(heads, axis=1)) > 1e-3
 
