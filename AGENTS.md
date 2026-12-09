@@ -345,7 +345,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   (`doc/UserGuide/gallery.py`), with a caption naming the section that
   explains it. Write the guide for groundwater modelers, in LaTeX that
   pandoc can read (#22).
-- **Branching:** `origin` is `jdhughes-dev/triangle-utils`, the repository
+- **Branching:** `origin` is `jdhughes-dev/modflow-grid-utils`, the repository
   of record until it moves to MODFLOW-ORG; then `origin` is the fork and
   `upstream` is `MODFLOW-ORG/modflow-grid-utils`. Cut each branch from an
   up-to-date default branch of the repository of record, and read its refs,

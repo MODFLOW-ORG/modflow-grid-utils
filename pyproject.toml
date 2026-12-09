@@ -22,7 +22,7 @@ dependencies = ["numpy"]
 gis = ["geopandas"]
 
 [project.urls]
-Source = "https://github.com/jdhughes-dev/triangle-utils"
+Source = "https://github.com/jdhughes-dev/modflow-grid-utils"
 
 [tool.meson-python]
 # ctypes uses no Python C API, so one wheel serves later Pythons (abi3)
