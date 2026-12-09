@@ -3,8 +3,8 @@
 // split is the same on every run, a grid in pieces is split, a fault's and a
 // lake's cells stay in one submodel, heavy weights keep the split out of an
 // area, an empty submodel, a bad count, a group too large, a bad weight, or
-// weights that sum past METIS's integers are errors; skipped where the library was built without METIS, which is
-// then the error.
+// weights that sum past METIS's integers are errors; skipped where the library
+// was built without METIS, which is then the error.
 
 #include <algorithm>
 #include <climits>

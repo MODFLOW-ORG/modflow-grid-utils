@@ -3114,10 +3114,9 @@ std::vector<int> polygon_cells(const std::vector<double> & centers, const std::v
 }
 
 // The groups of cells kept in one submodel by the features of a file: each
-// of a line's barrier pairs and a polygon's cells centered inside it, less
-// its holes', from a
-// shapefile, or from a file of x and y, a polygon if it ends on its first
-// point.
+// of a line's barrier pairs, and a polygon's cells centered inside it less
+// those of its record's holes, from a shapefile, or from a file of x and y,
+// a polygon if it ends on its first point.
 std::vector<std::vector<int>> together_groups(const std::string & name, const MguGrid * grid,
                                               int cell_count)
 {

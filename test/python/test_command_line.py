@@ -101,8 +101,8 @@ Cases:
   - test_split_metis_together_shapefile : a shapefile lake with an island
                          and a pond on the island, its own record, keeps the
                          lake's ring and the pond each in one submodel, and
-                         a lake around a large island splits in two, the
-                         island left out; a point record is an error.
+                         a lake around a large island fits in one of two
+                         submodels, the island left out; a point record is an error.
   - test_split_padded  : disv -g centroid -P -n and disu -P with ten submodels
                          pad the numbers in the names of every submodel and
                          exchange file, and in the GNC file named in each
@@ -1263,8 +1263,8 @@ def test_split_metis_together_shapefile(tmp_path):
     assert len(ring) > 1 and len(on_island) > 1
     assert len({model_of[k] for k in ring}) == 1
     assert len({model_of[k] for k in on_island}) == 1
-    # the island is left out of the lake: with it, the lake holds more than
-    # one of two submodels, an error
+    # the island is left out of the lake, so the lake fits in one of two
+    # submodels; with the island it would hold more, an error
     big = [(0.2, 0.2), (2.8, 0.2), (2.8, 2.8), (0.2, 2.8)]
     shore = Polygon([(-1, -1), (4, -1), (4, 4), (-1, 4)], [big])
     geopandas.GeoDataFrame(geometry=[shore]).to_file(tmp_path / "shore.shp")
