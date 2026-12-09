@@ -43,6 +43,15 @@ int root(std::vector<int> & parents, int cell)
 
 } // namespace
 
+long long metis_integer_max()
+{
+#ifdef MGU_METIS
+    return std::numeric_limits<idx_t>::max();
+#else
+    return 0;
+#endif
+}
+
 std::vector<int> balanced_submodels(const Connections & connections, const Layers & layers,
                                     int count, const std::vector<std::vector<int>> & together,
                                     const std::vector<int> & weights)
@@ -114,7 +123,7 @@ std::vector<int> balanced_submodels(const Connections & connections, const Layer
         if (!together[group].empty())
         {
             const idx_t size = vertex_weights[vertex_of[together[group][0]]];
-            if (size * count > total)
+            if (static_cast<long long>(size) * count > total)
                 throw Error(message("group ", group, " keeps ", size, " of the ", total,
                                     " active cells together, more than one of ", count,
                                     " submodels holds"));

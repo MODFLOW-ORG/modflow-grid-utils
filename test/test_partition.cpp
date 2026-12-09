@@ -7,6 +7,7 @@
 // then the error.
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <set>
@@ -230,6 +231,11 @@ TEST(Partition, BadGroupsAndWeightsAreErrors)
     EXPECT_NE(fails({{0, count}}, {}, 2).find("is not from 0"), std::string::npos);
     EXPECT_NE(fails({}, std::vector<int>(count, 0), 2).find("at least 1"), std::string::npos);
     EXPECT_NE(fails({}, {1, 1}, 2).find("weights, but"), std::string::npos);
-    EXPECT_NE(fails({}, std::vector<int>(count, 1 << 30), 2).find("more than METIS takes"),
-              std::string::npos);
+    // weights whose sum passes METIS's integers, where an int can give them
+    const long long connections = split.connections.cells.size();
+    const long long weight = metis_integer_max() / connections + 1;
+    if (weight <= INT_MAX)
+        EXPECT_NE(fails({}, std::vector<int>(count, static_cast<int>(weight)), 2)
+                      .find("more than METIS takes"),
+                  std::string::npos);
 }

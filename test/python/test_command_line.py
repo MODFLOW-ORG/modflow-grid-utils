@@ -98,6 +98,11 @@ Cases:
                          split; a polygon holding no cell center, a line
                          through a center, either option without -M, or a
                          weight below 1, is an error.
+  - test_split_metis_together_shapefile : a shapefile lake with an island
+                         and a pond on the island, its own record, keeps the
+                         lake's ring and the pond each in one submodel, and
+                         a lake around a large island splits in two, the
+                         island left out; a point record is an error.
   - test_split_padded  : disv -g centroid -P -n and disu -P with ten submodels
                          pad the numbers in the names of every submodel and
                          exchange file, and in the GNC file named in each
@@ -1180,6 +1185,16 @@ def test_split_metis_together(tmp_path):
     assert sorted(model_of) == list(range(len(centers)))
     lake = [k for k, (x, y) in enumerate(centers) if 2.2 < x < 2.9 and 2.2 < y < 2.9]
     assert len(lake) > 1 and len({model_of[k] for k in lake}) == 1
+    # each pair of cells across the fault is in one submodel
+    import mgu
+    import numpy as np
+
+    node = np.loadtxt(f"{base}.node", skiprows=1, comments="#", ndmin=2)
+    ele = np.loadtxt(f"{base}.ele", skiprows=1, comments="#", dtype=int, ndmin=2)
+    grid = mgu.voronoi(mgu.Mesh(node[:, 1:3], ele[:, 1:4] - 1))
+    pairs = mgu.barrier_pairs(grid, [(1.53, 0.05), (1.53, 0.95)]).cells
+    assert len(pairs)
+    assert all(model_of[a] == model_of[b] for a, b in pairs)
     # the weights change the split
     plain = str(tmp_path / "plain")
     assert run("disv", "-M", "3", *together, "-o", plain, base)[0] == 0
@@ -1202,6 +1217,7 @@ def test_split_metis_together(tmp_path):
         "disv", "-M", "2", "--together", str(tmp_path / "through.txt"), base
     )
     assert status == 1
+    assert "through the center" in errors
     status, _, errors = run("disv", "--together", str(tmp_path / "fault.txt"), base)
     assert status == 2
     assert "need -M" in errors
@@ -1211,6 +1227,58 @@ def test_split_metis_together(tmp_path):
     )
     assert status == 1
     assert "at least 1" in errors
+
+
+def test_split_metis_together_shapefile(tmp_path):
+    geopandas = pytest.importorskip("geopandas")
+    from shapely.geometry import Point, Polygon
+
+    base, centers, _ = layer_files(tmp_path)
+    # a lake with an island, and a pond on the island, its own record
+    island = [(2.35, 2.35), (2.75, 2.35), (2.75, 2.75), (2.35, 2.75)]
+    lake = Polygon([(2.1, 2.1), (2.95, 2.1), (2.95, 2.95), (2.1, 2.95)], [island])
+    pond = Polygon(island)
+    geopandas.GeoDataFrame(geometry=[lake, pond]).to_file(tmp_path / "lakes.shp")
+    output = str(tmp_path / "lakes")
+    status, _, errors = run(
+        "disv", "-M", "3", "--together", str(tmp_path / "lakes.shp"), "-o", output, base
+    )
+    if status == 1 and "without METIS" in errors:
+        pytest.skip("built without METIS")
+    assert status == 0, errors
+    model_of = {}
+    for model in (1, 2, 3):
+        lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
+        model_of.update({int(line.split()[1]) - 1: model for line in lines if line})
+
+    def inside(box, x, y):
+        return box[0] < x < box[1] and box[0] < y < box[1]
+
+    ring = [
+        k
+        for k, (x, y) in enumerate(centers)
+        if inside((2.1, 2.95), x, y) and not inside((2.35, 2.75), x, y)
+    ]
+    on_island = [k for k, (x, y) in enumerate(centers) if inside((2.35, 2.75), x, y)]
+    assert len(ring) > 1 and len(on_island) > 1
+    assert len({model_of[k] for k in ring}) == 1
+    assert len({model_of[k] for k in on_island}) == 1
+    # the island is left out of the lake: with it, the lake holds more than
+    # one of two submodels, an error
+    big = [(0.2, 0.2), (2.8, 0.2), (2.8, 2.8), (0.2, 2.8)]
+    shore = Polygon([(-1, -1), (4, -1), (4, 4), (-1, 4)], [big])
+    geopandas.GeoDataFrame(geometry=[shore]).to_file(tmp_path / "shore.shp")
+    status, _, errors = run(
+        "disv", "-M", "2", "--together", str(tmp_path / "shore.shp"), base
+    )
+    assert status == 0, errors
+    # a point record is an error
+    geopandas.GeoDataFrame(geometry=[Point(1.0, 1.0)]).to_file(tmp_path / "point.shp")
+    status, _, errors = run(
+        "disv", "-M", "2", "--together", str(tmp_path / "point.shp"), base
+    )
+    assert status == 1
+    assert "is a point" in errors
 
 
 def test_split_padded(tmp_path):

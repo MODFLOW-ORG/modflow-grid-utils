@@ -3124,7 +3124,6 @@ std::vector<std::vector<int>> together_groups(const std::string & name, const Mg
     std::vector<double> centers(2 * static_cast<std::size_t>(cell_count));
     check_status(mgu_grid_centers(grid, cell_count, centers.data()));
     std::vector<std::vector<int>> groups;
-    std::vector<std::vector<double>> holes;
     const auto add_polygon = [&](const std::vector<double> & xy)
     {
         groups.push_back(polygon_cells(centers, xy));
@@ -3135,30 +3134,46 @@ std::vector<std::vector<int>> together_groups(const std::string & name, const Mg
     {
         const FeaturesHandle features = read_shapefile(name, {});
         const FeatureData data = feature_data(features.get());
+        const auto points = [&](std::size_t i)
+        {
+            return std::vector<double>(data.xy.begin() + 2 * data.offsets[i],
+                                       data.xy.begin() + 2 * data.offsets[i + 1]);
+        };
+        const auto has_polygon = [&](int row)
+        {
+            for (std::size_t k = 0; k < data.kinds.size(); k++)
+                if (data.kinds[k] == MGU_POLYGON && data.rows[k] == row) return true;
+            return false;
+        };
         for (std::size_t i = 0; i < data.kinds.size(); i++)
         {
-            const std::vector<double> xy(data.xy.begin() + 2 * data.offsets[i],
-                                         data.xy.begin() + 2 * data.offsets[i + 1]);
             if (data.kinds[i] == MGU_LINE)
-                for (auto & pair : barrier_cells(grid, xy)) groups.push_back(pair);
-            else if (data.kinds[i] == MGU_POLYGON)
-                add_polygon(xy);
-            else if (data.kinds[i] == MGU_HOLE_POLYGON)
-                holes.push_back(xy);
+                for (auto & pair : barrier_cells(grid, points(i))) groups.push_back(pair);
             else if (data.kinds[i] == MGU_POINT)
                 throw mgu::Error(mgu::message("record ", data.rows[i] + 1, " of ", name,
                                               " is a point; give lines or polygons"));
+            else if (data.kinds[i] == MGU_HOLE_POLYGON && !has_polygon(data.rows[i]))
+                throw mgu::Error(mgu::message(
+                    "record ", data.rows[i] + 1, " of ", name,
+                    " has a hole, or an outer ring wound counterclockwise, with no polygon"));
+            else if (data.kinds[i] == MGU_POLYGON)
+            {
+                // the cells of the record's holes, as a lake's islands, are not kept
+                add_polygon(points(i));
+                for (std::size_t j = 0; j < data.kinds.size(); j++)
+                {
+                    if (data.kinds[j] != MGU_HOLE_POLYGON || data.rows[j] != data.rows[i]) continue;
+                    const std::vector<int> inside = polygon_cells(centers, points(j));
+                    auto & group = groups.back();
+                    group.erase(
+                        std::remove_if(
+                            group.begin(), group.end(), [&](int cell)
+                            { return std::binary_search(inside.begin(), inside.end(), cell); }),
+                        group.end());
+                }
+            }
         }
-        // the cells of a polygon's holes, as a lake's islands, are not kept
-        for (const auto & hole : holes)
-        {
-            const std::vector<int> inside = polygon_cells(centers, hole);
-            for (auto & group : groups)
-                group.erase(std::remove_if(
-                                group.begin(), group.end(), [&](int cell)
-                                { return std::binary_search(inside.begin(), inside.end(), cell); }),
-                            group.end());
-        }
+        if (groups.empty()) throw mgu::Error(mgu::message(name, " has no lines or polygons"));
         return groups;
     }
     const std::vector<double> xy = read_line(name, false);

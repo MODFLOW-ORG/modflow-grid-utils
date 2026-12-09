@@ -14,6 +14,10 @@ namespace mgu
 // Whether the library was built with METIS.
 bool has_metis();
 
+// The largest of METIS's integers, which bounds the sum of the edge weights,
+// or 0 without METIS.
+long long metis_integer_max();
+
 // The submodel of each cell, numbered from 0, that splits the layers into
 // count submodels of about the same number of active cells, cutting few
 // connections, by METIS, each group of cells in together in one submodel and
