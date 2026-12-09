@@ -220,7 +220,7 @@ EXCERPTS = {
     "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
     "vmrun": ("valley_model.py", "def run(", "def run("),
     "vmrefine": ("valley_model.py", "def refine_by_heads(", "def refine_by_heads("),
-    "vssplit": ("valley_split.py", "def splits(", "def splits("),
+    "vssplit": ("valley_split.py", "def far_weights(", "def splits("),
     "basins": ("basins.py", "def join_basins(", "grid = mgu.voronoi("),
     "basinfaces": (
         "gallery.py",
@@ -3455,6 +3455,8 @@ def split_figure(results):
             strict=True,
         ):
             ax = axd[letter]
+            for stream in valley.STREAMS:
+                ax.plot(*np.array(stream).T, color="#1f78b4", lw=1.0)
             ax.plot(*np.array([*LAKE, LAKE[0]]).T, color="#08306b", lw=0.8, ls="--")
             ax.plot(*np.array(WELLS).T, marker="o", color="black", ms=2.5, ls="none")
             ax.set_aspect("equal")
@@ -3481,6 +3483,7 @@ def split_figure(results):
                 ls=(0, (1.5, 1.0)),
                 label="Fault split between submodels",
             ),
+            plt.Line2D([], [], color="#1f78b4", lw=1.0, label="Stream (RIV)"),
             plt.Line2D([], [], color="#08306b", lw=0.8, ls="--", label="Lake shore"),
             plt.Line2D(
                 [],
@@ -3488,7 +3491,10 @@ def split_figure(results):
                 color="black",
                 lw=0.6,
                 ls=":",
-                label="Far from streams, lake, and wells",
+                label=(
+                    f"Over {valley_split.FAR_DISTANCE:g} m from streams, lake, "
+                    "and wells"
+                ),
             ),
             well_handle(),
         ]
