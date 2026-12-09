@@ -51,8 +51,11 @@ Cases:
   - test_dis_runs      : rows and columns graded from a well and a river, in
                          the DIS file dis writes, give the linear head
                          between fixed heads at the ends; cut to a domain
-                         with a hole and split into two DIS submodels joined
-                         by an exchange, they give the whole model's heads.
+                         with a hole and split into two DIS submodels, and
+                         into four offset in x and y, joined by exchanges,
+                         they give the whole model's heads, with and without
+                         XT3D at an angle to the rows and columns (only with
+                         XT3D do the heads depend on the offsets).
   - test_submodels_run : the layers of test_layers_run split into three
                          submodels joined by GWF-GWF exchanges, across a
                          pass-through band and inactive cells, give the
@@ -799,10 +802,28 @@ def read_dis_widths(name):
     return delr, delc
 
 
-def run_dis(workspace, models, exchanges=()):
+def read_dis_idomain(name, rows, columns):
+    """The IDOMAIN of a two-layer DIS file, as layer by row by column."""
+    words = open(name).read().split()
+    at = words.index("IDOMAIN") + 2
+    layers = []
+    for _ in range(2):
+        if words[at] == "CONSTANT":
+            layers.append(np.full((rows, columns), int(words[at + 1])))
+            at += 2
+        else:
+            at += 1 if words[at] == "INTERNAL" else 0
+            values = [int(w) for w in words[at : at + rows * columns]]
+            layers.append(np.reshape(values, (rows, columns)))
+            at += rows * columns
+    return np.array(layers)
+
+
+def run_dis(workspace, models, exchanges=(), xt3d=False):
     """The heads of each model of DIS files, each (name, file, fixed), fixed
     the heads of cells (layer, row, column), joined by the exchange files'
-    rows, each (first, second, file), first and second numbered from 0."""
+    rows, each (first, second, file), first and second numbered from 0; with
+    xt3d, as run_layers, and the exchanges use XT3D too."""
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
     flopy.mf6.ModflowIms(
@@ -828,7 +849,7 @@ def run_dis(workspace, models, exchanges=()):
             botm=[0.5, 0.0],
             filename=f"{name}.dis",
         )
-        flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
+        npf(model, xt3d)
         flopy.mf6.ModflowGwfic(model, strt=0.5)
         if fixed:
             flopy.mf6.ModflowGwfchd(model, stress_period_data=fixed)
@@ -852,6 +873,7 @@ def run_dis(workspace, models, exchanges=()):
             exgmnameb=models[second][0],
             nexg=len(rows),
             auxiliary=["ANGLDEGX"],
+            xt3d=xt3d,
             exchangedata=rows,
             filename=f"{first}_{second}.gwfgwf",
         )
@@ -887,47 +909,86 @@ def test_dis_runs(tmp_path):
         heads, np.broadcast_to(linear_head(x), heads.shape), atol=1e-8
     )
 
-    # cut to a domain with a hole and split by METIS or by a file
+    # cut to a domain with a hole
     (tmp_path / "domain.txt").write_text("0 0\n0 4\n9 4\n10 2\n10 0\n")
     (tmp_path / "hole.txt").write_text("4.5 1\n4.5 3\n5.5 3\n5.5 1\n")
     cut = [*graded, "--domain", str(tmp_path / "domain.txt")]
     cut += ["--hole", str(tmp_path / "hole.txt"), "-t", "1", "-b", "0.5", "-b", "0"]
     base = str(tmp_path / "cut")
     run_program("dis", *cut, base)
+    rows = len(delc)
+    # fixed heads in the active cells of the first and last columns, so the
+    # heads vary across the model
+    idomain = read_dis_idomain(f"{base}.dis", rows, columns)
     fixed = [
         [(layer, row, column), linear_head(x[column])]
         for layer in range(2)
-        for row in range(len(delc))
-        for column in (0,)
+        for row in range(rows)
+        for column in (0, columns - 1)
+        if idomain[layer, row, column] > 0
     ]
-    whole = run_dis(tmp_path / "cut", [("whole", f"{base}.dis", fixed)])[0]
-    rows = len(delc)
-    model_of = (np.arange(rows * columns) % columns >= columns // 2).astype(int) + 1
-    partition = tmp_path / "parts.txt"
+    # split by columns, offset in x, and in quadrants, offset in x and y;
+    # only with XT3D do the heads depend on the offsets, since the interface
+    # model places the cells by each submodel's XORIGIN and YORIGIN
+    row_of, column_of = np.divmod(np.arange(rows * columns), columns)
+    halves = (column_of >= columns // 2).astype(int) + 1
+    quadrants = halves + 2 * (row_of >= rows // 2)
+    for xt3d in (False, True):
+        whole = run_dis(
+            tmp_path / f"cut{xt3d}", [("whole", f"{base}.dis", fixed)], xt3d=xt3d
+        )[0]
+        for split_name, model_of in (("halves", halves), ("quadrants", quadrants)):
+            check_split_dis(
+                tmp_path, f"{split_name}{xt3d}", cut, base, model_of, fixed, whole, xt3d
+            )
+
+
+def check_split_dis(tmp_path, name, cut, base, model_of, fixed, whole, xt3d):
+    """Split the cut grid into DIS submodels by model_of, numbered from 1 for
+    each cell, run them, and check they give the whole model's heads."""
+    columns = whole.shape[2]
+    partition = tmp_path / f"{name}.txt"
     np.savetxt(partition, model_of, fmt="%d")
-    split = str(tmp_path / "split")
+    split = str(tmp_path / name)
     run_program("dis", *cut, "-P", str(partition), "-o", split, base)
+    count = int(model_of.max())
     models = []
     offsets = []
-    for number in (1, 2):
+    for number in range(1, count + 1):
         cells = np.loadtxt(f"{split}.{number}.cells", skiprows=2, dtype=int)[:, 1] - 1
         r0, c0 = (cells // columns).min(), (cells % columns).min()
         offsets.append((r0, c0, cells))
+        inside = set(cells)
         part_fixed = [
             [(layer, row - r0, column - c0), head]
             for (layer, row, column), head in fixed
-            if row * columns + column in set(cells)
+            if row * columns + column in inside
         ]
         models.append((f"part{number}", f"{split}.{number}.dis", part_fixed))
-    heads = run_dis(tmp_path / "split", models, [(0, 1, f"{split}.1-2.gwfgwf")])
+    exchanges = []
+    for first in range(count):
+        for second in range(first + 1, count):
+            path = f"{split}.{first + 1}-{second + 1}.gwfgwf"
+            if os.path.exists(path):
+                exchanges.append((first, second, path))
+    assert exchanges
+    heads = run_dis(tmp_path / name, models, exchanges, xt3d=xt3d)
     for (r0, c0, cells), part in zip(offsets, heads, strict=True):
         for cell in cells:
             row, column = divmod(cell, columns)
             for layer in range(2):
                 if whole[layer, row, column] < 1e20:
+                    # the XT3D runs in quadrants differ by about 1e-8, the
+                    # solver's closure; a submodel offset by half a cell
+                    # differs by about 0.03 with XT3D
                     assert part[layer, row - r0, column - c0] == pytest.approx(
-                        whole[layer, row, column], abs=1e-8
+                        whole[layer, row, column], abs=1e-7 if xt3d else 1e-8
                     )
+    if xt3d:
+        # the heads vary in y, across the rows of a column, as well as in x,
+        # so the flow crosses the exchanges at an angle
+        heads = np.where(whole < 1e20, whole, np.nan)
+        assert np.nanmax(np.nanmax(heads, axis=1) - np.nanmin(heads, axis=1)) > 1e-3
 
 
 def run_submodels(workspace, submodels, disu, xt3d=False):
