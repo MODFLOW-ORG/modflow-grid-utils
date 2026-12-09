@@ -1365,8 +1365,8 @@ GALLERY_FIGURES = {
         "F": ("boundary_grid", "Nodes moved to the boundary"),
     },
     "gallery_rows.pdf": {
-        "A": ("quadtree_grid", "Quadtree"),
-        "B": ("graded_grid", "Graded rows and columns"),
+        "A": ("graded_grid", "Graded rows and columns"),
+        "B": ("quadtree_grid", "Quadtree"),
     },
 }
 # the panels whose fault is on cell faces

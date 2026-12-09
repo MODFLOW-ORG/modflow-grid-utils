@@ -522,6 +522,27 @@ mgu disv --delr 200x50 --delc 120x50 --x-origin 500000 \
     --y-origin 4100000 --domain basin.shp --clip 0.1 -n -t land.txt -b -50 basin
 ```
 
+`dis` writes the same rows and columns as a MODFLOW 6 DIS file, with
+IDOMAIN 0 for the cells centered outside `--domain` or in a hole
+(`--hole`, or a hole of a domain polygon); `--clip` is not for DIS, whose
+cells are whole rectangles. With `--smallest` and `--largest` in place of
+`--delr` and `--delc`, `dis`, `disv`, and `disu` grade the spacing from
+features: the smallest width over each point of `--refine-points`,
+centered in a cell, and across each segment of the lines and polygons of
+`--refine-lines`, the columns it spans where it runs more north and south
+and the rows where it runs more east and west, growing by at most
+`--growth` (default 1.2) away from them, over `--x-length` and
+`--y-length` from the origin or the box of `--domain`. With `-P` or `-M`,
+each submodel is a DIS file over the rows and columns its cells span, with
+IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids are
+layer, row, and column; the submodel numbers are padded as for `disv -P`.
+
+```shell
+mgu dis --smallest 10 --largest 200 --growth 1.2 \
+    --refine-points wells.shp --refine-lines rivers.shp --domain basin.shp \
+    --hole quarry.shp -t land.txt -b -50 -b -120 -M 4 basin
+```
+
 With `--quadtree-points`, `--quadtree-lines`, or `--quadtree-polygons`,
 `disv` and `disu` split each rectangle into four, level by level, where a
 point is, a line runs (not only along a side), or a polygon shares area, to
@@ -552,27 +573,6 @@ Python, builds the layers' grids, and `mgu_stacked_layers()`,
 mgu disv --delr 100x50 --delc 80x50 --quadtree-level 4 \
     --quadtree-points wells.shp --quadtree-level 2 --quadtree-lines rivers.shp \
     --domain basin.shp -n -t land.txt -b -50 basin
-```
-
-`dis` writes the same rows and columns as a MODFLOW 6 DIS file, with
-IDOMAIN 0 for the cells centered outside `--domain` or in a hole
-(`--hole`, or a hole of a domain polygon); `--clip` is not for DIS, whose
-cells are whole rectangles. With `--smallest` and `--largest` in place of
-`--delr` and `--delc`, `dis`, `disv`, and `disu` grade the spacing from
-features: the smallest width over each point of `--refine-points`,
-centered in a cell, and across each segment of the lines and polygons of
-`--refine-lines`, the columns it spans where it runs more north and south
-and the rows where it runs more east and west, growing by at most
-`--growth` (default 1.2) away from them, over `--x-length` and
-`--y-length` from the origin or the box of `--domain`. With `-P` or `-M`,
-each submodel is a DIS file over the rows and columns its cells span, with
-IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids are
-layer, row, and column; the submodel numbers are padded as for `disv -P`.
-
-```shell
-mgu dis --smallest 10 --largest 200 --growth 1.2 \
-    --refine-points wells.shp --refine-lines rivers.shp --domain basin.shp \
-    --hole quarry.shp -t land.txt -b -50 -b -120 -M 4 basin
 ```
 
 `pixi run get-mf6` downloads MODFLOW 6 into the pixi environment,

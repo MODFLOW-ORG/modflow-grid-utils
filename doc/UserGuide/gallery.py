@@ -356,30 +356,8 @@ merged_grid = mgu.merge_grids(
     [structured.select(~in_patch), mgu.triangle_grid(patch_mesh, "centroid")]
 )
 
-# the square's rectangles split as a quadtree: to level 3 at the well and
-# level 2 along the stream and the fault, neighbors at most a level apart
+# the side of the square's largest rectangles, graded and unsplit
 QUADTREE_SIDE = 40.0
-quadtree_columns = round(SIDE / QUADTREE_SIDE)
-quadtree_grid = mgu.quadtree_grid(
-    [QUADTREE_SIDE] * quadtree_columns,
-    [QUADTREE_SIDE] * quadtree_columns,
-    features=[("point", [WELL], 3), ("line", STREAM, 2), ("line", FAULT, 2)],
-)
-
-# three layers of the square's rectangles as quadtrees, the well's cells
-# split once in the middle layer and three times in the lower one, as where
-# a well's screen is open to the lower layers; the cells above are split to
-# keep each a level from the cells below it
-quadtree_layers = mgu.stacked_layers(
-    mgu.quadtree_layer_grids(
-        [QUADTREE_SIDE] * quadtree_columns,
-        [QUADTREE_SIDE] * quadtree_columns,
-        layer_features=[[], [("point", [WELL], 1)], [("point", [WELL], 3)]],
-    ),
-    LAYER_TOP,
-    list(LAYER_BOTTOMS),
-)
-quadtree_ghost_nodes = quadtree_layers.ghost_nodes()
 
 # rows and columns graded from the well and across the stream: 5 m at them,
 # growing by 1.2 to 40 m
@@ -415,6 +393,30 @@ graded_grid = mgu.structured_grid(
         QUADTREE_SIDE,
     )[::-1],
 )
+
+# the square's rectangles split as a quadtree: to level 3 at the well and
+# level 2 along the stream and the fault, neighbors at most a level apart
+quadtree_columns = round(SIDE / QUADTREE_SIDE)
+quadtree_grid = mgu.quadtree_grid(
+    [QUADTREE_SIDE] * quadtree_columns,
+    [QUADTREE_SIDE] * quadtree_columns,
+    features=[("point", [WELL], 3), ("line", STREAM, 2), ("line", FAULT, 2)],
+)
+
+# three layers of the square's rectangles as quadtrees, the well's cells
+# split once in the middle layer and three times in the lower one, as where
+# a well's screen is open to the lower layers; the cells above are split to
+# keep each a level from the cells below it
+quadtree_layers = mgu.stacked_layers(
+    mgu.quadtree_layer_grids(
+        [QUADTREE_SIDE] * quadtree_columns,
+        [QUADTREE_SIDE] * quadtree_columns,
+        layer_features=[[], [("point", [WELL], 1)], [("point", [WELL], 3)]],
+    ),
+    LAYER_TOP,
+    list(LAYER_BOTTOMS),
+)
+quadtree_ghost_nodes = quadtree_layers.ghost_nodes()
 
 # a mesh that is not conforming Delaunay, whose triangles on the boundary
 # can have an angle over 90 degrees opposite it, as from another program;
