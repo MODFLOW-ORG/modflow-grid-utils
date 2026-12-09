@@ -54,7 +54,8 @@ Cases:
                          with a hole and split into two DIS submodels, and
                          into four offset in x and y, joined by exchanges,
                          they give the whole model's heads, with and without
-                         XT3D at an angle to the rows and columns.
+                         XT3D at an angle to the rows and columns (only with
+                         XT3D do the heads depend on the offsets).
   - test_submodels_run : the layers of test_layers_run split into three
                          submodels joined by GWF-GWF exchanges, across a
                          pass-through band and inactive cells, give the
@@ -908,7 +909,7 @@ def test_dis_runs(tmp_path):
         heads, np.broadcast_to(linear_head(x), heads.shape), atol=1e-8
     )
 
-    # cut to a domain with a hole and split by METIS or by a file
+    # cut to a domain with a hole
     (tmp_path / "domain.txt").write_text("0 0\n0 4\n9 4\n10 2\n10 0\n")
     (tmp_path / "hole.txt").write_text("4.5 1\n4.5 3\n5.5 3\n5.5 1\n")
     cut = [*graded, "--domain", str(tmp_path / "domain.txt")]
@@ -926,10 +927,9 @@ def test_dis_runs(tmp_path):
         for column in (0, columns - 1)
         if idomain[layer, row, column] > 0
     ]
-    # by columns, and in quadrants, so a submodel is offset in both x and y;
-    # with XT3D, flow at an angle to the rows and columns crosses each
-    # exchange, and the interface model places the cells by each submodel's
-    # XORIGIN and YORIGIN
+    # split by columns, offset in x, and in quadrants, offset in x and y;
+    # only with XT3D do the heads depend on the offsets, since the interface
+    # model places the cells by each submodel's XORIGIN and YORIGIN
     row_of, column_of = np.divmod(np.arange(rows * columns), columns)
     halves = (column_of >= columns // 2).astype(int) + 1
     quadrants = halves + 2 * (row_of >= rows // 2)
@@ -982,11 +982,13 @@ def check_split_dis(tmp_path, name, cut, base, model_of, fixed, whole, xt3d):
                     # solver's closure; a submodel offset by half a cell
                     # differs by about 0.03 with XT3D
                     assert part[layer, row - r0, column - c0] == pytest.approx(
-                        whole[layer, row, column], abs=1e-7
+                        whole[layer, row, column], abs=1e-7 if xt3d else 1e-8
                     )
-    # the heads vary, so a submodel in the wrong place changes them
-    active = whole[whole < 1e20]
-    assert active.max() - active.min() > 0.1
+    if xt3d:
+        # the heads vary along columns, so a submodel offset in x or y
+        # changes them
+        heads = np.where(whole < 1e20, whole, np.nan)
+        assert np.nanmax(np.nanmax(heads, axis=1) - np.nanmin(heads, axis=1)) > 1e-3
 
 
 def run_submodels(workspace, submodels, disu, xt3d=False):
