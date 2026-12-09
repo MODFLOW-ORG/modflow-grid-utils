@@ -194,7 +194,7 @@ fixed or not; the tolerance applies to those that move.
 constexpr const char * DIS_USAGE = R"(usage: mgu dis [options] <base>
 
 Write a grid of rows and columns, with its layers, to <output>.dis for
-MODFLOW 6; <base> only names the output. The column and row widths are
+MODFLOW 6; <base> only names the output. The column and row spacing is
 --delr and --delc, each <n>x<w> or a file, or are graded from features:
 --smallest over each point of --refine-points, on a cell's center unless
 it shares a span with a feature or an end, and
@@ -202,7 +202,7 @@ across each line or polygon of --refine-lines, each a file of x and y or a
 shapefile, given as often as needed, growing by at most --growth (over 1,
 default 1.2; a warning above 1.5) away from them up to --largest, where the
 room between features allows; features with too little room between them
-for two grown cells share one span of the smallest widths. Graded widths
+for two grown cells share one span of the smallest width. Graded spacing
 cover --x-length and --y-length from the origin, or the box of --domain,
 whose lower left corner is the origin unless --x-origin and --y-origin are
 given. With --domain, a file of x and y or a shapefile of polygons, whose
@@ -285,9 +285,9 @@ interpolated from its cell's and two cells sharing a corner with it. The
 GNC package is implicit, which needs BICGSTAB in MODFLOW 6's IMS.
 
 With --delr and --delc, the grid is of rectangles of DIS column and row
-widths, numbered row by row from the top, in place of a mesh's grid, and
+spacing, numbered row by row from the top, in place of a mesh's grid, and
 <base> only names the output: each is <n>x<w> for n of width w, or a file
-of the widths, with the lower left corner at --x-origin and --y-origin
+of the spacing, with the lower left corner at --x-origin and --y-origin
 (default 0), or are graded from features with --smallest and --largest, as
 for dis. With --domain, a file of x and y or a shapefile of polygons, only
 the rectangles whose centers are inside a polygon and in none of its holes,
@@ -3052,7 +3052,7 @@ std::vector<double> widths(const std::string & text)
         !parse_number(text.substr(0, times), count))
         return read_numbers(text);
     if (!parse_number(text.substr(times + 1), width))
-        throw UsageError(mgu::message("the widths \"", text, "\" must be <n>x<w> or a file"));
+        throw UsageError(mgu::message("the spacing \"", text, "\" must be <n>x<w> or a file"));
     if (count != std::floor(count) || count < 1.0 || count > INT_MAX)
         throw UsageError(
             mgu::message("the count of \"", text, "\" must be a whole number of at least 1"));

@@ -361,26 +361,26 @@ corner at the origin, numbered row by row from the top, each centered on its
 centroid, or each divided into 2 triangles by the diagonal from its upper
 left corner or into 4 around its center (parts 1, 2, or 4), a cell's source
 its rectangle; spacing that is not finite and positive are an error.
-`mgu_grid_structured_domain()`, `structured_grid()` with
-`domain` and `holes`, keeps the rectangles whose centers are inside a
-polygon of the domain and in no hole, or with `clip`, those with over that
-fraction of their area so, cut to it and centered on the centroid of the
-part kept; a cut cell's neighbors take its new corners on their sides, and
-its connections need ghost nodes or XT3D. Overlapping polygons, or holes,
-count as their union. When cutting, a polygon that crosses a rectangle more
-than once, leaving it in pieces, two polygons that cross one, or a hole
-inside one are errors. `mgu_graded_spacing()`, `graded_spacing()`
-in Python, gives DIS column or row spacing from a start to an end: whole cells of the
+`mgu_grid_structured_domain()`, `structured_grid()` with `domain` and
+`holes`, keeps the rectangles whose centers are inside a polygon of the
+domain and in no hole, or with `clip`, those with over that fraction of
+their area so, cut to it and centered on the centroid of the part kept; a
+cut cell's neighbors take its new corners on their sides, and its
+connections need ghost nodes or XT3D. Overlapping polygons, or holes, count
+as their union. When cutting, a polygon that crosses a rectangle more than
+once, leaving it in pieces, two polygons that cross one, or a hole inside
+one are errors. `mgu_graded_spacing()`, `graded_spacing()` in Python, gives
+DIS column or row spacing from a start to an end: whole cells of the
 smallest width over each feature, a point centered in a cell (unless it
-shares a span with another feature or an end) or the span of a line, growing by at most the growth (over 1) away from them up to the
-largest, with a warning for a growth over 1.5. Features, or a feature and
-an end, with too little room between them for two grown cells share one
-span; where a gap is still too short to grow across evenly, its cells are
-those that fit stretched to it, or, where that would pass the largest, a
-few equal ones no wider than the largest, so neighboring cells can differ
-by more than the growth there, and where no whole number of cells between
-the smallest and the largest fills a length, a cell falls just outside
-them.
+shares a span with another feature or an end) or the span of a line, growing
+by at most the growth (over 1) away from them up to the largest, with a
+warning for a growth over 1.5. Features, or a feature and an end, with too
+little room between them for two grown cells share one span; where a gap is
+still too short to grow across evenly, its cells are those that fit
+stretched to it, or, where that would pass the largest, a few equal ones no
+wider than the largest, so neighboring cells can differ by more than the
+growth there, and where no whole number of cells between the smallest and
+the largest fills a length, a cell falls just outside them.
 `mgu_grids_merge()`, `merge_grids()`, joins several grids' cells
 into one, keeping their centers: vertices within the tolerance of a vertex
 already kept become it, a vertex on another cell's side becomes its

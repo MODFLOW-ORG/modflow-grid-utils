@@ -2466,8 +2466,8 @@ int mgu_grid_structured(int column_count, const double * delr, int row_count, co
                 throw ArgumentError(mgu::message("the column and row counts are ", column_count,
                                                  " and ", row_count,
                                                  ", but each must be at least 1"));
-            check_pointer(delr, "column width");
-            check_pointer(delc, "row width");
+            check_pointer(delr, "column spacing");
+            check_pointer(delc, "row spacing");
             if (parts != 1 && parts != 2 && parts != 4)
                 throw ArgumentError(
                     mgu::message("parts is ", parts, ", but it must be 1, 2, or 4"));
@@ -2497,8 +2497,8 @@ int mgu_grid_structured_domain(int column_count, const double * delr, int row_co
                 throw ArgumentError(mgu::message("the column and row counts are ", column_count,
                                                  " and ", row_count,
                                                  ", but each must be at least 1"));
-            check_pointer(delr, "column width");
-            check_pointer(delc, "row width");
+            check_pointer(delr, "column spacing");
+            check_pointer(delc, "row spacing");
             if (polygon_count < 1)
                 throw ArgumentError(mgu::message("the polygon count is ", polygon_count,
                                                  ", but at least 1 is needed"));
@@ -2540,8 +2540,8 @@ int mgu_grid_quadtree(int column_count, const double * delr, int row_count, cons
                 throw ArgumentError(mgu::message("the column and row counts are ", column_count,
                                                  " and ", row_count,
                                                  ", but each must be at least 1"));
-            check_pointer(delr, "column width");
-            check_pointer(delc, "row width");
+            check_pointer(delr, "column spacing");
+            check_pointer(delc, "row spacing");
             if (feature_count < 0 || polygon_count < 0)
                 throw ArgumentError("the feature and polygon counts must not be negative");
             std::vector<mgu::QuadtreeFeature> features;
@@ -2619,8 +2619,8 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
                 throw ArgumentError(mgu::message("the column and row counts are ", column_count,
                                                  " and ", row_count,
                                                  ", but each must be at least 1"));
-            check_pointer(delr, "column width");
-            check_pointer(delc, "row width");
+            check_pointer(delr, "column spacing");
+            check_pointer(delc, "row spacing");
             if (feature_count < 0 || polygon_count < 0)
                 throw ArgumentError("the feature and polygon counts must not be negative");
             std::vector<std::vector<mgu::QuadtreeFeature>> features(

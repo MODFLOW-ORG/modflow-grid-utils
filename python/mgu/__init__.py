@@ -2713,8 +2713,8 @@ def stacked_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
 def structured_grid(
     delr, delc, x_origin=0.0, y_origin=0.0, parts=1, domain=None, clip=None, holes=()
 ):
-    """The grid of the rectangles of DIS column widths (delr, along x) and
-    row widths (delc, along y), its lower left corner at the origin, cells
+    """The grid of the rectangles of DIS column spacing (delr, along x) and
+    row spacing (delc, along y), its lower left corner at the origin, cells
     numbered row by row from the top, as MODFLOW numbers them; parts is 1
     for each rectangle as a cell, or 2 or 4 for its triangles, split by the
     diagonal from its upper left corner or around its center. A cell's
@@ -2804,7 +2804,7 @@ def quadtree_grid(
     holes=(),
     clip=None,
 ):
-    """The quadtree grid of the rectangles of DIS column and row widths, as
+    """The quadtree grid of the rectangles of DIS column and row spacing, as
     structured_grid gives them, each split into four, level by level, where
     each feature is, to its level, cells sharing a face at most one level
     apart. Each feature is (kind, points, level), kind "point", "line", or
@@ -2916,7 +2916,7 @@ def graded_spacing(start, end, features, smallest, growth, largest):
     shares a span with another feature or an end, or a low
     and high pair for a line's span, growing by at most growth (over 1)
     away from them up to largest, where the room between them allows. For
-    DELC, give y and reverse the widths, since DELC runs from the top."""
+    DELC, give y and reverse the spacing, since DELC runs from the top."""
     lows, highs = [], []
     for feature in features:
         values = np.atleast_1d(np.asarray(feature, dtype=np.float64))

@@ -1,4 +1,4 @@
-name: mgu checks
+name: modflow-grid-utils checks
 on:
   # run at 6 AM UTC every day
   schedule:
