@@ -92,6 +92,10 @@ Cases:
   - test_split_metis   : disv -M 2 and disu -M 2 put each cell in one of
                          two submodels joined by an exchange (skipped
                          without METIS).
+  - test_split_padded  : disv -g centroid -P -n and disu -P with ten submodels
+                         pad the numbers in the names of every submodel and
+                         exchange file, and in the GNC file named in each
+                         exchange.
   - test_split_errors  : -P with -f usg, -s, or -L, or with no file, -M of
                          under 2 or not a number, -M with -P, or -M with
                          -f usg exits 2;
@@ -110,7 +114,8 @@ Cases:
                          extent, a north-running river refining columns only;
                          IDOMAIN 0 outside the domain and in a hole; and DIS
                          submodels over the rows and columns of their cells,
-                         with (layer, row, column) cellids in the exchange.
+                         with (layer, row, column) cellids in the exchange;
+                         ten submodels' file names padded to two digits.
   - test_quadtree      : disv and disu with --quadtree-points and
                          --quadtree-lines at levels split the cells there,
                          write each cell's level to .cells and ghost nodes
@@ -1138,6 +1143,47 @@ def test_split_metis(tmp_path):
         assert sorted(whole) == list(range(1, len(centers) + 1))
 
 
+def test_split_padded(tmp_path):
+    (tmp_path / "box.poly").write_text(BOX_POLY)
+    base = str(tmp_path / "box")
+    assert run("generate", "-a", "0.1", "-q", "28", base)[0] == 0
+    count = int(open(f"{base}.1.ele").readline().split()[0])
+    parts = tmp_path / "parts.txt"
+    # ten bands of triangles in their order in the mesh
+    parts.write_text("\n".join(str(10 * k // count + 1) for k in range(count)) + "\n")
+    output = str(tmp_path / "ten")
+    status, _, errors = run(
+        "disv", "-g", "centroid", "-P", str(parts), "-n", "-o", output, f"{base}.1"
+    )
+    assert status == 0, errors
+    for model in range(1, 11):
+        assert os.path.exists(f"{output}.{model:02d}.disv")
+        assert os.path.exists(f"{output}.{model:02d}.cells")
+        if model < 10:
+            assert not os.path.exists(f"{output}.{model}.cells")
+    exchanges = sorted(tmp_path.glob("ten.*.gwfgwf"))
+    assert exchanges
+    for exchange in exchanges:
+        assert re.fullmatch(r"ten\.\d\d-\d\d\.gwfgwf", exchange.name)
+        for name in re.findall(r"\S+\.gnc", exchange.read_text()):
+            assert re.fullmatch(r"ten\.\d\d-\d\d\.gnc", Path(name).name)
+            assert (tmp_path / Path(name).name).exists()
+    assert list(tmp_path.glob("ten.*-*.gnc"))
+    # each submodel's own ghost nodes
+    gnc = [path.name for path in tmp_path.glob("ten.*.gnc") if "-" not in path.name]
+    assert gnc
+    assert all(re.fullmatch(r"ten\.\d\d\.gnc", name) for name in gnc)
+    # disu writes padded .disu and .nodes files
+    output = str(tmp_path / "tenu")
+    status, _, errors = run(
+        "disu", "-g", "centroid", "-P", str(parts), "-o", output, f"{base}.1"
+    )
+    assert status == 0, errors
+    for model in range(1, 11):
+        assert os.path.exists(f"{output}.{model:02d}.disu")
+        assert os.path.exists(f"{output}.{model:02d}.nodes")
+
+
 def test_rectangles(tmp_path):
     output = str(tmp_path / "squares")
     status, out, _ = run("disv", "--delr", "3x1", "--delc", "2x1", output)
@@ -1286,6 +1332,18 @@ def test_dis(tmp_path):
     assert status == 0
     assert "rows.1.dis: 4 rows and 2 columns in 1 layer, 6 active cells" in out
     assert "rows.2.dis: 4 rows and 3 columns in 1 layer, 6 active cells" in out
+    # ten submodels, one a column: their numbers padded to two digits
+    ten = str(tmp_path / "ten")
+    parts.write_text(" ".join(str(k + 1) for k in range(10)) + "\n")
+    status, out, _ = run(
+        "dis", "--delr", "10x1", "--delc", "1x1", "-P", str(parts), ten
+    )
+    assert status == 0
+    assert "ten.01.dis: 1 rows and 1 columns" in out
+    assert "ten.10.dis: 1 rows and 1 columns" in out
+    assert "ten.09-10.gwfgwf" in out
+    assert not os.path.exists(f"{ten}.1.dis")
+    assert "XORIGIN 9" in Path(f"{ten}.10.dis").read_text()
 
 
 def test_quadtree(tmp_path):

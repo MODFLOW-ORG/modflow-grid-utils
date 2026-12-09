@@ -308,7 +308,10 @@ On the command line, `disv -P` and `disu -P` take a file of the submodel of
 each cell, numbered from 1, and write each submodel's DISV or DISU file and
 the GWF-GWF exchange files, with `-n` each submodel's GNC file and each
 exchange's, EXPLICIT and named in the exchange file; `disu -P` is an error
-with `-f usg`, `-s`, or `-L`.
+with `-f usg`, `-s`, or `-L`. The submodel numbers in the file names are
+padded to the digits of the submodel count, so ten submodels write
+`out.01.disv` to `out.10.disv` and `out.01-02.gwfgwf`, and the names sort in
+order.
 `triangle_utils_grid_cell_polygons()`, `cell_polygons()` in Python, gives
 the polygon that holds the centroid of each cell's area, so the basins of
 joined meshes, whose cells do not cross a divide, give each cell's
@@ -562,7 +565,7 @@ and the rows where it runs more east and west, growing by at most
 `--y-length` from the origin or the box of `--domain`. With `-P` or `-M`,
 each submodel is a DIS file over the rows and columns its cells span, with
 IDOMAIN 0 for the cells of other submodels, and the exchanges' cellids are
-layer, row, and column.
+layer, row, and column; the submodel numbers are padded as for `disv -P`.
 
 ```shell
 triangle-utils dis --smallest 10 --largest 200 --growth 1.2 \
