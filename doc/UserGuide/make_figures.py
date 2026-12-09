@@ -2704,28 +2704,52 @@ def workflow_box(ax, x, y, width, step):
             lw=0.8,
         )
     )
-    ax.text(x, y + 0.24, name, ha="center", va="center", fontsize=9, weight="bold")
-    ax.text(
-        x,
-        y - 0.05,
-        function,
-        ha="center",
-        va="center",
-        fontsize=7,
-        family="monospace",
-        linespacing=1.0,
+    texts = [
+        ax.text(x, y + 0.24, name, ha="center", va="center", fontsize=9, weight="bold")
+    ]
+    texts.append(
+        ax.text(
+            x,
+            y - 0.05,
+            function,
+            ha="center",
+            va="center",
+            fontsize=7,
+            family="monospace",
+            linespacing=1.0,
+        )
     )
-    ax.text(
-        x,
-        y - 0.24,
-        command,
-        ha="center",
-        va="center",
-        fontsize=7,
-        family="monospace",
-        color="0.35",
+    texts.append(
+        ax.text(
+            x,
+            y - 0.24,
+            command,
+            ha="center",
+            va="center",
+            fontsize=7,
+            family="monospace",
+            color="0.35",
+        )
     )
+    # checked by check_fits once the limits are set
+    ax.boxed_texts = [
+        *getattr(ax, "boxed_texts", []),
+        (texts, x - 0.5 * width, x + 0.5 * width),
+    ]
     return height
+
+
+def check_fits(ax, margin=0.08):
+    """Raise ValueError if a box's text does not fit inside it."""
+    ax.figure.canvas.draw()
+    renderer = ax.figure.canvas.get_renderer()
+    for texts, left, right in ax.boxed_texts:
+        for text in texts:
+            extent = text.get_window_extent(renderer).transformed(
+                ax.transData.inverted()
+            )
+            if extent.x0 < left + margin or extent.x1 > right - margin:
+                raise ValueError(f"{text.get_text()!r} does not fit its box")
 
 
 def workflow_arrow(ax, start, end, **style):
@@ -2802,7 +2826,7 @@ def workflow_figure():
     half = 0.45
     tip = 0.5
     gap = 1.15
-    left, right, middle = 2.1, 7.9, 4.95
+    left, right, middle = 2.55, 8.5, 5.5
     edge = -0.3
     with styles.USGSMap():
         fig, ax = plt.subplots(figsize=(6.7, 8.6), layout="constrained")
@@ -2829,12 +2853,12 @@ def workflow_figure():
         )
         # rows and columns, split further by a quadtree near the features
         rows, quadtree = WORKFLOW_ROWS
-        workflow_box(ax, left, top, 4.0, rows)
+        workflow_box(ax, left, top, 5.1, rows)
         split = top - gap
         workflow_arrow(ax, (left, top - half), (left, split + tip))
         workflow_decision(ax, left, split, "Refine near\nfeatures?")
         workflow_path(ax, [(left, split - tip), (left, split - gap + half)], "Yes")
-        workflow_box(ax, left, split - gap, 4.0, quadtree)
+        workflow_box(ax, left, split - gap, 5.1, quadtree)
         fit = split - 2 * gap - 0.35
         join = split - gap - half - 0.3
         workflow_path(
@@ -2847,7 +2871,7 @@ def workflow_figure():
         # the mesh, generated, refined, improved, and made a grid
         for k, step in enumerate(WORKFLOW_MESH):
             y = top - k * gap
-            workflow_box(ax, right, y, 4.5, step)
+            workflow_box(ax, right, y, 6.0, step)
             if k + 1 < len(WORKFLOW_MESH):
                 workflow_arrow(ax, (right, y - half), (right, y - gap + half))
         mesh_end = top - (len(WORKFLOW_MESH) - 1) * gap
@@ -2882,14 +2906,14 @@ def workflow_figure():
         workflow_arrow(ax, (middle, run - 0.25), (middle, again + 0.55))
         workflow_decision(ax, middle, again, "Refine by\nthe heads?", 2.4, 1.1)
         refine = top - gap
-        bend = right + 2.6
+        bend = right + 3.35
         workflow_path(
             ax,
             [
                 (middle + 1.2, again),
                 (bend, again),
                 (bend, refine),
-                (right + 2.25, refine),
+                (right + 3.0, refine),
             ],
             "Yes",
         )
@@ -2899,6 +2923,7 @@ def workflow_figure():
         ax.set_xlim(edge - 0.4, bend + 0.3)
         ax.set_ylim(done - 0.5, 0.5)
         ax.set_axis_off()
+        check_fits(ax)
         save(fig, "workflow.pdf")
         plt.close(fig)
 
