@@ -858,6 +858,27 @@ A model of the whole valley shows where its hydraulic gradient is steepest, whic
   \label{fig:valleymodel}
 \end{figure}
 
+\section{Splitting the Model for a Parallel Run}
+
+A large model runs faster in parallel when MODFLOW~6 solves it as submodels, one for each processor, joined by GWF-GWF exchanges that carry the flow between them. Each cell of the grid is put in one submodel, in every layer, and each submodel gets its own DISV or DISU input, renumbered, with the exchange data of the faces it shares with another submodel: the distance from each cell's center to the face (CL1 and CL2), the face's width (HWVA), and the direction of its normal (ANGLDEGX). These are the connections of the whole grid, so a split model gives the heads of the whole model. The submodels can follow basins, each cell in the basin polygon that holds its center (\texttt{mgu.cell\_polygons}), or be found by METIS \citep{karypis1998metis}, which balances the active cells among the submodels and cuts few connections (\texttt{balanced\_submodels}); \texttt{split} writes the submodels and exchanges from either.
+
+A split for balance alone can put a submodel boundary where the model cannot have one. A parallel run of MODFLOW~6 cannot have a horizontal-flow barrier on the boundary between submodels, since the exchange does not carry an HFB, so the two cells of each pair across a fault must be in the same submodel; the fault as a whole may still cross from one submodel to another between pairs. A lake of the Lake (LAK) package must be in one submodel with all the cells it connects to. These cells are given as groups that METIS keeps together (\texttt{together}): each pair of a fault's barrier pairs is a group, and a lake's cells are another. The boundaries can also be kept out of an area, such as one far from any stream, lake, or well, where nothing fixes the heads and the solution converges slowly across a boundary: each cell is given a weight (\texttt{weights}), and a connection costs the larger of its cells' weights to cut, so METIS cuts elsewhere where the balance allows. The weights steer the split but do not forbid a cut.
+
+The script valley\_split.py (appendix~\ref{appendix:listings}) runs the model of the valley of Refining the Grid From a Model Run on the grid with the fault on cell faces (Lines and Polygons on Cell Faces), with an HFB of hydraulic characteristic \vscharacteristic\ per day along the fault, as one model and as \vssubmodels\ submodels:
+
+\excerpt{vssplit}{valley_split.py}
+
+\noindent Split for balance alone, \vssplitpairs\ of the fault's \vspairs\ pairs are in different submodels, and the lake is in \vslakeparts\ (fig.~\ref{fig:valleysplit}\textit{A}). Those pairs lose their barrier, and the heads differ from the whole model's by as much as \vserror~m near the fault (fig.~\ref{fig:valleysplit}\textit{B}). With the pairs and the lake kept together, and the \vsfarpercent\ percent of the cells farther than \vsfardistance~m from a stream, the lake, and the wells weighted \vsfarweight, every pair and the lake are in one submodel, the boundaries cut \vsfarcutkept\ connections between the far cells rather than \vsfarcutbalanced, and the heads differ from the whole model's by less than \vskepterror~m (fig.~\ref{fig:valleysplit}\textit{C}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{valley_split.pdf}
+  \caption{The example valley's grid, with the fault on cell faces, split into \vssubmodels\ submodels by METIS for a parallel run of MODFLOW~6, each submodel a color. \textit{A}, split for balance alone, with the fault's pairs split between submodels in red. \textit{B}, the largest difference, in any layer, between the heads of the split model of \textit{A}, without a barrier between the split pairs, and the whole model's. \textit{C}, split with each pair across the fault and the lake's cells kept in one submodel and the cells far from the streams, lake, and wells (inside the dotted line) weighted against a cut}
+  \label{fig:valleysplit}
+\end{figure}
+
+The commands \texttt{dis}, \texttt{disv}, and \texttt{disu} split the model with \texttt{-P}, a file of each cell's submodel or a shapefile of polygons, or \texttt{-M}, the number of submodels for METIS, writing each submodel's discretization file, its cells in the whole grid, and each exchange. With \texttt{-M}, \texttt{-{}-together} gives a file of lines, each of whose pairs is kept in one submodel, as for a fault, or of polygons, whose cells are kept in one submodel, as for a lake, and \texttt{-{}-split-weights} a file of each cell's weight.
+
 \REFSECTION
 \bibliographystyle{usgs}
 \bibliography{modflow-grid-utils}
@@ -934,6 +955,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{valley\_model.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_model.py}
+
+\subsection*{valley\_split.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_split.py}
 \end{appendix}
 
 \end{document}
