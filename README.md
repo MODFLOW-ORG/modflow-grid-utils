@@ -336,7 +336,10 @@ cut, and a group with more active cells than one submodel holds is an error.
 A weight of at least 1 for each cell makes a connection cost the larger of
 its cells' weights to cut, which keeps the boundaries out of an area, such
 as one that converges slowly; it steers the split but does not forbid a cut,
-and weights that sum past METIS's integers are an error. METIS is optional:
+and weights that sum past METIS's integers are an error. The layers'
+`convergence_weights()` makes such weights from the IMS CSV_INNER_OUTPUT or
+CSV_OUTER_OUTPUT file of a run of the whole model, from the cells most often
+with the largest head change and those within `rings` connections of them. METIS is optional:
 the Meson option `metis` builds it in, from `metis_dir`, and `pixi run
 setup` enables it with the pixi environment's METIS from conda-forge, a
 shared library found through an rpath to that environment, or on Windows

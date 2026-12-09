@@ -1887,6 +1887,51 @@ class Layers:
             api.mgu_layers_free(handle)
         return found
 
+    def convergence_weights(self, path, discretization="disv", largest=100, rings=2):
+        """Weights for balanced_submodels() from the IMS CSV_INNER_OUTPUT or
+        CSV_OUTER_OUTPUT file of a run of these layers as one model: 1, up to
+        largest for the cells most often with the largest head change, and
+        for the cells within rings connections of them. Raises ValueError if
+        the file is from more than one model or names a node not in it."""
+        if discretization not in ("disv", "disu"):
+            raise ValueError(
+                f"discretization must be disv or disu, not {discretization!r}"
+            )
+        if _int(largest, "largest") < 1 or _int(rings, "rings") < 0:
+            raise ValueError("largest must be at least 1 and rings at least 0")
+        table = np.genfromtxt(path, delimiter=",", names=True, ndmin=1)
+        names = table.dtype.names or ()
+        node_name = next((n for n in names if n.endswith("_dvmax_node")), None)
+        model_name = next((n for n in names if n.endswith("_dvmax_model")), None)
+        if node_name is None or model_name is None:
+            raise ValueError(f"{path} is not an IMS CSV file")
+        if len(np.unique(table[model_name])) > 1:
+            raise ValueError(f"{path} is from more than one model")
+        # MODFLOW node numbers are one based
+        nodes = table[node_name].astype(np.int64) - 1
+        cell_count = len(self.grid.cells)
+        if discretization == "disv":
+            node_count = self.nodes.size
+        else:
+            node_count = len(self.disu.cells)
+        if np.any((nodes < 0) | (nodes >= node_count)):
+            raise ValueError(f"{path} names a node not in the layers")
+        if discretization == "disv":
+            cells = nodes % cell_count
+        else:
+            cells = self.disu.cells[nodes]
+        counts = np.bincount(cells, minlength=cell_count)
+        if rings:
+            connections = connect_cells(self.grid)
+            first = np.repeat(np.arange(cell_count), np.diff(connections.offsets))
+            for _ in range(rings):
+                grown = counts.copy()
+                np.maximum.at(grown, first, counts[connections.cells])
+                counts = grown
+        if counts.max() == 0:
+            return np.ones(cell_count, dtype=np.intc)
+        return (1 + np.rint((largest - 1) * counts / counts.max())).astype(np.intc)
+
     def split(self, models):
         """The layers split into the submodels of a MODFLOW 6 simulation,
         given the submodel of each cell of the grid, numbered from 0; a cell

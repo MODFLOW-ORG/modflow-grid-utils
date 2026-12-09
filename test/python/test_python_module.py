@@ -19,6 +19,11 @@ Cases:
                          split in two out of the middle; a count of 0, a
                          group too large, or the wrong number of weights is
                          an error; without METIS, the split is an error.
+  - test_convergence_weights : an IMS CSV file's largest-change nodes, in DISV
+                         and DISU numbering, weight their cells largest and
+                         the cells around them by rings; a file from two
+                         models or naming a node not in the layers is an
+                         error.
   - test_cell_polygons : the Voronoi grid of those joined basins has each
                          cell in its basin; a cell in no polygon, or a
                          polygon of 2 points, is an error.
@@ -1475,6 +1480,52 @@ def test_basin_geometries():
             [[(100, 0), (100, 100)]],
             spacing,
         )
+
+
+def test_convergence_weights(tmp_path):
+    grid = mgu.voronoi(
+        mgu.generate(
+            square_geometry(),
+            maximum_area=0.5,
+            minimum_angle=28,
+            conforming_delaunay=True,
+        )
+    )
+    count = len(grid.cells)
+    idomain = np.ones((2, count), dtype=int)
+    idomain[1, 0] = 0
+    layers = mgu.layer_grid(grid, 1.0, [0.0, -1.0], idomain=idomain)
+    path = tmp_path / "inner.csv"
+
+    def write(nodes, models=None):
+        models = [1] * len(nodes) if models is None else models
+        rows = "".join(f"{m},{n}\n" for m, n in zip(models, nodes, strict=True))
+        path.write_text("solution_inner_dvmax_model,solution_inner_dvmax_node\n" + rows)
+
+    # cell 5 twice, in layer 1 and layer 2, and cell 7 once, in DISV numbers
+    write([6, count + 6, 8])
+    weights = layers.convergence_weights(path, largest=11, rings=0)
+    expected = np.ones(count, dtype=int)
+    expected[[5, 7]] = [11, 6]
+    assert np.array_equal(weights, expected)
+    # the same cells by their DISU nodes
+    nodes = [layers.nodes[0, 5], layers.nodes[1, 5], layers.nodes[0, 7]]
+    write([int(n) + 1 for n in nodes])
+    assert np.array_equal(
+        layers.convergence_weights(path, "disu", largest=11, rings=0), expected
+    )
+    # one ring weights cell 5's neighbors as cell 5
+    connections = mgu.connect_cells(grid)
+    around = connections.cells[connections.offsets[5] : connections.offsets[6]]
+    weights = layers.convergence_weights(path, "disu", largest=11, rings=1)
+    assert np.all(weights[around] == 11)
+    assert weights.min() == 1
+    write([6, 6], models=[1, 2])
+    with pytest.raises(ValueError, match="more than one model"):
+        layers.convergence_weights(path)
+    write([2 * count + 1])
+    with pytest.raises(ValueError, match="not in the layers"):
+        layers.convergence_weights(path)
 
 
 def test_cell_polygons():
