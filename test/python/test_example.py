@@ -357,7 +357,9 @@ def test_valley_split(tmp_path, monkeypatch):
     assert len(set(kept)) == example["SUBMODELS"]
     # kept whole, the split gives the whole model's heads; a pair split
     # between submodels loses its barrier and changes them
-    np.testing.assert_allclose(heads["kept"], heads["whole"], atol=1e-4)
+    np.testing.assert_allclose(
+        heads["kept"], heads["whole"], atol=example["KEPT_TOLERANCE"]
+    )
     balanced = found["balanced"]
     assert np.any(balanced[pairs[:, 0]] != balanced[pairs[:, 1]])
     assert np.nanmax(np.abs(heads["balanced"] - heads["whole"])) > 0.5

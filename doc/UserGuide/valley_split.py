@@ -26,6 +26,9 @@ FAULT_CHARACTERISTIC = 1e-4
 # weighted against a cut, as where the heads converge slowly
 FAR_DISTANCE = 600.0
 FAR_WEIGHT = 100
+# the most the heads of the split kept whole may differ from the whole
+# model's, in meters
+KEPT_TOLERANCE = 0.001
 
 
 def build():
@@ -38,12 +41,13 @@ def build():
 
 def far_weights(grid):
     """FAR_WEIGHT for each cell farther than FAR_DISTANCE from a stream, the
-    lake's shore, and every well, and 1 for the others."""
+    lake, and every well, and 1 for the others."""
     distance = valley.distance_to_lines(
         grid.centers, [*valley.STREAMS, [*valley.LAKE, valley.LAKE[0]]]
     )
     for x, y in valley.WELLS:
         distance = np.minimum(distance, np.hypot(*(grid.centers - (x, y)).T))
+    distance[valley.inside_polygon(grid.centers, valley.LAKE)] = 0.0
     return np.where(distance > FAR_DISTANCE, FAR_WEIGHT, 1)
 
 

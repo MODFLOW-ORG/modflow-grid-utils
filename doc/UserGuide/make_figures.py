@@ -3383,7 +3383,7 @@ def split_figure(results):
         and lake_parts["balanced"] > 1
         and lake_parts["kept"] == 1
         and far_cut["kept"] < far_cut["balanced"]
-        and np.nanmax(errors["kept"]) < 1e-3
+        and np.nanmax(errors["kept"]) < valley_split.KEPT_TOLERANCE
         and np.nanmax(errors["balanced"]) > 0.5
     ):
         raise ValueError("the valley's split no longer compares as the guide says")
@@ -3503,7 +3503,7 @@ def split_figure(results):
         "vserror": up(np.nanmax(errors["balanced"]), 1),
         "vsrise": up(np.nanmax(change), 1),
         "vsfall": up(-np.nanmin(change), 1),
-        "vskepterror": "0.001",
+        "vskepterror": f"{valley_split.KEPT_TOLERANCE:g}",
         "vsfardistance": f"{valley_split.FAR_DISTANCE:g}",
         "vsfarweight": f"{valley_split.FAR_WEIGHT}",
         "vsfarpercent": f"{100 * far.mean():.0f}",
