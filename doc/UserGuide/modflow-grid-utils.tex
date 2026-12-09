@@ -207,7 +207,7 @@ The valley's squares, centered inside the boundary and cut to it:
 \begin{figure}[htbp]
   \centering
   \includegraphics{squares.pdf}
-  \caption{The example valley as squares \squareside~m on a side. \textit{A}, the squares whose centers are inside the valley's boundary. \textit{B}, the squares with more than \squarefraction\ of their area inside the boundary, cut to it}
+  \caption{The example valley as squares \squareside~m on a side. \textit{A}, the squares whose centers are inside the valley's boundary, which can be written for MODFLOW~6 DIS, with IDOMAIN 0 outside the boundary, or for DISV or DISU without those cells. \textit{B}, the squares with more than \squarefraction\ of their area inside the boundary, cut to it; a cut cell is not a rectangle of the rows and columns, so the grid is written for MODFLOW~6 DISV or DISU or MODFLOW-USG DISU, not DIS}
   \label{fig:squares}
 \end{figure}
 
@@ -533,7 +533,7 @@ Rows and columns can follow the model boundary and features more closely by cutt
 
 \subsection*{Rows and Columns Cut to the Boundary}
 
-With \texttt{clip} as well as \texttt{domain}, \texttt{mgu.structured\_grid} cuts the rectangles along the boundary to it, and each keeps only its part inside, centered on that part's centroid. \texttt{clip} is the smallest fraction of a rectangle's area inside the boundary for the rectangle to be kept; a rectangle with no more than that fraction inside is left out, so no sliver becomes a cell. The commands \texttt{disv} and \texttt{disu} take it as \texttt{-{}-clip}. A boundary that crosses one rectangle more than once, leaving it in pieces, is an error; smaller rectangles there remove it.
+With \texttt{clip} as well as \texttt{domain}, \texttt{mgu.structured\_grid} cuts the rectangles along the boundary to it, and each keeps only its part inside, centered on that part's centroid. \texttt{clip} is the smallest fraction of a rectangle's area inside the boundary for the rectangle to be kept; a rectangle with no more than that fraction inside is left out, so no sliver becomes a cell. A cut cell is no longer a rectangle of the rows and columns, so DIS, which gives each cell only its row and column, cannot describe it: a cut grid is written for MODFLOW~6 DISV or DISU, or MODFLOW-USG DISU, and needs ghost nodes or XT3D at the cut cells. The commands \texttt{disv} and \texttt{disu} take it as \texttt{-{}-clip}; \texttt{dis} does not. A boundary that crosses one rectangle more than once, leaving it in pieces, is an error; smaller rectangles there remove it.
 
 The valley's squares (fig.~\ref{fig:squares}), cut to the boundary and leaving out squares with a fraction of \squarefraction\ or less of their area inside, are \squarecells\ cells, \squarecut\ of them cut (fig.~\ref{fig:squares}\textit{B}; \excerptlines{squares} of valley.py), and the slivers left out are \squarecutmisplaced\ percent of the valley's area, compared to \squarekeptmisplaced\ percent for whole squares; the cut cells have \squareghostnodes\ ghost nodes. In a MODFLOW~6 simulation of flow between fixed heads, cut cells reproduce the exact linear head with ghost nodes and miss it without them, as the triangles of Example: Uniform Flow Through Triangles do.
 
