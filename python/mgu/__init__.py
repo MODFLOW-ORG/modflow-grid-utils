@@ -1827,17 +1827,21 @@ class Layers:
         """The submodel of each cell, numbered from 0, that splits the layers
         into count submodels of about the same number of active cells,
         cutting few connections, by METIS, for split(). Each group of cells
-        in together, such as an HFB fault's barrier_pairs(grid, line) or a lake's
-        cells, is kept in one submodel; weights, an integer of at least 1
-        for each cell, make a connection costlier to cut the larger its
-        cells' weights, to keep boundaries out of an area. Raises Error if
+        in together, a lake's cells for example, is kept in one submodel, as is
+        each pair of a CellPairs, an HFB fault's barrier_pairs(grid, line);
+        weights, an integer of at least 1 for each cell, make a connection
+        costlier to cut the larger its cells' weights, to keep boundaries out
+        of an area. Raises Error if
         the library was built without METIS (has_metis()), or a group holds
         more active cells than one submodel."""
         found = np.zeros(len(self.grid.cells), dtype=np.intc)
-        groups = [
-            np.ravel(_integers(getattr(group, "cells", group), "together"))
-            for group in together or []
-        ]
+        groups = []
+        for group in [] if together is None else together:
+            if isinstance(group, CellPairs):
+                # each pair is a group, so a fault may be split between pairs
+                groups += [_integers(pair, "together") for pair in group.cells]
+            else:
+                groups.append(np.ravel(_integers(group, "together")))
         offsets = np.zeros(len(groups) + 1, dtype=np.intc)
         offsets[1:] = np.cumsum([len(group) for group in groups])
         cells = (

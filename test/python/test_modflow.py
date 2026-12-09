@@ -70,8 +70,8 @@ Cases:
                          METIS into four submodels give the whole model's
                          heads in DISV and DISU (skipped without METIS).
   - test_balanced_barrier_run : the layers of test_layers_run split by
-                         METIS into four submodels with an HFB fault kept in
-                         one, the barrier in that submodel, give the whole
+                         METIS into four submodels with each pair of an HFB
+                         fault in one, the barrier there, give the whole
                          model's heads with the barrier (skipped without
                          METIS).
   - test_submodel_ghost_nodes_run : triangles on their centroids in two
@@ -1289,7 +1289,7 @@ def test_balanced_barrier_run(tmp_path):
     fault = mgu.barrier_pairs(grid, FAULT)
     assert len(fault.cells)
     models = layers.balanced_submodels(4, together=[fault])
-    assert len(set(models[np.ravel(fault.cells)])) == 1
+    assert np.all(models[fault.cells[:, 0]] == models[fault.cells[:, 1]])
     submodels = layers.split(models)
     for disu in (False, True):
         name = "disu" if disu else "disv"

@@ -240,7 +240,7 @@ Options:
                           submodel of each cell or a shapefile of polygons
   -M, --metis <n>         split the layers into n balanced submodels
   --together <file>       with -M, cells kept in one submodel: a fault's
-                          lines or a lake's polygons
+                          pairs or a lake's polygons
   --split-weights <file>  with -M, each cell's weight against a cut
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
@@ -336,10 +336,11 @@ With -M in place of -P, METIS splits the layers into that many submodels
 of about the same number of active cells, cutting few connections, each in
 one piece where the grid allows; a build gives the same split on every
 run. -M needs modflow-grid-utils built with METIS, and is not given with -P.
-With -M, each --together file keeps cells in one submodel: the cells on
-both sides of each line, as of an HFB fault, which a GWF-GWF exchange
-cannot carry, and the cells centered in each polygon, as of a lake, from
-a shapefile, or a file of x and y, a polygon if it ends on its first point.
+With -M, each --together file keeps cells in one submodel: each pair of
+cells a line separates, as across an HFB fault, which a GWF-GWF exchange
+cannot carry, and the cells centered in each polygon, less its holes, as
+of a lake, from a shapefile, or a file of x and y, a polygon if it ends on
+its first point.
 --split-weights gives each cell a whole number of at least 1, and a
 connection costs more to cut the larger its cells' weights, which keeps
 the submodel boundaries out of an area, such as one that converges slowly.
@@ -383,7 +384,7 @@ Options:
                           submodel of each cell or a shapefile of polygons
   -M, --metis <n>         split the layers into n balanced submodels
   --together <file>       with -M, cells kept in one submodel: a fault's
-                          lines or a lake's polygons
+                          pairs or a lake's polygons
   --split-weights <file>  with -M, each cell's weight against a cut
   -t, --top <top>         the top of the first layer (default 1)
   -b, --bottom <bottom>   the bottom of a layer (default one layer, 0)
@@ -3074,8 +3075,9 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const MguGrid
     return models;
 }
 
-// The cells on both sides of a line, its barrier pairs, as for an HFB fault.
-std::vector<int> barrier_cells(const MguGrid * grid, const std::vector<double> & xy)
+// The pairs of cells on both sides of a line, its barrier pairs, as for an
+// HFB fault, each a group.
+std::vector<std::vector<int>> barrier_cells(const MguGrid * grid, const std::vector<double> & xy)
 {
     MguCellPairs * found = nullptr;
     const int status =
@@ -3087,8 +3089,9 @@ std::vector<int> barrier_cells(const MguGrid * grid, const std::vector<double> &
     std::vector<int> left(static_cast<std::size_t>(count)), right(left.size());
     std::vector<double> starts(left.size());
     check_status(mgu_cell_pairs(pairs.get(), count, left.data(), right.data(), starts.data()));
-    left.insert(left.end(), right.begin(), right.end());
-    return left;
+    std::vector<std::vector<int>> groups;
+    for (std::size_t k = 0; k < left.size(); k++) groups.push_back({left[k], right[k]});
+    return groups;
 }
 
 // The cells centered inside a polygon, as for a lake.
@@ -3110,8 +3113,9 @@ std::vector<int> polygon_cells(const std::vector<double> & centers, const std::v
     return cells;
 }
 
-// The groups of cells kept in one submodel by the features of a file: a
-// line's barrier pairs and a polygon's cells centered inside it, from a
+// The groups of cells kept in one submodel by the features of a file: each
+// of a line's barrier pairs and a polygon's cells centered inside it, less
+// its holes', from a
 // shapefile, or from a file of x and y, a polygon if it ends on its first
 // point.
 std::vector<std::vector<int>> together_groups(const std::string & name, const MguGrid * grid,
@@ -3120,6 +3124,7 @@ std::vector<std::vector<int>> together_groups(const std::string & name, const Mg
     std::vector<double> centers(2 * static_cast<std::size_t>(cell_count));
     check_status(mgu_grid_centers(grid, cell_count, centers.data()));
     std::vector<std::vector<int>> groups;
+    std::vector<std::vector<double>> holes;
     const auto add_polygon = [&](const std::vector<double> & xy)
     {
         groups.push_back(polygon_cells(centers, xy));
@@ -3135,12 +3140,27 @@ std::vector<std::vector<int>> together_groups(const std::string & name, const Mg
             const std::vector<double> xy(data.xy.begin() + 2 * data.offsets[i],
                                          data.xy.begin() + 2 * data.offsets[i + 1]);
             if (data.kinds[i] == MGU_LINE)
-                groups.push_back(barrier_cells(grid, xy));
+                for (auto & pair : barrier_cells(grid, xy)) groups.push_back(pair);
             else if (data.kinds[i] == MGU_POLYGON)
                 add_polygon(xy);
+            else if (data.kinds[i] == MGU_HOLE_POLYGON)
+                holes.push_back(xy);
             else if (data.kinds[i] == MGU_POINT)
                 throw mgu::Error(mgu::message("record ", data.rows[i] + 1, " of ", name,
                                               " is a point; give lines or polygons"));
+        }
+        // the cells of a polygon's holes, as a lake's islands, are not kept
+        for (const auto & hole : holes)
+        {
+            const std::vector<int> inside = polygon_cells(centers, hole);
+            for (auto & group : groups)
+                group.erase(std::remove_if(group.begin(), group.end(),
+                                           [&](int cell)
+                                           {
+                                               return std::binary_search(inside.begin(),
+                                                                         inside.end(), cell);
+                                           }),
+                            group.end());
         }
         return groups;
     }
@@ -3149,7 +3169,7 @@ std::vector<std::vector<int>> together_groups(const std::string & name, const Mg
     if (n >= 8 && xy[0] == xy[n - 2] && xy[1] == xy[n - 1])
         add_polygon(xy);
     else
-        groups.push_back(barrier_cells(grid, xy));
+        groups = barrier_cells(grid, xy);
     return groups;
 }
 

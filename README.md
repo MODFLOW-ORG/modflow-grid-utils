@@ -330,13 +330,14 @@ when there are nearly as many as cells, which is an error.
 `mgu_layers_balanced_submodels_grouped()`, `balanced_submodels()` with
 `together` and `weights`, and `--together` and `--split-weights` with
 `-M` keep groups of cells in one submodel and steer the split. A group,
-such as the cells of an HFB fault's barrier pairs, which a GWF-GWF
-exchange cannot carry, or the cells of a lake, becomes one vertex of
-METIS's graph, so it is never cut, and a group with more active cells
-than one submodel holds is an error. A weight of at least 1 for each cell
+such as each of an HFB fault's barrier pairs, which a GWF-GWF exchange
+cannot carry, or the cells of a lake, becomes one vertex of METIS's graph,
+so it is never cut, and a group with more active cells than one submodel
+holds is an error. A weight of at least 1 for each cell
 makes a connection cost the larger of its cells' weights to cut, which
 keeps the boundaries out of an area, such as one that converges slowly;
-it steers the split but does not forbid a cut. METIS is optional: the
+it steers the split but does not forbid a cut, and weights that sum past
+METIS's integers are an error. METIS is optional: the
 Meson option `metis`
 builds it in, from `metis_dir`, and `pixi run setup` enables it with the
 pixi environment's METIS from conda-forge, a shared library found through

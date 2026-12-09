@@ -14,8 +14,8 @@ Cases:
                          the same vertices;
                          a basin a divide does not bound is an error.
   - test_balanced_submodels : METIS splits a grid's layers into three
-                         submodels, none empty, keeping a fault's and a
-                         lake's cells together, and heavy weights keep a
+                         submodels, none empty, keeping a fault's pairs and
+                         a lake's cells together, and heavy weights keep a
                          split in two out of the middle; a count of 0, a
                          group too large, or the wrong number of weights is
                          an error; without METIS, the split is an error.
@@ -1534,7 +1534,7 @@ def test_balanced_submodels():
     lake = np.flatnonzero(np.hypot(x - 2.0, y - 7.0) < 1.0)
     assert len(fault.cells) and len(lake) > 1
     models = layers.balanced_submodels(3, together=[fault, lake])
-    assert len(set(models[np.ravel(fault.cells)])) == 1
+    assert np.all(models[fault.cells[:, 0]] == models[fault.cells[:, 1]])
     assert len(set(models[lake])) == 1
     assert np.bincount(models).min() > 0
     # heavy weights in the middle keep the split in two out of it

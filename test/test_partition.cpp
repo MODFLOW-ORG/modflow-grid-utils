@@ -2,8 +2,8 @@
 // grid has about the same number of active cells and is in one piece, the
 // split is the same on every run, a grid in pieces is split, a fault's and a
 // lake's cells stay in one submodel, heavy weights keep the split out of an
-// area, an empty submodel, a bad count, a group too large, or a bad weight
-// is an error; skipped where the library was built without METIS, which is
+// area, an empty submodel, a bad count, a group too large, a bad weight, or
+// weights that sum past METIS's integers are errors; skipped where the library was built without METIS, which is
 // then the error.
 
 #include <algorithm>
@@ -230,4 +230,6 @@ TEST(Partition, BadGroupsAndWeightsAreErrors)
     EXPECT_NE(fails({{0, count}}, {}, 2).find("is not from 0"), std::string::npos);
     EXPECT_NE(fails({}, std::vector<int>(count, 0), 2).find("at least 1"), std::string::npos);
     EXPECT_NE(fails({}, {1, 1}, 2).find("weights, but"), std::string::npos);
+    EXPECT_NE(fails({}, std::vector<int>(count, 1 << 30), 2).find("more than METIS takes"),
+              std::string::npos);
 }

@@ -94,7 +94,9 @@ Cases:
                          without METIS).
   - test_split_metis_together : disv -M 3 with a fault and a lake from
                          --together and --split-weights keeps the lake's
-                         cells in one submodel; either without -M, or a
+                         cells in one submodel and the weights change the
+                         split; a polygon holding no cell center, a line
+                         through a center, either option without -M, or a
                          weight below 1, is an error.
   - test_split_padded  : disv -g centroid -P -n and disu -P with ten submodels
                          pad the numbers in the names of every submodel and
@@ -1178,6 +1180,28 @@ def test_split_metis_together(tmp_path):
     assert sorted(model_of) == list(range(len(centers)))
     lake = [k for k, (x, y) in enumerate(centers) if 2.2 < x < 2.9 and 2.2 < y < 2.9]
     assert len(lake) > 1 and len({model_of[k] for k in lake}) == 1
+    # the weights change the split
+    plain = str(tmp_path / "plain")
+    assert run("disv", "-M", "3", *together, "-o", plain, base)[0] == 0
+    assert any(
+        Path(f"{plain}.{model}.cells").read_text()
+        != Path(f"{output}.{model}.cells").read_text()
+        for model in (1, 2, 3)
+    )
+    # each file reaches its reader: a polygon holding no center, and a line
+    # through a Voronoi cell's center, are errors
+    (tmp_path / "empty.txt").write_text("0.01 0.01\n0.02 0.01\n0.02 0.02\n0.01 0.01\n")
+    status, _, errors = run(
+        "disv", "-M", "2", "--together", str(tmp_path / "empty.txt"), base
+    )
+    assert status == 1
+    assert "holds the center of no cell" in errors
+    x0, y0 = centers[len(centers) // 2]
+    (tmp_path / "through.txt").write_text(f"{x0 - 0.3} {y0}\n{x0 + 0.3} {y0}\n")
+    status, _, errors = run(
+        "disv", "-M", "2", "--together", str(tmp_path / "through.txt"), base
+    )
+    assert status == 1
     status, _, errors = run("disv", "--together", str(tmp_path / "fault.txt"), base)
     assert status == 2
     assert "need -M" in errors

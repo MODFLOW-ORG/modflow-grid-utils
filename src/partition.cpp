@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <vector>
@@ -118,18 +119,24 @@ std::vector<int> balanced_submodels(const Connections & connections, const Layer
                                     " active cells together, more than one of ", count,
                                     " submodels holds"));
         }
+    long long total_weight = 0;
     // the edges between vertices, each weighted by the sum of its
     // connections' weights, a connection's the larger of its cells'
-    std::vector<std::map<int, idx_t>> edges(vertex_count);
+    std::vector<std::map<int, long long>> edges(vertex_count);
     for (std::size_t cell = 0; cell < cell_count; cell++)
         for (int k = connections.offsets[cell]; k < connections.offsets[cell + 1]; k++)
         {
             const int other = connections.cells[k];
             const int from = vertex_of[cell], to = vertex_of[other];
             if (from == to) continue;
-            const idx_t weight = weights.empty() ? 1 : std::max(weights[cell], weights[other]);
+            const long long weight = weights.empty() ? 1 : std::max(weights[cell], weights[other]);
             edges[from][to] += weight;
+            total_weight += weight;
         }
+    // METIS sums the edge weights in its own integers
+    if (total_weight > std::numeric_limits<idx_t>::max())
+        throw Error(message("the connections' weights sum to ", total_weight,
+                            ", more than METIS takes; give smaller weights"));
     std::vector<idx_t> offsets(1, 0), neighbors, edge_weights;
     for (const auto & vertex : edges)
     {
