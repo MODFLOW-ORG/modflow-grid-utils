@@ -32,6 +32,7 @@ import mgu  # noqa: E402
 import uniform_flow  # noqa: E402
 import valley  # noqa: E402
 import valley_model  # noqa: E402
+import valley_split  # noqa: E402
 import well_flow  # noqa: E402
 from valley import (  # noqa: E402
     AQUIFER,
@@ -219,6 +220,7 @@ EXCERPTS = {
     "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
     "vmrun": ("valley_model.py", "def run(", "def run("),
     "vmrefine": ("valley_model.py", "def refine_by_heads(", "def refine_by_heads("),
+    "vssplit": ("valley_split.py", "def far_weights(", "def splits("),
     "basins": ("basins.py", "def join_basins(", "grid = mgu.voronoi("),
     "basinfaces": (
         "gallery.py",
@@ -3346,6 +3348,177 @@ def valley_model_figure(runs):
     }
 
 
+def split_figure(results):
+    """The valley's grid split into submodels by METIS for balance alone, the
+    error in head that the fault's barrier lost between submodels makes, and
+    the split with the fault's pairs and the lake kept whole and the far
+    cells weighted."""
+    grid, pairs, lake, found, heads = results
+    weights = valley_split.far_weights(grid)
+    far = weights > 1
+    connections = mgu.connect_cells(grid)
+    first = np.repeat(np.arange(len(grid.cells)), np.diff(connections.offsets))
+    second = connections.cells
+    errors = {
+        name: np.nanmax(np.abs(heads[name] - heads["whole"]), axis=0) for name in found
+    }
+    split_pairs = {
+        name: int(np.count_nonzero(models[pairs[:, 0]] != models[pairs[:, 1]]))
+        for name, models in found.items()
+    }
+    # each connection is listed from both cells, so halve the counts
+    far_cut = {
+        name: int(
+            np.count_nonzero(
+                far[first] & far[second] & (models[first] != models[second])
+            )
+        )
+        // 2
+        for name, models in found.items()
+    }
+    lake_parts = {name: len(set(models[lake])) for name, models in found.items()}
+    if not (
+        split_pairs["balanced"] > 0
+        and split_pairs["kept"] == 0
+        and lake_parts["balanced"] > 1
+        and lake_parts["kept"] == 1
+        and far_cut["kept"] < far_cut["balanced"]
+        and np.nanmax(errors["kept"]) < valley_split.KEPT_TOLERANCE
+        and np.nanmax(errors["balanced"]) > 0.5
+    ):
+        raise ValueError("the valley's split no longer compares as the guide says")
+    # pale colors, so the fault drawn over them stands out
+    colors = [*plt.get_cmap("Pastel1").colors, *plt.get_cmap("Pastel2").colors[:3]]
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"], ["C", "D"]], figsize=(6.0, 8.4), layout="constrained"
+        )
+        # the upper aquifer's head of each split minus the whole model's, on
+        # one scale, so a rise is water held back by less of the fault
+        changes = {
+            name: heads[name][0] - heads["whole"][0] for name in ("balanced", "kept")
+        }
+        change = changes["balanced"]
+        limit = np.nanmax(np.abs(change))
+        for split_letter, change_letter, name in (
+            ("A", "B", "balanced"),
+            ("C", "D", "kept"),
+        ):
+            models = found[name]
+            axd[split_letter].add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors=[colors[model % len(colors)] for model in models],
+                    edgecolors="face",
+                    linewidths=0.2,
+                )
+            )
+            shading = PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                array=changes[name],
+                cmap="RdBu_r",
+                edgecolors="face",
+                linewidths=0.2,
+            )
+            shading.set_clim(-limit, limit)
+            axd[change_letter].add_collection(shading)
+            for letter in (split_letter, change_letter):
+                for a, b in pairs:
+                    shared = sorted(set(grid.cells[a]) & set(grid.cells[b]))
+                    split = models[a] != models[b]
+                    axd[letter].plot(
+                        *grid.vertices[shared].T,
+                        color="black",
+                        lw=2.4 if split else 0.9,
+                        ls=(0, (1.5, 1.0)) if split else "-",
+                    )
+        axd["C"].tricontour(
+            *grid.centers.T,
+            far.astype(float),
+            levels=[0.5],
+            colors="black",
+            linewidths=0.6,
+            linestyles=":",
+        )
+        bar = fig.colorbar(
+            shading, ax=[axd["B"], axd["D"]], location="right", shrink=0.6, pad=0.02
+        )
+        bar.set_label("Change in head of the upper aquifer, in meters")
+        for letter, heading in zip(
+            "ABCD",
+            (
+                "Split for balance alone",
+                "Head change, barrier lost",
+                "Fault pairs and lake kept whole",
+                "Head change, barrier kept",
+            ),
+            strict=True,
+        ):
+            ax = axd[letter]
+            for stream in valley.STREAMS:
+                ax.plot(*np.array(stream).T, color="#1f78b4", lw=1.0)
+            ax.plot(*np.array([*LAKE, LAKE[0]]).T, color="#08306b", lw=0.8, ls="--")
+            ax.plot(*np.array(WELLS).T, marker="o", color="black", ms=2.5, ls="none")
+            ax.set_aspect("equal")
+            ax.set_xlim(*X_LIMITS)
+            ax.set_ylim(*Y_LIMITS)
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            ax.yaxis.set_major_formatter(THOUSANDS)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            if letter in "CD":
+                styles.xlabel(ax=ax, label="x, in meters")
+            else:
+                ax.tick_params(labelbottom=False)
+            if letter in "BD":
+                ax.tick_params(labelleft=False)
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        styles.ylabel(ax=axd["C"], label="y, in meters")
+        handles = [
+            plt.Line2D([], [], color="black", lw=0.9, label="Fault (HFB faces)"),
+            plt.Line2D(
+                [],
+                [],
+                color="black",
+                lw=2.4,
+                ls=(0, (1.5, 1.0)),
+                label="Fault split between submodels",
+            ),
+            plt.Line2D([], [], color="#1f78b4", lw=1.0, label="Stream (RIV)"),
+            plt.Line2D([], [], color="#08306b", lw=0.8, ls="--", label="Lake shore"),
+            plt.Line2D(
+                [],
+                [],
+                color="black",
+                lw=0.6,
+                ls=":",
+                label=(
+                    f"Over {valley_split.FAR_DISTANCE:g} m from streams, lake, "
+                    "and wells"
+                ),
+            ),
+            well_handle(),
+        ]
+        explanation(fig, handles, columns=2)
+        save(fig, "valley_split.pdf")
+        plt.close(fig)
+    return {
+        "vssubmodels": f"{valley_split.SUBMODELS}",
+        "vspairs": f"{len(pairs)}",
+        "vssplitpairs": f"{split_pairs['balanced']}",
+        "vslakeparts": f"{lake_parts['balanced']}",
+        "vserror": up(np.nanmax(errors["balanced"]), 1),
+        "vsrise": up(np.nanmax(change), 1),
+        "vsfall": up(-np.nanmin(change), 1),
+        "vskepterror": f"{valley_split.KEPT_TOLERANCE:g}",
+        "vsfardistance": f"{valley_split.FAR_DISTANCE:g}",
+        "vsfarweight": f"{valley_split.FAR_WEIGHT}",
+        "vsfarpercent": f"{100 * far.mean():.0f}",
+        "vsfarcutbalanced": f"{far_cut['balanced']}",
+        "vsfarcutkept": f"{far_cut['kept']}",
+        "vscharacteristic": f"{valley_split.FAULT_CHARACTERISTIC:g}",
+    }
+
+
 def field_refinement_figure(runs):
     """The Voronoi grids of the coarse mesh, the mesh refined where the
     coarse run's heads change fastest, and one refined everywhere to about
@@ -3625,6 +3798,7 @@ def main():
             for name, grid in well_flow.grids.items()
         }
         valley_runs = valley_model.refine_by_heads(Path(workspace) / "valley")
+        split_results = valley_split.compare(Path(workspace) / "split")
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
         field_runs = {
             name: (
@@ -3642,6 +3816,7 @@ def main():
     well_flow_figure(well_errors)
     field_values = field_refinement_figure(field_runs)
     valley_model_values = valley_model_figure(valley_runs)
+    submodel_values = split_figure(split_results)
     layers_figure(grid, delaunay, layers)
     with tempfile.TemporaryDirectory() as workspace:
         valley.write_for_gis_and_3d(Path(workspace))
@@ -3812,6 +3987,7 @@ def main():
         **joined,
         **galleried,
         **split_values,
+        **submodel_values,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",

@@ -1,6 +1,7 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
-basins.py, gallery.py, uniform_flow.py, well_flow.py, and valley_model.py.
+basins.py, gallery.py, uniform_flow.py, well_flow.py, valley_model.py, and
+valley_split.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -51,6 +52,10 @@ Cases:
                    triangles the other does not, and no head changes by as
                    much as the refinement's head change (skipped without
                    mf6).
+  - test_valley_split : the valley's model split by METIS with the fault's
+                   pairs and the lake kept whole has every pair and the lake
+                   in one submodel and gives the whole model's heads; a
+                   split pair changes them (skipped without mf6 or METIS).
 """
 
 import runpy
@@ -336,3 +341,25 @@ def test_valley_model(tmp_path, monkeypatch):
     assert (heads_over & ~land_over).any() and (land_over & ~heads_over).any()
     change = example["head_changes"](runs)
     assert np.abs(change).max() < example["HEAD_CHANGE"]
+
+
+def test_valley_split(tmp_path, monkeypatch):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    if not mgu.has_metis():
+        pytest.skip("built without METIS")
+    monkeypatch.syspath_prepend(str(GUIDE))
+    example = runpy.run_path(str(GUIDE / "valley_split.py"))
+    _, pairs, lake, found, heads = example["compare"](tmp_path)
+    kept = found["kept"]
+    assert np.all(kept[pairs[:, 0]] == kept[pairs[:, 1]])
+    assert len(set(kept[lake])) == 1
+    assert len(set(kept)) == example["SUBMODELS"]
+    # kept whole, the split gives the whole model's heads; a pair split
+    # between submodels loses its barrier and changes them
+    np.testing.assert_allclose(
+        heads["kept"], heads["whole"], atol=example["KEPT_TOLERANCE"]
+    )
+    balanced = found["balanced"]
+    assert np.any(balanced[pairs[:, 0]] != balanced[pairs[:, 1]])
+    assert np.nanmax(np.abs(heads["balanced"] - heads["whole"])) > 0.5
