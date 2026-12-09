@@ -1898,7 +1898,7 @@ struct RectangleOptions
 
     bool given() const { return given_options; }
 
-    // whether the widths are graded from features rather than given
+    // whether the spacing is graded from features rather than given
     bool graded() const { return graded_options; }
 
     // Throw UsageError if the options do not give a grid of rectangles, or
