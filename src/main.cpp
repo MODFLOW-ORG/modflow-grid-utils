@@ -3154,12 +3154,9 @@ std::vector<std::vector<int>> together_groups(const std::string & name, const Mg
         {
             const std::vector<int> inside = polygon_cells(centers, hole);
             for (auto & group : groups)
-                group.erase(std::remove_if(group.begin(), group.end(),
-                                           [&](int cell)
-                                           {
-                                               return std::binary_search(inside.begin(),
-                                                                         inside.end(), cell);
-                                           }),
+                group.erase(std::remove_if(
+                                group.begin(), group.end(), [&](int cell)
+                                { return std::binary_search(inside.begin(), inside.end(), cell); }),
                             group.end());
         }
         return groups;
