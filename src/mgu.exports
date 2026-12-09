@@ -88,6 +88,7 @@ _mgu_layers_free
 _mgu_grid_cell_polygons
 _mgu_has_metis
 _mgu_layers_balanced_submodels
+_mgu_layers_balanced_submodels_grouped
 _mgu_layers_split
 _mgu_submodels_free
 _mgu_submodels_count

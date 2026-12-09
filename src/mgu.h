@@ -920,6 +920,17 @@ int mgu_has_metis(void);
 int mgu_layers_balanced_submodels(const MguLayers * layers, int model_count, int cell_count,
                                   int * models);
 
+/* mgu_layers_balanced_submodels() with group_count groups of cells kept in
+   one submodel, group k's cells group_cells[group_offsets[k]] to before
+   group_offsets[k + 1], such as the cells of an HFB fault's pairs or of a
+   lake, and a weight for each cell, at least 1, or NULL for 1, that makes
+   a connection costlier to cut the larger its cells' weights. Also an
+   error if a group holds more active cells than one submodel. */
+int mgu_layers_balanced_submodels_grouped(const MguLayers * layers, int model_count, int cell_count,
+                                          int group_count, const int * group_offsets,
+                                          const int * group_cells, const int * weights,
+                                          int * models);
+
 /* The layers split into the submodels of a MODFLOW 6 simulation, given the
    submodel of each cell of the grid, numbered from 0; a cell is in its
    submodel in every layer. An error if a submodel number is negative or

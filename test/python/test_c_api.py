@@ -83,7 +83,11 @@ Cases:
                          submodel, one not below the cell count, a submodel
                          without cells, and a submodel or exchange that does
                          not exist are errors, a wrong count and null
-                         pointers invalid arguments, and the result is null.
+                         pointers invalid arguments, and the result is null;
+                         the grouped METIS split of both cells together into
+                         two, a negative group count, or a first group
+                         offset not 0 is an error, and a null output an
+                         invalid argument.
   - test_layer_cells   : points and a line with elevations in two layers of
                          two cells, one inactive, give their cells in the
                          layers and the nodes of those cells, -1 outside;
@@ -1979,6 +1983,29 @@ def test_submodels(library):
             status = library.mgu_layers_split(layers, 2, None, ctypes.byref(result))
             assert status == INVALID_ARGUMENT
             library.mgu_submodels_free(None)
+            # the grouped METIS split: both cells kept together leave one
+            # vertex for two submodels; bad groups and a missing output
+            found = (ctypes.c_int * 2)()
+            offsets, cells = (ctypes.c_int * 2)(0, 2), (ctypes.c_int * 2)(0, 1)
+            status = library.mgu_layers_balanced_submodels_grouped(
+                layers, 2, 2, 1, offsets, cells, None, found
+            )
+            assert status == ERROR
+            expected = b"leave only 1" if library.mgu_has_metis() else b"without METIS"
+            assert expected in library.mgu_last_error()
+            for count, bad, message in (
+                (-1, (0, 2), b"must not be negative"),
+                (1, (1, 2), b"first group offset must be 0"),
+            ):
+                status = library.mgu_layers_balanced_submodels_grouped(
+                    layers, 2, 2, count, (ctypes.c_int * 2)(*bad), cells, None, found
+                )
+                assert status == ERROR
+                assert message in library.mgu_last_error()
+            status = library.mgu_layers_balanced_submodels_grouped(
+                layers, 2, 2, 0, None, None, None, None
+            )
+            assert status == INVALID_ARGUMENT
         finally:
             library.mgu_layers_free(layers)
     finally:

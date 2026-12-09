@@ -92,6 +92,10 @@ Cases:
   - test_split_metis   : disv -M 2 and disu -M 2 put each cell in one of
                          two submodels joined by an exchange (skipped
                          without METIS).
+  - test_split_metis_together : disv -M 3 with a fault and a lake from
+                         --together and --split-weights keeps the lake's
+                         cells in one submodel; either without -M, or a
+                         weight below 1, is an error.
   - test_split_padded  : disv -g centroid -P -n and disu -P with ten submodels
                          pad the numbers in the names of every submodel and
                          exchange file, and in the GNC file named in each
@@ -1141,6 +1145,48 @@ def test_split_metis(tmp_path):
             lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
             whole += [int(line.split()[1]) for line in lines if line]
         assert sorted(whole) == list(range(1, len(centers) + 1))
+
+
+def test_split_metis_together(tmp_path):
+    base, centers, _ = layer_files(tmp_path)
+    (tmp_path / "fault.txt").write_text("1.53 0.05\n1.53 0.95\n")
+    (tmp_path / "lake.txt").write_text("2.2 2.2\n2.9 2.2\n2.9 2.9\n2.2 2.9\n2.2 2.2\n")
+    weights = [1000 if abs(x - 1.5) < 0.5 else 1 for x, _ in centers]
+    (tmp_path / "weights.txt").write_text("\n".join(map(str, weights)) + "\n")
+    output = str(tmp_path / "kept")
+    together = ["--together", str(tmp_path / "fault.txt")]
+    together += ["--together", str(tmp_path / "lake.txt")]
+    status, _, errors = run(
+        "disv",
+        "-M",
+        "3",
+        *together,
+        "--split-weights",
+        str(tmp_path / "weights.txt"),
+        "-o",
+        output,
+        base,
+    )
+    if status == 1 and "without METIS" in errors:
+        pytest.skip("built without METIS")
+    assert status == 0, errors
+    assert "meets no cell" not in errors
+    model_of = {}
+    for model in (1, 2, 3):
+        lines = Path(f"{output}.{model}.cells").read_text().split("\n")[2:]
+        model_of.update({int(line.split()[1]) - 1: model for line in lines if line})
+    assert sorted(model_of) == list(range(len(centers)))
+    lake = [k for k, (x, y) in enumerate(centers) if 2.2 < x < 2.9 and 2.2 < y < 2.9]
+    assert len(lake) > 1 and len({model_of[k] for k in lake}) == 1
+    status, _, errors = run("disv", "--together", str(tmp_path / "fault.txt"), base)
+    assert status == 2
+    assert "need -M" in errors
+    (tmp_path / "zero.txt").write_text("0\n" * len(centers))
+    status, _, errors = run(
+        "disv", "-M", "2", "--split-weights", str(tmp_path / "zero.txt"), base
+    )
+    assert status == 1
+    assert "at least 1" in errors
 
 
 def test_split_padded(tmp_path):

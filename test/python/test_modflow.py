@@ -69,6 +69,11 @@ Cases:
   - test_balanced_submodels_run : the layers of test_layers_run split by
                          METIS into four submodels give the whole model's
                          heads in DISV and DISU (skipped without METIS).
+  - test_balanced_barrier_run : the layers of test_layers_run split by
+                         METIS into four submodels with an HFB fault kept in
+                         one, the barrier in that submodel, give the whole
+                         model's heads with the barrier (skipped without
+                         METIS).
   - test_submodel_ghost_nodes_run : triangles on their centroids in two
                          layers, split into three submodels with ghost nodes
                          in each and, explicit, on each exchange, give the
@@ -93,6 +98,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 LENGTH, WIDTH = 10.0, 4.0
+# an HFB fault across part of the box, off the cell centers
+FAULT = [(5.03, 0.3), (5.03, 2.6)]
 # the heads at the west and east ends
 WEST_HEAD, EAST_HEAD = 1.0, 0.0
 
@@ -311,12 +318,29 @@ def npf(model, xt3d):
         flopy.mf6.ModflowGwfnpf(model, k=1.0, k33=0.1)
 
 
-def run_layers(workspace, layers, disu, dis_file=None, xt3d=False):
+def add_barrier(model, layers, pairs, disu):
+    """An HFB barrier between each pair of cells, given as cells of the
+    layers' grid, in every layer where both are active."""
+    records = []
+    for layer in range(len(layers.botm)):
+        for cell, other in pairs:
+            if layers.nodes[layer, cell] < 0 or layers.nodes[layer, other] < 0:
+                continue
+            if disu:
+                ids = (layers.nodes[layer, cell],), (layers.nodes[layer, other],)
+            else:
+                ids = (layer, cell), (layer, other)
+            records.append([*ids, 1e-3])
+    flopy.mf6.ModflowGwfhfb(model, maxhfb=len(records), stress_period_data=records)
+
+
+def run_layers(workspace, layers, disu, dis_file=None, xt3d=False, barrier=()):
     """The heads of a steady model of the layers, in DISV or DISU, with a
     fixed head at the west end of the top layer and the east end of the
     bottom layer, as an array of layer by cell (nan where there is no node);
     FloPy's DISV or DISU file is replaced by dis_file if given; with xt3d,
-    the horizontal conductivity is anisotropic, at an angle, by XT3D."""
+    the horizontal conductivity is anisotropic, at an angle, by XT3D; an HFB
+    barrier separates each pair of cells in barrier."""
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
     flopy.mf6.ModflowIms(
@@ -335,6 +359,8 @@ def run_layers(workspace, layers, disu, dis_file=None, xt3d=False):
     else:
         flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
     npf(model, xt3d)
+    if len(barrier):
+        add_barrier(model, layers, barrier, disu)
     flopy.mf6.ModflowGwfic(model, strt=0.5)
     x = layers.grid.centers[:, 0]
     bottom = len(layers.botm) - 1
@@ -991,11 +1017,12 @@ def check_split_dis(tmp_path, name, cut, base, model_of, fixed, whole, xt3d):
         assert np.nanmax(np.nanmax(heads, axis=1) - np.nanmin(heads, axis=1)) > 1e-3
 
 
-def run_submodels(workspace, submodels, disu, xt3d=False):
+def run_submodels(workspace, submodels, disu, xt3d=False, barrier=()):
     """The heads of the model of run_layers split into submodels joined by
     GWF-GWF exchanges, in DISV or DISU, as an array of layer by cell of each
     submodel (nan where there is no node); with xt3d, as run_layers, and the
-    exchanges use XT3D too."""
+    exchanges use XT3D too; each pair of cells in barrier, cells of the whole
+    grid, both in one submodel, gets an HFB barrier there."""
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
     flopy.mf6.ModflowIms(
@@ -1015,6 +1042,11 @@ def run_submodels(workspace, submodels, disu, xt3d=False):
         else:
             flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
         npf(model, xt3d)
+        local = {cell: k for k, cell in enumerate(submodels.cells[number])}
+        pairs = [(local[a], local[b]) for a, b in barrier if a in local and b in local]
+        assert all((a in local) == (b in local) for a, b in barrier)
+        if pairs:
+            add_barrier(model, layers, pairs, disu)
         flopy.mf6.ModflowGwfic(model, strt=0.5)
         x = layers.grid.centers[:, 0]
         bottom = len(layers.botm) - 1
@@ -1243,6 +1275,34 @@ def test_balanced_submodels_run(tmp_path):
         parts = run_submodels(tmp_path / f"parts{name}", submodels, disu)
         for part, cells in zip(parts, submodels.cells, strict=True):
             np.testing.assert_array_equal(np.isnan(part), np.isnan(expected[:, cells]))
+            np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
+
+
+def test_balanced_barrier_run(tmp_path):
+    mesh = box_mesh_python()
+    grid = mgu.voronoi(mesh)
+    top, botm, idomain = lowered_layers(mesh, grid)
+    top = mgu.values_at_centers(grid, mesh, top)
+    layers = mgu.layer_grid(grid, top, botm, idomain, minimum_thickness=0.1)
+    if not mgu.has_metis():
+        pytest.skip("built without METIS")
+    fault = mgu.barrier_pairs(grid, FAULT)
+    assert len(fault.cells)
+    models = layers.balanced_submodels(4, together=[fault])
+    assert len(set(models[np.ravel(fault.cells)])) == 1
+    submodels = layers.split(models)
+    for disu in (False, True):
+        name = "disu" if disu else "disv"
+        expected = run_layers(
+            tmp_path / f"whole{name}", layers, disu, barrier=fault.cells
+        )
+        unbarred = run_layers(tmp_path / f"open{name}", layers, disu)
+        # the barrier changes the heads, so the split must carry it
+        assert np.nanmax(np.abs(expected - unbarred)) > 1e-3
+        parts = run_submodels(
+            tmp_path / f"parts{name}", submodels, disu, barrier=fault.cells
+        )
+        for part, cells in zip(parts, submodels.cells, strict=True):
             np.testing.assert_allclose(part, expected[:, cells], atol=1e-8)
 
 

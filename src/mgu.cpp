@@ -2262,6 +2262,44 @@ int mgu_layers_balanced_submodels(const MguLayers * layers, int model_count, int
         });
 }
 
+int mgu_layers_balanced_submodels_grouped(const MguLayers * layers, int model_count, int cell_count,
+                                          int group_count, const int * group_offsets,
+                                          const int * group_cells, const int * weights,
+                                          int * models)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
+            if (cell_count > 0) check_pointer(models, "submodel");
+            if (group_count < 0)
+                throw mgu::Error(mgu::message("the group count is ", group_count,
+                                              ", but it must not be negative"));
+            std::vector<std::vector<int>> together(static_cast<std::size_t>(group_count));
+            if (group_count > 0)
+            {
+                check_pointer(group_offsets, "group offset");
+                if (group_offsets[0] != 0) throw mgu::Error("the first group offset must be 0");
+                for (int group = 0; group < group_count; group++)
+                {
+                    if (group_offsets[group + 1] < group_offsets[group])
+                        throw mgu::Error(
+                            mgu::message("the group offsets decrease at group ", group));
+                    if (group_offsets[group + 1] > group_offsets[group])
+                        check_pointer(group_cells, "group cell");
+                    together[group].assign(group_cells + group_offsets[group],
+                                           group_cells + group_offsets[group + 1]);
+                }
+            }
+            std::vector<int> cell_weights;
+            if (weights != nullptr) cell_weights.assign(weights, weights + cell_count);
+            const auto found = mgu::balanced_submodels(layers_connections(layers), layers->layers,
+                                                       model_count, together, cell_weights);
+            std::copy(found.begin(), found.end(), models);
+        });
+}
+
 int mgu_layers_split(const MguLayers * layers, int cell_count, const int * models,
                      MguSubmodels ** submodels)
 {

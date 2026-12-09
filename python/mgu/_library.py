@@ -534,6 +534,10 @@ SIGNATURES = {
     ),
     "has_metis": (INT, []),
     "layers_balanced_submodels": (INT, [LAYERS_POINTER, INT, INT, INT_ARRAY]),
+    "layers_balanced_submodels_grouped": (
+        INT,
+        [LAYERS_POINTER, INT, INT, INT, INT_ARRAY, INT_ARRAY, INT_ARRAY, INT_ARRAY],
+    ),
     "layers_split": (
         INT,
         [LAYERS_POINTER, INT, INT_ARRAY, ctypes.POINTER(SUBMODELS_POINTER)],

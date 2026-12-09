@@ -1823,23 +1823,62 @@ class Layers:
             self.grid, top, botm, self.given_idomain, self.minimum_thickness
         )
 
-    def balanced_submodels(self, count):
+    def balanced_submodels(self, count, together=None, weights=None):
         """The submodel of each cell, numbered from 0, that splits the layers
         into count submodels of about the same number of active cells,
-        cutting few connections, by METIS, for split(). Raises Error if the
-        library was built without METIS (has_metis())."""
+        cutting few connections, by METIS, for split(). Each group of cells
+        in together, such as an HFB fault's barrier_pairs(grid, line) or a lake's
+        cells, is kept in one submodel; weights, an integer of at least 1
+        for each cell, make a connection costlier to cut the larger its
+        cells' weights, to keep boundaries out of an area. Raises Error if
+        the library was built without METIS (has_metis()), or a group holds
+        more active cells than one submodel."""
         found = np.zeros(len(self.grid.cells), dtype=np.intc)
+        groups = [
+            np.ravel(_integers(getattr(group, "cells", group), "together"))
+            for group in together or []
+        ]
+        offsets = np.zeros(len(groups) + 1, dtype=np.intc)
+        offsets[1:] = np.cumsum([len(group) for group in groups])
+        cells = (
+            np.concatenate(groups).astype(np.intc)
+            if groups
+            else np.zeros(0, dtype=np.intc)
+        )
         api = _api()
         handle = self._handle()
         try:
-            _check(
-                api.mgu_layers_balanced_submodels(
+            if together is None and weights is None:
+                status = api.mgu_layers_balanced_submodels(
                     handle,
                     _int(count, "count"),
                     len(found),
                     found.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
                 )
-            )
+            else:
+                cell_weights = None
+                if weights is not None:
+                    cell_weights = np.ascontiguousarray(
+                        _integers(np.ravel(weights), "weights"), dtype=np.intc
+                    )
+                    if len(cell_weights) != len(found):
+                        raise ValueError(
+                            f"weights must have {len(found)} values, one for each "
+                            f"cell, not {len(cell_weights)}"
+                        )
+                status = api.mgu_layers_balanced_submodels_grouped(
+                    handle,
+                    _int(count, "count"),
+                    len(found),
+                    len(groups),
+                    offsets.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+                    cells.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+                    None
+                    if cell_weights is None
+                    else cell_weights.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+                    found.ctypes.data_as(ctypes.POINTER(ctypes.c_int)),
+                )
+            _check(status)
         finally:
             api.mgu_layers_free(handle)
         return found
