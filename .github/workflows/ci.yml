@@ -1,4 +1,4 @@
-name: triangle-utils checks
+name: mgu checks
 on:
   # run at 6 AM UTC every day
   schedule:
@@ -62,7 +62,7 @@ jobs:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - name: Checkout triangle-utils
+      - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
       - name: Setup ${{ matrix.compiler }} ${{ matrix.version }} on ${{ matrix.os }}
@@ -115,7 +115,7 @@ jobs:
           done
           exit 1
 
-      - name: Build triangle-utils
+      - name: Build modflow-grid-utils
         run: |
           pixi run -e ${{ matrix.pixi-environment }} setup
           pixi run -e ${{ matrix.pixi-environment }} build
@@ -155,7 +155,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo locale-gen de_DE.UTF-8
 
-      - name: Test triangle-utils
+      - name: Test modflow-grid-utils
         run: pixi run -e ${{ matrix.pixi-environment }} test
 
   sanitize:
@@ -166,7 +166,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Checkout triangle-utils
+      - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
       # gcc and g++ from conda-forge (the gcc pixi environment)
@@ -193,7 +193,7 @@ jobs:
       - name: Generate a locale with a decimal comma
         run: sudo locale-gen de_DE.UTF-8
 
-      - name: Test triangle-utils with the sanitizers
+      - name: Test modflow-grid-utils with the sanitizers
         run: pixi run -e gcc sanitize
 
       # the thread sanitizer cannot map its memory with the runner's default

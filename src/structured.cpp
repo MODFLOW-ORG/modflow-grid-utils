@@ -17,7 +17,7 @@
 
 #include "error.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -692,9 +692,9 @@ std::vector<double> gap_widths(double length, double before, double after, doubl
 
 } // namespace
 
-std::vector<double> graded_widths(double start, double end,
-                                  const std::vector<std::pair<double, double>> & features,
-                                  double smallest, double growth, double largest)
+std::vector<double> graded_spacing(double start, double end,
+                                   const std::vector<std::pair<double, double>> & features,
+                                   double smallest, double growth, double largest)
 {
     if (!std::isfinite(start) || !std::isfinite(end) || !(end > start))
         throw Error(message("the extent ", start, " to ", end, " must be finite and increasing"));
@@ -1471,4 +1471,4 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
     return merged;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

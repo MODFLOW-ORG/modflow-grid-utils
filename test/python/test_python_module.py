@@ -126,7 +126,7 @@ Cases:
                          loses it, and two polygons across a cell raise
                          Error; quadtrees by layer stay a level apart
                          vertically and stack for DISU, and a flat list of
-                         features for them raises ValueError; graded widths
+                         features for them raises ValueError; graded spacing
                          fill the extent from the
                          smallest, grow by at most the growth, and warn above
                          1.5; a hole selected
@@ -171,7 +171,7 @@ Cases:
                          the library reads them.
   - test_points_are_copied : changing a list after adding it does not change
                          the mesh.
-  - test_version       : the versions of triangle-utils, Triangle, and its
+  - test_version       : the versions of modflow-grid-utils, Triangle, and its
                          release are returned.
   - test_error         : the library's reason is raised as Error.
   - test_geometry_identity : geometries compare by identity and hash, so
@@ -188,13 +188,13 @@ import dataclasses
 import itertools
 import warnings
 
+import mgu
 import numpy as np
 import pytest
-import triangle_utils as tu
 
 
 def square_geometry():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (10, 0), (10, 10), (0, 10)], marker=1)
     geometry.add_hole_polygon([(6, 6), (8, 6), (8, 8), (6, 8)])
     # a river from side to side, with a region on each side
@@ -206,7 +206,7 @@ def square_geometry():
 
 
 def test_generate():
-    mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
+    mesh = mgu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
     areas = mesh.triangle_areas()
     assert areas.min() > 0.0
     assert areas.max() <= 0.5 + 1e-12
@@ -218,16 +218,16 @@ def test_generate():
 
 
 def test_refine_by_field():
-    mesh = tu.generate(square_geometry(), minimum_angle=25)
+    mesh = mgu.generate(square_geometry(), minimum_angle=25)
 
     def field(points):
         # a cone of drawdown around the origin, as of a well there
         return 10.0 + np.log(np.hypot(*points.T) + 0.5)
 
-    limits = tu.field_area_limits(mesh, field(mesh.vertices), 0.1, minimum_area=0.01)
+    limits = mgu.field_area_limits(mesh, field(mesh.vertices), 0.1, minimum_area=0.01)
     assert limits.shape == (len(mesh.triangles),)
     assert (limits >= 0.01).all()
-    refined = tu.refine_by_field(mesh, field(mesh.vertices), 0.1, minimum_area=0.01)
+    refined = mgu.refine_by_field(mesh, field(mesh.vertices), 0.1, minimum_area=0.01)
     assert len(refined.triangles) > len(mesh.triangles)
     assert refined.triangle_areas().sum() == pytest.approx(96.0)
     centers = refined.vertices[refined.triangles].mean(axis=1)
@@ -236,84 +236,86 @@ def test_refine_by_field():
         refined.triangle_areas()[near].mean()
         < 0.25 * refined.triangle_areas()[~near].mean()
     )
-    flat = tu.field_area_limits(mesh, np.ones(len(mesh.vertices)), 0.1)
+    flat = mgu.field_area_limits(mesh, np.ones(len(mesh.vertices)), 0.1)
     assert (flat == 0.0).all()
-    with pytest.raises(tu.Error, match="the change is 0"):
-        tu.field_area_limits(mesh, field(mesh.vertices), 0.0)
+    with pytest.raises(mgu.Error, match="the change is 0"):
+        mgu.field_area_limits(mesh, field(mesh.vertices), 0.0)
 
 
 def test_refine():
-    mesh = tu.generate(square_geometry(), minimum_angle=25)
+    mesh = mgu.generate(square_geometry(), minimum_angle=25)
     mesh.area_limits = np.where(mesh.attributes[:, 0] == 1.0, 0.05, 0.0)
-    refined = tu.refine(mesh, minimum_angle=25, maximum_angle=100)
+    refined = mgu.refine(mesh, minimum_angle=25, maximum_angle=100)
     areas = refined.triangle_areas()
     assert areas.sum() == pytest.approx(96.0)
     assert areas[refined.attributes[:, 0] == 1.0].max() <= 0.05 + 1e-12
     assert len(refined.segments) > len(mesh.segments)
-    assert tu.count_angles_over(refined, 100) == (refined.largest_angles() > 100).sum()
+    assert mgu.count_angles_over(refined, 100) == (refined.largest_angles() > 100).sum()
 
 
 def test_version():
-    utils, triangle, release = tu.version()
+    utils, triangle, release = mgu.version()
     assert utils.count(".") == 2
     assert triangle == "1.6"
     assert release.startswith("1.6.")
 
 
 def test_improve():
-    mesh = tu.generate(square_geometry(), minimum_angle=25)
-    refined = tu.refine(mesh, minimum_angle=25, maximum_angle=100)
-    improved = tu.improve(refined, maximum_angle=90)
+    mesh = mgu.generate(square_geometry(), minimum_angle=25)
+    refined = mgu.refine(mesh, minimum_angle=25, maximum_angle=100)
+    improved = mgu.improve(refined, maximum_angle=90)
     assert improved.triangle_areas().sum() == pytest.approx(96.0)
-    assert tu.count_angles_over(improved, 90) < tu.count_angles_over(refined, 90)
+    assert mgu.count_angles_over(improved, 90) < mgu.count_angles_over(refined, 90)
     # the ring's center, a fixed vertex, does not move
     assert len(mesh.fixed_vertices) == 1
     np.testing.assert_array_equal(improved.fixed_vertices, refined.fixed_vertices)
     center = refined.vertices[refined.fixed_vertices[0]]
     np.testing.assert_array_equal(improved.vertices[improved.fixed_vertices[0]], center)
     with pytest.raises(ValueError, match="smoothing must be"):
-        tu.improve(refined, smoothing="other")
+        mgu.improve(refined, smoothing="other")
 
 
 def test_voronoi_smoothing():
-    mesh = tu.generate(square_geometry(), minimum_angle=25, conforming_delaunay=True)
-    before = tu.centroid_offsets(mesh)
-    smoothed = tu.improve(mesh, smoothing="voronoi", iterations=30, tolerance=0.0)
-    after = tu.centroid_offsets(smoothed)
+    mesh = mgu.generate(square_geometry(), minimum_angle=25, conforming_delaunay=True)
+    before = mgu.centroid_offsets(mesh)
+    smoothed = mgu.improve(mesh, smoothing="voronoi", iterations=30, tolerance=0.0)
+    after = mgu.centroid_offsets(smoothed)
     assert after[0] < 0.8 * before[0]
     assert smoothed.triangle_areas().sum() == pytest.approx(96.0)
     # the mesh still makes a Voronoi grid, and a looser tolerance stops sooner
-    assert len(tu.voronoi(smoothed).cells) == len(smoothed.vertices)
+    assert len(mgu.voronoi(smoothed).cells) == len(smoothed.vertices)
     # a loose tolerance stops at the first sweep that reaches it
     tolerance = 0.9 * before[0]
-    loose = tu.improve(mesh, smoothing="voronoi", tolerance=tolerance)
+    loose = mgu.improve(mesh, smoothing="voronoi", tolerance=tolerance)
     sweeps = [
         n
         for n in range(31)
         if np.array_equal(
-            tu.improve(mesh, smoothing="voronoi", iterations=n, tolerance=0.0).vertices,
+            mgu.improve(
+                mesh, smoothing="voronoi", iterations=n, tolerance=0.0
+            ).vertices,
             loose.vertices,
         )
     ]
     assert sweeps and 0 < sweeps[0] < 30
     # the full step converges faster, and a damping out of range is an error
-    full = tu.improve(mesh, smoothing="voronoi", iterations=5, damping=1.0)
-    damped = tu.improve(mesh, smoothing="voronoi", iterations=5, tolerance=0.0)
-    assert tu.centroid_offsets(full)[0] < tu.centroid_offsets(damped)[0]
-    assert len(tu.voronoi(full).cells) == len(full.vertices)
+    full = mgu.improve(mesh, smoothing="voronoi", iterations=5, damping=1.0)
+    damped = mgu.improve(mesh, smoothing="voronoi", iterations=5, tolerance=0.0)
+    assert mgu.centroid_offsets(full)[0] < mgu.centroid_offsets(damped)[0]
+    assert len(mgu.voronoi(full).cells) == len(full.vertices)
     for damping in (0.0, 1.5, float("nan")):
-        with pytest.raises(tu.Error, match="the damping is"):
-            tu.improve(mesh, smoothing="voronoi", damping=damping)
+        with pytest.raises(mgu.Error, match="the damping is"):
+            mgu.improve(mesh, smoothing="voronoi", damping=damping)
     # with a maximum angle, each move keeps the angles around its vertex, so
     # only the flips after it can add an obtuse triangle, which is rare
-    improved = tu.improve(mesh, maximum_angle=90)
-    kept = tu.improve(
+    improved = mgu.improve(mesh, maximum_angle=90)
+    kept = mgu.improve(
         improved, smoothing="voronoi", maximum_angle=90, iterations=30, tolerance=0.0
     )
-    assert tu.count_angles_over(kept, 90) <= 1.1 * tu.count_angles_over(improved, 90)
-    assert tu.centroid_offsets(kept)[0] < tu.centroid_offsets(improved)[0]
+    assert mgu.count_angles_over(kept, 90) <= 1.1 * mgu.count_angles_over(improved, 90)
+    assert mgu.centroid_offsets(kept)[0] < mgu.centroid_offsets(improved)[0]
     # the ring's center and, with fix_neighbors, its neighbors stay
-    fixed = tu.improve(mesh, smoothing="voronoi", iterations=30, fix_neighbors=True)
+    fixed = mgu.improve(mesh, smoothing="voronoi", iterations=30, fix_neighbors=True)
     center = mesh.fixed_vertices[0]
     beside = np.unique(mesh.triangles[(mesh.triangles == center).any(axis=1)])
     np.testing.assert_array_equal(fixed.vertices[beside], mesh.vertices[beside])
@@ -321,12 +323,12 @@ def test_voronoi_smoothing():
 
 
 def test_threads():
-    tu.set_threads(2)
-    assert tu.threads() == 2
-    tu.set_threads(0)
-    assert tu.threads() >= 1
-    with pytest.raises(tu.Error, match="the threads are -1"):
-        tu.set_threads(-1)
+    mgu.set_threads(2)
+    assert mgu.threads() == 2
+    mgu.set_threads(0)
+    assert mgu.threads() >= 1
+    with pytest.raises(mgu.Error, match="the threads are -1"):
+        mgu.set_threads(-1)
 
 
 def cell_areas(grid):
@@ -339,10 +341,10 @@ def cell_areas(grid):
 
 
 def test_voronoi():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     assert len(grid.cells) == len(mesh.vertices)
     np.testing.assert_array_equal(grid.sources, np.arange(len(mesh.vertices)))
     np.testing.assert_array_equal(grid.centers, mesh.vertices)
@@ -356,15 +358,15 @@ def test_voronoi():
     assert vertices[0] == [0, *grid.vertices[0].tolist()]
     assert cell2d[0][:4] == [0, *grid.centers[0].tolist(), len(grid.cells[0])]
     assert cell2d[0][4:] == grid.cells[0].tolist()
-    obtuse = tu.Mesh(
+    obtuse = mgu.Mesh(
         np.array([(0.0, 0.0), (2.0, 0.0), (1.0, 0.2)]), np.array([(0, 1, 2)])
     )
-    with pytest.raises(tu.Error, match="over 90"):
-        tu.voronoi(obtuse)
+    with pytest.raises(mgu.Error, match="over 90"):
+        mgu.voronoi(obtuse)
 
 
 def test_given_segments():
-    mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
+    mesh = mgu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
     given = mesh.given_segments
     # the river's first segment runs from (0, 3) east, as digitized, and
     # none runs back into it
@@ -372,38 +374,38 @@ def test_given_segments():
     east = mesh.vertices[given[:, 1], 0] > 0.0
     assert ((given[:, 0] == start) & east).sum() == 1
     assert not ((given[:, 1] == start) & (mesh.vertices[given[:, 0], 0] > 0.0)).any()
-    refined = tu.refine(mesh, maximum_area=0.1)
+    refined = mgu.refine(mesh, maximum_area=0.1)
     np.testing.assert_array_equal(refined.given_segments, given)
-    np.testing.assert_array_equal(tu.improve(mesh).given_segments, given)
+    np.testing.assert_array_equal(mgu.improve(mesh).given_segments, given)
 
 
 def test_move_to_boundary():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (60, 0), (60, 40), (0, 40)], spacing=30.0)
     geometry.add_points([(15, 11), (44, 9), (30, 18), (15, 24), (45, 24)])
-    mesh = tu.generate(geometry, boundary_points=False)
+    mesh = mgu.generate(geometry, boundary_points=False)
     # the points are wells, which stay
-    with pytest.raises(tu.Error, match="is fixed, so it cannot move"):
-        tu.move_to_boundary(mesh)
+    with pytest.raises(mgu.Error, match="is fixed, so it cannot move"):
+        mgu.move_to_boundary(mesh)
     free = dataclasses.replace(mesh, fixed_vertices=np.zeros(0, dtype=np.int32))
-    with pytest.raises(tu.Error, match="over 90"):
-        tu.voronoi(free)
-    moved = tu.move_to_boundary(free)
+    with pytest.raises(mgu.Error, match="over 90"):
+        mgu.voronoi(free)
+    moved = mgu.move_to_boundary(free)
     assert len(moved.vertices) == len(free.vertices)
     shifted = np.flatnonzero((moved.vertices != free.vertices).any(axis=1))
     np.testing.assert_array_equal(moved.vertices[shifted], [(15.0, 0.0), (44.0, 0.0)])
-    grid = tu.voronoi(moved)
+    grid = mgu.voronoi(moved)
     assert cell_areas(grid).sum() == pytest.approx(2400.0)
 
 
 def test_write_disv(tmp_path):
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     count = len(grid.cells)
     path = tmp_path / "square.disv"
-    tu.write_disv(path, grid, 10.0, [0.0, np.linspace(-5.0, -4.0, count)], [1, 0])
+    mgu.write_disv(path, grid, 10.0, [0.0, np.linspace(-5.0, -4.0, count)], [1, 0])
     text = path.read_text()
     assert f"NLAY 2\n  NCPL {count}\n  NVERT {len(grid.vertices)}\n" in text
     assert "TOP\n    CONSTANT 10\n" in text
@@ -415,41 +417,41 @@ def test_write_disv(tmp_path):
     assert int(first[0]) == 1 and int(first[3]) == len(grid.cells[0])
     assert [int(v) - 1 for v in first[4:]] == grid.cells[0].tolist()
     # a grid of a list of cells, as a caller builds it, without idomain
-    listed = tu.Grid(
+    listed = mgu.Grid(
         grid.vertices, list(grid.cells), grid.centers, grid.sources, grid.attributes
     )
-    tu.write_disv(path, listed, 10.0, 0.0)
+    mgu.write_disv(path, listed, 10.0, 0.0)
     assert "IDOMAIN LAYERED\n    CONSTANT 1\nEND GRIDDATA" in path.read_text()
     with pytest.raises(ValueError):
-        tu.write_disv(path, grid, np.zeros(count + 1), 0.0)
+        mgu.write_disv(path, grid, np.zeros(count + 1), 0.0)
     missing = tmp_path / "missing" / "square.disv"
-    with pytest.raises(tu.Error, match="could not be opened"):
-        tu.write_disv(missing, grid, 10.0, 0.0)
+    with pytest.raises(mgu.Error, match="could not be opened"):
+        mgu.write_disv(missing, grid, 10.0, 0.0)
     assert not missing.parent.exists()
 
 
 def test_triangle_grid():
-    mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
+    mesh = mgu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
     for center in ("centroid", "circumcenter"):
-        grid = tu.triangle_grid(mesh, center=center)
+        grid = mgu.triangle_grid(mesh, center=center)
         assert len(grid.cells) == len(mesh.triangles)
         assert cell_areas(grid).sum() == pytest.approx(96.0)
         np.testing.assert_array_equal(grid.attributes, mesh.attributes)
     centroids = mesh.vertices[mesh.triangles].mean(axis=1)
-    np.testing.assert_allclose(tu.triangle_grid(mesh).centers, centroids)
+    np.testing.assert_allclose(mgu.triangle_grid(mesh).centers, centroids)
     with pytest.raises(ValueError, match="center must be"):
-        tu.triangle_grid(mesh, center="other")
+        mgu.triangle_grid(mesh, center="other")
 
 
 def test_hybrid_grid():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    river = tu.feature_vertices(mesh, [2])
-    near = tu.feature_vertices(mesh, [2], distance=0.5)
+    river = mgu.feature_vertices(mesh, [2])
+    near = mgu.feature_vertices(mesh, [2], distance=0.5)
     assert len(river) > 0
     assert set(river) < set(near)
-    grid = tu.hybrid_grid(mesh, near)
+    grid = mgu.hybrid_grid(mesh, near)
     assert grid.around_vertex.dtype == bool
     sources = grid.sources[grid.around_vertex]
     assert set(near) <= set(sources)
@@ -457,48 +459,48 @@ def test_hybrid_grid():
         cell = np.flatnonzero(grid.around_vertex & (grid.sources == vertex))[0]
         np.testing.assert_array_equal(grid.centers[cell], mesh.vertices[vertex])
     np.testing.assert_allclose(
-        cell_areas(grid).sum(), cell_areas(tu.voronoi(mesh)).sum()
+        cell_areas(grid).sum(), cell_areas(mgu.voronoi(mesh)).sum()
     )
-    tu.connect_cells(grid)
-    assert tu.voronoi(mesh).around_vertex.all()
-    assert not tu.triangle_grid(mesh).around_vertex.any()
+    mgu.connect_cells(grid)
+    assert mgu.voronoi(mesh).around_vertex.all()
+    assert not mgu.triangle_grid(mesh).around_vertex.any()
     with pytest.raises(ValueError, match="center must be"):
-        tu.hybrid_grid(mesh, near, center="middle")
-    with pytest.raises(tu.Error, match="is not in the mesh"):
-        tu.hybrid_grid(mesh, [len(mesh.vertices)])
+        mgu.hybrid_grid(mesh, near, center="middle")
+    with pytest.raises(mgu.Error, match="is not in the mesh"):
+        mgu.hybrid_grid(mesh, [len(mesh.vertices)])
 
 
 def test_cells():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     river = [(0, 3), (5, 4), (10, 3)]
-    along = tu.cells_along_line(grid, river)
+    along = mgu.cells_along_line(grid, river)
     assert along.lengths.sum() == pytest.approx(2 * np.hypot(5, 1))
     np.testing.assert_allclose(along.starts[1:], (along.starts + along.lengths)[:-1])
     assert (along.cells[1:] != along.cells[:-1]).all()
     # the outer boundary (40) and the hole (8) both have marker 1
-    boundary = tu.cells_on_segments(grid, mesh, 1)
+    boundary = mgu.cells_on_segments(grid, mesh, 1)
     assert boundary.lengths.sum() == pytest.approx(48.0)
     assert len(np.unique(boundary.cells)) == len(boundary.cells)
-    bad = tu.Grid(grid.vertices, [np.array([0, 1])], grid.centers[:1], None, None)
-    with pytest.raises(tu.Error, match="cell 0 has 2 corners"):
-        tu.cells_along_line(bad, river)
+    bad = mgu.Grid(grid.vertices, [np.array([0, 1])], grid.centers[:1], None, None)
+    with pytest.raises(mgu.Error, match="cell 0 has 2 corners"):
+        mgu.cells_along_line(bad, river)
     # the ring's center is a vertex of the mesh, so in its own cell
     center = mesh.vertices[mesh.fixed_vertices[0]]
-    with pytest.warns(tu.TriangleUtilsWarning, match=r"point 1 at \(20, 20\)"):
-        cells = tu.cells_at_points(grid, [center, (20.0, 20.0)])
+    with pytest.warns(mgu.MguWarning, match=r"point 1 at \(20, 20\)"):
+        cells = mgu.cells_at_points(grid, [center, (20.0, 20.0)])
     np.testing.assert_array_equal(grid.centers[cells[0]], center)
     assert cells[1] == -1
-    centerless = tu.Grid(grid.vertices, grid.cells, grid.centers[:1], None, None)
+    centerless = mgu.Grid(grid.vertices, grid.cells, grid.centers[:1], None, None)
     with pytest.raises(ValueError, match="centers has 1 rows"):
-        tu.cells_along_line(centerless, river)
+        mgu.cells_along_line(centerless, river)
     assert not along.shared.any()
     # the river is on the triangles' edges, so each part is shared by two
-    triangles = tu.triangle_grid(mesh, "centroid")
-    one = tu.cells_along_line(triangles, river)
-    both = tu.cells_along_line(triangles, river, both_sides=True)
+    triangles = mgu.triangle_grid(mesh, "centroid")
+    one = mgu.cells_along_line(triangles, river)
+    both = mgu.cells_along_line(triangles, river, both_sides=True)
     assert not one.shared.any()
     assert both.shared.all()
     assert both.lengths.sum() == pytest.approx(2 * one.lengths.sum())
@@ -507,49 +509,49 @@ def test_cells():
     np.testing.assert_array_equal(both.starts[0::2], both.starts[1::2])
     np.testing.assert_array_equal(both.lengths[0::2], one.lengths)
     np.testing.assert_array_equal(both.lengths[1::2], one.lengths)
-    on_river = tu.cells_on_segments(triangles, mesh, 2, both_sides=True)
+    on_river = mgu.cells_on_segments(triangles, mesh, 2, both_sides=True)
     assert on_river.shared.all()
     assert on_river.lengths.sum() == pytest.approx(4 * np.hypot(5, 1))
 
 
 def test_face_line_and_polygon():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
     fault = [(100, 100), (500, 250), (900, 500)]
     lake = [(100, 350), (300, 350), (300, 500), (150, 550)]
     geometry.add_face_line(fault, 20)
     geometry.add_face_polygon(lake, 20)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     # the fault is on faces, so each part of it is shared by the cells on
     # either side, an HFB's pairs, and they cover its length twice
-    parts = tu.cells_along_line(grid, fault, both_sides=True)
+    parts = mgu.cells_along_line(grid, fault, both_sides=True)
     assert parts.shared.all()
     assert parts.lengths.sum() == pytest.approx(
         2 * (np.hypot(400, 150) + np.hypot(400, 250))
     )
     # the lake's shore is on faces, so no cell has its center on one side
     # and part of its area on the other
-    shore = tu.cells_along_line(grid, lake + lake[:1], both_sides=True)
+    shore = mgu.cells_along_line(grid, lake + lake[:1], both_sides=True)
     assert shore.shared.all()
     perimeter = sum(
         np.hypot(*np.subtract(lake[(i + 1) % 4], lake[i])) for i in range(4)
     )
     assert shore.lengths.sum() == pytest.approx(2 * perimeter)
     # the HFB's pairs along the fault are those cells, left then right
-    pairs = tu.barrier_pairs(grid, fault)
+    pairs = mgu.barrier_pairs(grid, fault)
     assert pairs.cells.tolist() == parts.cells.reshape(-1, 2).tolist()
-    with pytest.raises(tu.Error, match="face line 0 has a spacing of 0"):
-        bad = tu.Geometry()
+    with pytest.raises(mgu.Error, match="face line 0 has a spacing of 0"):
+        bad = mgu.Geometry()
         bad.add_polygon([(0, 0), (10, 0), (10, 10)])
         bad.add_face_line([(1, 1), (5, 5)], 0)
-        tu.generate(bad)
+        mgu.generate(bad)
 
 
 def test_face_line_junction():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
     lines = [
         [(500, 300), (500, 550)],
@@ -558,19 +560,19 @@ def test_face_line_junction():
     ]
     for line in lines:
         geometry.add_face_line(line, 20)
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     for line in lines:
-        parts = tu.cells_along_line(grid, line, both_sides=True)
+        parts = mgu.cells_along_line(grid, line, both_sides=True)
         assert parts.shared.all()
         assert parts.lengths.sum() == pytest.approx(
             2 * np.hypot(*np.subtract(line[1], line[0]))
         )
     # a line three spacings long between two junctions, and one too short
     for gap, fits in ((60, True), (40, False)):
-        bridged = tu.Geometry()
+        bridged = mgu.Geometry()
         bridged.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
         a, b = (470, 300), (470 + gap, 300)
         bridge = [a, b]
@@ -583,37 +585,37 @@ def test_face_line_junction():
         for line in [bridge, *others]:
             bridged.add_face_line(line, 20)
         if not fits:
-            with pytest.raises(tu.Error, match="at both ends but is 40 long"):
-                tu.generate(bridged, maximum_area=2000, conforming_delaunay=True)
+            with pytest.raises(mgu.Error, match="at both ends but is 40 long"):
+                mgu.generate(bridged, maximum_area=2000, conforming_delaunay=True)
             continue
-        grid = tu.voronoi(
-            tu.generate(
+        grid = mgu.voronoi(
+            mgu.generate(
                 bridged, maximum_area=2000, minimum_angle=28, conforming_delaunay=True
             )
         )
         for line in [bridge, *others]:
-            parts = tu.cells_along_line(grid, line, both_sides=True)
+            parts = mgu.cells_along_line(grid, line, both_sides=True)
             assert parts.shared.all()
             assert parts.lengths.sum() == pytest.approx(
                 2 * np.hypot(*np.subtract(line[1], line[0]))
             )
-    narrow = tu.Geometry()
+    narrow = mgu.Geometry()
     narrow.add_polygon([(0, 0), (1000, 0), (1000, 600), (0, 600)], spacing=50)
     narrow.add_face_line([(500, 300), (800, 300)], 20)
     narrow.add_face_line([(500, 300), (800, 400)], 20)
-    with pytest.raises(tu.Error, match="at least 50 degrees apart"):
-        tu.generate(narrow, maximum_area=2000, conforming_delaunay=True)
+    with pytest.raises(mgu.Error, match="at least 50 degrees apart"):
+        mgu.generate(narrow, maximum_area=2000, conforming_delaunay=True)
 
 
 def test_barrier_pairs():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
-    mesh = tu.generate(
+    mesh = mgu.generate(
         geometry, maximum_area=1, minimum_angle=28, conforming_delaunay=True
     )
-    grid = tu.triangle_grid(mesh)
+    grid = mgu.triangle_grid(mesh)
     fault = [(0.3, 0.2), (9.6, 9.7)]
-    pairs = tu.barrier_pairs(grid, fault)
+    pairs = mgu.barrier_pairs(grid, fault)
     assert len(pairs.cells) > 0
     assert np.all(np.diff(pairs.starts) >= 0)
     # the first cell of each pair is on the fault's left
@@ -629,7 +631,7 @@ def test_barrier_pairs():
     cell_count = len(grid.cells)
     idomain = np.ones((2, cell_count), dtype=int)
     idomain[1, pairs.cells[0, 0]] = 0
-    layers = tu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=idomain)
+    layers = mgu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=idomain)
     found = layers.barrier_pairs(fault)
     assert len(found.cells) == 2 * len(pairs.cells) - 1
     assert found.layers[:, 0].tolist() == found.layers[:, 1].tolist()
@@ -647,26 +649,26 @@ def test_barrier_pairs():
     # in a hybrid grid, Voronoi cells around the middle, the pairs still have
     # the fault's left first
     middle = [i for i, v in enumerate(mesh.vertices) if 3 < v[0] < 7 and 3 < v[1] < 7]
-    hybrid = tu.hybrid_grid(mesh, middle)
-    pairs = tu.barrier_pairs(hybrid, fault)
+    hybrid = mgu.hybrid_grid(mesh, middle)
+    pairs = mgu.barrier_pairs(hybrid, fault)
     assert len(pairs.cells) > 0
     assert np.all(side(hybrid.centers[pairs.cells[:, 0]]) > 0)
     assert np.all(side(hybrid.centers[pairs.cells[:, 1]]) < 0)
     # a line through the centers of a Voronoi grid's cells separates none
-    with pytest.raises(tu.Error, match="passes through the center of cell"):
-        tu.barrier_pairs(tu.voronoi(mesh), [(0, 0), (10, 0), (10, 10)])
+    with pytest.raises(mgu.Error, match="passes through the center of cell"):
+        mgu.barrier_pairs(mgu.voronoi(mesh), [(0, 0), (10, 0), (10, 10)])
 
 
 def test_grid_quality():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    voronoi = tu.grid_quality(tu.voronoi(mesh))
+    voronoi = mgu.grid_quality(mgu.voronoi(mesh))
     assert voronoi.nonorthogonal_angles.max() < 1e-9
     assert (voronoi.area_ratios >= 1.0).all()
     assert isinstance(voronoi.missed_faces, int) and voronoi.missed_faces >= 0
-    triangles = tu.triangle_grid(mesh, "centroid")
-    quality = tu.grid_quality(triangles)
+    triangles = mgu.triangle_grid(mesh, "centroid")
+    quality = mgu.grid_quality(triangles)
     assert len(quality.smallest_angles) == len(triangles.cells)
     assert quality.smallest_angles.min() >= 25.0 - 1e-6
     np.testing.assert_allclose(quality.areas.sum(), voronoi.areas.sum())
@@ -681,10 +683,10 @@ def test_grid_quality():
     )
     assert np.nanmax(largest) == quality.nonorthogonal_angles.max()
     # a cell with no connections between two that have them is nan
-    connections = tu.Connections(
+    connections = mgu.Connections(
         np.array([0, 2, 2, 3]), np.array([2, 2, 0]), *[np.zeros(3)] * 3
     )
-    sparse = tu.GridQuality(*[np.zeros(3)] * 2, connections, *[np.zeros(3)] * 3, 0)
+    sparse = mgu.GridQuality(*[np.zeros(3)] * 2, connections, *[np.zeros(3)] * 3, 0)
     np.testing.assert_array_equal(
         sparse.largest_by_cell([1.0, 4.0, 2.0]), [4.0, np.nan, 2.0]
     )
@@ -693,11 +695,11 @@ def test_grid_quality():
 
 
 def test_connections():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
-    connections = tu.connect_cells(grid)
+    grid = mgu.voronoi(mesh)
+    connections = mgu.connect_cells(grid)
     assert len(connections.offsets) == len(grid.cells) + 1
     cell = np.repeat(np.arange(len(grid.cells)), np.diff(connections.offsets))
     other = connections.cells
@@ -720,27 +722,27 @@ def test_connections():
     assert len(interior) > 100
     halves = np.bincount(cell, weights=0.5 * connections.widths * connections.distances)
     np.testing.assert_allclose(halves[interior], cell_areas(grid)[interior])
-    obtuse = tu.Mesh(
+    obtuse = mgu.Mesh(
         np.array([(0.0, 0.0), (4.0, 0.0), (2.0, 2.0 / np.sqrt(3.0)), (2.0, -5.0)]),
         np.array([(0, 1, 2), (1, 0, 3)]),
     )
-    tu.connect_cells(tu.triangle_grid(obtuse))
-    with pytest.raises(tu.Error, match="the center of cell 0 is not on its side"):
-        tu.connect_cells(tu.triangle_grid(obtuse, center="circumcenter"))
-    empty = tu.connect_cells(
-        tu.Grid(np.zeros((0, 2)), [], np.zeros((0, 2)), None, None)
+    mgu.connect_cells(mgu.triangle_grid(obtuse))
+    with pytest.raises(mgu.Error, match="the center of cell 0 is not on its side"):
+        mgu.connect_cells(mgu.triangle_grid(obtuse, center="circumcenter"))
+    empty = mgu.connect_cells(
+        mgu.Grid(np.zeros((0, 2)), [], np.zeros((0, 2)), None, None)
     )
     np.testing.assert_array_equal(empty.offsets, [0])
     assert len(empty.cells) == 0
 
 
 def test_split_layers():
-    mesh = tu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
-    grid = tu.triangle_grid(mesh, "centroid")
+    mesh = mgu.generate(square_geometry(), maximum_area=0.5, minimum_angle=25)
+    grid = mgu.triangle_grid(mesh, "centroid")
     count = len(grid.cells)
     near = np.hypot(*grid.centers.T) < 1.0
     levels = np.where(near, 1, 0)
-    split = tu.split_grid(grid, levels)
+    split = mgu.split_grid(grid, levels)
     assert len(split.cells) == count + 3 * near.sum()
     x, y = split.vertices.T
     area = sum(
@@ -754,11 +756,11 @@ def test_split_layers():
     )
     np.testing.assert_array_equal(split.attributes, grid.attributes[split.sources])
     unsourced = dataclasses.replace(grid, sources=None)
-    assert len(tu.split_grid(unsourced, levels).cells) == len(split.cells)
+    assert len(mgu.split_grid(unsourced, levels).cells) == len(split.cells)
     with pytest.raises(ValueError, match="sources has 2 rows"):
-        tu.split_grid(dataclasses.replace(grid, sources=grid.sources[:2]), levels)
+        mgu.split_grid(dataclasses.replace(grid, sources=grid.sources[:2]), levels)
 
-    layers = tu.split_layers(
+    layers = mgu.split_layers(
         grid, [np.zeros(count, int), levels, 2 * levels], 10.0, [6.0, 3.0, 0.0]
     )
     assert [len(g.cells) for g in layers.grids] == [
@@ -791,10 +793,10 @@ def test_split_layers():
     assert len(ghost_nodes.gncdata("disu")) == len(ghost_nodes.weights)
 
     # Voronoi over Voronoi, the middle layer refined near the corner
-    coarse = tu.generate(square_geometry(), maximum_area=0.5, conforming_delaunay=True)
-    fine = tu.refine(coarse, maximum_area=0.1, conforming_delaunay=True)
-    grids = [tu.voronoi(coarse), tu.voronoi(fine), tu.voronoi(coarse)]
-    voronoi = tu.voronoi_layers(grids, 10.0, [6.0, 3.0, 0.0])
+    coarse = mgu.generate(square_geometry(), maximum_area=0.5, conforming_delaunay=True)
+    fine = mgu.refine(coarse, maximum_area=0.1, conforming_delaunay=True)
+    grids = [mgu.voronoi(coarse), mgu.voronoi(fine), mgu.voronoi(coarse)]
+    voronoi = mgu.voronoi_layers(grids, 10.0, [6.0, 3.0, 0.0])
     for layer, given in zip(voronoi.grids, grids, strict=True):
         np.testing.assert_array_equal(layer.sources, given.sources)
         np.testing.assert_array_equal(layer.attributes, given.attributes)
@@ -807,67 +809,69 @@ def test_split_layers():
     assert voronoi.ghost_nodes().left_out == 0
     # the middle layer thin everywhere passes flow through, and the layers
     # above and below connect across the whole area
-    pinched = tu.voronoi_layers(grids, 10.0, [6.0, 5.99, 0.0], minimum_thickness=0.1)
+    pinched = mgu.voronoi_layers(grids, 10.0, [6.0, 5.99, 0.0], minimum_thickness=0.1)
     assert (pinched.idomain[1] == -1).all()
     d = pinched.disu
     assert set(d.layers) == {0, 2}
     assert d.hwva[d.ihc == 0].sum() == pytest.approx(2 * mesh.triangle_areas().sum())
-    with pytest.raises(tu.Error, match="is not a Voronoi grid"):
-        tu.voronoi_layers([grids[0], grid], 1.0, [0.5, 0.0])
-    with pytest.raises(tu.Error, match="triangles over triangles"):
-        tu.split_layers(grids[0], np.zeros((1, len(grids[0].cells)), int), 1.0, [0.0])
-    with pytest.raises(tu.Error, match="only a triangle can be split"):
-        tu.split_grid(
-            tu.voronoi(tu.generate(square_geometry(), conforming_delaunay=True)), 1
+    with pytest.raises(mgu.Error, match="is not a Voronoi grid"):
+        mgu.voronoi_layers([grids[0], grid], 1.0, [0.5, 0.0])
+    with pytest.raises(mgu.Error, match="triangles over triangles"):
+        mgu.split_layers(grids[0], np.zeros((1, len(grids[0].cells)), int), 1.0, [0.0])
+    with pytest.raises(mgu.Error, match="only a triangle can be split"):
+        mgu.split_grid(
+            mgu.voronoi(mgu.generate(square_geometry(), conforming_delaunay=True)), 1
         )
     with pytest.raises(ValueError, match="levels must have"):
-        tu.split_layers(grid, [[0]], 1.0, [0.0])
+        mgu.split_layers(grid, [[0]], 1.0, [0.0])
     with pytest.raises(ValueError, match="botm of layer 1 must be"):
-        tu.split_layers(grid, [levels, levels], 1.0, [0.5, np.zeros(count)])
+        mgu.split_layers(grid, [levels, levels], 1.0, [0.5, np.zeros(count)])
 
 
 def test_structured_and_merged():
-    grid = tu.structured_grid([1.0, 2.0, 1.0], [2.0, 1.0], x_origin=5.0, y_origin=1.0)
+    grid = mgu.structured_grid([1.0, 2.0, 1.0], [2.0, 1.0], x_origin=5.0, y_origin=1.0)
     assert len(grid.cells) == 6
     np.testing.assert_allclose(grid.centers[0], [5.5, 3.0])
     np.testing.assert_array_equal(grid.sources, np.arange(6))
     for parts in (2, 4):
-        triangles = tu.structured_grid([1.0, 2.0, 1.0], [2.0, 1.0], parts=parts)
+        triangles = mgu.structured_grid([1.0, 2.0, 1.0], [2.0, 1.0], parts=parts)
         assert len(triangles.cells) == 6 * parts
         np.testing.assert_array_equal(triangles.sources, np.repeat(np.arange(6), parts))
-    with pytest.raises(tu.Error, match="parts is 3"):
-        tu.structured_grid([1.0], [1.0], parts=3)
-    with pytest.raises(tu.Error, match="width"):
-        tu.structured_grid([1.0, -1.0], [1.0])
+    with pytest.raises(mgu.Error, match="parts is 3"):
+        mgu.structured_grid([1.0], [1.0], parts=3)
+    with pytest.raises(mgu.Error, match="width"):
+        mgu.structured_grid([1.0, -1.0], [1.0])
     with pytest.raises(ValueError, match="delr and delc"):
-        tu.structured_grid([[1.0, 2.0]], [1.0])
+        mgu.structured_grid([[1.0, 2.0]], [1.0])
 
     # a triangle below the diagonal of 4 by 4 squares, kept or cut to it
     triangle = [(0.0, 0.0), (0.0, 4.0), (4.0, 0.0)]
-    kept = tu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle)
+    kept = mgu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle)
     np.testing.assert_array_equal(kept.sources, [4, 8, 9, 12, 13, 14])
-    cut = tu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle, clip=0.0)
+    cut = mgu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle, clip=0.0)
     assert len(cut.cells) == 10
     np.testing.assert_allclose(cut.centers[0], [1 / 3, 3 + 1 / 3])
     with pytest.raises(ValueError, match="clip is for a grid with a domain"):
-        tu.structured_grid([1.0], [1.0], clip=0.5)
+        mgu.structured_grid([1.0], [1.0], clip=0.5)
     with pytest.raises(ValueError, match="parts=1"):
-        tu.structured_grid([1.0], [1.0], parts=2, domain=triangle)
-    with pytest.raises(tu.Error, match="holds no cell"):
-        tu.structured_grid([1.0], [1.0], domain=[(5, 5), (5, 6), (6, 5)])
+        mgu.structured_grid([1.0], [1.0], parts=2, domain=triangle)
+    with pytest.raises(mgu.Error, match="holds no cell"):
+        mgu.structured_grid([1.0], [1.0], domain=[(5, 5), (5, 6), (6, 5)])
     # a hole over the middle squares, and two polygons as one domain
     square = [(0, 0), (0, 4), (4, 4), (4, 0)]
     middle = [(1, 1), (1, 3), (3, 3), (3, 1)]
-    holed = tu.structured_grid([1.0] * 4, [1.0] * 4, domain=square, holes=[middle])
+    holed = mgu.structured_grid([1.0] * 4, [1.0] * 4, domain=square, holes=[middle])
     assert len(holed.cells) == 12
     halves = [[(0, 0), (0, 4), (2, 4), (2, 0)], [(2, 0), (2, 4), (4, 4), (4, 0)]]
-    assert len(tu.structured_grid([1.0] * 4, [1.0] * 4, domain=halves).cells) == 16
+    assert len(mgu.structured_grid([1.0] * 4, [1.0] * 4, domain=halves).cells) == 16
     with pytest.raises(ValueError, match="holes are for a grid with a domain"):
-        tu.structured_grid([1.0], [1.0], holes=[middle])
+        mgu.structured_grid([1.0], [1.0], holes=[middle])
     # a quadtree split at a point and kept within the domain
-    quad = tu.quadtree_grid([1.0] * 4, [1.0] * 2, features=[("point", [(0.3, 1.7)], 2)])
+    quad = mgu.quadtree_grid(
+        [1.0] * 4, [1.0] * 2, features=[("point", [(0.3, 1.7)], 2)]
+    )
     assert quad.attributes[:, 0].max() == 2 and quad.sources[0] == 0
-    cut = tu.quadtree_grid(
+    cut = mgu.quadtree_grid(
         [1.0] * 4,
         [1.0] * 2,
         features=[("point", [(0.3, 1.7)], 2)],
@@ -879,7 +883,7 @@ def test_structured_and_merged():
         for x, y in (cut.vertices[c].T for c in cut.cells)
     ) == pytest.approx(3.0)
     # a hole cut out of the quadtree, cells under a tenth inside left out
-    holed = tu.quadtree_grid(
+    holed = mgu.quadtree_grid(
         [1.0] * 4,
         [1.0] * 4,
         features=[("point", [(0.3, 3.7)], 2)],
@@ -892,8 +896,8 @@ def test_structured_and_merged():
         for x, y in (holed.vertices[c].T for c in holed.cells)
     )
     assert holed_area == pytest.approx(15.0)
-    with pytest.raises(tu.Error, match="two of the domain's polygons cross the cell"):
-        tu.quadtree_grid(
+    with pytest.raises(mgu.Error, match="two of the domain's polygons cross the cell"):
+        mgu.quadtree_grid(
             [4.0],
             [4.0],
             domain=[(0, 0), (0, 4), (4, 4), (4, 0)],
@@ -904,40 +908,40 @@ def test_structured_and_merged():
             clip=0.0,
         )
     # quadtrees by layer, a level apart vertically, stacked for DISU
-    layer_grids = tu.quadtree_layer_grids(
+    layer_grids = mgu.quadtree_layer_grids(
         [1.0] * 4, [1.0] * 4, layer_features=[[], [("point", [(1.3, 2.7)], 2)]]
     )
     assert [int(g.attributes[:, 0].max()) for g in layer_grids] == [1, 2]
-    stacked = tu.stacked_layers(
+    stacked = mgu.stacked_layers(
         layer_grids,
         1.0,
         [np.full(len(g.cells), b) for g, b in zip(layer_grids, (0.5, 0.0))],
     )
     assert stacked.ghost_nodes().left_out == 0
     with pytest.raises(ValueError, match="a list of each layer's features"):
-        tu.quadtree_layer_grids(
+        mgu.quadtree_layer_grids(
             [1.0] * 4, [1.0] * 4, layer_features=[("point", [(1.3, 2.7)], 2)]
         )
     with pytest.raises(ValueError, match="kind must be point, line, or polygon"):
-        tu.quadtree_grid([1.0], [1.0], features=[("area", [(0, 0)], 1)])
+        mgu.quadtree_grid([1.0], [1.0], features=[("area", [(0, 0)], 1)])
     # widths graded from a point and a line's extent
-    widths = tu.graded_widths(0, 1000, [300, (600, 700)], 10, 1.3, 100)
+    widths = mgu.graded_spacing(0, 1000, [300, (600, 700)], 10, 1.3, 100)
     assert widths.sum() == pytest.approx(1000)
     assert widths.min() == pytest.approx(10)
     assert (
         np.max(np.maximum(widths[1:] / widths[:-1], widths[:-1] / widths[1:]))
         <= 1.3 + 1e-9
     )
-    with pytest.warns(tu.TriangleUtilsWarning, match="growth 2 is over 1.5"):
-        tu.graded_widths(0, 100, [50], 1, 2, 10)
-    with pytest.raises(tu.Error, match="growth"):
-        tu.graded_widths(0, 100, [50], 1, 0.5, 10)
+    with pytest.warns(mgu.MguWarning, match="growth 2 is over 1.5"):
+        mgu.graded_spacing(0, 100, [50], 1, 2, 10)
+    with pytest.raises(mgu.Error, match="growth"):
+        mgu.graded_spacing(0, 100, [50], 1, 0.5, 10)
     # a wavy ring of many points, cut, keeps its area: clipping leaves
     # spikes along the squares' sides that are not pieces
     t = np.linspace(0, 2 * np.pi, 4000, endpoint=False)
     radius = 230 * (1 + 0.05 * np.sin(40 * t))
     ring = np.c_[250 + radius * np.cos(t), 250 + radius * np.sin(t)]
-    wavy = tu.structured_grid([1.0] * 500, [1.0] * 500, domain=ring, clip=0.0)
+    wavy = mgu.structured_grid([1.0] * 500, [1.0] * 500, domain=ring, clip=0.0)
     area = sum(
         0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
         for x, y in (wavy.vertices[corners].T for corners in wavy.cells)
@@ -947,24 +951,24 @@ def test_structured_and_merged():
     assert area == pytest.approx(exact, rel=1e-9)
 
     # a 4 by 4 grid with its middle 2 by 2 filled by 4 by 4 finer squares
-    coarse = tu.structured_grid([1.0] * 4, [1.0] * 4)
+    coarse = mgu.structured_grid([1.0] * 4, [1.0] * 4)
     inside = np.all((coarse.centers > 1.0) & (coarse.centers < 3.0), axis=1)
-    fine = tu.structured_grid([0.5] * 4, [0.5] * 4, x_origin=1.0, y_origin=1.0)
-    merged = tu.merge_grids([coarse.select(~inside), fine])
+    fine = mgu.structured_grid([0.5] * 4, [0.5] * 4, x_origin=1.0, y_origin=1.0)
+    merged = mgu.merge_grids([coarse.select(~inside), fine])
     assert len(merged.cells) == 12 + 16
     np.testing.assert_array_equal(
         merged.sources, np.r_[np.arange(12), 12 + np.arange(16)]
     )
     # each coarse cell beside the hole takes the fine corner on its side
     assert sorted({len(cell) for cell in merged.cells}) == [4, 5]
-    connections = tu.connect_cells(merged)
+    connections = mgu.connect_cells(merged)
     # 12 faces among the coarse cells, 24 among the fine, and 2 between each
     # of the 8 coarse cells beside the hole and the fine cells
     assert len(connections.cells) // 2 == 12 + 24 + 16
     # attributes are kept where every grid has as many
     coarse.attributes = np.ones((16, 1))
     fine.attributes = np.full((16, 1), 2.0)
-    with_attributes = tu.merge_grids([coarse.select(~inside), fine])
+    with_attributes = mgu.merge_grids([coarse.select(~inside), fine])
     np.testing.assert_array_equal(
         with_attributes.attributes[:, 0], [1.0] * 12 + [2.0] * 16
     )
@@ -1002,10 +1006,10 @@ def prism_volumes(path):
 def test_geojson_and_vtk(tmp_path):
     import json
 
-    mesh = tu.generate(square_geometry(), maximum_area=2.0, conforming_delaunay=True)
-    grid = tu.voronoi(mesh)
+    mesh = mgu.generate(square_geometry(), maximum_area=2.0, conforming_delaunay=True)
+    grid = mgu.voronoi(mesh)
     count = len(grid.cells)
-    tu.write_geojson(tmp_path / "grid.geojson", grid, {"head": grid.centers[:, 0]})
+    mgu.write_geojson(tmp_path / "grid.geojson", grid, {"head": grid.centers[:, 0]})
     features = json.loads((tmp_path / "grid.geojson").read_text())["features"]
     assert len(features) == count
     for cell, feature in enumerate(features):
@@ -1016,28 +1020,30 @@ def test_geojson_and_vtk(tmp_path):
         assert feature["properties"]["cell"] == cell + 1
         assert feature["properties"]["head"] == pytest.approx(grid.centers[cell, 0])
     with pytest.raises(ValueError, match="must have"):
-        tu.write_geojson(tmp_path / "bad.geojson", grid, {"head": [1.0]})
+        mgu.write_geojson(tmp_path / "bad.geojson", grid, {"head": [1.0]})
 
-    layers = tu.layer_grid(grid, 10.0, [6.0, 0.0])
+    layers = mgu.layer_grid(grid, 10.0, [6.0, 0.0])
     d = layers.disu
-    tu.write_vtk(tmp_path / "layers.vtu", layers, {"z": 0.5 * (d.top + d.bot)})
+    mgu.write_vtk(tmp_path / "layers.vtu", layers, {"z": 0.5 * (d.top + d.bot)})
     volumes, arrays = prism_volumes(tmp_path / "layers.vtu")
     np.testing.assert_allclose(volumes, d.area * (d.top - d.bot))
     np.testing.assert_allclose(arrays["z"], 0.5 * (d.top + d.bot))
     # a value for each cell of each layer, flat or as rows
     by_cell = np.arange(2 * count, dtype=float)
     for given in (by_cell, by_cell.reshape(2, count)):
-        tu.write_vtk(tmp_path / "cells.vtu", layers, {"v": given})
+        mgu.write_vtk(tmp_path / "cells.vtu", layers, {"v": given})
         _, arrays = prism_volumes(tmp_path / "cells.vtu")
         np.testing.assert_array_equal(arrays["v"], d.layers * count + d.cells)
-    with pytest.raises(tu.Error, match="not finite"):
-        tu.write_vtk(tmp_path / "nan.vtu", layers, {"v": np.full(len(d.cells), np.nan)})
+    with pytest.raises(mgu.Error, match="not finite"):
+        mgu.write_vtk(
+            tmp_path / "nan.vtu", layers, {"v": np.full(len(d.cells), np.nan)}
+        )
     # layers with their own grids, with a value for each cell of each layer
-    triangles = tu.triangle_grid(mesh, "centroid")
+    triangles = mgu.triangle_grid(mesh, "centroid")
     levels = [np.zeros(len(triangles.cells), int), np.ones(len(triangles.cells), int)]
-    split = tu.split_layers(triangles, levels, 10.0, [6.0, 0.0])
+    split = mgu.split_layers(triangles, levels, 10.0, [6.0, 0.0])
     cell_values = [np.arange(len(g.cells), dtype=float) for g in split.grids]
-    tu.write_vtk(tmp_path / "split.vtu", split, {"cell": cell_values})
+    mgu.write_vtk(tmp_path / "split.vtu", split, {"cell": cell_values})
     volumes, arrays = prism_volumes(tmp_path / "split.vtu")
     s = split.disu
     np.testing.assert_allclose(volumes, s.area * (s.top - s.bot))
@@ -1045,21 +1051,21 @@ def test_geojson_and_vtk(tmp_path):
 
 
 def test_layers():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     cell_count = len(grid.cells)
     x = grid.centers[:, 0]
-    top = tu.values_at_centers(grid, mesh, 20.0 - mesh.vertices[:, 0])
+    top = mgu.values_at_centers(grid, mesh, 20.0 - mesh.vertices[:, 0])
     np.testing.assert_allclose(top, 20.0 - x)
-    layers = tu.layer_grid(grid, top, [np.full(cell_count, 5.0), 3.0, 0.0])
+    layers = mgu.layer_grid(grid, top, [np.full(cell_count, 5.0), 3.0, 0.0])
     assert layers.botm.shape == (3, cell_count)
     np.testing.assert_array_equal(layers.botm[1], 3.0)
     np.testing.assert_array_equal(layers.idomain, 1)
     np.testing.assert_array_equal(layers.top, top)
     # the second layer is thinner than 0.5 west of x = 5
-    thin = tu.layer_grid(
+    thin = mgu.layer_grid(
         grid, top, np.vstack([np.full(cell_count, 5.0), 5.0 - 0.1 * x]), [1, 1], 0.5
     )
     np.testing.assert_array_equal(thin.idomain[1] == -1, 0.1 * x < 0.5)
@@ -1098,7 +1104,7 @@ def test_layers():
     assert len(disu["cell2d"]) == len(d.cells)
 
     # numbers and values for each layer
-    layers = tu.layer_grid(grid, 10.0, [6.0, 2.0], idomain=[1, 0])
+    layers = mgu.layer_grid(grid, 10.0, [6.0, 2.0], idomain=[1, 0])
     assert layers.idomain.tolist() == [[1] * cell_count, [0] * cell_count]
     assert len(layers.disu.cells) == cell_count
     assert (
@@ -1107,41 +1113,41 @@ def test_layers():
         ]
         == 1
     ).all()
-    one = tu.layer_grid(grid, 1.0, 0.0)
+    one = mgu.layer_grid(grid, 1.0, 0.0)
     assert one.botm.shape == (1, cell_count)
 
-    with pytest.raises(tu.Error, match="in layer 1 has a top of 6 and a bottom of 7"):
-        tu.layer_grid(grid, 10.0, [6.0, 7.0])
+    with pytest.raises(mgu.Error, match="in layer 1 has a top of 6 and a bottom of 7"):
+        mgu.layer_grid(grid, 10.0, [6.0, 7.0])
     # a crossing bottom made pass-through moves up, and the layer below starts
     # at the bottom above
-    crossing = tu.layer_grid(grid, 10.0, [6.0, 7.0, 0.0], minimum_thickness=0.5)
+    crossing = mgu.layer_grid(grid, 10.0, [6.0, 7.0, 0.0], minimum_thickness=0.5)
     np.testing.assert_array_equal(crossing.idomain[1], -1)
     np.testing.assert_array_equal(crossing.botm[1], 6.0)
     np.testing.assert_array_equal(crossing.disu.top[crossing.disu.layers == 2], 6.0)
-    with pytest.raises(tu.Error, match="is not active but has a bottom of 7"):
-        tu.layer_grid(grid, 10.0, [6.0, 7.0, 0.0], idomain=[1, 0, 1])
-    obtuse = tu.Mesh(
+    with pytest.raises(mgu.Error, match="is not active but has a bottom of 7"):
+        mgu.layer_grid(grid, 10.0, [6.0, 7.0, 0.0], idomain=[1, 0, 1])
+    obtuse = mgu.Mesh(
         np.array([(0.0, 0.0), (4.0, 0.0), (2.0, 2.0 / np.sqrt(3.0)), (2.0, -5.0)]),
         np.array([(0, 1, 2), (1, 0, 3)]),
     )
-    with pytest.raises(tu.Error, match="the layers' connections: the center"):
-        tu.layer_grid(tu.triangle_grid(obtuse, center="circumcenter"), 10.0, 0.0)
+    with pytest.raises(mgu.Error, match="the layers' connections: the center"):
+        mgu.layer_grid(mgu.triangle_grid(obtuse, center="circumcenter"), 10.0, 0.0)
     with pytest.raises(ValueError, match="botm must be"):
-        tu.layer_grid(grid, 10.0, np.zeros((2, 3)))
+        mgu.layer_grid(grid, 10.0, np.zeros((2, 3)))
     with pytest.raises(ValueError, match=r"botm must be .* not the shapes"):
-        tu.layer_grid(grid, 10.0, [np.zeros(cell_count), np.zeros(cell_count + 1)])
+        mgu.layer_grid(grid, 10.0, [np.zeros(cell_count), np.zeros(cell_count + 1)])
     with pytest.raises(ValueError, match="at least one layer"):
-        tu.layer_grid(grid, 10.0, [])
+        mgu.layer_grid(grid, 10.0, [])
     with pytest.raises(ValueError, match="top must be"):
-        tu.layer_grid(grid, [10.0, 9.0], 0.0)
+        mgu.layer_grid(grid, [10.0, 9.0], 0.0)
     with pytest.raises(ValueError, match="idomain must be"):
-        tu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=[1, 1, 1])
+        mgu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=[1, 1, 1])
     with pytest.raises(ValueError, match="idomain must be whole"):
-        tu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=0.5)
-    with pytest.raises(tu.Error, match="minimum thickness"):
-        tu.layer_grid(grid, 10.0, 0.0, minimum_thickness=-1.0)
-    with pytest.raises(tu.Error, match="vertex count is 2"):
-        tu.values_at_centers(grid, mesh, [1.0, 2.0])
+        mgu.layer_grid(grid, 10.0, [5.0, 0.0], idomain=0.5)
+    with pytest.raises(mgu.Error, match="minimum thickness"):
+        mgu.layer_grid(grid, 10.0, 0.0, minimum_thickness=-1.0)
+    with pytest.raises(mgu.Error, match="vertex count is 2"):
+        mgu.values_at_centers(grid, mesh, [1.0, 2.0])
 
 
 def assert_layers_equal(a, b):
@@ -1154,21 +1160,21 @@ def assert_layers_equal(a, b):
 
 
 def test_layers_with_elevations():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     x = grid.centers[:, 0]
     idomain = np.ones((3, len(x)), dtype=int)
     idomain[1, 0] = 0
-    layers = tu.layer_grid(grid, 10.0, [5.0, 3.0, 0.0], idomain, 0.5)
+    layers = mgu.layer_grid(grid, 10.0, [5.0, 3.0, 0.0], idomain, 0.5)
     np.testing.assert_array_equal(layers.given_idomain, idomain)
     assert layers.minimum_thickness == 0.5
     # the middle layer thins to 0.1 m west of x = 5 under a rising top
     top = 12.0 + 0.1 * x
     botm = [5.0, np.where(x < 5.0, 4.9, 3.0), 0.0]
     changed = layers.with_elevations(top, botm)
-    assert_layers_equal(changed, tu.layer_grid(grid, top, botm, idomain, 0.5))
+    assert_layers_equal(changed, mgu.layer_grid(grid, top, botm, idomain, 0.5))
     thin = (x < 5.0) & (idomain[1] == 1)
     assert thin.any()
     np.testing.assert_array_equal(changed.idomain[1, thin], -1)
@@ -1181,23 +1187,23 @@ def test_layers_with_elevations():
 
 
 def test_layer_cells():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     x = grid.centers[:, 0]
     idomain = np.ones((3, len(x)), dtype=int)
     idomain[1, 0] = 0
     # the middle layer 0.2 m thick, and pass-through, west of x = 5
     botm = [5.0, np.where(x < 5.0, 4.8, 3.0), 0.0]
-    layers = tu.layer_grid(grid, 10.0, botm, idomain, 0.5)
+    layers = mgu.layer_grid(grid, 10.0, botm, idomain, 0.5)
     count = len(x)
     cells = np.arange(count)
     found = layers.cells_at_points(np.column_stack([grid.centers, np.full(count, 7.0)]))
     np.testing.assert_array_equal(found.layers, 0)
     np.testing.assert_array_equal(found.cells, cells)
     np.testing.assert_array_equal(found.nodes, layers.nodes[0])
-    with pytest.warns(tu.TriangleUtilsWarning, match="outside the grid or the layers"):
+    with pytest.warns(mgu.MguWarning, match="outside the grid or the layers"):
         found = layers.cells_at_points(
             [(*grid.centers[0], 4.9), (5, 5, 10.5), (20, 5, 1)]
         )
@@ -1236,7 +1242,9 @@ def test_layer_cells():
     middles = line[0] + np.outer(
         (parts.starts + 0.5 * parts.lengths) / length, line[1] - line[0]
     )
-    np.testing.assert_array_equal(parts.cells, tu.cells_at_points(grid, middles[:, :2]))
+    np.testing.assert_array_equal(
+        parts.cells, mgu.cells_at_points(grid, middles[:, :2])
+    )
     tops = np.vstack([layers.top, layers.botm[:-1]])
     assert (tops[parts.layers, parts.cells] >= middles[:, 2]).all()
     assert (layers.botm[parts.layers, parts.cells] <= middles[:, 2]).all()
@@ -1250,17 +1258,17 @@ def test_layer_cells():
 
 
 def test_ghost_nodes():
-    mesh = tu.generate(
+    mesh = mgu.generate(
         square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
     )
-    found = tu.layer_grid(tu.voronoi(mesh), 10.0, [5.0, 0.0]).ghost_nodes()
+    found = mgu.layer_grid(mgu.voronoi(mesh), 10.0, [5.0, 0.0]).ghost_nodes()
     assert (len(found.weights), found.left_out) == (0, 0)
     assert found.gncdata() == []
 
-    grid = tu.triangle_grid(mesh, "centroid")
+    grid = mgu.triangle_grid(mesh, "centroid")
     idomain = np.ones((2, len(grid.cells)), dtype=int)
     idomain[1, 0] = 0
-    layers = tu.layer_grid(grid, 10.0, [5.0, 0.0], idomain)
+    layers = mgu.layer_grid(grid, 10.0, [5.0, 0.0], idomain)
     found = layers.ghost_nodes()
     count = len(found.weights)
     assert count > 0
@@ -1286,30 +1294,30 @@ def test_ghost_nodes():
 
 
 def test_shapes():
-    mesh = tu.generate(square_geometry())
-    short = tu.Mesh(mesh.vertices, mesh.triangles, area_limits=np.ones(3))
+    mesh = mgu.generate(square_geometry())
+    short = mgu.Mesh(mesh.vertices, mesh.triangles, area_limits=np.ones(3))
     with pytest.raises(ValueError, match="area_limits has 3 rows"):
-        tu.refine(short)
-    flat = tu.Mesh(mesh.vertices.reshape(-1), mesh.triangles)
+        mgu.refine(short)
+    flat = mgu.Mesh(mesh.vertices.reshape(-1), mesh.triangles)
     with pytest.raises(ValueError, match="vertices must have 2 columns"):
-        tu.refine(flat)
-    markers = tu.Mesh(
+        mgu.refine(flat)
+    markers = mgu.Mesh(
         mesh.vertices, mesh.triangles, segments=mesh.segments, segment_markers=[1]
     )
     with pytest.raises(ValueError, match="segment_markers has 1 rows"):
-        tu.refine(markers)
-    fractional = tu.Mesh(mesh.vertices, mesh.triangles + 0.5)
+        mgu.refine(markers)
+    fractional = mgu.Mesh(mesh.vertices, mesh.triangles + 0.5)
     with pytest.raises(ValueError, match="triangles must be whole numbers"):
-        tu.refine(fractional)
-    unsegmented = tu.Mesh(mesh.vertices, mesh.triangles, segment_markers=[1])
+        mgu.refine(fractional)
+    unsegmented = mgu.Mesh(mesh.vertices, mesh.triangles, segment_markers=[1])
     with pytest.raises(ValueError, match="without segments"):
-        tu.refine(unsegmented)
-    wrapped = tu.Mesh(mesh.vertices, mesh.triangles.astype(np.int64) + 2**32)
+        mgu.refine(unsegmented)
+    wrapped = mgu.Mesh(mesh.vertices, mesh.triangles.astype(np.int64) + 2**32)
     with pytest.raises(ValueError, match="triangles must be from"):
-        tu.refine(wrapped)
+        mgu.refine(wrapped)
     with pytest.raises(ValueError, match="maximum_angle_splits must be"):
-        tu.refine(mesh, maximum_angle_splits=2**40)
-    geometry = tu.Geometry()
+        mgu.refine(mesh, maximum_angle_splits=2**40)
+    geometry = mgu.Geometry()
     with pytest.raises(ValueError, match="points must have 2 columns"):
         geometry.add_polygon([0, 0, 1])
     with pytest.raises(ValueError, match="point_count must be"):
@@ -1319,55 +1327,55 @@ def test_shapes():
 def test_points_are_copied():
     # a list changed after it is added does not change the mesh
     square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(square)
     square[2] = [5.0, 5.0]
-    assert tu.generate(geometry).triangle_areas().sum() == pytest.approx(1.0)
+    assert mgu.generate(geometry).triangle_areas().sum() == pytest.approx(1.0)
 
 
 def test_error():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_points([(0, 0), (1, 0)])
-    with pytest.raises(tu.Error, match="at least three input vertices"):
-        tu.generate(geometry)
+    with pytest.raises(mgu.Error, match="at least three input vertices"):
+        mgu.generate(geometry)
 
 
 def test_warnings():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (10, 0), (10, 10), (0, 10)])
     geometry.add_line([(12, 1), (15, 1)])
-    with pytest.warns(tu.TriangleUtilsWarning) as caught:
-        mesh = tu.generate(geometry, minimum_angle=25, conforming_delaunay=True)
+    with pytest.warns(mgu.MguWarning) as caught:
+        mesh = mgu.generate(geometry, minimum_angle=25, conforming_delaunay=True)
     assert [str(warning.message) for warning in caught] == [
         "line 0 near (12, 1) is outside the polygons or inside a hole, "
         "and is left out of the mesh"
     ]
     # reported where the module was called
     assert caught[0].filename == __file__
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     outside = "the line from \\(12, 1\\) meets no cell of the grid"
-    with pytest.warns(tu.TriangleUtilsWarning, match=outside) as caught:
-        assert len(tu.cells_along_line(grid, [(12, 1), (15, 1)]).cells) == 0
+    with pytest.warns(mgu.MguWarning, match=outside) as caught:
+        assert len(mgu.cells_along_line(grid, [(12, 1), (15, 1)]).cells) == 0
     # through a helper of the module, still at the caller's line
     assert caught[0].filename == __file__
-    with pytest.warns(tu.TriangleUtilsWarning, match=outside):
-        assert len(tu.barrier_pairs(grid, [(12, 1), (15, 1)]).cells) == 0
+    with pytest.warns(mgu.MguWarning, match=outside):
+        assert len(mgu.barrier_pairs(grid, [(12, 1), (15, 1)]).cells) == 0
     # raised as an error, the warning still frees the mesh
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        with pytest.raises(tu.TriangleUtilsWarning):
-            tu.generate(geometry)
+        with pytest.raises(mgu.MguWarning):
+            mgu.generate(geometry)
     # a call that leaves nothing out warns of nothing
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        tu.cells_along_line(grid, [(1, 1), (9, 9)])
+        mgu.cells_along_line(grid, [(1, 1), (9, 9)])
 
 
 def test_cells_sequence(monkeypatch):
-    monkeypatch.setattr(tu, "CELL_BLOCK", 2)
+    monkeypatch.setattr(mgu, "CELL_BLOCK", 2)
     offsets = np.array([0, 3, 7, 10, 13, 17])
     corners = np.arange(17)
-    cells = tu.Cells(offsets, corners)
+    cells = mgu.Cells(offsets, corners)
     expected = [corners[offsets[i] : offsets[i + 1]] for i in range(5)]
     assert len(cells) == 5
     assert [c.tolist() for c in cells] == [c.tolist() for c in expected]
@@ -1379,28 +1387,28 @@ def test_cells_sequence(monkeypatch):
 
 def test_join():
     def box(points):
-        geometry = tu.Geometry()
+        geometry = mgu.Geometry()
         geometry.add_polygon(points, marker=1)
-        return tu.generate(geometry, conforming_delaunay=True)
+        return mgu.generate(geometry, conforming_delaunay=True)
 
     left = box([(0, 0), (1, 0), (1, 0.5), (1, 1), (0, 1)])
     right = box([(1, 0), (2, 0), (2, 1), (1, 1), (1, 0.5)])
-    joined = tu.join([left, right])
+    joined = mgu.join([left, right])
     assert len(joined.vertices) == len(left.vertices) + len(right.vertices) - 3
     assert len(joined.triangles) == len(left.triangles) + len(right.triangles)
-    assert len(tu.voronoi(joined).cells) == len(joined.vertices)
+    assert len(mgu.voronoi(joined).cells) == len(joined.vertices)
     # within a merge distance, a seam a little off still joins
-    nudged = tu.Mesh(**{**vars(right), "vertices": right.vertices + 1e-9})
-    assert len(tu.join([left, nudged], merge_distance=1e-6).vertices) == len(
+    nudged = mgu.Mesh(**{**vars(right), "vertices": right.vertices + 1e-9})
+    assert len(mgu.join([left, nudged], merge_distance=1e-6).vertices) == len(
         joined.vertices
     )
-    assert len(tu.join([]).vertices) == 0
-    with pytest.raises(tu.Error, match="on one side only"):
-        tu.join([left, box([(1, 0), (2, 0), (2, 1), (1, 1)])])
+    assert len(mgu.join([]).vertices) == 0
+    with pytest.raises(mgu.Error, match="on one side only"):
+        mgu.join([left, box([(1, 0), (2, 0), (2, 1), (1, 1)])])
 
 
 def test_boundary_points():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)], spacing=20.0)
     given = 20
 
@@ -1408,9 +1416,9 @@ def test_boundary_points():
         x, y = mesh.vertices.T
         return int(np.sum((x == 0) | (x == 100) | (y == 0) | (y == 100)))
 
-    kept = tu.generate(geometry, maximum_area=10.0, boundary_points=False)
+    kept = mgu.generate(geometry, maximum_area=10.0, boundary_points=False)
     assert on_boundary(kept) == given
-    added = tu.generate(geometry, maximum_area=10.0)
+    added = mgu.generate(geometry, maximum_area=10.0)
     assert on_boundary(added) > given
 
 
@@ -1422,10 +1430,10 @@ def test_basin_geometries():
         [(150, 0), (300, 0), (300, 300), (150, 300), (150, 150)],
     ]
     divides = [[(150, 150), (150, 300)], [(150, 150), (0, 150)], [(150, 150), (150, 0)]]
-    geometries = tu.basin_geometries(basins, divides, spacing, markers=[1, 2, 3])
+    geometries = mgu.basin_geometries(basins, divides, spacing, markers=[1, 2, 3])
     assert len(geometries) == 3
     meshes = [
-        tu.generate(
+        mgu.generate(
             geometry,
             maximum_area=0.64 * spacing**2,
             minimum_angle=28.0,
@@ -1434,28 +1442,28 @@ def test_basin_geometries():
         )
         for geometry in geometries
     ]
-    joined = tu.join(meshes)
-    corners = tu.voronoi(joined).vertices
+    joined = mgu.join(meshes)
+    corners = mgu.voronoi(joined).vertices
     for point in [(150, 150), (150, 300), (0, 150), (150, 0)]:
         assert np.hypot(*(corners - point).T).min() < 1e-9
     # the divides derived from the edges the basins share give the same vertices
-    derived = tu.join(
+    derived = mgu.join(
         [
-            tu.generate(
+            mgu.generate(
                 geometry,
                 maximum_area=0.64 * spacing**2,
                 minimum_angle=28.0,
                 conforming_delaunay=True,
                 boundary_points=False,
             )
-            for geometry in tu.basin_geometries(
+            for geometry in mgu.basin_geometries(
                 basins, None, spacing, markers=[1, 2, 3]
             )
         ]
     )
     assert sorted(map(tuple, derived.vertices)) == sorted(map(tuple, joined.vertices))
-    with pytest.raises(tu.Error, match="basin 1 has no part"):
-        tu.basin_geometries(
+    with pytest.raises(mgu.Error, match="basin 1 has no part"):
+        mgu.basin_geometries(
             [
                 [(0, 0), (100, 0), (100, 100), (0, 100)],
                 [(100, 0), (200, 0), (200, 100), (100, 100)],
@@ -1474,17 +1482,17 @@ def test_cell_polygons():
         [(150, 0), (300, 0), (300, 300), (150, 300), (150, 150)],
     ]
     meshes = [
-        tu.generate(
+        mgu.generate(
             geometry,
             maximum_area=0.64 * spacing**2,
             minimum_angle=28.0,
             conforming_delaunay=True,
             boundary_points=False,
         )
-        for geometry in tu.basin_geometries(basins, None, spacing)
+        for geometry in mgu.basin_geometries(basins, None, spacing)
     ]
-    grid = tu.voronoi(tu.join(meshes))
-    found = tu.cell_polygons(grid, basins)
+    grid = mgu.voronoi(mgu.join(meshes))
+    found = mgu.cell_polygons(grid, basins)
     assert sorted(set(found)) == [0, 1, 2]
     # no cell crosses a divide, so each lies in its basin's box
     for cell, basin in zip(grid.cells, found, strict=True):
@@ -1492,30 +1500,30 @@ def test_cell_polygons():
         low, high = np.min(basins[basin], axis=0), np.max(basins[basin], axis=0)
         assert np.all((x >= low[0] - 1e-9) & (x <= high[0] + 1e-9))
         assert np.all((y >= low[1] - 1e-9) & (y <= high[1] + 1e-9))
-    with pytest.raises(tu.Error, match="is in no polygon"):
-        tu.cell_polygons(grid, basins[:2])
-    with pytest.raises(tu.Error, match="polygon 0 has 2 points"):
-        tu.cell_polygons(grid, [[(0, 0), (1, 1)]])
+    with pytest.raises(mgu.Error, match="is in no polygon"):
+        mgu.cell_polygons(grid, basins[:2])
+    with pytest.raises(mgu.Error, match="polygon 0 has 2 points"):
+        mgu.cell_polygons(grid, [[(0, 0), (1, 1)]])
 
 
 def test_balanced_submodels():
-    grid = tu.voronoi(
-        tu.generate(
+    grid = mgu.voronoi(
+        mgu.generate(
             square_geometry(),
             maximum_area=0.05,
             minimum_angle=28,
             conforming_delaunay=True,
         )
     )
-    layers = tu.layer_grid(grid, 1.0, [0.0])
-    if not tu.has_metis():
-        with pytest.raises(tu.Error, match="without METIS"):
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
+    if not mgu.has_metis():
+        with pytest.raises(mgu.Error, match="without METIS"):
             layers.balanced_submodels(2)
         return
     models = layers.balanced_submodels(3)
     assert len(models) == len(grid.cells)
     assert np.bincount(models).min() > 0
-    with pytest.raises(tu.Error, match="the submodel count is 0"):
+    with pytest.raises(mgu.Error, match="the submodel count is 0"):
         layers.balanced_submodels(0)
 
 
@@ -1526,7 +1534,7 @@ def test_geometry_identity():
 
 
 def test_geometry_values():
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     with pytest.raises(ValueError, match="y must be a number"):
         geometry.add_hole(5, "a")
     with pytest.raises(ValueError, match="x must be a number"):
@@ -1538,23 +1546,23 @@ def test_geometry_values():
     with pytest.raises(ValueError, match="point_count must be"):
         geometry.add_ring(5, 5, 1, float("inf"))
     with pytest.raises(ValueError, match="threads must be"):
-        tu.set_threads(float("inf"))
+        mgu.set_threads(float("inf"))
 
 
 def test_grid_handles_freed(monkeypatch):
-    mesh = tu.generate(square_geometry(), conforming_delaunay=True)
-    grid = tu.voronoi(mesh)
-    api = tu._api()
-    free = api.triangle_utils_grid_free
+    mesh = mgu.generate(square_geometry(), conforming_delaunay=True)
+    grid = mgu.voronoi(mesh)
+    api = mgu._api()
+    free = api.mgu_grid_free
     freed = []
 
     def counted(handle):
         freed.append(handle)
         free(handle)
 
-    monkeypatch.setattr(api, "triangle_utils_grid_free", counted)
+    monkeypatch.setattr(api, "mgu_grid_free", counted)
     cell_count = len(grid.cells)
-    bad = tu.Grid(
+    bad = mgu.Grid(
         grid.vertices,
         grid.cells,
         grid.centers,
@@ -1563,11 +1571,11 @@ def test_grid_handles_freed(monkeypatch):
         np.array(["a"] * cell_count),
     )
     with pytest.raises(ValueError):
-        tu.connect_cells(bad)
+        mgu.connect_cells(bad)
     assert len(freed) == 1
-    short = tu.Grid(
+    short = mgu.Grid(
         grid.vertices, grid.cells, grid.centers[:3], grid.sources, grid.attributes
     )
     with pytest.raises(ValueError, match="centers has 3 rows"):
-        tu.voronoi_layers([grid, short], 10.0, [5.0, 0.0])
+        mgu.voronoi_layers([grid, short], 10.0, [5.0, 0.0])
     assert len(freed) == 2

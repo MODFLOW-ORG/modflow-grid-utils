@@ -1,7 +1,7 @@
 // Ghost-node correction data of layers, for the MODFLOW GNC package.
 
-#ifndef TRIANGLE_UTILS_GHOST_NODES_HPP
-#define TRIANGLE_UTILS_GHOST_NODES_HPP
+#ifndef MGU_GHOST_NODES_HPP
+#define MGU_GHOST_NODES_HPP
 
 #include <array>
 #include <functional>
@@ -13,7 +13,7 @@
 #include "layers.hpp"
 #include "layer_grids.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // A ghost node in a cell for its connection to another cell, its head
@@ -61,6 +61,6 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
 GhostNodes layer_grids_ghost_nodes(const LayerGrids & layers,
                                    const std::vector<Connections> & connections);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

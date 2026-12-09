@@ -84,7 +84,7 @@ faster, #110).
 - Triangle is built from MODFLOW-ORG/triangle as a static subproject
   (`subprojects/triangle.wrap`), now commit c0eee16 on Triangle's `main`
   (after v1.6.2).
-- A Triangle change triangle-utils needs is a pull request to Triangle's
+- A Triangle change modflow-grid-utils needs is a pull request to Triangle's
   `main`, with no Triangle release (#10). The wrap then points at that
   commit, through GitHub's archive of it (`archive/<sha>.tar.gz`) with its
   hash.
@@ -94,7 +94,7 @@ faster, #110).
   archive, whose hash then changes (Releases in Triangle's `AGENTS.md`).
 - Before proposing that release, check every open issue here for what it
   needs from Triangle.
-- Changes on Triangle's `main` for triangle-utils:
+- Changes on Triangle's `main` for modflow-grid-utils:
   - MODFLOW-ORG/triangle#59 (merged in #60, 5cee628): build with icx on
     Windows, with `/fp:strict`; the meshes match the MSVC build.
   - MODFLOW-ORG/triangle#43 (in 1.6.2): the `u` switch's test,
@@ -226,7 +226,7 @@ faster, #110).
   a wheel needs nothing beside it; the release (#10) does the same for its
   archives.
 - **PyPI:** #46 builds and tests the wheels in CI but publishes nothing. The
-  wheels go to PyPI, as `triangle-utils`, only with the first release
+  wheels go to PyPI, as `modflow-grid-utils`, only with the first release
   (#10), from the same tag as the release archives and the conda-forge
   package. #10 also decides how a wheel's Triangle source is made available:
   `NOTICE` gives the wrap's archive URL, and there is no sdist yet. The
@@ -245,7 +245,7 @@ faster, #110).
 
 ## Open questions
 
-- **Python wrapper:** `python/triangle_utils/` (#40) is a minimal module,
+- **Python wrapper:** `python/mgu/` (#40) is a minimal module,
   meshes in and out as NumPy arrays, packaged with the library inside each
   wheel (#46); layers return the arguments of FloPy's DISV and DISU
   packages (#19).

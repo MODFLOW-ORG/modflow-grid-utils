@@ -1,6 +1,6 @@
 """
 Tests that MODFLOW 6, MODFLOW-USG, and MODFLOW-USG-Transport give the exact
-head on triangle-utils' grids, for each program installed.
+head on modflow-grid-utils' grids, for each program installed.
 
 The cells on the domain's boundaries are fixed at a head linear in x and y
 (model_checks.py), which a grid whose flow is calculated correctly gives in

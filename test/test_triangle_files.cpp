@@ -15,7 +15,7 @@
 #include "helpers.hpp"
 #include "triangle_files.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 using test_helpers::error_message;
 
 namespace

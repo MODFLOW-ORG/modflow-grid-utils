@@ -1,4 +1,4 @@
-"""The example valley's files for the triangle-utils program.
+"""The example valley's files for the modflow-grid-utils program.
 
 Writes valley.poly, with the boundary, streams, and lake as segments with
 their markers, the wells as vertices, and a point inside each region with

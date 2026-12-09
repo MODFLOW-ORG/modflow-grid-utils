@@ -14,7 +14,7 @@
 #include "classic_numbers.hpp"
 #include "error.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -82,4 +82,4 @@ void run_triangle(const std::string & switches, triangulateio & input, TriangleO
     throw Error(message("Triangle could not mesh the input: ", reason));
 }
 
-} // namespace triangle_utils
+} // namespace mgu

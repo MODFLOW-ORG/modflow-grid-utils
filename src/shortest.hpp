@@ -1,7 +1,7 @@
 // Numbers written with the fewest digits that read back to them.
 
-#ifndef TRIANGLE_UTILS_SHORTEST_HPP
-#define TRIANGLE_UTILS_SHORTEST_HPP
+#ifndef MGU_SHORTEST_HPP
+#define MGU_SHORTEST_HPP
 
 #include <charconv>
 #include <cstdio>
@@ -11,7 +11,7 @@
 
 #include "classic_numbers.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Apple's library has floating point to_chars only from macOS 13.3, and the
@@ -45,6 +45,6 @@ template <typename T> std::ostream & write_shortest(std::ostream & output, T val
     }
 }
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

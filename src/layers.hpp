@@ -1,7 +1,7 @@
 // Layers of a grid and their MODFLOW DISV and DISU data.
 
-#ifndef TRIANGLE_UTILS_LAYERS_HPP
-#define TRIANGLE_UTILS_LAYERS_HPP
+#ifndef MGU_LAYERS_HPP
+#define MGU_LAYERS_HPP
 
 #include <vector>
 
@@ -9,7 +9,7 @@
 #include "grid.hpp"
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The layers of a grid, each with the grid's cells; values of each cell in
@@ -84,6 +84,6 @@ Disu layer_disu(const Grid & grid, const Connections & connections, const Layers
 std::vector<double> values_at_centers(const Grid & grid, const Mesh & mesh,
                                       const std::vector<double> & vertex_values);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

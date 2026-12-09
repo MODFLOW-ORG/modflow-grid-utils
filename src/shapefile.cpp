@@ -21,7 +21,7 @@
 #include "shapelib/shapefil.h"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -472,4 +472,4 @@ std::vector<Feature> read_shapefile(const std::string & name, const FeatureValue
     return features;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

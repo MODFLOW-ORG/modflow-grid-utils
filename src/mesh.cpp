@@ -14,7 +14,7 @@
 #include "error.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -415,4 +415,4 @@ std::set<std::pair<int, int>> segment_keys(const Mesh & mesh)
     return keys;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

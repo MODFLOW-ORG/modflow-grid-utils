@@ -1,7 +1,7 @@
 """
 Tests the C API through ctypes.
 
-The library is named by the TRIANGLE_UTILS_LIBRARY environment variable,
+The library is named by the MGU_LIBRARY environment variable,
 which meson test sets.
 
 Cases:
@@ -134,7 +134,7 @@ import ctypes
 import math
 
 import pytest
-from triangle_utils._library import (
+from mgu._library import (
     CELL_LENGTHS_POINTER,
     CELL_PAIRS_POINTER,
     CONNECTIONS_POINTER,
@@ -161,7 +161,7 @@ def create_mesh(library, vertex_xy, triangle_corners):
     vertices = (ctypes.c_double * len(vertex_xy))(*vertex_xy)
     corners = (ctypes.c_int * len(triangle_corners))(*triangle_corners)
     mesh = not_null()
-    status = library.triangle_utils_mesh_create(
+    status = library.mgu_mesh_create(
         len(vertex_xy) // 2,
         vertices,
         len(triangle_corners) // 3,
@@ -173,20 +173,20 @@ def create_mesh(library, vertex_xy, triangle_corners):
 
 def test_version(library):
     numbers = [ctypes.c_int(-1) for _ in range(3)]
-    library.triangle_utils_version_numbers(*[ctypes.byref(n) for n in numbers])
-    version = library.triangle_utils_version().decode()
+    library.mgu_version_numbers(*[ctypes.byref(n) for n in numbers])
+    version = library.mgu_version().decode()
     assert version == ".".join(str(n.value) for n in numbers)
-    library.triangle_utils_version_numbers(None, None, None)
+    library.mgu_version_numbers(None, None, None)
 
 
 def test_triangle(library):
-    assert library.triangle_utils_triangle_version() == b"1.6"
-    assert library.triangle_utils_triangle_release().startswith(b"1.6.")
+    assert library.mgu_triangle_version() == b"1.6"
+    assert library.mgu_triangle_release().startswith(b"1.6.")
 
 
 def test_license(library):
-    assert b"CC0 1.0" in library.triangle_utils_license()
-    notice = library.triangle_utils_triangle_copyright()
+    assert b"CC0 1.0" in library.mgu_license()
+    notice = library.mgu_triangle_copyright()
     assert b"Jonathan Richard Shewchuk" in notice
     assert b"commercial system" in notice
 
@@ -199,18 +199,18 @@ def test_mesh(library):
     )
     try:
         assert status == OK
-        assert library.triangle_utils_last_error() == b""
-        assert library.triangle_utils_warning_count() == 0
-        assert library.triangle_utils_warning(0) is None
+        assert library.mgu_last_error() == b""
+        assert library.mgu_warning_count() == 0
+        assert library.mgu_warning(0) is None
         vertex_count = ctypes.c_int(-1)
         triangle_count = ctypes.c_int(-1)
-        status = library.triangle_utils_mesh_counts(
+        status = library.mgu_mesh_counts(
             mesh, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
         )
         assert status == OK
         assert (vertex_count.value, triangle_count.value) == (4, 2)
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_field_area_limits(library):
@@ -221,22 +221,22 @@ def test_field_area_limits(library):
     try:
         values = (ctypes.c_double * 4)(0.0, 2.0, 2.0, 0.0)
         limits = (ctypes.c_double * 2)()
-        status = library.triangle_utils_mesh_field_area_limits(
+        status = library.mgu_mesh_field_area_limits(
             mesh, 4, values, 0.5, 0.0, 2, limits
         )
         assert status == OK
         # a gradient of 2, so a side of 0.25
         assert list(limits) == pytest.approx([math.sqrt(3) / 4 * 0.0625] * 2)
-        status = library.triangle_utils_mesh_field_area_limits(
+        status = library.mgu_mesh_field_area_limits(
             mesh, 3, values, 0.5, 0.0, 2, limits
         )
         assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_mesh_field_area_limits(
+        status = library.mgu_mesh_field_area_limits(
             mesh, 4, values, 0.0, 0.0, 2, limits
         )
         assert status == ERROR
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_empty_mesh(library):
@@ -245,30 +245,28 @@ def test_empty_mesh(library):
         assert status == OK
         vertex_count = ctypes.c_int(-1)
         triangle_count = ctypes.c_int(-1)
-        status = library.triangle_utils_mesh_counts(
+        status = library.mgu_mesh_counts(
             mesh, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
         )
         assert status == OK
         assert (vertex_count.value, triangle_count.value) == (0, 0)
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_mesh_error(library):
     status, mesh = create_mesh(library, [0.0, 0.0, 1.0, 0.0, 1.0, 1.0], [0, 2, 1])
     assert status == ERROR
     assert not mesh
-    assert b"triangle 0 is not counterclockwise" in library.triangle_utils_last_error()
+    assert b"triangle 0 is not counterclockwise" in library.mgu_last_error()
     status, mesh = create_mesh(library, [0.0, 0.0, 1.0, 0.0, 1.0, 1.0], [0, 1, 3])
     assert status == ERROR
     assert not mesh
-    assert b"refers to vertex 3" in library.triangle_utils_last_error()
+    assert b"refers to vertex 3" in library.mgu_last_error()
     status, mesh = create_mesh(library, [0.0, 0.0, math.nan, 0.0], [])
     assert status == ERROR
     assert not mesh
-    assert library.triangle_utils_last_error() == (
-        b"vertex 1 has a coordinate that is not finite"
-    )
+    assert library.mgu_last_error() == (b"vertex 1 has a coordinate that is not finite")
 
 
 def test_neighbors(library):
@@ -279,26 +277,26 @@ def test_neighbors(library):
         assert status == OK
         right = (ctypes.c_int * 6)(-1, 1, -1, -1, -1, 0)
         wrong = (ctypes.c_int * 6)(-1, -1, -1, -1, -1, 0)
-        assert library.triangle_utils_mesh_set_neighbors(mesh, 2, right) == OK
-        assert library.triangle_utils_mesh_set_neighbors(mesh, 2, wrong) == ERROR
-        assert library.triangle_utils_last_error().startswith(
+        assert library.mgu_mesh_set_neighbors(mesh, 2, right) == OK
+        assert library.mgu_mesh_set_neighbors(mesh, 2, wrong) == ERROR
+        assert library.mgu_last_error().startswith(
             b"triangle 0 has neighbor -1 opposite corner 1"
         )
-        status = library.triangle_utils_mesh_set_neighbors(mesh, 1, right)
+        status = library.mgu_mesh_set_neighbors(mesh, 1, right)
         assert status == INVALID_ARGUMENT
-        assert library.triangle_utils_last_error() == (
+        assert library.mgu_last_error() == (
             b"the triangle count is 1, but the mesh has 2 triangles"
         )
-        status = library.triangle_utils_mesh_set_neighbors(mesh, 2, None)
+        status = library.mgu_mesh_set_neighbors(mesh, 2, None)
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_invalid(library):
-    status = library.triangle_utils_mesh_create(0, None, 0, None, None)
+    status = library.mgu_mesh_create(0, None, 0, None, None)
     assert status == INVALID_ARGUMENT
-    assert library.triangle_utils_last_error() == b"the mesh pointer is null"
+    assert library.mgu_last_error() == b"the mesh pointer is null"
     vertices = (ctypes.c_double * 6)(0.0, 0.0, 1.0, 0.0, 0.0, 1.0)
     for arguments, reason in (
         ((-1, None, 0, None), b"vertex count is negative (-1)"),
@@ -307,27 +305,25 @@ def test_invalid(library):
         ((3, vertices, 1, None), b"triangle corner pointer is null"),
     ):
         mesh = not_null()
-        status = library.triangle_utils_mesh_create(*arguments, ctypes.byref(mesh))
+        status = library.mgu_mesh_create(*arguments, ctypes.byref(mesh))
         assert status == INVALID_ARGUMENT
         assert not mesh
-        assert reason in library.triangle_utils_last_error()
+        assert reason in library.mgu_last_error()
     count = ctypes.c_int()
-    status = library.triangle_utils_mesh_counts(
-        None, ctypes.byref(count), ctypes.byref(count)
-    )
+    status = library.mgu_mesh_counts(None, ctypes.byref(count), ctypes.byref(count))
     assert status == INVALID_ARGUMENT
-    assert library.triangle_utils_last_error() == b"the mesh pointer is null"
+    assert library.mgu_last_error() == b"the mesh pointer is null"
     status, mesh = create_mesh(library, [], [])
     try:
-        status = library.triangle_utils_mesh_counts(mesh, None, ctypes.byref(count))
+        status = library.mgu_mesh_counts(mesh, None, ctypes.byref(count))
         assert status == INVALID_ARGUMENT
-        assert b"vertex count pointer is null" in library.triangle_utils_last_error()
-        status = library.triangle_utils_mesh_counts(mesh, ctypes.byref(count), None)
+        assert b"vertex count pointer is null" in library.mgu_last_error()
+        status = library.mgu_mesh_counts(mesh, ctypes.byref(count), None)
         assert status == INVALID_ARGUMENT
-        assert b"triangle count pointer is null" in library.triangle_utils_last_error()
+        assert b"triangle count pointer is null" in library.mgu_last_error()
     finally:
-        library.triangle_utils_mesh_free(mesh)
-    library.triangle_utils_mesh_free(None)
+        library.mgu_mesh_free(mesh)
+    library.mgu_mesh_free(None)
 
 
 def square_with_center(library, x, y):
@@ -341,11 +337,9 @@ def square_with_center(library, x, y):
 
 def fixed_of(library, mesh):
     count = ctypes.c_int(-1)
-    assert (
-        library.triangle_utils_mesh_fixed_vertex_count(mesh, ctypes.byref(count)) == OK
-    )
+    assert library.mgu_mesh_fixed_vertex_count(mesh, ctypes.byref(count)) == OK
     fixed = (ctypes.c_int * max(count.value, 1))()
-    assert library.triangle_utils_mesh_fixed_vertices(mesh, count.value, fixed) == OK
+    assert library.mgu_mesh_fixed_vertices(mesh, count.value, fixed) == OK
     return list(fixed)[: count.value]
 
 
@@ -355,57 +349,50 @@ def test_fixed_vertices(library):
         assert status == OK
         assert fixed_of(library, mesh) == []
         fixed = (ctypes.c_int * 2)(4, 1)
-        assert library.triangle_utils_mesh_set_fixed_vertices(mesh, 2, fixed) == OK
+        assert library.mgu_mesh_set_fixed_vertices(mesh, 2, fixed) == OK
         assert fixed_of(library, mesh) == [4, 1]
         out_of_range = (ctypes.c_int * 1)(5)
-        status = library.triangle_utils_mesh_set_fixed_vertices(mesh, 1, out_of_range)
+        status = library.mgu_mesh_set_fixed_vertices(mesh, 1, out_of_range)
         assert status == ERROR
         assert b"fixed vertex 5 is not a vertex of the mesh" in (
-            library.triangle_utils_last_error()
+            library.mgu_last_error()
         )
-        status = library.triangle_utils_mesh_set_fixed_vertices(mesh, -1, fixed)
+        status = library.mgu_mesh_set_fixed_vertices(mesh, -1, fixed)
         assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_mesh_set_fixed_vertices(mesh, 1, None)
+        status = library.mgu_mesh_set_fixed_vertices(mesh, 1, None)
         assert status == INVALID_ARGUMENT
         assert fixed_of(library, mesh) == [4, 1]
-        status = library.triangle_utils_mesh_fixed_vertices(mesh, 1, fixed)
+        status = library.mgu_mesh_fixed_vertices(mesh, 1, fixed)
         assert status == INVALID_ARGUMENT
         # the given segments, none until set
         count = ctypes.c_int(-1)
-        assert (
-            library.triangle_utils_mesh_given_segment_count(mesh, ctypes.byref(count))
-            == OK
-        )
+        assert library.mgu_mesh_given_segment_count(mesh, ctypes.byref(count)) == OK
         assert count.value == 0
         ends = (ctypes.c_int * 4)(0, 4, 4, 2)
-        assert library.triangle_utils_mesh_set_given_segments(mesh, 2, ends) == OK
+        assert library.mgu_mesh_set_given_segments(mesh, 2, ends) == OK
         read = (ctypes.c_int * 4)()
-        assert library.triangle_utils_mesh_given_segments(mesh, 2, read) == OK
+        assert library.mgu_mesh_given_segments(mesh, 2, read) == OK
         assert list(read) == [0, 4, 4, 2]
-        status = library.triangle_utils_mesh_set_given_segments(
-            mesh, 1, (ctypes.c_int * 2)(0, 9)
-        )
+        status = library.mgu_mesh_set_given_segments(mesh, 1, (ctypes.c_int * 2)(0, 9))
         assert status == ERROR
-        assert b"given segment end 9" in library.triangle_utils_last_error()
-        assert library.triangle_utils_mesh_given_segments(mesh, 1, read) == (
-            INVALID_ARGUMENT
-        )
+        assert b"given segment end 9" in library.mgu_last_error()
+        assert library.mgu_mesh_given_segments(mesh, 1, read) == (INVALID_ARGUMENT)
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def improved_center(library, mesh):
     improved = not_null()
-    status = library.triangle_utils_mesh_improve(
+    status = library.mgu_mesh_improve(
         mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, ctypes.byref(improved)
     )
     assert status == OK
     try:
         xy = (ctypes.c_double * 10)()
-        assert library.triangle_utils_mesh_vertices(improved, 5, xy) == OK
+        assert library.mgu_mesh_vertices(improved, 5, xy) == OK
         return xy[8], xy[9]
     finally:
-        library.triangle_utils_mesh_free(improved)
+        library.mgu_mesh_free(improved)
 
 
 def test_improve(library):
@@ -416,21 +403,19 @@ def test_improve(library):
         assert math.isclose(x, 0.5, abs_tol=1e-3)
         assert math.isclose(y, 0.5, abs_tol=1e-3)
         fixed = (ctypes.c_int * 1)(4)
-        assert library.triangle_utils_mesh_set_fixed_vertices(mesh, 1, fixed) == OK
+        assert library.mgu_mesh_set_fixed_vertices(mesh, 1, fixed) == OK
         assert improved_center(library, mesh) == (0.3, 0.4)
         improved = not_null()
-        status = library.triangle_utils_mesh_improve(
+        status = library.mgu_mesh_improve(
             mesh, 3, 0.0, 0.0, 100, 1e-4, 0.2, ctypes.byref(improved)
         )
         assert status == INVALID_ARGUMENT
         assert not improved
-        assert b"the smoothing is 3" in library.triangle_utils_last_error()
-        status = library.triangle_utils_mesh_improve(
-            mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, None
-        )
+        assert b"the smoothing is 3" in library.mgu_last_error()
+        status = library.mgu_mesh_improve(mesh, 0, 0.0, 0.0, 100, 1e-4, 0.2, None)
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_centroid_offsets(library):
@@ -439,7 +424,7 @@ def test_centroid_offsets(library):
         assert status == OK
         mean, largest = ctypes.c_double(), ctypes.c_double()
         assert (
-            library.triangle_utils_mesh_centroid_offsets(
+            library.mgu_mesh_centroid_offsets(
                 mesh, ctypes.byref(mean), ctypes.byref(largest)
             )
             == OK
@@ -448,28 +433,28 @@ def test_centroid_offsets(library):
         assert mean.value == largest.value > 0.0
         before = mean.value
         improved = not_null()
-        status = library.triangle_utils_mesh_improve(
+        status = library.mgu_mesh_improve(
             mesh, 2, 0.0, 0.0, 100, 0.0, 0.2, ctypes.byref(improved)
         )
         assert status == OK
         try:
             assert (
-                library.triangle_utils_mesh_centroid_offsets(
+                library.mgu_mesh_centroid_offsets(
                     improved, ctypes.byref(mean), ctypes.byref(largest)
                 )
                 == OK
             )
             assert mean.value < 0.01 * before
         finally:
-            library.triangle_utils_mesh_free(improved)
-        status = library.triangle_utils_mesh_centroid_offsets(mesh, None, largest)
+            library.mgu_mesh_free(improved)
+        status = library.mgu_mesh_centroid_offsets(mesh, None, largest)
         assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_mesh_centroid_offsets(mesh, mean, None)
+        status = library.mgu_mesh_centroid_offsets(mesh, mean, None)
         assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_mesh_centroid_offsets(None, mean, largest)
+        status = library.mgu_mesh_centroid_offsets(None, mean, largest)
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_grid(library):
@@ -477,25 +462,23 @@ def test_grid(library):
     try:
         assert status == OK
         for build in (
-            lambda grid: library.triangle_utils_mesh_voronoi(mesh, grid),
-            lambda grid: library.triangle_utils_mesh_triangle_grid(mesh, 1, grid),
+            lambda grid: library.mgu_mesh_voronoi(mesh, grid),
+            lambda grid: library.mgu_mesh_triangle_grid(mesh, 1, grid),
         ):
             grid = not_null(GRID_POINTER)
             assert build(ctypes.byref(grid)) == OK
             try:
                 counts = [ctypes.c_int(-1) for _ in range(3)]
-                status = library.triangle_utils_grid_counts(
+                status = library.mgu_grid_counts(
                     grid, *[ctypes.byref(count) for count in counts]
                 )
                 assert status == OK
                 vertex_count, cell_count, corner_count = (c.value for c in counts)
                 xy = (ctypes.c_double * (2 * vertex_count))()
-                assert (
-                    library.triangle_utils_grid_vertices(grid, vertex_count, xy) == OK
-                )
+                assert library.mgu_grid_vertices(grid, vertex_count, xy) == OK
                 offsets = (ctypes.c_int * (cell_count + 1))()
                 corners = (ctypes.c_int * corner_count)()
-                status = library.triangle_utils_grid_cells(
+                status = library.mgu_grid_cells(
                     grid, cell_count, offsets, corner_count, corners
                 )
                 assert status == OK
@@ -510,57 +493,49 @@ def test_grid(library):
                     )
                     assert twice < 0
                 centers = (ctypes.c_double * (2 * cell_count))()
-                assert (
-                    library.triangle_utils_grid_centers(grid, cell_count, centers) == OK
-                )
+                assert library.mgu_grid_centers(grid, cell_count, centers) == OK
                 sources = (ctypes.c_int * cell_count)()
-                assert (
-                    library.triangle_utils_grid_sources(grid, cell_count, sources) == OK
-                )
+                assert library.mgu_grid_sources(grid, cell_count, sources) == OK
                 assert list(sources) == list(range(cell_count))
                 count = ctypes.c_int(-1)
-                status = library.triangle_utils_grid_attribute_count(
-                    grid, ctypes.byref(count)
-                )
+                status = library.mgu_grid_attribute_count(grid, ctypes.byref(count))
                 assert (status, count.value) == (OK, 0)
-                assert library.triangle_utils_grid_attributes(grid, 0, None) == OK
-                status = library.triangle_utils_grid_vertices(
-                    grid, vertex_count + 1, xy
-                )
+                assert library.mgu_grid_attributes(grid, 0, None) == OK
+                status = library.mgu_grid_vertices(grid, vertex_count + 1, xy)
                 assert status == INVALID_ARGUMENT
                 assert (
-                    library.triangle_utils_last_error()
+                    library.mgu_last_error()
                     == (
                         f"the vertex count is {vertex_count + 1}, but the grid has "
                         f"{vertex_count}"
                     ).encode()
                 )
-                status = library.triangle_utils_grid_cells(
+                status = library.mgu_grid_cells(
                     grid, cell_count, offsets, corner_count - 1, corners
                 )
                 assert status == INVALID_ARGUMENT
             finally:
-                library.triangle_utils_grid_free(grid)
+                library.mgu_grid_free(grid)
         # the Voronoi grid has a cell per vertex, the triangle grid one per
         # triangle
         grid = GRID_POINTER()
-        assert library.triangle_utils_mesh_voronoi(mesh, ctypes.byref(grid)) == OK
+        assert library.mgu_mesh_voronoi(mesh, ctypes.byref(grid)) == OK
         counts = [ctypes.c_int() for _ in range(3)]
-        library.triangle_utils_grid_counts(grid, *[ctypes.byref(c) for c in counts])
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_counts(grid, *[ctypes.byref(c) for c in counts])
+        library.mgu_grid_free(grid)
         assert counts[1].value == 5
         grid = not_null(GRID_POINTER)
-        status = library.triangle_utils_mesh_triangle_grid(mesh, 2, ctypes.byref(grid))
+        status = library.mgu_mesh_triangle_grid(mesh, 2, ctypes.byref(grid))
         assert status == INVALID_ARGUMENT
         assert not grid
-        assert b"the center is 2" in library.triangle_utils_last_error()
-        assert library.triangle_utils_mesh_voronoi(mesh, None) == INVALID_ARGUMENT
+        assert b"the center is 2" in library.mgu_last_error()
+        assert library.mgu_mesh_voronoi(mesh, None) == INVALID_ARGUMENT
         grid = not_null(GRID_POINTER)
-        status = library.triangle_utils_mesh_voronoi(None, ctypes.byref(grid))
+        status = library.mgu_mesh_voronoi(None, ctypes.byref(grid))
         assert status == INVALID_ARGUMENT
         assert not grid
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_grid_create(library):
@@ -570,7 +545,7 @@ def test_grid_create(library):
     corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
     centers = (ctypes.c_double * 4)(0.25, 0.5, 0.75, 0.5)
     grid = not_null(GRID_POINTER)
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
     )
     assert status == OK
@@ -578,75 +553,55 @@ def test_grid_create(library):
         # a line beyond the square warns, until the next call
         outside = (ctypes.c_double * 4)(2, 0.5, 3, 0.5)
         result = not_null(CELL_LENGTHS_POINTER)
-        status = library.triangle_utils_grid_line_cells(
-            grid, 2, outside, ctypes.byref(result)
-        )
+        status = library.mgu_grid_line_cells(grid, 2, outside, ctypes.byref(result))
         assert status == OK
-        library.triangle_utils_cell_lengths_free(result)
-        assert library.triangle_utils_warning_count() == 1
-        assert library.triangle_utils_warning(0) == (
+        library.mgu_cell_lengths_free(result)
+        assert library.mgu_warning_count() == 1
+        assert library.mgu_warning(0) == (
             b"the line from (2, 0.5) meets no cell of the grid"
         )
-        assert library.triangle_utils_warning(1) is None
+        assert library.mgu_warning(1) is None
         count = ctypes.c_int()
         assert (
-            library.triangle_utils_grid_counts(
+            library.mgu_grid_counts(
                 grid, ctypes.byref(count), ctypes.byref(count), ctypes.byref(count)
             )
             == OK
         )
-        assert library.triangle_utils_warning_count() == 0
+        assert library.mgu_warning_count() == 0
         line = (ctypes.c_double * 4)(0, 0.5, 1, 0.5)
         result = not_null(CELL_LENGTHS_POINTER)
-        status = library.triangle_utils_grid_line_cells(
-            grid, 2, line, ctypes.byref(result)
-        )
+        status = library.mgu_grid_line_cells(grid, 2, line, ctypes.byref(result))
         assert status == OK
         try:
             count = ctypes.c_int(-1)
-            assert (
-                library.triangle_utils_cell_lengths_count(result, ctypes.byref(count))
-                == OK
-            )
+            assert library.mgu_cell_lengths_count(result, ctypes.byref(count)) == OK
             assert count.value == 2
             cells = (ctypes.c_int * 2)()
             starts = (ctypes.c_double * 2)()
             lengths = (ctypes.c_double * 2)()
-            status = library.triangle_utils_cell_lengths(
-                result, 2, cells, starts, lengths
-            )
+            status = library.mgu_cell_lengths(result, 2, cells, starts, lengths)
             assert status == OK
             assert list(cells) == [0, 1]
             assert list(starts) == pytest.approx([0.0, 0.5])
             assert list(lengths) == pytest.approx([0.5, 0.5])
-            status = library.triangle_utils_cell_lengths(
-                result, 3, cells, starts, lengths
-            )
+            status = library.mgu_cell_lengths(result, 3, cells, starts, lengths)
             assert status == INVALID_ARGUMENT
-            status = library.triangle_utils_cell_lengths(
-                result, 2, None, starts, lengths
-            )
+            status = library.mgu_cell_lengths(result, 2, None, starts, lengths)
             assert status == INVALID_ARGUMENT
-            assert (
-                library.triangle_utils_cell_lengths_count(result, None)
-                == INVALID_ARGUMENT
-            )
-            status = library.triangle_utils_cell_lengths_count(
-                None, ctypes.byref(count)
-            )
+            assert library.mgu_cell_lengths_count(result, None) == INVALID_ARGUMENT
+            status = library.mgu_cell_lengths_count(None, ctypes.byref(count))
             assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_cell_lengths_free(result)
+            library.mgu_cell_lengths_free(result)
         result = not_null(CELL_LENGTHS_POINTER)
-        status = library.triangle_utils_grid_line_cells(
-            grid, 1, line, ctypes.byref(result)
-        )
+        status = library.mgu_grid_line_cells(grid, 1, line, ctypes.byref(result))
         assert status == ERROR
         assert not result
-        assert b"the line has 1 points" in library.triangle_utils_last_error()
+        assert b"the line has 1 points" in library.mgu_last_error()
         # up the face at x = 0.5, in both cells, the left first, shared
         face = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
-        status = library.triangle_utils_grid_line_cells_sides(
+        status = library.mgu_grid_line_cells_sides(
             grid, 2, face, 1, ctypes.byref(result)
         )
         assert status == OK
@@ -655,61 +610,54 @@ def test_grid_create(library):
             starts = (ctypes.c_double * 2)()
             lengths = (ctypes.c_double * 2)()
             shared = (ctypes.c_int * 2)()
-            assert (
-                library.triangle_utils_cell_lengths(result, 2, cells, starts, lengths)
-                == OK
-            )
+            assert library.mgu_cell_lengths(result, 2, cells, starts, lengths) == OK
             assert list(cells) == [0, 1]
             assert list(lengths) == pytest.approx([1.0, 1.0])
-            assert library.triangle_utils_cell_lengths_shared(result, 2, shared) == OK
+            assert library.mgu_cell_lengths_shared(result, 2, shared) == OK
             assert list(shared) == [1, 1]
             for arguments in (
                 (result, 3, shared),
                 (result, 2, None),
                 (None, 2, shared),
             ):
-                status = library.triangle_utils_cell_lengths_shared(*arguments)
+                status = library.mgu_cell_lengths_shared(*arguments)
                 assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_cell_lengths_free(result)
+            library.mgu_cell_lengths_free(result)
         # without the option, in the left cell only, not shared
-        status = library.triangle_utils_grid_line_cells_sides(
+        status = library.mgu_grid_line_cells_sides(
             grid, 2, face, 0, ctypes.byref(result)
         )
         assert status == OK
         try:
             shared = (ctypes.c_int * 1)(7)
-            assert library.triangle_utils_cell_lengths_shared(result, 1, shared) == OK
+            assert library.mgu_cell_lengths_shared(result, 1, shared) == OK
             assert list(shared) == [0]
         finally:
-            library.triangle_utils_cell_lengths_free(result)
+            library.mgu_cell_lengths_free(result)
         # null pointers are invalid, and the result is null after a failure
         for status in (
-            library.triangle_utils_grid_line_cells_sides(
-                None, 2, face, 1, ctypes.byref(result)
-            ),
-            library.triangle_utils_grid_line_cells_sides(grid, 2, face, 1, None),
-            library.triangle_utils_grid_segment_cells_sides(
+            library.mgu_grid_line_cells_sides(None, 2, face, 1, ctypes.byref(result)),
+            library.mgu_grid_line_cells_sides(grid, 2, face, 1, None),
+            library.mgu_grid_segment_cells_sides(
                 grid, None, 1, 1, ctypes.byref(result)
             ),
-            library.triangle_utils_grid_segment_cells_sides(
+            library.mgu_grid_segment_cells_sides(
                 None, None, 1, 1, ctypes.byref(result)
             ),
         ):
             assert status == INVALID_ARGUMENT
             assert not result
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
     bad = (ctypes.c_int * 3)(0, 4, 7)
     grid = not_null(GRID_POINTER)
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         6, xy, 2, bad, 8, corners, centers, ctypes.byref(grid)
     )
     assert status == INVALID_ARGUMENT
     assert not grid
-    assert (
-        b"must run from 0 to the corner count, 8" in library.triangle_utils_last_error()
-    )
+    assert b"must run from 0 to the corner count, 8" in library.mgu_last_error()
 
 
 def connect(library, centers):
@@ -720,16 +668,16 @@ def connect(library, centers):
     corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
     center_xy = (ctypes.c_double * 4)(*centers)
     grid = GRID_POINTER()
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         6, xy, 2, offsets, 8, corners, center_xy, ctypes.byref(grid)
     )
     assert status == OK
     try:
         result = not_null(CONNECTIONS_POINTER)
-        status = library.triangle_utils_grid_connections(grid, ctypes.byref(result))
+        status = library.mgu_grid_connections(grid, ctypes.byref(result))
         return status, result
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_grid_quality(library):
@@ -741,7 +689,7 @@ def test_grid_quality(library):
     centers = (ctypes.c_double * 4)(0.25, 0.4, 0.75, 0.6)
     grid = GRID_POINTER()
     assert (
-        library.triangle_utils_grid_create(
+        library.mgu_grid_create(
             6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
         )
         == OK
@@ -752,7 +700,7 @@ def test_grid_quality(library):
         )
         missed = ctypes.c_int(-1)
         arrays = (angles, areas, 2, ratios, perpendicular, face_offsets, missed)
-        assert library.triangle_utils_grid_quality(grid, 2, *arrays) == OK
+        assert library.mgu_grid_quality(grid, 2, *arrays) == OK
         assert missed.value == 0
         assert list(angles) == pytest.approx([90.0, 90.0])
         assert list(areas) == pytest.approx([0.5, 0.5])
@@ -760,12 +708,10 @@ def test_grid_quality(library):
         expected = math.degrees(math.atan2(0.2, 0.5))
         assert list(perpendicular) == pytest.approx([expected, expected])
         assert list(face_offsets) == pytest.approx([0.0, 0.0], abs=1e-12)
-        status = library.triangle_utils_grid_quality(grid, 3, *arrays)
+        status = library.mgu_grid_quality(grid, 3, *arrays)
         assert status == INVALID_ARGUMENT
-        assert library.triangle_utils_last_error() == (
-            b"the cell count is 3, but the grid has 2"
-        )
-        status = library.triangle_utils_grid_quality(
+        assert library.mgu_last_error() == (b"the cell count is 3, but the grid has 2")
+        status = library.mgu_grid_quality(
             grid, 2, angles, areas, 1, ratios, perpendicular, face_offsets, missed
         )
         assert status == INVALID_ARGUMENT
@@ -773,14 +719,12 @@ def test_grid_quality(library):
             pointers = [angles, areas, ratios, perpendicular, face_offsets, missed]
             pointers[missing] = None
             first, second, *rest = pointers
-            status = library.triangle_utils_grid_quality(
-                grid, 2, first, second, 2, *rest
-            )
+            status = library.mgu_grid_quality(grid, 2, first, second, 2, *rest)
             assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_grid_quality(None, 2, *arrays)
+        status = library.mgu_grid_quality(None, 2, *arrays)
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_barrier_pairs(library):
@@ -791,7 +735,7 @@ def test_barrier_pairs(library):
     centers = (ctypes.c_double * 4)(0.25, 0.5, 0.75, 0.5)
     grid = not_null(GRID_POINTER)
     assert (
-        library.triangle_utils_grid_create(
+        library.mgu_grid_create(
             6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
         )
         == OK
@@ -800,53 +744,39 @@ def test_barrier_pairs(library):
         # up the face, so the cell at x < 0.5 is on the left
         line = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
         result = not_null(CELL_PAIRS_POINTER)
-        status = library.triangle_utils_grid_barrier_pairs(
-            grid, 2, line, ctypes.byref(result)
-        )
+        status = library.mgu_grid_barrier_pairs(grid, 2, line, ctypes.byref(result))
         assert status == OK
         try:
             count = ctypes.c_int(-1)
-            assert (
-                library.triangle_utils_cell_pairs_count(result, ctypes.byref(count))
-                == OK
-            )
+            assert library.mgu_cell_pairs_count(result, ctypes.byref(count)) == OK
             assert count.value == 1
             left = (ctypes.c_int * 1)()
             right = (ctypes.c_int * 1)()
             starts = (ctypes.c_double * 1)()
-            assert (
-                library.triangle_utils_cell_pairs(result, 1, left, right, starts) == OK
-            )
+            assert library.mgu_cell_pairs(result, 1, left, right, starts) == OK
             assert (left[0], right[0]) == (0, 1)
             assert starts[0] == pytest.approx(0.5)
             assert (
-                library.triangle_utils_cell_pairs(result, 2, left, right, starts)
+                library.mgu_cell_pairs(result, 2, left, right, starts)
                 == INVALID_ARGUMENT
             )
             assert (
-                library.triangle_utils_cell_pairs(result, 1, None, right, starts)
+                library.mgu_cell_pairs(result, 1, None, right, starts)
                 == INVALID_ARGUMENT
             )
-            assert (
-                library.triangle_utils_cell_pairs_count(result, None)
-                == INVALID_ARGUMENT
-            )
+            assert library.mgu_cell_pairs_count(result, None) == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_cell_pairs_free(result)
+            library.mgu_cell_pairs_free(result)
         result = not_null(CELL_PAIRS_POINTER)
-        status = library.triangle_utils_grid_barrier_pairs(
-            grid, 1, line, ctypes.byref(result)
-        )
+        status = library.mgu_grid_barrier_pairs(grid, 1, line, ctypes.byref(result))
         assert status == ERROR
         assert not result
         assert (
-            library.triangle_utils_grid_barrier_pairs(
-                None, 2, line, ctypes.byref(result)
-            )
+            library.mgu_grid_barrier_pairs(None, 2, line, ctypes.byref(result))
             == INVALID_ARGUMENT
         )
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_connections(library):
@@ -854,7 +784,7 @@ def test_connections(library):
     assert status == OK
     try:
         counts = [ctypes.c_int(-1) for _ in range(2)]
-        status = library.triangle_utils_connections_count(
+        status = library.mgu_connections_count(
             result, *[ctypes.byref(count) for count in counts]
         )
         assert status == OK
@@ -863,51 +793,45 @@ def test_connections(library):
         cells = (ctypes.c_int * 2)()
         distances, widths, angles = ((ctypes.c_double * 2)() for _ in range(3))
         arrays = (offsets, 2, cells, distances, widths, angles)
-        assert library.triangle_utils_connections(result, 2, *arrays) == OK
+        assert library.mgu_connections(result, 2, *arrays) == OK
         assert list(offsets) == [0, 1, 2]
         assert list(cells) == [1, 0]
         assert list(distances) == pytest.approx([0.25, 0.25])
         assert list(widths) == pytest.approx([1.0, 1.0])
         assert list(angles) == [0.0, 180.0]
-        status = library.triangle_utils_connections(result, 3, *arrays)
+        status = library.mgu_connections(result, 3, *arrays)
         assert status == INVALID_ARGUMENT
-        assert library.triangle_utils_last_error() == (
+        assert library.mgu_last_error() == (
             b"the cell count is 3, but the result has 2"
         )
-        status = library.triangle_utils_connections(
+        status = library.mgu_connections(
             result, 2, offsets, 3, cells, distances, widths, angles
         )
         assert status == INVALID_ARGUMENT
-        assert library.triangle_utils_last_error() == (
+        assert library.mgu_last_error() == (
             b"the connection count is 3, but the result has 2"
         )
         for missing in range(5):
             pointers = [offsets, cells, distances, widths, angles]
             pointers[missing] = None
             offset_pointer, *rest = pointers
-            status = library.triangle_utils_connections(
-                result, 2, offset_pointer, 2, *rest
-            )
+            status = library.mgu_connections(result, 2, offset_pointer, 2, *rest)
             assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_connections_count(
-            result, ctypes.byref(counts[0]), None
-        )
+        status = library.mgu_connections_count(result, ctypes.byref(counts[0]), None)
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_connections_free(result)
-    library.triangle_utils_connections_free(None)
+        library.mgu_connections_free(result)
+    library.mgu_connections_free(None)
     # the first center is past the face, in the second cell
     status, result = connect(library, (0.6, 0.5, 0.75, 0.5))
     assert status == ERROR
     assert not result
-    assert b"the center of cell 0 is not on its side" in (
-        library.triangle_utils_last_error()
-    )
+    assert b"the center of cell 0 is not on its side" in (library.mgu_last_error())
     result = not_null(CONNECTIONS_POINTER)
-    status = library.triangle_utils_grid_connections(None, ctypes.byref(result))
+    status = library.mgu_grid_connections(None, ctypes.byref(result))
     assert status == INVALID_ARGUMENT
     assert not result
-    assert library.triangle_utils_grid_connections(None, None) == INVALID_ARGUMENT
+    assert library.mgu_grid_connections(None, None) == INVALID_ARGUMENT
 
 
 def two_cells(library, center_xy=(0.25, 0.5, 0.75, 0.5)):
@@ -917,7 +841,7 @@ def two_cells(library, center_xy=(0.25, 0.5, 0.75, 0.5)):
     corners = (ctypes.c_int * 8)(0, 5, 4, 1, 1, 4, 3, 2)
     centers = (ctypes.c_double * 4)(*center_xy)
     grid = GRID_POINTER()
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         6, xy, 2, offsets, 8, corners, centers, ctypes.byref(grid)
     )
     assert status == OK
@@ -930,7 +854,7 @@ def make_layers(library, grid, bottoms, minimum_thickness=0.0, idomain=None):
     bottom_values = (ctypes.c_double * 4)(*bottoms)
     domain = None if idomain is None else (ctypes.c_int * 4)(*idomain)
     layers = not_null(LAYERS_POINTER)
-    status = library.triangle_utils_grid_layers(
+    status = library.mgu_grid_layers(
         grid, 2, 2, top, bottom_values, domain, minimum_thickness, ctypes.byref(layers)
     )
     return status, layers
@@ -939,21 +863,19 @@ def make_layers(library, grid, bottoms, minimum_thickness=0.0, idomain=None):
 def disu(library, layers):
     """The DISU nodes and connections of layers, as lists."""
     counts = [ctypes.c_int(-1) for _ in range(2)]
-    status = library.triangle_utils_layers_disu_count(
+    status = library.mgu_layers_disu_count(
         layers, *[ctypes.byref(count) for count in counts]
     )
     assert status == OK
     nodes, count = (c.value for c in counts)
     cells = (ctypes.c_int * nodes)()
     top, bottom, area = ((ctypes.c_double * nodes)() for _ in range(3))
-    status = library.triangle_utils_layers_disu_nodes(
-        layers, nodes, cells, top, bottom, area
-    )
+    status = library.mgu_layers_disu_nodes(layers, nodes, cells, top, bottom, area)
     assert status == OK
     offsets = (ctypes.c_int * (nodes + 1))()
     ja, ihc = ((ctypes.c_int * count)() for _ in range(2))
     cl12, hwva, angles = ((ctypes.c_double * count)() for _ in range(3))
-    status = library.triangle_utils_layers_disu_connections(
+    status = library.mgu_layers_disu_connections(
         layers, nodes, offsets, count, ja, ihc, cl12, hwva, angles
     )
     assert status == OK
@@ -978,7 +900,7 @@ def two_triangles(library):
     corners = (ctypes.c_int * 6)(0, 2, 1, 0, 3, 2)
     centers = (ctypes.c_double * 4)(2 / 3, 1 / 3, 1 / 3, 2 / 3)
     grid = GRID_POINTER()
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         4, xy, 2, offsets, 6, corners, centers, ctypes.byref(grid)
     )
     assert status == OK
@@ -990,21 +912,16 @@ def test_split_layers(library):
     try:
         split = GRID_POINTER()
         levels = (ctypes.c_int * 2)(1, 0)
-        assert (
-            library.triangle_utils_grid_split(grid, 2, levels, ctypes.byref(split))
-            == OK
-        )
+        assert library.mgu_grid_split(grid, 2, levels, ctypes.byref(split)) == OK
         counts = [ctypes.c_int(-1) for _ in range(3)]
         assert (
-            library.triangle_utils_grid_counts(
-                split, *[ctypes.byref(count) for count in counts]
-            )
+            library.mgu_grid_counts(split, *[ctypes.byref(count) for count in counts])
             == OK
         )
         # the midpoints of the first triangle's sides added to the corners
         assert [count.value for count in counts] == [7, 5, 16]
-        library.triangle_utils_grid_free(split)
-        status = library.triangle_utils_grid_split(
+        library.mgu_grid_free(split)
+        status = library.mgu_grid_split(
             grid, 2, (ctypes.c_int * 2)(17, 0), ctypes.byref(split)
         )
         assert status == ERROR
@@ -1014,7 +931,7 @@ def test_split_layers(library):
         top = (ctypes.c_double * 2)(10.0, 10.0)
         bottoms = (ctypes.c_double * 7)(5.0, 5.0, 0, 0, 0, 0, 0)
         layers = not_null(LAYER_GRIDS_POINTER)
-        status = library.triangle_utils_grid_split_layers(
+        status = library.mgu_grid_split_layers(
             grid,
             2,
             2,
@@ -1031,40 +948,33 @@ def test_split_layers(library):
         try:
             layer_count, value_count = ctypes.c_int(), ctypes.c_int()
             assert (
-                library.triangle_utils_layer_grids_count(
+                library.mgu_layer_grids_count(
                     layers, ctypes.byref(layer_count), ctypes.byref(value_count)
                 )
                 == OK
             )
             assert (layer_count.value, value_count.value) == (2, 7)
             cell_counts = (ctypes.c_int * 2)()
-            assert (
-                library.triangle_utils_layer_grids_cell_counts(layers, 2, cell_counts)
-                == OK
-            )
+            assert library.mgu_layer_grids_cell_counts(layers, 2, cell_counts) == OK
             assert list(cell_counts) == [2, 5]
             base_cells = (ctypes.c_int * 7)()
-            assert (
-                library.triangle_utils_layer_grids_base_cells(layers, 7, base_cells)
-                == OK
-            )
+            assert library.mgu_layer_grids_base_cells(layers, 7, base_cells) == OK
             assert list(base_cells) == [0, 1, 0, 0, 0, 0, 1]
             tops = (ctypes.c_double * 7)()
-            assert library.triangle_utils_layer_grids_top(layers, 7, tops) == OK
+            assert library.mgu_layer_grids_top(layers, 7, tops) == OK
             domains = (ctypes.c_int * 7)()
-            assert library.triangle_utils_layer_grids_idomain(layers, 7, domains) == OK
+            assert library.mgu_layer_grids_idomain(layers, 7, domains) == OK
             assert list(domains) == [1] * 7
             got = (ctypes.c_double * 7)()
-            assert library.triangle_utils_layer_grids_bottoms(layers, 7, got) == OK
+            assert library.mgu_layer_grids_bottoms(layers, 7, got) == OK
             assert list(got) == list(bottoms)
             assert (
-                library.triangle_utils_layer_grids_idomain(layers, 6, domains)
-                == INVALID_ARGUMENT
+                library.mgu_layer_grids_idomain(layers, 6, domains) == INVALID_ARGUMENT
             )
             assert list(tops) == [10, 10, 5, 5, 5, 5, 5]
             node_count, connection_count = ctypes.c_int(), ctypes.c_int()
             assert (
-                library.triangle_utils_layer_grids_disu_count(
+                library.mgu_layer_grids_disu_count(
                     layers, ctypes.byref(node_count), ctypes.byref(connection_count)
                 )
                 == OK
@@ -1074,7 +984,7 @@ def test_split_layers(library):
             cells = (ctypes.c_int * n)()
             node_top, node_bottom, area = ((ctypes.c_double * n)() for _ in range(3))
             assert (
-                library.triangle_utils_layer_grids_disu_nodes(
+                library.mgu_layer_grids_disu_nodes(
                     layers, n, cells, node_top, node_bottom, area
                 )
                 == OK
@@ -1084,7 +994,7 @@ def test_split_layers(library):
             ja, ihc = ((ctypes.c_int * count)() for _ in range(2))
             cl12, hwva, angles = ((ctypes.c_double * count)() for _ in range(3))
             assert (
-                library.triangle_utils_layer_grids_disu_connections(
+                library.mgu_layer_grids_disu_connections(
                     layers, n, offsets, count, ja, ihc, cl12, hwva, angles
                 )
                 == OK
@@ -1095,7 +1005,7 @@ def test_split_layers(library):
             assert list(hwva[offsets[0] + 2 : offsets[1]]) == pytest.approx([0.125] * 4)
             ghost_count, left_out = ctypes.c_int(-1), ctypes.c_int(-1)
             assert (
-                library.triangle_utils_layer_grids_ghost_node_count(
+                library.mgu_layer_grids_ghost_node_count(
                     layers, ctypes.byref(ghost_count), ctypes.byref(left_out)
                 )
                 == OK
@@ -1104,39 +1014,25 @@ def test_split_layers(library):
             ghost_cells = (ctypes.c_int * (4 * g))()
             weights = (ctypes.c_double * (2 * g))()
             assert (
-                library.triangle_utils_layer_grids_ghost_nodes(
-                    layers, g, ghost_cells, weights
-                )
+                library.mgu_layer_grids_ghost_nodes(layers, g, ghost_cells, weights)
                 == OK
             )
             assert (
-                library.triangle_utils_layer_grids_ghost_nodes(
-                    layers, g + 1, ghost_cells, weights
-                )
+                library.mgu_layer_grids_ghost_nodes(layers, g + 1, ghost_cells, weights)
                 == INVALID_ARGUMENT
             )
             grid_out = not_null(GRID_POINTER)
-            status = library.triangle_utils_layer_grids_grid(
-                layers, 2, ctypes.byref(grid_out)
-            )
+            status = library.mgu_layer_grids_grid(layers, 2, ctypes.byref(grid_out))
             assert status == INVALID_ARGUMENT
             assert not grid_out
-            assert (
-                library.triangle_utils_layer_grids_grid(
-                    layers, 1, ctypes.byref(grid_out)
-                )
-                == OK
-            )
-            library.triangle_utils_grid_free(grid_out)
-            assert (
-                library.triangle_utils_layer_grids_top(layers, 6, tops)
-                == INVALID_ARGUMENT
-            )
+            assert library.mgu_layer_grids_grid(layers, 1, ctypes.byref(grid_out)) == OK
+            library.mgu_grid_free(grid_out)
+            assert library.mgu_layer_grids_top(layers, 6, tops) == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_layer_grids_free(layers)
-        library.triangle_utils_layer_grids_free(None)
+            library.mgu_layer_grids_free(layers)
+        library.mgu_layer_grids_free(None)
         # bottoms for 6 cells, not 7
-        status = library.triangle_utils_grid_split_layers(
+        status = library.mgu_grid_split_layers(
             grid,
             2,
             2,
@@ -1151,7 +1047,7 @@ def test_split_layers(library):
         )
         assert status == ERROR
         assert not layers
-        status = library.triangle_utils_grid_split_layers(
+        status = library.mgu_grid_split_layers(
             grid,
             0,
             2,
@@ -1165,7 +1061,7 @@ def test_split_layers(library):
             ctypes.byref(layers),
         )
         assert status == INVALID_ARGUMENT
-        status = library.triangle_utils_grid_split_layers(
+        status = library.mgu_grid_split_layers(
             grid,
             2,
             2,
@@ -1179,52 +1075,43 @@ def test_split_layers(library):
             ctypes.byref(layers),
         )
         assert status == ERROR
-        assert b"minimum thickness" in library.triangle_utils_last_error()
+        assert b"minimum thickness" in library.mgu_last_error()
         # the triangles are not Voronoi cells until marked as around vertices
         grids = (GRID_POINTER * 2)(grid, grid)
         voronoi_bottoms = (ctypes.c_double * 4)(5.0, 5.0, 0.0, 0.0)
-        status = library.triangle_utils_voronoi_layers(
+        status = library.mgu_voronoi_layers(
             2, grids, 2, top, 4, voronoi_bottoms, None, 0.0, ctypes.byref(layers)
         )
         assert status == ERROR
-        assert b"is not a Voronoi grid" in library.triangle_utils_last_error()
+        assert b"is not a Voronoi grid" in library.mgu_last_error()
         around = (ctypes.c_int * 2)(1, 1)
-        assert library.triangle_utils_grid_set_around_vertex(grid, 2, around) == OK
-        status = library.triangle_utils_voronoi_layers(
+        assert library.mgu_grid_set_around_vertex(grid, 2, around) == OK
+        status = library.mgu_voronoi_layers(
             2, grids, 2, top, 4, voronoi_bottoms, None, 0.0, ctypes.byref(layers)
         )
         assert status == OK
         try:
             cells = (ctypes.c_int * 4)()
-            assert library.triangle_utils_layer_grids_base_cells(layers, 4, cells) == OK
+            assert library.mgu_layer_grids_base_cells(layers, 4, cells) == OK
             assert list(cells) == [-1, -1, -1, -1]
         finally:
-            library.triangle_utils_layer_grids_free(layers)
-        status = library.triangle_utils_grid_set_around_vertex(
-            grid, 2, (ctypes.c_int * 2)(1, 2)
-        )
+            library.mgu_layer_grids_free(layers)
+        status = library.mgu_grid_set_around_vertex(grid, 2, (ctypes.c_int * 2)(1, 2))
         assert status == INVALID_ARGUMENT
         # a created grid's cells have no source until set
         sources = (ctypes.c_int * 2)()
-        assert library.triangle_utils_grid_sources(grid, 2, sources) == OK
+        assert library.mgu_grid_sources(grid, 2, sources) == OK
         assert list(sources) == [-1, -1]
-        assert (
-            library.triangle_utils_grid_set_sources(grid, 2, (ctypes.c_int * 2)(4, 7))
-            == OK
-        )
-        assert library.triangle_utils_grid_sources(grid, 2, sources) == OK
+        assert library.mgu_grid_set_sources(grid, 2, (ctypes.c_int * 2)(4, 7)) == OK
+        assert library.mgu_grid_sources(grid, 2, sources) == OK
         assert list(sources) == [4, 7]
-        status = library.triangle_utils_grid_set_sources(
-            grid, 2, (ctypes.c_int * 2)(0, -2)
-        )
+        status = library.mgu_grid_set_sources(grid, 2, (ctypes.c_int * 2)(0, -2))
         assert status == INVALID_ARGUMENT
-        assert b"cell 1 has a source of -2" in library.triangle_utils_last_error()
-        status = library.triangle_utils_grid_set_sources(
-            grid, 3, (ctypes.c_int * 3)(0, 1, 2)
-        )
+        assert b"cell 1 has a source of -2" in library.mgu_last_error()
+        status = library.mgu_grid_set_sources(grid, 3, (ctypes.c_int * 3)(0, 1, 2))
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_structured_and_merged(library):
@@ -1232,48 +1119,36 @@ def test_structured_and_merged(library):
     delc = (ctypes.c_double * 1)(1.0)
     left, right, merged = (GRID_POINTER() for _ in range(3))
     assert (
-        library.triangle_utils_grid_structured(
-            2, delr, 1, delc, 0.0, 0.0, 1, ctypes.byref(left)
-        )
+        library.mgu_grid_structured(2, delr, 1, delc, 0.0, 0.0, 1, ctypes.byref(left))
         == OK
     )
     assert (
-        library.triangle_utils_grid_structured(
-            1, delr, 1, delc, 2.0, 0.0, 2, ctypes.byref(right)
-        )
+        library.mgu_grid_structured(1, delr, 1, delc, 2.0, 0.0, 2, ctypes.byref(right))
         == OK
     )
     try:
         grids = (GRID_POINTER * 2)(left, right)
-        assert (
-            library.triangle_utils_grids_merge(2, grids, 0.0, ctypes.byref(merged))
-            == OK
-        )
+        assert library.mgu_grids_merge(2, grids, 0.0, ctypes.byref(merged)) == OK
         counts = [ctypes.c_int(-1) for _ in range(3)]
         assert (
-            library.triangle_utils_grid_counts(
-                merged, *[ctypes.byref(count) for count in counts]
-            )
+            library.mgu_grid_counts(merged, *[ctypes.byref(count) for count in counts])
             == OK
         )
         # 2 rectangles and 2 triangles on 6 + 4 vertices, 2 of them shared
         assert [count.value for count in counts][:2] == [8, 4]
-        library.triangle_utils_grid_free(merged)
+        library.mgu_grid_free(merged)
         merged = GRID_POINTER()
-        status = library.triangle_utils_grids_merge(0, grids, 0.0, ctypes.byref(merged))
+        status = library.mgu_grids_merge(0, grids, 0.0, ctypes.byref(merged))
         assert status == INVALID_ARGUMENT
         assert not merged
         values = (ctypes.c_double * 2)(1.0, 2.0)
-        assert library.triangle_utils_grid_set_attributes(left, 1, 2, values) == OK
-        assert (
-            library.triangle_utils_grid_set_attributes(left, 1, 3, values)
-            == INVALID_ARGUMENT
-        )
+        assert library.mgu_grid_set_attributes(left, 1, 2, values) == OK
+        assert library.mgu_grid_set_attributes(left, 1, 3, values) == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_grid_free(merged)
-        library.triangle_utils_grid_free(left)
-        library.triangle_utils_grid_free(right)
-    status = library.triangle_utils_grid_structured(
+        library.mgu_grid_free(merged)
+        library.mgu_grid_free(left)
+        library.mgu_grid_free(right)
+    status = library.mgu_grid_structured(
         2, delr, 1, delc, 0.0, 0.0, 3, ctypes.byref(left)
     )
     assert status == INVALID_ARGUMENT
@@ -1286,25 +1161,19 @@ def test_write_geojson_vtk(library, tmp_path):
         names = (ctypes.c_char_p * 1)(b"head")
         values = (ctypes.c_double * 2)(1.0, 2.0)
         path = str(tmp_path / "cells.geojson").encode()
-        status = library.triangle_utils_grid_write_geojson(
-            grid, path, 1, names, 2, values
-        )
+        status = library.mgu_grid_write_geojson(grid, path, 1, names, 2, values)
         assert status == OK
         assert b'"head": 2' in (tmp_path / "cells.geojson").read_bytes()
-        status = library.triangle_utils_grid_write_geojson(
-            grid, path, 1, names, 3, values
-        )
+        status = library.mgu_grid_write_geojson(grid, path, 1, names, 3, values)
         assert status == INVALID_ARGUMENT
         # a failed write leaves the file as it was, and no partial file
         taken = (ctypes.c_char_p * 1)(b"x")
-        status = library.triangle_utils_grid_write_geojson(
-            grid, path, 1, taken, 2, values
-        )
+        status = library.mgu_grid_write_geojson(grid, path, 1, taken, 2, values)
         assert status == ERROR
         assert b'"head": 2' in (tmp_path / "cells.geojson").read_bytes()
         assert not (tmp_path / "cells.geojson.partial").exists()
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
     xy = (ctypes.c_double * 8)(0, 0, 0, 1, 1, 1, 1, 0)
     offsets = (ctypes.c_int * 2)(0, 4)
     corners = (ctypes.c_int * 4)(0, 1, 2, 3)
@@ -1312,7 +1181,7 @@ def test_write_geojson_vtk(library, tmp_path):
     path = str(tmp_path / "prism.vtu").encode()
     names = (ctypes.c_char_p * 1)(b"head")
     head = (ctypes.c_double * 1)(3.5)
-    status = library.triangle_utils_write_vtk(
+    status = library.mgu_write_vtk(
         path, 4, xy, 1, offsets, 4, corners, top, bottom, 1, names, 1, head
     )
     assert status == OK
@@ -1328,18 +1197,18 @@ def test_write_file_errors(library, tmp_path):
     try:
         (tmp_path / "taken").mkdir()
         path = str(tmp_path / "taken").encode()
-        status = library.triangle_utils_grid_write_geojson(grid, path, 0, None, 0, None)
+        status = library.mgu_grid_write_geojson(grid, path, 0, None, 0, None)
         assert status == ERROR
-        assert b"could not be renamed" in library.triangle_utils_last_error()
+        assert b"could not be renamed" in library.mgu_last_error()
         assert not (tmp_path / "taken.partial").exists()
         partial = tmp_path / "kept.geojson.partial"
         partial.mkdir()
         path = str(tmp_path / "kept.geojson").encode()
-        status = library.triangle_utils_grid_write_geojson(grid, path, 0, None, 0, None)
+        status = library.mgu_grid_write_geojson(grid, path, 0, None, 0, None)
         assert status == ERROR
         assert partial.is_dir()
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_layers(library):
@@ -1349,12 +1218,12 @@ def test_layers(library):
         assert status == OK
         try:
             idomain = (ctypes.c_int * 4)()
-            assert library.triangle_utils_layers_idomain(layers, 4, idomain) == OK
+            assert library.mgu_layers_idomain(layers, 4, idomain) == OK
             assert list(idomain) == [1, 1, 1, 1]
             bottoms = (ctypes.c_double * 4)()
-            assert library.triangle_utils_layers_bottoms(layers, 4, bottoms) == OK
+            assert library.mgu_layers_bottoms(layers, 4, bottoms) == OK
             assert list(bottoms) == [5, 5, 0, 0]
-            status = library.triangle_utils_layers_bottoms(layers, 5, bottoms)
+            status = library.mgu_layers_bottoms(layers, 5, bottoms)
             assert status == INVALID_ARGUMENT
             d = disu(library, layers)
             assert d["cells"] == [0, 1, 2, 3]
@@ -1372,23 +1241,19 @@ def test_layers(library):
                 [0, 1, 0.5, 0, 1, 0.5, 0, 0.5, 1, 0, 0.5, 1]
             )
             assert d["angles"] == [0, 0, 0, 0, 180, 0, 0, 0, 0, 0, 0, 180]
-            status = library.triangle_utils_layers_idomain(layers, 3, idomain)
+            status = library.mgu_layers_idomain(layers, 3, idomain)
             assert status == INVALID_ARGUMENT
-            assert library.triangle_utils_layers_idomain(layers, 4, None) == (
-                INVALID_ARGUMENT
-            )
+            assert library.mgu_layers_idomain(layers, 4, None) == (INVALID_ARGUMENT)
             cells = (ctypes.c_int * 4)()
-            status = library.triangle_utils_layers_disu_nodes(
-                layers, 4, cells, None, None, None
-            )
+            status = library.mgu_layers_disu_nodes(layers, 4, cells, None, None, None)
             assert status == INVALID_ARGUMENT
-            status = library.triangle_utils_layers_disu_connections(
+            status = library.mgu_layers_disu_connections(
                 layers, 4, None, 12, None, None, None, None, None
             )
             assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_layers_free(layers)
-        library.triangle_utils_layers_free(None)
+            library.mgu_layers_free(layers)
+        library.mgu_layers_free(None)
 
         # the second cell's second layer is 0.05 thick: pass-through with a
         # minimum thickness, and connected through to nothing below it
@@ -1396,23 +1261,23 @@ def test_layers(library):
         assert status == OK
         try:
             idomain = (ctypes.c_int * 4)()
-            assert library.triangle_utils_layers_idomain(layers, 4, idomain) == OK
+            assert library.mgu_layers_idomain(layers, 4, idomain) == OK
             assert list(idomain) == [1, 1, 1, -1]
             assert disu(library, layers)["cells"] == [0, 1, 2]
         finally:
-            library.triangle_utils_layers_free(layers)
+            library.mgu_layers_free(layers)
 
         status, layers = make_layers(library, grid, (5, 5, 0, 6))
         assert status == ERROR
         assert not layers
-        assert library.triangle_utils_last_error() == (
+        assert library.mgu_last_error() == (
             b"cell 1 in layer 1 has a top of 5 and a bottom of 6, so it is not "
             b"thicker than 0"
         )
         # not if it is inactive
         status, layers = make_layers(library, grid, (5, 5, 0, 6), idomain=(1, 1, 1, 0))
         assert status == OK
-        library.triangle_utils_layers_free(layers)
+        library.mgu_layers_free(layers)
 
         top = (ctypes.c_double * 2)(10.0, 10.0)
         bottoms = (ctypes.c_double * 4)(5, 5, 0, 0)
@@ -1425,16 +1290,14 @@ def test_layers(library):
             # more values than an int counts, refused before they are read
             (grid, 2**30, 2, top, bottoms, None, 0.0),
         ):
-            status = library.triangle_utils_grid_layers(
-                *arguments, ctypes.byref(layers)
-            )
+            status = library.mgu_grid_layers(*arguments, ctypes.byref(layers))
             assert status == INVALID_ARGUMENT
             assert not layers
-        assert library.triangle_utils_grid_layers(
-            grid, 2, 2, top, bottoms, None, 0.0, None
-        ) == (INVALID_ARGUMENT)
+        assert library.mgu_grid_layers(grid, 2, 2, top, bottoms, None, 0.0, None) == (
+            INVALID_ARGUMENT
+        )
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
     # new elevations make the second cell's second layer thin, and the first
     # elevations restore it
@@ -1448,13 +1311,13 @@ def test_layers(library):
         result = not_null(LAYERS_POINTER)
         try:
             thin = (ctypes.c_double * 4)(5, 5, 0, 4.95)
-            status = library.triangle_utils_layers_with_elevations(
+            status = library.mgu_layers_with_elevations(
                 layers, 2, top, 4, thin, ctypes.byref(result)
             )
             assert status == OK
             try:
                 idomain = (ctypes.c_int * 4)()
-                assert library.triangle_utils_layers_idomain(result, 4, idomain) == OK
+                assert library.mgu_layers_idomain(result, 4, idomain) == OK
                 assert list(idomain) == [1, 1, 1, -1]
                 assert disu(library, result)["cells"] == [0, 1, 2]
                 # as built with those elevations, through the cached
@@ -1462,34 +1325,34 @@ def test_layers(library):
                 status, built = make_layers(library, grid, tuple(thin), 0.1)
                 assert status == OK
                 assert disu(library, result) == disu(library, built)
-                library.triangle_utils_layers_free(built)
-                assert library.triangle_utils_layers_idomain(layers, 4, idomain) == OK
+                library.mgu_layers_free(built)
+                assert library.mgu_layers_idomain(layers, 4, idomain) == OK
                 assert list(idomain) == [1, 1, 1, 1]
                 bottoms = (ctypes.c_double * 4)()
-                assert library.triangle_utils_layers_bottoms(layers, 4, bottoms) == OK
+                assert library.mgu_layers_bottoms(layers, 4, bottoms) == OK
                 assert list(bottoms) == [5, 5, 0, 0]
                 restored = LAYERS_POINTER()
                 first = (ctypes.c_double * 4)(5, 5, 0, 0)
-                status = library.triangle_utils_layers_with_elevations(
+                status = library.mgu_layers_with_elevations(
                     result, 2, top, 4, first, ctypes.byref(restored)
                 )
                 assert status == OK
-                assert library.triangle_utils_layers_idomain(restored, 4, idomain) == OK
+                assert library.mgu_layers_idomain(restored, 4, idomain) == OK
                 assert list(idomain) == [1, 1, 1, 1]
                 assert disu(library, restored) == disu(library, layers)
-                library.triangle_utils_layers_free(restored)
+                library.mgu_layers_free(restored)
             finally:
-                library.triangle_utils_layers_free(result)
-            # a bottom that is not finite, as triangle_utils_grid_layers
+                library.mgu_layers_free(result)
+            # a bottom that is not finite, as mgu_grid_layers
             # reports it
             crossing = (ctypes.c_double * 4)(5, math.nan, 0, 0)
             result = not_null(LAYERS_POINTER)
-            status = library.triangle_utils_layers_with_elevations(
+            status = library.mgu_layers_with_elevations(
                 layers, 2, top, 4, crossing, ctypes.byref(result)
             )
             assert status == ERROR
             assert not result
-            assert library.triangle_utils_last_error() == (
+            assert library.mgu_last_error() == (
                 b"the bottom of cell 1 in layer 0 is not finite"
             )
             for arguments in (
@@ -1498,19 +1361,17 @@ def test_layers(library):
                 (layers, 2, None, 4, thin),
                 (None, 2, top, 4, thin),
             ):
-                status = library.triangle_utils_layers_with_elevations(
+                status = library.mgu_layers_with_elevations(
                     *arguments, ctypes.byref(result)
                 )
                 assert status == INVALID_ARGUMENT
                 assert not result
-            status = library.triangle_utils_layers_with_elevations(
-                layers, 2, top, 4, thin, None
-            )
+            status = library.mgu_layers_with_elevations(layers, 2, top, 4, thin, None)
             assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_layers_free(layers)
+            library.mgu_layers_free(layers)
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
     # the first center is past the face: DISV layers, but no DISU
     grid = two_cells(library, (0.6, 0.5, 0.75, 0.5))
@@ -1519,19 +1380,19 @@ def test_layers(library):
         assert status == OK
         try:
             idomain = (ctypes.c_int * 4)()
-            assert library.triangle_utils_layers_idomain(layers, 4, idomain) == OK
+            assert library.mgu_layers_idomain(layers, 4, idomain) == OK
             counts = [ctypes.c_int(-1) for _ in range(2)]
-            status = library.triangle_utils_layers_disu_count(
+            status = library.mgu_layers_disu_count(
                 layers, *[ctypes.byref(count) for count in counts]
             )
             assert status == ERROR
-            assert library.triangle_utils_last_error().startswith(
+            assert library.mgu_last_error().startswith(
                 b"the layers' connections: the center of cell 0 is not on its side"
             )
         finally:
-            library.triangle_utils_layers_free(layers)
+            library.mgu_layers_free(layers)
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_layer_cells(library):
@@ -1542,45 +1403,41 @@ def test_layer_cells(library):
         assert status == OK
         try:
             nodes = (ctypes.c_int * 4)()
-            assert library.triangle_utils_layers_cell_nodes(layers, 4, nodes) == OK
+            assert library.mgu_layers_cell_nodes(layers, 4, nodes) == OK
             assert list(nodes) == [0, 1, 2, -1]
-            assert library.triangle_utils_layers_cell_nodes(layers, 3, nodes) == (
-                INVALID_ARGUMENT
-            )
+            assert library.mgu_layers_cell_nodes(layers, 3, nodes) == (INVALID_ARGUMENT)
             # in each layer, on the middle bottom, above the top, and outside
             xyz = (ctypes.c_double * 15)(
                 0.25, 0.5, 7, 0.75, 0.5, 2, 0.25, 0.5, 5, 0.25, 0.5, 11, 2, 0.5, 2
             )
             cells = (ctypes.c_int * 5)()
-            status = library.triangle_utils_layers_point_cells(layers, 5, xyz, cells)
+            status = library.mgu_layers_point_cells(layers, 5, xyz, cells)
             assert status == OK
             assert list(cells) == [0, 3, 0, -1, -1]
             for arguments in ((None, 5, xyz, cells), (layers, -1, xyz, cells)):
-                status = library.triangle_utils_layers_point_cells(*arguments)
+                status = library.mgu_layers_point_cells(*arguments)
                 assert status == INVALID_ARGUMENT
 
             # down through the first cell, then across into the second
             line = (ctypes.c_double * 9)(0.25, 0.5, 12, 0.25, 0.5, 4, 0.75, 0.5, 4)
             result = not_null(CELL_LENGTHS_POINTER)
-            status = library.triangle_utils_layers_line_cells(
+            status = library.mgu_layers_line_cells(
                 layers, 3, line, ctypes.byref(result)
             )
             assert status == OK
             try:
                 count = ctypes.c_int()
-                assert library.triangle_utils_cell_lengths_count(result, count) == OK
+                assert library.mgu_cell_lengths_count(result, count) == OK
                 assert count.value == 3
                 found = (ctypes.c_int * 3)()
                 starts, lengths = ((ctypes.c_double * 3)() for _ in range(2))
-                status = library.triangle_utils_cell_lengths(
-                    result, 3, found, starts, lengths
-                )
+                status = library.mgu_cell_lengths(result, 3, found, starts, lengths)
                 assert status == OK
                 assert list(found) == [0, 2, 3]
                 assert list(starts) == pytest.approx([2, 7, 8.25])
                 assert list(lengths) == pytest.approx([5, 1.25, 0.25])
             finally:
-                library.triangle_utils_cell_lengths_free(result)
+                library.mgu_cell_lengths_free(result)
             # a line of one point is an error; null pointers are invalid
             for arguments, expected in (
                 ((None, 3, line), INVALID_ARGUMENT),
@@ -1588,17 +1445,15 @@ def test_layer_cells(library):
                 ((layers, 3, None), INVALID_ARGUMENT),
             ):
                 result = not_null(CELL_LENGTHS_POINTER)
-                status = library.triangle_utils_layers_line_cells(
-                    *arguments, ctypes.byref(result)
-                )
+                status = library.mgu_layers_line_cells(*arguments, ctypes.byref(result))
                 assert status == expected
                 assert not result
-            status = library.triangle_utils_layers_line_cells(layers, 3, line, None)
+            status = library.mgu_layers_line_cells(layers, 3, line, None)
             assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_layers_free(layers)
+            library.mgu_layers_free(layers)
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
 
 def test_hybrid_grid(library):
@@ -1607,49 +1462,41 @@ def test_hybrid_grid(library):
     mesh = MESH_POINTER()
     xy = (ctypes.c_double * 10)(0, 0, 2, 0, 2, 2, 0, 2, 1, 1)
     corners = (ctypes.c_int * 12)(0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4)
-    assert (
-        library.triangle_utils_mesh_create(5, xy, 4, corners, ctypes.byref(mesh)) == OK
-    )
+    assert library.mgu_mesh_create(5, xy, 4, corners, ctypes.byref(mesh)) == OK
     try:
         ends = (ctypes.c_int * 2)(0, 4)
         markers = (ctypes.c_int * 1)(2)
-        assert library.triangle_utils_mesh_set_segments(mesh, 1, ends, markers) == OK
+        assert library.mgu_mesh_set_segments(mesh, 1, ends, markers) == OK
         found = (ctypes.c_int * 5)()
-        status = library.triangle_utils_mesh_feature_vertices(
-            mesh, 1, markers, 0.0, 5, found
-        )
+        status = library.mgu_mesh_feature_vertices(mesh, 1, markers, 0.0, 5, found)
         assert status == OK
         assert list(found) == [1, 0, 0, 0, 1]
-        status = library.triangle_utils_mesh_feature_vertices(
-            mesh, 1, markers, 0.0, 4, found
-        )
+        status = library.mgu_mesh_feature_vertices(mesh, 1, markers, 0.0, 4, found)
         assert status == INVALID_ARGUMENT
         middle = (ctypes.c_int * 1)(4)
         # the triangles centered on their centroids
         centroid = 0
         grid = not_null(GRID_POINTER)
-        status = library.triangle_utils_mesh_hybrid_grid(
+        status = library.mgu_mesh_hybrid_grid(
             mesh, 1, middle, centroid, ctypes.byref(grid)
         )
         assert status == OK
         try:
             counts = [ctypes.c_int(-1) for _ in range(3)]
-            status = library.triangle_utils_grid_counts(
-                grid, *[ctypes.byref(c) for c in counts]
-            )
+            status = library.mgu_grid_counts(grid, *[ctypes.byref(c) for c in counts])
             assert status == OK
             # the middle's cell and a part of each triangle
             assert counts[1].value == 5
             around = (ctypes.c_int * 5)()
-            assert library.triangle_utils_grid_around_vertex(grid, 5, around) == OK
+            assert library.mgu_grid_around_vertex(grid, 5, around) == OK
             assert list(around) == [1, 0, 0, 0, 0]
             sources = (ctypes.c_int * 5)()
-            assert library.triangle_utils_grid_sources(grid, 5, sources) == OK
+            assert library.mgu_grid_sources(grid, 5, sources) == OK
             assert list(sources) == [4, 0, 1, 2, 3]
-            status = library.triangle_utils_grid_around_vertex(grid, 4, around)
+            status = library.mgu_grid_around_vertex(grid, 4, around)
             assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_grid_free(grid)
+            library.mgu_grid_free(grid)
         for arguments in (
             (None, 1, middle, centroid),
             (mesh, -1, middle, centroid),
@@ -1657,13 +1504,11 @@ def test_hybrid_grid(library):
             (mesh, 1, middle, 2),
         ):
             grid = not_null(GRID_POINTER)
-            status = library.triangle_utils_mesh_hybrid_grid(
-                *arguments, ctypes.byref(grid)
-            )
+            status = library.mgu_mesh_hybrid_grid(*arguments, ctypes.byref(grid))
             assert status == INVALID_ARGUMENT
             assert not grid
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_ghost_nodes(library):
@@ -1676,7 +1521,7 @@ def test_ghost_nodes(library):
     corners = (ctypes.c_int * 12)(0, 7, 6, 1, 1, 6, 5, 2, 2, 5, 4, 3)
     centers = (ctypes.c_double * 6)(1 / 6, 0.5, 0.5, 0.3, 5 / 6, 0.5)
     grid = GRID_POINTER()
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         8, xy, 3, offsets, 12, corners, centers, ctypes.byref(grid)
     )
     assert status == OK
@@ -1684,22 +1529,22 @@ def test_ghost_nodes(library):
         top = (ctypes.c_double * 3)(1, 1, 1)
         bottoms = (ctypes.c_double * 3)(0, 0, 0)
         layers = LAYERS_POINTER()
-        status = library.triangle_utils_grid_layers(
+        status = library.mgu_grid_layers(
             grid, 1, 3, top, bottoms, None, 0.0, ctypes.byref(layers)
         )
         assert status == OK
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
     try:
         count, left_out = ctypes.c_int(-1), ctypes.c_int(-1)
-        status = library.triangle_utils_layers_ghost_node_count(
+        status = library.mgu_layers_ghost_node_count(
             layers, ctypes.byref(count), ctypes.byref(left_out)
         )
         assert status == OK
         assert (count.value, left_out.value) == (2, 0)
         cells = (ctypes.c_int * 8)()
         weights = (ctypes.c_double * 4)()
-        status = library.triangle_utils_layers_ghost_nodes(layers, 2, cells, weights)
+        status = library.mgu_layers_ghost_nodes(layers, 2, cells, weights)
         assert status == OK
         # in the middle cell, for its connection to each outer cell, at
         # (0.5, 0.5), halfway between them
@@ -1711,7 +1556,7 @@ def test_ghost_nodes(library):
             (layers, 2, None, weights),
             (layers, 2, cells, None),
         ):
-            status = library.triangle_utils_layers_ghost_nodes(*arguments)
+            status = library.mgu_layers_ghost_nodes(*arguments)
             assert status == INVALID_ARGUMENT
         count_pointer, left_out_pointer = ctypes.byref(count), ctypes.byref(left_out)
         for arguments in (
@@ -1719,10 +1564,10 @@ def test_ghost_nodes(library):
             (layers, None, left_out_pointer),
             (layers, count_pointer, None),
         ):
-            status = library.triangle_utils_layers_ghost_node_count(*arguments)
+            status = library.mgu_layers_ghost_node_count(*arguments)
             assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_layers_free(layers)
+        library.mgu_layers_free(layers)
 
 
 def test_vertex_values(library):
@@ -1730,32 +1575,26 @@ def test_vertex_values(library):
     assert status == OK
     try:
         grid = GRID_POINTER()
-        status = library.triangle_utils_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
+        status = library.mgu_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
         assert status == OK
         try:
             # the plane 1 + 2x + 3y
             values = (ctypes.c_double * 4)(1, 3, 6, 4)
             result = (ctypes.c_double * 2)()
-            status = library.triangle_utils_grid_vertex_values(
-                grid, mesh, 4, values, 2, result
-            )
+            status = library.mgu_grid_vertex_values(grid, mesh, 4, values, 2, result)
             assert status == OK
             centroids = [(2 / 3, 1 / 3), (1 / 3, 2 / 3)]
             assert list(result) == pytest.approx(
                 [1 + 2 * x + 3 * y for x, y in centroids]
             )
-            status = library.triangle_utils_grid_vertex_values(
-                grid, mesh, 3, values, 2, result
-            )
+            status = library.mgu_grid_vertex_values(grid, mesh, 3, values, 2, result)
             assert status == INVALID_ARGUMENT
-            status = library.triangle_utils_grid_vertex_values(
-                grid, mesh, 4, values, 2, None
-            )
+            status = library.mgu_grid_vertex_values(grid, mesh, 4, values, 2, None)
             assert status == INVALID_ARGUMENT
         finally:
-            library.triangle_utils_grid_free(grid)
+            library.mgu_grid_free(grid)
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_write_disv(library, tmp_path):
@@ -1763,13 +1602,13 @@ def test_write_disv(library, tmp_path):
     assert status == OK
     try:
         grid = GRID_POINTER()
-        status = library.triangle_utils_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
+        status = library.mgu_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
         assert status == OK
         try:
             top = (ctypes.c_double * 2)(1.0, 1.0)
             bottoms = (ctypes.c_double * 2)(0.0, 0.0)
             path = tmp_path / "grid.disv"
-            status = library.triangle_utils_grid_write_disv(
+            status = library.mgu_grid_write_disv(
                 grid, bytes(path), 1, top, bottoms, None
             )
             assert status == OK
@@ -1782,18 +1621,18 @@ def test_write_disv(library, tmp_path):
                 (grid, bytes(path), 1, top, None, None),
                 (grid, bytes(path), 0, top, bottoms, None),
             ):
-                status = library.triangle_utils_grid_write_disv(*arguments)
+                status = library.mgu_grid_write_disv(*arguments)
                 assert status == INVALID_ARGUMENT
             missing = tmp_path / "missing" / "grid.disv"
-            status = library.triangle_utils_grid_write_disv(
+            status = library.mgu_grid_write_disv(
                 grid, bytes(missing), 1, top, bottoms, None
             )
             assert status == ERROR
             assert not (tmp_path / "missing").exists()
         finally:
-            library.triangle_utils_grid_free(grid)
+            library.mgu_grid_free(grid)
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_join(library):
@@ -1802,28 +1641,24 @@ def test_join(library):
     try:
         meshes = (MESH_POINTER * 2)(left, right)
         joined = not_null()
-        status = library.triangle_utils_mesh_join(2, meshes, 0.0, ctypes.byref(joined))
+        status = library.mgu_mesh_join(2, meshes, 0.0, ctypes.byref(joined))
         assert status == OK
         try:
             counts = [ctypes.c_int(-1) for _ in range(2)]
-            library.triangle_utils_mesh_counts(
-                joined, *[ctypes.byref(count) for count in counts]
-            )
+            library.mgu_mesh_counts(joined, *[ctypes.byref(count) for count in counts])
             assert counts[0].value == 4
         finally:
-            library.triangle_utils_mesh_free(joined)
+            library.mgu_mesh_free(joined)
         for count, array in ((-1, meshes), (2, None)):
             joined = not_null()
-            status = library.triangle_utils_mesh_join(
-                count, array, 0.0, ctypes.byref(joined)
-            )
+            status = library.mgu_mesh_join(count, array, 0.0, ctypes.byref(joined))
             assert status == INVALID_ARGUMENT
             assert not joined
-        status = library.triangle_utils_mesh_join(2, meshes, 0.0, None)
+        status = library.mgu_mesh_join(2, meshes, 0.0, None)
         assert status == INVALID_ARGUMENT
     finally:
-        library.triangle_utils_mesh_free(left)
-        library.triangle_utils_mesh_free(right)
+        library.mgu_mesh_free(left)
+        library.mgu_mesh_free(right)
 
 
 def test_basin_geometries(library):
@@ -1847,7 +1682,7 @@ def test_basin_geometries(library):
         divide_spacings=spacings,
     ):
         handles = (GEOMETRY_POINTER * 2)()
-        status = library.triangle_utils_basin_geometries(
+        status = library.mgu_basin_geometries(
             basin_count,
             basin_offsets,
             basin_points,
@@ -1865,25 +1700,17 @@ def test_basin_geometries(library):
     try:
         assert all(handles)
         combined = GEOMETRY_POINTER()
-        assert library.triangle_utils_geometry_create(ctypes.byref(combined)) == OK
+        assert library.mgu_geometry_create(ctypes.byref(combined)) == OK
         try:
-            assert (
-                library.triangle_utils_geometry_add_geometry(combined, handles[0]) == OK
-            )
-            assert (
-                library.triangle_utils_geometry_add_geometry(combined, None)
-                == INVALID_ARGUMENT
-            )
+            assert library.mgu_geometry_add_geometry(combined, handles[0]) == OK
+            assert library.mgu_geometry_add_geometry(combined, None) == INVALID_ARGUMENT
             # geometry added to itself has its features once more
-            assert (
-                library.triangle_utils_geometry_add_geometry(handles[1], handles[1])
-                == OK
-            )
+            assert library.mgu_geometry_add_geometry(handles[1], handles[1]) == OK
         finally:
-            library.triangle_utils_geometry_free(combined)
+            library.mgu_geometry_free(combined)
     finally:
         for handle in handles:
-            library.triangle_utils_geometry_free(handle)
+            library.mgu_geometry_free(handle)
     for arguments in (
         {"basin_count": -1},
         {"basin_offsets": None},
@@ -1908,14 +1735,14 @@ def test_basin_geometries(library):
         status, handles = call(**arguments)
         assert status == ERROR
         assert not any(handles)
-    status = library.triangle_utils_basin_geometries(
+    status = library.mgu_basin_geometries(
         2, offsets, points, markers, 1, divide_offsets, divide_points, spacings, None
     )
     assert status == INVALID_ARGUMENT
     # the divide derived from the edge the squares share
     for spacing, expected in ((2.0, OK), (0.0, ERROR)):
         handles = (GEOMETRY_POINTER * 2)()
-        status = library.triangle_utils_basin_geometries_shared(
+        status = library.mgu_basin_geometries_shared(
             2, offsets, points, markers, spacing, handles
         )
         try:
@@ -1923,8 +1750,8 @@ def test_basin_geometries(library):
             assert all(handles) == (expected == OK)
         finally:
             for handle in handles:
-                library.triangle_utils_geometry_free(handle)
-    status = library.triangle_utils_basin_geometries_shared(
+                library.mgu_geometry_free(handle)
+    status = library.mgu_basin_geometries_shared(
         2, None, points, markers, 2.0, (GEOMETRY_POINTER * 2)()
     )
     assert status == INVALID_ARGUMENT
@@ -1932,25 +1759,22 @@ def test_basin_geometries(library):
 
 def test_mesh_generate_flags(library):
     geometry = GEOMETRY_POINTER()
-    assert library.triangle_utils_geometry_create(ctypes.byref(geometry)) == OK
+    assert library.mgu_geometry_create(ctypes.byref(geometry)) == OK
     try:
         square = (ctypes.c_double * 8)(0, 0, 1, 0, 1, 1, 0, 1)
-        assert (
-            library.triangle_utils_geometry_add_polygon(geometry, 4, square, 0.0, 1)
-            == OK
-        )
+        assert library.mgu_geometry_add_polygon(geometry, 4, square, 0.0, 1) == OK
         for flags, expected in ((3, OK), (4, INVALID_ARGUMENT), (-1, INVALID_ARGUMENT)):
             mesh = MESH_POINTER()
-            status = library.triangle_utils_mesh_generate(
+            status = library.mgu_mesh_generate(
                 geometry, 0.0, 0.0, 0.0, flags, ctypes.byref(mesh)
             )
             try:
                 assert status == expected
                 assert bool(mesh) == (expected == OK)
             finally:
-                library.triangle_utils_mesh_free(mesh)
+                library.mgu_mesh_free(mesh)
     finally:
-        library.triangle_utils_geometry_free(geometry)
+        library.mgu_geometry_free(geometry)
 
 
 def test_checked_values(library, tmp_path):
@@ -1960,46 +1784,42 @@ def test_checked_values(library, tmp_path):
     corners = (ctypes.c_int * 6)(0, 1, 2, 0, 2, 3)
     centers = (ctypes.c_double * 4)(0.67, 0.33, 0.33, 0.67)
     grid = GRID_POINTER()
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         4, xy, 2, offsets, 6, corners, centers, ctypes.byref(grid)
     )
     assert status == OK
     try:
         returned_offsets = (ctypes.c_int * 3)()
         returned = (ctypes.c_int * 6)()
-        status = library.triangle_utils_grid_cells(
-            grid, 2, returned_offsets, 6, returned
-        )
+        status = library.mgu_grid_cells(grid, 2, returned_offsets, 6, returned)
         assert status == OK
         assert list(returned) == [2, 1, 0, 3, 2, 0]
         # a top that is not finite is an error, not written
         path = tmp_path / "grid.disv"
         top = (ctypes.c_double * 2)(math.nan, math.inf)
         bottoms = (ctypes.c_double * 2)(0.0, 0.0)
-        status = library.triangle_utils_grid_write_disv(
-            grid, bytes(path), 1, top, bottoms, None
-        )
+        status = library.mgu_grid_write_disv(grid, bytes(path), 1, top, bottoms, None)
         assert status == ERROR
         assert not path.exists()
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)
 
     # offsets that rise past the corners and then fall are rejected first
     bad = (ctypes.c_int * 3)(0, 100, 6)
     grid = GRID_POINTER()
-    status = library.triangle_utils_grid_create(
+    status = library.mgu_grid_create(
         4, xy, 2, bad, 6, corners, centers, ctypes.byref(grid)
     )
     assert status == INVALID_ARGUMENT
     one, two = (ctypes.c_double * 2)(1.0, 1.0), (ctypes.c_double * 2)(0.0, 0.0)
     vtu = str(tmp_path / "prism.vtu").encode()
-    status = library.triangle_utils_write_vtk(
+    status = library.mgu_write_vtk(
         vtu, 4, xy, 2, bad, 6, corners, one, two, 0, None, 0, None
     )
     assert status == INVALID_ARGUMENT
     # a vertex that is not finite is an error in a VTK file
     xy[5] = math.nan
-    status = library.triangle_utils_write_vtk(
+    status = library.mgu_write_vtk(
         vtu, 4, xy, 2, offsets, 6, corners, one, two, 0, None, 0, None
     )
     assert status == ERROR
@@ -2010,38 +1830,34 @@ def test_checked_values(library, tmp_path):
     assert status == OK
     try:
         ends = (ctypes.c_int * 8)(0, 1, 1, 2, 2, 3, 3, 0)
-        assert library.triangle_utils_mesh_set_segments(mesh, 4, ends, None) == OK
+        assert library.mgu_mesh_set_segments(mesh, 4, ends, None) == OK
         markers = (ctypes.c_int * 1)(0)
         is_feature = (ctypes.c_int * 4)()
-        status = library.triangle_utils_mesh_feature_vertices(
-            mesh, 1, markers, 0.0, 4, is_feature
-        )
+        status = library.mgu_mesh_feature_vertices(mesh, 1, markers, 0.0, 4, is_feature)
         assert status == OK
         assert list(is_feature) == [1, 1, 1, 1]
         grid = GRID_POINTER()
-        status = library.triangle_utils_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
+        status = library.mgu_mesh_triangle_grid(mesh, 0, ctypes.byref(grid))
         assert status == OK
         try:
             result = CELL_LENGTHS_POINTER()
-            status = library.triangle_utils_grid_segment_cells(
-                grid, mesh, 0, ctypes.byref(result)
-            )
+            status = library.mgu_grid_segment_cells(grid, mesh, 0, ctypes.byref(result))
             assert status == OK
-            library.triangle_utils_cell_lengths_free(result)
+            library.mgu_cell_lengths_free(result)
         finally:
-            library.triangle_utils_grid_free(grid)
+            library.mgu_grid_free(grid)
         # refining takes only 0 or conforming Delaunay
         for flags, expected in ((1, OK), (2, INVALID_ARGUMENT), (-7, INVALID_ARGUMENT)):
             refined = MESH_POINTER()
-            status = library.triangle_utils_mesh_refine(
+            status = library.mgu_mesh_refine(
                 mesh, 0.1, 0.0, 0.0, 0, flags, ctypes.byref(refined)
             )
             try:
                 assert status == expected
             finally:
-                library.triangle_utils_mesh_free(refined)
+                library.mgu_mesh_free(refined)
     finally:
-        library.triangle_utils_mesh_free(mesh)
+        library.mgu_mesh_free(mesh)
 
 
 def test_submodels(library):
@@ -2052,13 +1868,13 @@ def test_submodels(library):
         try:
             models = (ctypes.c_int * 2)(0, 1)
             submodels = not_null(SUBMODELS_POINTER)
-            status = library.triangle_utils_layers_split(
+            status = library.mgu_layers_split(
                 layers, 2, models, ctypes.byref(submodels)
             )
             assert status == OK
             try:
                 counts = [ctypes.c_int(-1) for _ in range(2)]
-                status = library.triangle_utils_submodels_count(
+                status = library.mgu_submodels_count(
                     submodels, *[ctypes.byref(count) for count in counts]
                 )
                 assert status == OK
@@ -2066,35 +1882,35 @@ def test_submodels(library):
                 for model in (0, 1):
                     count = ctypes.c_int(-1)
                     cells = (ctypes.c_int * 1)()
-                    status = library.triangle_utils_submodels_cells(
+                    status = library.mgu_submodels_cells(
                         submodels, model, ctypes.byref(count), cells
                     )
                     assert status == OK
                     assert (count.value, list(cells)) == (1, [model])
                     part = not_null(LAYERS_POINTER)
-                    status = library.triangle_utils_submodels_layers(
+                    status = library.mgu_submodels_layers(
                         submodels, model, ctypes.byref(part)
                     )
                     assert status == OK
                     try:
                         assert disu(library, part)["cells"] == [0, 1]
                     finally:
-                        library.triangle_utils_layers_free(part)
+                        library.mgu_layers_free(part)
                     part_grid = not_null(GRID_POINTER)
-                    status = library.triangle_utils_submodels_grid(
+                    status = library.mgu_submodels_grid(
                         submodels, model, ctypes.byref(part_grid)
                     )
                     assert status == OK
-                    library.triangle_utils_grid_free(part_grid)
+                    library.mgu_grid_free(part_grid)
                 ends = [ctypes.c_int(-1) for _ in range(3)]
-                status = library.triangle_utils_submodels_exchange_count(
+                status = library.mgu_submodels_exchange_count(
                     submodels, 0, *[ctypes.byref(end) for end in ends]
                 )
                 assert status == OK
                 assert [end.value for end in ends] == [0, 1, 2]
                 ints = [(ctypes.c_int * 2)() for _ in range(4)]
                 doubles = [(ctypes.c_double * 2)() for _ in range(4)]
-                status = library.triangle_utils_submodels_exchange(
+                status = library.mgu_submodels_exchange(
                     submodels, 0, 2, *ints, *doubles
                 )
                 assert status == OK
@@ -2104,7 +1920,7 @@ def test_submodels(library):
                 assert list(doubles[1]) == pytest.approx([0.25, 0.25])
                 assert list(doubles[2]) == pytest.approx([1.0, 1.0])
                 assert list(doubles[3]) == [0.0, 0.0]
-                status = library.triangle_utils_submodels_exchange(
+                status = library.mgu_submodels_exchange(
                     submodels, 0, 3, *ints, *doubles
                 )
                 assert status == INVALID_ARGUMENT
@@ -2112,62 +1928,58 @@ def test_submodels(library):
                 ghosts = (ctypes.c_int * 4)()
                 weights = (ctypes.c_double * 4)(1, 1, 1, 1)
                 left_out = ctypes.c_int(-1)
-                status = library.triangle_utils_submodels_exchange_ghost_nodes(
+                status = library.mgu_submodels_exchange_ghost_nodes(
                     submodels, 0, 2, ghosts, weights, ctypes.byref(left_out)
                 )
                 assert status == OK
                 assert list(ghosts) == [-1] * 4
                 assert list(weights) == [0.0] * 4
                 assert left_out.value == 0
-                status = library.triangle_utils_submodels_exchange_ghost_nodes(
+                status = library.mgu_submodels_exchange_ghost_nodes(
                     submodels, 0, 3, ghosts, weights, ctypes.byref(left_out)
                 )
                 assert status == INVALID_ARGUMENT
-                status = library.triangle_utils_submodels_exchange_ghost_nodes(
+                status = library.mgu_submodels_exchange_ghost_nodes(
                     submodels, 0, 2, ghosts, weights, None
                 )
                 assert status == INVALID_ARGUMENT
                 for model in (-1, 2):
                     part = not_null(LAYERS_POINTER)
-                    status = library.triangle_utils_submodels_layers(
+                    status = library.mgu_submodels_layers(
                         submodels, model, ctypes.byref(part)
                     )
                     assert status == INVALID_ARGUMENT
                     assert not part
-                status = library.triangle_utils_submodels_exchange_count(
+                status = library.mgu_submodels_exchange_count(
                     submodels, 1, *[ctypes.byref(end) for end in ends]
                 )
                 assert status == INVALID_ARGUMENT
-                status = library.triangle_utils_submodels_count(
+                status = library.mgu_submodels_count(
                     None, *[ctypes.byref(count) for count in counts]
                 )
                 assert status == INVALID_ARGUMENT
             finally:
-                library.triangle_utils_submodels_free(submodels)
+                library.mgu_submodels_free(submodels)
             for bad, message in (
                 ((-1, 0), b"numbered from 0"),
                 ((0, 2), b"but the grid has 2 cells"),
                 ((1, 1), b"submodel 0 has no cells"),
             ):
                 result = not_null(SUBMODELS_POINTER)
-                status = library.triangle_utils_layers_split(
+                status = library.mgu_layers_split(
                     layers, 2, (ctypes.c_int * 2)(*bad), ctypes.byref(result)
                 )
                 assert status == ERROR
                 assert not result
-                assert message in library.triangle_utils_last_error()
+                assert message in library.mgu_last_error()
             result = not_null(SUBMODELS_POINTER)
-            status = library.triangle_utils_layers_split(
-                layers, 3, models, ctypes.byref(result)
-            )
+            status = library.mgu_layers_split(layers, 3, models, ctypes.byref(result))
             assert status == INVALID_ARGUMENT
             assert not result
-            status = library.triangle_utils_layers_split(
-                layers, 2, None, ctypes.byref(result)
-            )
+            status = library.mgu_layers_split(layers, 2, None, ctypes.byref(result))
             assert status == INVALID_ARGUMENT
-            library.triangle_utils_submodels_free(None)
+            library.mgu_submodels_free(None)
         finally:
-            library.triangle_utils_layers_free(layers)
+            library.mgu_layers_free(layers)
     finally:
-        library.triangle_utils_grid_free(grid)
+        library.mgu_grid_free(grid)

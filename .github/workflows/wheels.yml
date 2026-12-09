@@ -1,4 +1,4 @@
-name: triangle-utils wheels
+name: modflow-grid-utils wheels
 # builds the Python package's wheels (pyproject.toml) and tests each in a
 # clean environment; publishing them to PyPI is part of the release (#10)
 on:
@@ -62,7 +62,7 @@ jobs:
         # CI does not test
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
     steps:
-      - name: Checkout triangle-utils
+      - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
       - name: Build and test the wheel
@@ -93,7 +93,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Checkout triangle-utils
+      - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
       - name: Setup Python
@@ -111,7 +111,7 @@ jobs:
       # whose subproject is not downloaded here; the wheel job runs it
       - name: Install and test the wheel
         env:
-          TRIANGLE_UTILS_TEST_INSTALLED: '1'
+          MGU_TEST_INSTALLED: '1'
         run: |
           python -m venv venv
           # the venv's Python, in Scripts on Windows

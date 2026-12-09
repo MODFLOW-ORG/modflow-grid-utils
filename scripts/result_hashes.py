@@ -34,9 +34,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 # installs there
 sys.path.insert(0, str(REPOSITORY / "python"))
 GUIDE = REPOSITORY / "doc" / "UserGuide"
-PROGRAM = (
-    REPOSITORY / "bin" / ("triangle-utils.exe" if os.name == "nt" else "triangle-utils")
-)
+PROGRAM = REPOSITORY / "bin" / ("mgu.exe" if os.name == "nt" else "mgu")
 # values that hold no result, left out quietly; others left out are counted
 QUIET = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type, Path)
 NOT_HASHED = collections.Counter()
@@ -211,7 +209,7 @@ def main():
 
     # a values.tex older than the library the package loads would hide a
     # change, so it is checked before the runs
-    from triangle_utils._library import library_path
+    from mgu._library import library_path
 
     values = GUIDE / "values.tex"
     library = library_path()

@@ -11,8 +11,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import flopy
+import mgu
 import numpy as np
-import triangle_utils as tu
 import valley
 
 # the hydraulic conductivity of the upper aquifer, the clay, and the lower
@@ -42,19 +42,19 @@ def build(mesh):
     """The Voronoi grid of a conforming Delaunay mesh of the valley and its
     three layers, with the cells of the streams, the lake, and the wells'
     screens."""
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     land, clay, base = valley.surfaces(mesh.vertices)
-    layers = tu.layer_grid(
+    layers = mgu.layer_grid(
         grid,
-        tu.values_at_centers(grid, mesh, land),
+        mgu.values_at_centers(grid, mesh, land),
         [
             valley.UPPER_BOTTOM,
-            tu.values_at_centers(grid, mesh, clay),
-            tu.values_at_centers(grid, mesh, base),
+            mgu.values_at_centers(grid, mesh, clay),
+            mgu.values_at_centers(grid, mesh, base),
         ],
         minimum_thickness=valley.MINIMUM_THICKNESS,
     )
-    streams = [tu.cells_along_line(grid, stream) for stream in valley.STREAMS]
+    streams = [mgu.cells_along_line(grid, stream) for stream in valley.STREAMS]
     lake = np.flatnonzero(valley.inside_polygon(grid.centers, valley.LAKE))
     screens = [
         layers.cells_along_line(
@@ -131,12 +131,12 @@ def refine_by_heads(workspace):
     vertex_heads[grid.sources] = heads[0]
     land = valley.surfaces(mesh.vertices)[0]
     limits = {
-        "heads": tu.field_area_limits(mesh, vertex_heads, HEAD_CHANGE, SMALLEST_AREA),
-        "land": tu.field_area_limits(mesh, land, LAND_CHANGE, SMALLEST_AREA),
+        "heads": mgu.field_area_limits(mesh, vertex_heads, HEAD_CHANGE, SMALLEST_AREA),
+        "land": mgu.field_area_limits(mesh, land, LAND_CHANGE, SMALLEST_AREA),
     }
     # each triangle limited by whichever field needs it smaller
     limited = replace(mesh, area_limits=np.minimum(limits["heads"], limits["land"]))
-    refined = tu.refine(
+    refined = mgu.refine(
         limited, minimum_angle=valley.MINIMUM_ANGLE, conforming_delaunay=True
     )
     refined_run = run(workspace / "refined", refined)

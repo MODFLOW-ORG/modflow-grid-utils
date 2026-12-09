@@ -1,7 +1,7 @@
 """
 Tests the files of the Python package.
 
-The wheel's tests set TRIANGLE_UTILS_TEST_INSTALLED, so the installed
+The wheel's tests set MGU_TEST_INSTALLED, so the installed
 package is imported rather than the module in the repository.
 
 Cases:
@@ -21,8 +21,8 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
+import mgu
 import pytest
-import triangle_utils
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 
@@ -41,7 +41,7 @@ def test_triangle_license():
     license_file = REPOSITORY / "subprojects" / wrap_value("directory") / "LICENSE"
     if not license_file.exists():
         # the wheel is built from the subproject, so it must be there
-        if os.environ.get("TRIANGLE_UTILS_TEST_INSTALLED"):
+        if os.environ.get("MGU_TEST_INSTALLED"):
             pytest.fail("the Triangle subproject the wheel was built from is missing")
         pytest.skip("the Triangle subproject has not been downloaded")
     assert (REPOSITORY / "LICENSE-Triangle").read_text() == license_file.read_text()
@@ -68,28 +68,26 @@ def test_shapelib_license():
 
 
 @pytest.mark.skipif(
-    not os.environ.get("TRIANGLE_UTILS_TEST_INSTALLED"),
+    not os.environ.get("MGU_TEST_INSTALLED"),
     reason="not testing the installed package",
 )
 def test_installed():
-    package = Path(triangle_utils.__file__).parent
-    assert package != REPOSITORY / "python" / "triangle_utils"
+    package = Path(mgu.__file__).parent
+    assert package != REPOSITORY / "python" / "mgu"
     assert "CC0 1.0" in (package / "LICENSE").read_text()
     assert "Shewchuk" in (package / "LICENSE-Triangle").read_text()
     assert "Warmerdam" in (package / "LICENSE-shapelib").read_text()
     assert (package / "NOTICE").read_text() == (REPOSITORY / "NOTICE").read_text()
-    modules = sorted(
-        p.name for p in (REPOSITORY / "python" / "triangle_utils").glob("*.py")
-    )
+    modules = sorted(p.name for p in (REPOSITORY / "python" / "mgu").glob("*.py"))
     assert sorted(p.name for p in package.glob("*.py")) == modules
     licenses = {
         path.name
-        for path in metadata.distribution("triangle-utils").files
+        for path in metadata.distribution("modflow-grid-utils").files
         if path.parent.name == "licenses"
     }
     assert licenses == {"LICENSE", "LICENSE-Triangle", "LICENSE-shapelib", "NOTICE"}
-    expression = metadata.metadata("triangle-utils")["License-Expression"]
+    expression = metadata.metadata("modflow-grid-utils")["License-Expression"]
     assert expression == "CC0-1.0 AND LicenseRef-Triangle AND MIT"
-    loaded = sys.modules["triangle_utils._library"].library_path()
+    loaded = sys.modules["mgu._library"].library_path()
     assert loaded.parent == package
-    assert triangle_utils.version()[0] == metadata.version("triangle-utils")
+    assert mgu.version()[0] == metadata.version("modflow-grid-utils")

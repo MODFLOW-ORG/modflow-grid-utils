@@ -1,4 +1,4 @@
-name: triangle-utils user guide
+name: modflow-grid-utils user guide
 on:
   push:
     paths:
@@ -40,10 +40,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
-      - name: Checkout triangle-utils
+      - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
         with:
-          path: triangle-utils
+          path: modflow-grid-utils
 
       # pinned, since its install script runs here; move the pin on purpose
       - name: Checkout usgslatex
@@ -79,17 +79,17 @@ jobs:
         uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.82.1
-          manifest-path: triangle-utils/pixi.toml
+          manifest-path: modflow-grid-utils/pixi.toml
           environments: gcc doc
 
       - name: Cache subproject downloads
         uses: actions/cache@v6
         with:
-          path: triangle-utils/subprojects/packagecache
-          key: subprojects-${{ runner.os }}-${{ hashFiles('triangle-utils/subprojects/*.wrap') }}
+          path: modflow-grid-utils/subprojects/packagecache
+          key: subprojects-${{ runner.os }}-${{ hashFiles('modflow-grid-utils/subprojects/*.wrap') }}
 
       - name: Download subprojects
-        working-directory: triangle-utils
+        working-directory: modflow-grid-utils
         run: |
           for attempt in 1 2 3; do
             pixi run -e gcc -- meson subprojects download && exit 0
@@ -98,19 +98,19 @@ jobs:
           exit 1
 
       # the library the figure script calls, installed in lib/
-      - name: Build triangle-utils
-        working-directory: triangle-utils
+      - name: Build modflow-grid-utils
+        working-directory: modflow-grid-utils
         run: |
           pixi run -e gcc setup
           pixi run -e gcc build
 
       - name: Build the user guide
-        working-directory: triangle-utils
+        working-directory: modflow-grid-utils
         run: pixi run -e doc build-guide
 
       - name: Upload the user guide
         uses: actions/upload-artifact@v7
         with:
-          name: triangle-utils-user-guide
-          path: triangle-utils/doc/UserGuide/triangle-utils.pdf
+          name: modflow-grid-utils-user-guide
+          path: modflow-grid-utils/doc/UserGuide/modflow-grid-utils.pdf
           if-no-files-found: error

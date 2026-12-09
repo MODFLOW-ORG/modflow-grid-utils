@@ -8,16 +8,16 @@
 
 #include "error.hpp"
 
-#ifdef TRIANGLE_UTILS_METIS
+#ifdef MGU_METIS
 #include <metis.h>
 #endif
 
-namespace triangle_utils
+namespace mgu
 {
 
 bool has_metis()
 {
-#ifdef TRIANGLE_UTILS_METIS
+#ifdef MGU_METIS
     return true;
 #else
     return false;
@@ -38,7 +38,7 @@ std::vector<int> balanced_submodels(const Connections & connections, const Layer
         throw Error("the library was built without METIS (meson setup -Dmetis=enabled)");
     std::vector<int> models(cell_count, 0);
     if (count == 1) return models;
-#ifdef TRIANGLE_UTILS_METIS
+#ifdef MGU_METIS
     // each cell weighted by its active cells, at least 1
     std::vector<idx_t> weights(cell_count, 0);
     for (std::size_t cell = 0; cell < cell_count; cell++)
@@ -81,4 +81,4 @@ std::vector<int> balanced_submodels(const Connections & connections, const Layer
     return models;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

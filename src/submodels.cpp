@@ -12,7 +12,7 @@
 #include "error.hpp"
 #include "ghost_nodes.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -254,4 +254,4 @@ std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & pol
     return found;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

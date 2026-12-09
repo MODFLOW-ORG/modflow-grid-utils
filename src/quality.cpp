@@ -11,7 +11,7 @@
 #include "connections.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -97,4 +97,4 @@ GridQuality grid_quality(const Grid & grid)
     return quality;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

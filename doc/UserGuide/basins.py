@@ -7,8 +7,8 @@ basins until neither adds any, and the meshes are joined, as the user guide
 shows.
 """
 
+import mgu
 import numpy as np
-import triangle_utils as tu
 
 # the rectangle: length west to east and width, in meters
 LENGTH, WIDTH = 1000.0, 600.0
@@ -35,11 +35,11 @@ def rings(divide):
 
 def mesh_basin(ring, fault=None):
     """A basin's conforming Delaunay mesh, with a fault on its faces if given."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(ring, marker=1)
     if fault is not None:
         geometry.add_face_line(fault, FAULT_SPACING)
-    return tu.generate(
+    return mgu.generate(
         geometry,
         maximum_area=MAXIMUM_AREA,
         minimum_angle=MINIMUM_ANGLE,
@@ -79,11 +79,11 @@ def join_basins(divide):
                 if tuple(point) not in given
             ]
         if not added:
-            return meshes, tu.join(meshes), divide, rounds
+            return meshes, mgu.join(meshes), divide, rounds
         # the divide runs west to east, so it stays in order by x
         divide = np.unique(np.vstack([divide, added]), axis=0)
         divide = divide[np.argsort(divide[:, 0], kind="stable")]
 
 
 meshes, joined, settled, rounds = join_basins(divide)
-grid = tu.voronoi(joined)
+grid = mgu.voronoi(joined)

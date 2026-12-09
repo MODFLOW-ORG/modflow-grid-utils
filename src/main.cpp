@@ -1,4 +1,4 @@
-// The triangle-utils command line: reads Triangle's files, calls the C API,
+// The modflow-grid-utils command line: reads Triangle's files, calls the C API,
 // and writes the results.
 
 #include <algorithm>
@@ -23,7 +23,7 @@
 #include "error.hpp"
 #include "modflow_files.hpp"
 #include "triangle_files.hpp"
-#include "triangle_utils.h"
+#include "mgu.h"
 
 namespace
 {
@@ -32,10 +32,10 @@ constexpr int EXIT_OK = 0;
 constexpr int EXIT_ERROR = 1;
 constexpr int EXIT_USAGE = 2;
 
-constexpr const char * PROGRAM = "triangle-utils";
+constexpr const char * PROGRAM = "mgu";
 
-constexpr const char * USAGE = R"(usage: triangle-utils <command> [options]
-       triangle-utils -h | --help | --version | --license
+constexpr const char * USAGE = R"(usage: mgu <command> [options]
+       mgu -h | --help | --version | --license
 
 Commands:
   check     check a mesh in Triangle's .node, .ele, and .neigh files
@@ -52,14 +52,14 @@ Commands:
 
 Options:
   -h, --help    show this help
-  --version     show the versions of triangle-utils, Triangle, and the
+  --version     show the versions of modflow-grid-utils, Triangle, and the
                 MODFLOW-ORG/triangle release
   --license     show the license and Triangle's copyright and terms
 
-Run 'triangle-utils <command> -h' for the options of a command.
+Run 'mgu <command> -h' for the options of a command.
 )";
 
-constexpr const char * CHECK_USAGE = R"(usage: triangle-utils check [-h] <base>
+constexpr const char * CHECK_USAGE = R"(usage: mgu check [-h] <base>
 
 Check the mesh in <base>.node and <base>.ele, and its neighbors in
 <base>.neigh if that file exists: the triangles are counterclockwise with a
@@ -69,7 +69,7 @@ Options:
   -h, --help    show this help
 )";
 
-constexpr const char * GENERATE_USAGE = R"(usage: triangle-utils generate [options] <base>
+constexpr const char * GENERATE_USAGE = R"(usage: mgu generate [options] <base>
 
 Mesh the geometry in <base>.poly (with its vertices in <base>.node if the
 .poly file has none): its segments, which the mesh follows, its vertices,
@@ -115,7 +115,7 @@ Options:
   --area-limit <l>          its regions' area limit (default 0, none)
 )";
 
-constexpr const char * REFINE_USAGE = R"(usage: triangle-utils refine [options] <base>
+constexpr const char * REFINE_USAGE = R"(usage: mgu refine [options] <base>
 
 Refine the mesh in <base>.node and <base>.ele, keeping its boundary, the
 segments in <base>.poly if it exists (each an edge of the mesh), and its
@@ -149,7 +149,7 @@ Options:
   -m, --minimum-area <m>    the smallest area -F sets (default 0, none)
 )";
 
-constexpr const char * IMPROVE_USAGE = R"(usage: triangle-utils improve [options] <base>
+constexpr const char * IMPROVE_USAGE = R"(usage: mgu improve [options] <base>
 
 Improve the mesh in <base>.node and <base>.ele by moving its vertices and
 flipping edges, keeping in place the vertices on the segments of <base>.poly
@@ -191,7 +191,7 @@ root of the cell's area, before and after, of all vertices inside the mesh,
 fixed or not; the tolerance applies to those that move.
 )";
 
-constexpr const char * DIS_USAGE = R"(usage: triangle-utils dis [options] <base>
+constexpr const char * DIS_USAGE = R"(usage: mgu dis [options] <base>
 
 Write a grid of rows and columns, with its layers, to <output>.dis for
 MODFLOW 6; <base> only names the output. The column and row widths are
@@ -219,17 +219,17 @@ need no ghost nodes. The submodel numbers are padded as disv pads them.
 Options:
   -h, --help              show this help
   -o, --output <output>   the output base name (default <base>)
-  --delr <w>, --delc <w>  the column and row widths, <n>x<w> or a file
+  --delr <w>, --delc <w>  the column and row spacing, <n>x<w> or a file
   --smallest <w>, --largest <w>, --growth <g>
-                          widths graded from the features instead
+                          spacing graded from the features instead
   --refine-points <file>, --refine-lines <file>
                           the features: points on cell centers, and lines
                           or polygons whose extent is at the smallest width
   --x-length <l>, --y-length <l>
-                          the extent of graded widths from the origin
+                          the extent of graded spacing from the origin
   --x-origin <x>, --y-origin <y>
                           the lower left corner (default 0, or the box of
-                          --domain for graded widths)
+                          --domain for graded spacing)
   --domain <file>         cells centered outside it have IDOMAIN 0
   --hole <file>           cells centered in it have IDOMAIN 0
   -J, --geojson           write the grid's cells to <output>.geojson, for a
@@ -246,7 +246,7 @@ Options:
                           the thinnest active cell (default 0, none)
 )";
 
-constexpr const char * DISV_USAGE = R"(usage: triangle-utils disv [options] <base>
+constexpr const char * DISV_USAGE = R"(usage: mgu disv [options] <base>
 
 Build a grid from the mesh in <base>.node and <base>.ele and write it, with
 its layers, to <output>.disv for MODFLOW 6. The Voronoi grid has a cell
@@ -332,7 +332,7 @@ the digits of the submodel count, from out.01 to out.10 for ten submodels.
 With -M in place of -P, METIS splits the layers into that many submodels
 of about the same number of active cells, cutting few connections, each in
 one piece where the grid allows; a build gives the same split on every
-run. -M needs triangle-utils built with METIS, and is not given with -P.
+run. -M needs modflow-grid-utils built with METIS, and is not given with -P.
 
 Options:
   -h, --help              show this help
@@ -348,10 +348,10 @@ Options:
   -d, --voronoi-distance <d>
                           for a hybrid grid, the distance from those
                           segments within which vertices get them too
-  --delr <w>, --delc <w>  a grid of rectangles of these column and row
-                          widths, <n>x<w> or a file, in place of a mesh's
+  --delr <w>, --delc <w>  a grid of rectangles of this column and row
+                          spacing, <n>x<w> or a file, in place of a mesh's
   --smallest, --largest, --growth, --refine-points, --refine-lines,
-  --x-length, --y-length  widths graded from features, as for dis
+  --x-length, --y-length  spacing graded from features, as for dis
   --x-origin <x>, --y-origin <y>
                           the lower left corner of the rectangles (default 0)
   --domain <file>         keep the rectangles centered in its polygons, a
@@ -379,7 +379,7 @@ Options:
                           the thinnest active cell (default 0, none)
 )";
 
-constexpr const char * DISU_USAGE = R"(usage: triangle-utils disu [options] <base>
+constexpr const char * DISU_USAGE = R"(usage: mgu disu [options] <base>
 
 Build a grid from the mesh in <base>.node and <base>.ele, or a grid of
 rectangles (--delr and --delc, not with -s or -L), as disv does, and write
@@ -470,7 +470,7 @@ Options:
                           the thinnest active cell (default 0, none)
 )";
 
-constexpr const char * QUALITY_USAGE = R"(usage: triangle-utils quality [options] <base>
+constexpr const char * QUALITY_USAGE = R"(usage: mgu quality [options] <base>
 
 Build a grid from the mesh in <base>.node and <base>.ele, as disv does, and
 report its quality: the smallest angle in a cell, the largest ratio of the
@@ -504,7 +504,7 @@ Options:
                           segments within which vertices get them too
 )";
 
-constexpr const char * CELLS_USAGE = R"(usage: triangle-utils cells [options] <base>
+constexpr const char * CELLS_USAGE = R"(usage: mgu cells [options] <base>
 
 Find the cells of the grid of the mesh in <base>.node and <base>.ele that
 points contain, or that a line or the segments of <base>.poly with a marker
@@ -541,7 +541,7 @@ Options:
   -m, --marker <m>        the segments of <base>.poly with marker m
 )";
 
-constexpr const char * LAYER_CELLS_USAGE = R"(usage: triangle-utils layer-cells [options] <base>
+constexpr const char * LAYER_CELLS_USAGE = R"(usage: mgu layer-cells [options] <base>
 
 Find the cells in the layers of the grid of the mesh in <base>.node and
 <base>.ele that points with elevations contain, such as the ends of well
@@ -594,17 +594,17 @@ public:
 // not succeed.
 void check_status(int status)
 {
-    for (int index = 0; index < triangle_utils_warning_count(); index++)
-        std::cerr << PROGRAM << ": warning: " << triangle_utils_warning(index) << "\n";
-    if (status != TRIANGLE_UTILS_OK) throw triangle_utils::Error(triangle_utils_last_error());
+    for (int index = 0; index < mgu_warning_count(); index++)
+        std::cerr << PROGRAM << ": warning: " << mgu_warning(index) << "\n";
+    if (status != MGU_OK) throw mgu::Error(mgu_last_error());
 }
 
 struct MeshFree
 {
-    void operator()(TriangleUtilsMesh * mesh) const { triangle_utils_mesh_free(mesh); }
+    void operator()(MguMesh * mesh) const { mgu_mesh_free(mesh); }
 };
 
-using MeshHandle = std::unique_ptr<TriangleUtilsMesh, MeshFree>;
+using MeshHandle = std::unique_ptr<MguMesh, MeshFree>;
 
 int check_command(const std::vector<std::string> & arguments)
 {
@@ -617,7 +617,7 @@ int check_command(const std::vector<std::string> & arguments)
             return EXIT_OK;
         }
         if (argument.size() > 1 && argument[0] == '-')
-            throw UsageError(triangle_utils::message("check: unknown option ", argument));
+            throw UsageError(mgu::message("check: unknown option ", argument));
         bases.push_back(argument);
     }
     if (bases.size() != 1) throw UsageError("check: give one <base>");
@@ -625,17 +625,16 @@ int check_command(const std::vector<std::string> & arguments)
 
     const std::string node_name = base + ".node";
     std::ifstream node_file(node_name);
-    if (!node_file) throw triangle_utils::Error(triangle_utils::message("cannot open ", node_name));
-    const triangle_utils::VertexFile vertices = triangle_utils::read_node(node_file, node_name);
+    if (!node_file) throw mgu::Error(mgu::message("cannot open ", node_name));
+    const mgu::VertexFile vertices = mgu::read_node(node_file, node_name);
 
     const std::string ele_name = base + ".ele";
     std::ifstream ele_file(ele_name);
-    if (!ele_file) throw triangle_utils::Error(triangle_utils::message("cannot open ", ele_name));
-    const triangle_utils::TriangleFile triangles =
-        triangle_utils::read_ele(ele_file, ele_name, vertices);
+    if (!ele_file) throw mgu::Error(mgu::message("cannot open ", ele_name));
+    const mgu::TriangleFile triangles = mgu::read_ele(ele_file, ele_name, vertices);
 
     std::vector<double> vertex_xy;
-    for (const triangle_utils::Point & vertex : vertices.vertices)
+    for (const mgu::Point & vertex : vertices.vertices)
     {
         vertex_xy.push_back(vertex.x);
         vertex_xy.push_back(vertex.y);
@@ -648,32 +647,28 @@ int check_command(const std::vector<std::string> & arguments)
     // the file readers limit the counts to what an int holds
     const int vertex_count = static_cast<int>(vertices.vertices.size());
     const int triangle_count = static_cast<int>(triangles.triangles.size());
-    if (triangle_count == 0)
-        throw triangle_utils::Error(triangle_utils::message(ele_name, " has no triangles"));
-    TriangleUtilsMesh * created = nullptr;
-    check_status(triangle_utils_mesh_create(vertex_count, vertex_xy.data(), triangle_count,
-                                            corners.data(), &created));
+    if (triangle_count == 0) throw mgu::Error(mgu::message(ele_name, " has no triangles"));
+    MguMesh * created = nullptr;
+    check_status(
+        mgu_mesh_create(vertex_count, vertex_xy.data(), triangle_count, corners.data(), &created));
     MeshHandle mesh(created);
 
     const std::string neigh_name = base + ".neigh";
     std::error_code exists_error;
     const bool has_neighbors = std::filesystem::exists(neigh_name, exists_error);
-    if (exists_error)
-        throw triangle_utils::Error(
-            triangle_utils::message("cannot tell whether ", neigh_name, " exists"));
+    if (exists_error) throw mgu::Error(mgu::message("cannot tell whether ", neigh_name, " exists"));
     if (has_neighbors)
     {
         std::ifstream neigh_file(neigh_name);
         if (!std::filesystem::is_regular_file(neigh_name, exists_error) || !neigh_file)
-            throw triangle_utils::Error(triangle_utils::message("cannot open ", neigh_name));
+            throw mgu::Error(mgu::message("cannot open ", neigh_name));
         std::vector<int> neighbors;
-        for (const auto & triangle : triangle_utils::read_neigh(
-                 neigh_file, neigh_name, vertices.first_number, triangles.triangles.size()))
+        for (const auto & triangle : mgu::read_neigh(neigh_file, neigh_name, vertices.first_number,
+                                                     triangles.triangles.size()))
         {
             neighbors.insert(neighbors.end(), triangle.begin(), triangle.end());
         }
-        check_status(
-            triangle_utils_mesh_set_neighbors(mesh.get(), triangle_count, neighbors.data()));
+        check_status(mgu_mesh_set_neighbors(mesh.get(), triangle_count, neighbors.data()));
     }
 
     std::cout << base << ": " << vertex_count << " vertices and " << triangle_count << " triangles"
@@ -725,7 +720,7 @@ public:
     {
         if (!is(short_name, long_name)) return false;
         if (m_has_value)
-            throw UsageError(triangle_utils::message(m_command, ": ", m_option, " takes no value"));
+            throw UsageError(mgu::message(m_command, ": ", m_option, " takes no value"));
         return true;
     }
 
@@ -738,7 +733,7 @@ public:
     {
         if (m_has_value) return m_value;
         if (m_index + 1 >= m_arguments.size())
-            throw UsageError(triangle_utils::message(m_command, ": ", m_option, " needs a value"));
+            throw UsageError(mgu::message(m_command, ": ", m_option, " needs a value"));
         return m_arguments[++m_index];
     }
 
@@ -747,8 +742,8 @@ public:
         const std::string text = value();
         double result = 0.0;
         if (!parse_number(text, result))
-            throw UsageError(triangle_utils::message(m_command, ": ", m_option,
-                                                     " needs a number, not \"", text, "\""));
+            throw UsageError(
+                mgu::message(m_command, ": ", m_option, " needs a number, not \"", text, "\""));
         return result;
     }
 
@@ -756,8 +751,8 @@ public:
     {
         const double result = number();
         if (result != std::floor(result) || result < 0.0 || result > INT_MAX)
-            throw UsageError(triangle_utils::message(m_command, ": ", m_option,
-                                                     " needs a whole number, not ", result));
+            throw UsageError(
+                mgu::message(m_command, ": ", m_option, " needs a whole number, not ", result));
         return static_cast<int>(result);
     }
 
@@ -766,14 +761,14 @@ public:
     {
         const double result = number();
         if (result != std::floor(result) || std::abs(result) > INT_MAX)
-            throw UsageError(triangle_utils::message(m_command, ": ", m_option,
-                                                     " needs a whole number, not ", result));
+            throw UsageError(
+                mgu::message(m_command, ": ", m_option, " needs a whole number, not ", result));
         return static_cast<int>(result);
     }
 
     [[noreturn]] void unknown() const
     {
-        throw UsageError(triangle_utils::message(m_command, ": unknown option ", m_option));
+        throw UsageError(mgu::message(m_command, ": unknown option ", m_option));
     }
 
 private:
@@ -814,14 +809,14 @@ void check_output(const std::string & command, const std::string & output, const
 std::ifstream open_input(const std::string & name)
 {
     std::ifstream file(name);
-    if (!file) throw triangle_utils::Error(triangle_utils::message("cannot open ", name));
+    if (!file) throw mgu::Error(mgu::message("cannot open ", name));
     return file;
 }
 
 std::ofstream open_output(const std::string & name)
 {
     std::ofstream file(name);
-    if (!file) throw triangle_utils::Error(triangle_utils::message("cannot create ", name));
+    if (!file) throw mgu::Error(mgu::message("cannot create ", name));
     return file;
 }
 
@@ -829,41 +824,38 @@ std::ofstream open_output(const std::string & name)
 void close_output(std::ofstream & file, const std::string & what)
 {
     file.close();
-    if (!file) throw triangle_utils::Error(what + " could not be written");
+    if (!file) throw mgu::Error(what + " could not be written");
 }
 
 struct GeometryFree
 {
-    void operator()(TriangleUtilsGeometry * geometry) const
-    {
-        triangle_utils_geometry_free(geometry);
-    }
+    void operator()(MguGeometry * geometry) const { mgu_geometry_free(geometry); }
 };
 
 // The mesh's vertex and triangle counts, through the C API.
-std::pair<int, int> mesh_counts(const TriangleUtilsMesh * mesh)
+std::pair<int, int> mesh_counts(const MguMesh * mesh)
 {
     int vertex_count = 0;
     int triangle_count = 0;
-    check_status(triangle_utils_mesh_counts(mesh, &vertex_count, &triangle_count));
+    check_status(mgu_mesh_counts(mesh, &vertex_count, &triangle_count));
     return {vertex_count, triangle_count};
 }
 
-std::string mesh_summary(const TriangleUtilsMesh * mesh)
+std::string mesh_summary(const MguMesh * mesh)
 {
     const auto [vertex_count, triangle_count] = mesh_counts(mesh);
-    return triangle_utils::message(vertex_count, " vertices and ", triangle_count, " triangles");
+    return mgu::message(vertex_count, " vertices and ", triangle_count, " triangles");
 }
 
 // Write a mesh's .node, .ele, .neigh, and .poly files, with the input's
 // holes and regions in the .poly file.
-void write_mesh(const TriangleUtilsMesh * mesh, const std::string & base, int first_number,
-                const triangle_utils::PolyFile & input)
+void write_mesh(const MguMesh * mesh, const std::string & base, int first_number,
+                const mgu::PolyFile & input)
 {
     const auto [vertex_count, triangle_count] = mesh_counts(mesh);
     std::vector<double> vertex_xy(2 * static_cast<std::size_t>(vertex_count));
-    check_status(triangle_utils_mesh_vertices(mesh, vertex_count, vertex_xy.data()));
-    triangle_utils::VertexFile vertices;
+    check_status(mgu_mesh_vertices(mesh, vertex_count, vertex_xy.data()));
+    mgu::VertexFile vertices;
     vertices.first_number = first_number;
     for (std::size_t vertex = 0; vertex < static_cast<std::size_t>(vertex_count); vertex++)
     {
@@ -872,23 +864,23 @@ void write_mesh(const TriangleUtilsMesh * mesh, const std::string & base, int fi
     // a fixed vertex, such as a well, has marker 1, which reading the mesh
     // again takes as fixed
     int fixed_count = 0;
-    check_status(triangle_utils_mesh_fixed_vertex_count(mesh, &fixed_count));
+    check_status(mgu_mesh_fixed_vertex_count(mesh, &fixed_count));
     std::vector<int> fixed(static_cast<std::size_t>(fixed_count));
-    check_status(triangle_utils_mesh_fixed_vertices(mesh, fixed_count, fixed.data()));
+    check_status(mgu_mesh_fixed_vertices(mesh, fixed_count, fixed.data()));
     vertices.markers.assign(vertices.vertices.size(), 0);
     for (const int vertex : fixed) vertices.markers[vertex] = 1;
 
     std::vector<int> corners(3 * static_cast<std::size_t>(triangle_count));
-    check_status(triangle_utils_mesh_triangles(mesh, triangle_count, corners.data()));
+    check_status(mgu_mesh_triangles(mesh, triangle_count, corners.data()));
     int attribute_count = 0;
-    check_status(triangle_utils_mesh_triangle_attribute_count(mesh, &attribute_count));
-    triangle_utils::TriangleFile triangles;
+    check_status(mgu_mesh_triangle_attribute_count(mesh, &attribute_count));
+    mgu::TriangleFile triangles;
     triangles.attribute_count = attribute_count;
     triangles.attributes.resize(static_cast<std::size_t>(attribute_count) * triangle_count);
-    check_status(triangle_utils_mesh_triangle_attributes(
-        mesh, static_cast<int>(triangles.attributes.size()), triangles.attributes.data()));
+    check_status(mgu_mesh_triangle_attributes(mesh, static_cast<int>(triangles.attributes.size()),
+                                              triangles.attributes.data()));
     std::vector<int> neighbor_list(3 * static_cast<std::size_t>(triangle_count));
-    check_status(triangle_utils_mesh_neighbors(mesh, triangle_count, neighbor_list.data()));
+    check_status(mgu_mesh_neighbors(mesh, triangle_count, neighbor_list.data()));
     std::vector<std::array<int, 3>> neighbors;
     for (std::size_t triangle = 0; triangle < static_cast<std::size_t>(triangle_count); triangle++)
     {
@@ -899,12 +891,11 @@ void write_mesh(const TriangleUtilsMesh * mesh, const std::string & base, int fi
     }
 
     int segment_count = 0;
-    check_status(triangle_utils_mesh_segment_count(mesh, &segment_count));
+    check_status(mgu_mesh_segment_count(mesh, &segment_count));
     std::vector<int> ends(2 * static_cast<std::size_t>(segment_count));
-    triangle_utils::PolyFile poly;
+    mgu::PolyFile poly;
     poly.segment_markers.resize(static_cast<std::size_t>(segment_count));
-    check_status(triangle_utils_mesh_segments(mesh, segment_count, ends.data(),
-                                              poly.segment_markers.data()));
+    check_status(mgu_mesh_segments(mesh, segment_count, ends.data(), poly.segment_markers.data()));
     for (std::size_t segment = 0; segment < static_cast<std::size_t>(segment_count); segment++)
     {
         poly.segments.push_back({ends[2 * segment], ends[2 * segment + 1]});
@@ -913,30 +904,29 @@ void write_mesh(const TriangleUtilsMesh * mesh, const std::string & base, int fi
     poly.regions = input.regions;
 
     std::ofstream node_file = open_output(base + ".node");
-    triangle_utils::write_node(node_file, vertices);
+    mgu::write_node(node_file, vertices);
     std::ofstream ele_file = open_output(base + ".ele");
-    triangle_utils::write_ele(ele_file, triangles, first_number);
+    mgu::write_ele(ele_file, triangles, first_number);
     std::ofstream neigh_file = open_output(base + ".neigh");
-    triangle_utils::write_neigh(neigh_file, neighbors, first_number);
+    mgu::write_neigh(neigh_file, neighbors, first_number);
     std::ofstream poly_file = open_output(base + ".poly");
-    triangle_utils::write_poly(poly_file, poly, first_number);
+    mgu::write_poly(poly_file, poly, first_number);
 }
 
 // The mesh in <base>.node and <base>.ele, with the segments of <base>.poly
 // and the area limits of <base>.area if they exist and are asked for.
-MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vertices,
+MeshHandle read_mesh(const std::string & base, mgu::VertexFile & vertices,
                      bool with_segments_and_limits = true)
 {
     const std::string node_name = base + ".node";
     std::ifstream node_file = open_input(node_name);
-    vertices = triangle_utils::read_node(node_file, node_name);
+    vertices = mgu::read_node(node_file, node_name);
     const std::string ele_name = base + ".ele";
     std::ifstream ele_file = open_input(ele_name);
-    const triangle_utils::TriangleFile triangles =
-        triangle_utils::read_ele(ele_file, ele_name, vertices);
+    const mgu::TriangleFile triangles = mgu::read_ele(ele_file, ele_name, vertices);
 
     std::vector<double> vertex_xy;
-    for (const triangle_utils::Point & vertex : vertices.vertices)
+    for (const mgu::Point & vertex : vertices.vertices)
     {
         vertex_xy.push_back(vertex.x);
         vertex_xy.push_back(vertex.y);
@@ -946,20 +936,19 @@ MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vert
         corners.insert(corners.end(), triangle.begin(), triangle.end());
     // the file readers limit the counts to what an int holds
     const int triangle_count = static_cast<int>(triangles.triangles.size());
-    TriangleUtilsMesh * created = nullptr;
-    check_status(triangle_utils_mesh_create(static_cast<int>(vertices.vertices.size()),
-                                            vertex_xy.data(), triangle_count, corners.data(),
-                                            &created));
+    MguMesh * created = nullptr;
+    check_status(mgu_mesh_create(static_cast<int>(vertices.vertices.size()), vertex_xy.data(),
+                                 triangle_count, corners.data(), &created));
     MeshHandle mesh(created);
-    check_status(triangle_utils_mesh_set_triangle_attributes(
+    check_status(mgu_mesh_set_triangle_attributes(
         mesh.get(), triangle_count, triangles.attribute_count, triangles.attributes.data()));
     // a vertex with a nonzero marker, such as a well, stays in place when
     // the mesh is improved
     std::vector<int> fixed;
     for (std::size_t vertex = 0; vertex < vertices.markers.size(); vertex++)
         if (vertices.markers[vertex] != 0) fixed.push_back(static_cast<int>(vertex));
-    check_status(triangle_utils_mesh_set_fixed_vertices(mesh.get(), static_cast<int>(fixed.size()),
-                                                        fixed.data()));
+    check_status(
+        mgu_mesh_set_fixed_vertices(mesh.get(), static_cast<int>(fixed.size()), fixed.data()));
 
     if (!with_segments_and_limits) return mesh;
     std::error_code exists_error;
@@ -967,15 +956,14 @@ MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vert
     if (std::filesystem::exists(poly_name, exists_error))
     {
         std::ifstream poly_file = open_input(poly_name);
-        const triangle_utils::PolyFile poly =
-            triangle_utils::read_poly(poly_file, poly_name, &vertices);
+        const mgu::PolyFile poly = mgu::read_poly(poly_file, poly_name, &vertices);
         if (!poly.vertices.vertices.empty())
-            throw triangle_utils::Error(triangle_utils::message(
+            throw mgu::Error(mgu::message(
                 poly_name, " has vertices; its segments must use those of ", node_name));
         std::vector<int> ends;
         for (const auto & segment : poly.segments)
             ends.insert(ends.end(), segment.begin(), segment.end());
-        check_status(triangle_utils_mesh_set_segments(
+        check_status(mgu_mesh_set_segments(
             mesh.get(), static_cast<int>(poly.segments.size()), ends.data(),
             poly.segment_markers.empty() ? nullptr : poly.segment_markers.data()));
     }
@@ -984,9 +972,8 @@ MeshHandle read_mesh(const std::string & base, triangle_utils::VertexFile & vert
     {
         std::ifstream area_file = open_input(area_name);
         const std::vector<double> limits =
-            triangle_utils::read_area(area_file, area_name, triangles.triangles.size());
-        check_status(
-            triangle_utils_mesh_set_area_limits(mesh.get(), triangle_count, limits.data()));
+            mgu::read_area(area_file, area_name, triangles.triangles.size());
+        check_status(mgu_mesh_set_area_limits(mesh.get(), triangle_count, limits.data()));
     }
     return mesh;
 }
@@ -995,12 +982,12 @@ std::vector<double> read_numbers(const std::string & name);
 
 // Print the count of a mesh's triangles with an angle over a maximum, if one
 // is given.
-void print_angles_over(const TriangleUtilsMesh * mesh, double maximum_angle)
+void print_angles_over(const MguMesh * mesh, double maximum_angle)
 {
     if (maximum_angle > 0.0)
     {
         int over = 0;
-        check_status(triangle_utils_mesh_count_angles_over(mesh, maximum_angle, &over));
+        check_status(mgu_mesh_count_angles_over(mesh, maximum_angle, &over));
         std::cout << "; " << over << " with an angle over " << maximum_angle << " degrees";
     }
 }
@@ -1055,34 +1042,30 @@ int refine_command(const std::vector<std::string> & arguments)
     if (bases.size() != 1) throw UsageError("refine: give one <base>");
     if (field.empty() == change_given) throw UsageError("refine: give -F and -c together");
     if (change_given && !(change > 0.0))
-        throw UsageError(
-            triangle_utils::message("refine: the change (", change, ") must be over 0"));
+        throw UsageError(mgu::message("refine: the change (", change, ") must be over 0"));
     if (field.empty() && minimum_area != 0.0)
         throw UsageError("refine: -m is for refining by a field (-F)");
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = next_base(base);
     check_output("refine", output_base, base);
 
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     const MeshHandle mesh = read_mesh(base, vertices);
     if (!field.empty())
     {
         const std::vector<double> values = read_numbers(field);
         const auto [vertex_count, triangle_count] = mesh_counts(mesh.get());
         if (values.size() != static_cast<std::size_t>(vertex_count))
-            throw triangle_utils::Error(triangle_utils::message(field, " has ", values.size(),
-                                                                " values, but the mesh has ",
-                                                                vertex_count, " vertices"));
+            throw mgu::Error(mgu::message(field, " has ", values.size(),
+                                          " values, but the mesh has ", vertex_count, " vertices"));
         std::vector<double> limits(static_cast<std::size_t>(triangle_count));
-        check_status(triangle_utils_mesh_field_area_limits(mesh.get(), vertex_count, values.data(),
-                                                           change, minimum_area, triangle_count,
-                                                           limits.data()));
-        check_status(
-            triangle_utils_mesh_set_area_limits(mesh.get(), triangle_count, limits.data()));
+        check_status(mgu_mesh_field_area_limits(mesh.get(), vertex_count, values.data(), change,
+                                                minimum_area, triangle_count, limits.data()));
+        check_status(mgu_mesh_set_area_limits(mesh.get(), triangle_count, limits.data()));
     }
-    TriangleUtilsMesh * refined = nullptr;
-    check_status(triangle_utils_mesh_refine(mesh.get(), maximum_area, minimum_angle, maximum_angle,
-                                            angle_splits, conforming_delaunay ? 1 : 0, &refined));
+    MguMesh * refined = nullptr;
+    check_status(mgu_mesh_refine(mesh.get(), maximum_area, minimum_angle, maximum_angle,
+                                 angle_splits, conforming_delaunay ? 1 : 0, &refined));
     const MeshHandle result(refined);
     write_mesh(result.get(), output_base, vertices.first_number, {});
     std::cout << output_base << ": " << mesh_summary(result.get());
@@ -1096,7 +1079,7 @@ int improve_command(const std::vector<std::string> & arguments)
     std::string output_base;
     double maximum_angle = 0.0;
     double minimum_angle = 0.0;
-    int smoothing = TRIANGLE_UTILS_LAPLACIAN;
+    int smoothing = MGU_LAPLACIAN;
     int iterations = 100;
     double tolerance = 1e-4;
     double damping = 0.2;
@@ -1120,13 +1103,13 @@ int improve_command(const std::vector<std::string> & arguments)
         {
             const std::string name = options.value();
             if (name == "laplacian")
-                smoothing = TRIANGLE_UTILS_LAPLACIAN;
+                smoothing = MGU_LAPLACIAN;
             else if (name == "centroidal")
-                smoothing = TRIANGLE_UTILS_CENTROIDAL;
+                smoothing = MGU_CENTROIDAL;
             else if (name == "voronoi")
-                smoothing = TRIANGLE_UTILS_VORONOI;
+                smoothing = MGU_VORONOI;
             else
-                throw UsageError(triangle_utils::message(
+                throw UsageError(mgu::message(
                     "improve: the smoothing must be laplacian, centroidal, or voronoi, not ",
                     name));
         }
@@ -1139,7 +1122,7 @@ int improve_command(const std::vector<std::string> & arguments)
         else if (options.is("-d", "--damping"))
             damping = options.number();
         else if (options.is("-j", "--threads"))
-            check_status(triangle_utils_set_threads(options.integer()));
+            check_status(mgu_set_threads(options.integer()));
         else if (options.is_option())
             options.unknown();
         else
@@ -1150,23 +1133,22 @@ int improve_command(const std::vector<std::string> & arguments)
     if (output_base.empty()) output_base = next_base(base);
     check_output("improve", output_base, base);
 
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     const MeshHandle mesh = read_mesh(base, vertices);
-    TriangleUtilsMesh * improved = nullptr;
+    MguMesh * improved = nullptr;
     double mean_before = 0.0, largest_before = 0.0;
-    if (smoothing == TRIANGLE_UTILS_VORONOI)
-        check_status(
-            triangle_utils_mesh_centroid_offsets(mesh.get(), &mean_before, &largest_before));
-    check_status(triangle_utils_mesh_improve(
-        mesh.get(), smoothing + (fix_neighbors ? TRIANGLE_UTILS_FIX_NEIGHBORS : 0), maximum_angle,
-        minimum_angle, iterations, tolerance, damping, &improved));
+    if (smoothing == MGU_VORONOI)
+        check_status(mgu_mesh_centroid_offsets(mesh.get(), &mean_before, &largest_before));
+    check_status(mgu_mesh_improve(mesh.get(), smoothing + (fix_neighbors ? MGU_FIX_NEIGHBORS : 0),
+                                  maximum_angle, minimum_angle, iterations, tolerance, damping,
+                                  &improved));
     const MeshHandle result(improved);
     write_mesh(result.get(), output_base, vertices.first_number, {});
     std::cout << output_base << ": " << mesh_summary(result.get());
-    if (smoothing == TRIANGLE_UTILS_VORONOI)
+    if (smoothing == MGU_VORONOI)
     {
         double mean = 0.0, largest = 0.0;
-        check_status(triangle_utils_mesh_centroid_offsets(result.get(), &mean, &largest));
+        check_status(mgu_mesh_centroid_offsets(result.get(), &mean, &largest));
         std::cout << "; centroid offsets, mean " << mean_before << " to " << mean << ", largest "
                   << largest_before << " to " << largest;
     }
@@ -1177,10 +1159,10 @@ int improve_command(const std::vector<std::string> & arguments)
 
 struct GridFree
 {
-    void operator()(TriangleUtilsGrid * grid) const { triangle_utils_grid_free(grid); }
+    void operator()(MguGrid * grid) const { mgu_grid_free(grid); }
 };
 
-using GridHandle = std::unique_ptr<TriangleUtilsGrid, GridFree>;
+using GridHandle = std::unique_ptr<MguGrid, GridFree>;
 
 // The grid the options choose, and the features of a hybrid grid.
 struct GridOptions
@@ -1213,7 +1195,7 @@ struct GridOptions
     void check(const std::string & command) const
     {
         if (name != "voronoi" && name != "centroid" && name != "circumcenter" && !hybrid())
-            throw UsageError(triangle_utils::message(
+            throw UsageError(mgu::message(
                 command, ": the grid must be voronoi, centroid, circumcenter, or hybrid, not ",
                 name));
         if (hybrid() && markers.empty())
@@ -1223,8 +1205,8 @@ struct GridOptions
         if (boundary_nodes && name != "voronoi")
             throw UsageError(command + ": -B is for a Voronoi grid (-g voronoi)");
         if (distance < 0.0)
-            throw UsageError(triangle_utils::message(command, ": the distance (", distance,
-                                                     ") must not be negative"));
+            throw UsageError(
+                mgu::message(command, ": the distance (", distance, ") must not be negative"));
     }
 };
 
@@ -1233,27 +1215,27 @@ struct GridOptions
 MeshHandle to_boundary(MeshHandle mesh, bool move)
 {
     if (!move) return mesh;
-    TriangleUtilsMesh * moved = nullptr;
-    check_status(triangle_utils_mesh_move_to_boundary(mesh.get(), &moved));
+    MguMesh * moved = nullptr;
+    check_status(mgu_mesh_move_to_boundary(mesh.get(), &moved));
     return MeshHandle(moved);
 }
 
 // The grid the options choose: the Voronoi grid of a mesh, its triangles
 // centered on their centroids or circumcenters, or the hybrid grid of the
 // features' vertices, with its triangles centered on their centroids.
-GridHandle build_grid(const TriangleUtilsMesh * mesh, const GridOptions & options)
+GridHandle build_grid(const MguMesh * mesh, const GridOptions & options)
 {
-    TriangleUtilsGrid * built = nullptr;
+    MguGrid * built = nullptr;
     if (options.name == "voronoi")
-        check_status(triangle_utils_mesh_voronoi(mesh, &built));
+        check_status(mgu_mesh_voronoi(mesh, &built));
     else if (options.hybrid())
     {
         int vertex_count = 0, triangle_count = 0;
-        check_status(triangle_utils_mesh_counts(mesh, &vertex_count, &triangle_count));
+        check_status(mgu_mesh_counts(mesh, &vertex_count, &triangle_count));
         std::vector<int> is_feature(static_cast<std::size_t>(vertex_count));
-        check_status(triangle_utils_mesh_feature_vertices(
-            mesh, static_cast<int>(options.markers.size()), options.markers.data(),
-            options.distance, vertex_count, is_feature.data()));
+        check_status(mgu_mesh_feature_vertices(mesh, static_cast<int>(options.markers.size()),
+                                               options.markers.data(), options.distance,
+                                               vertex_count, is_feature.data()));
         std::vector<int> features;
         for (int vertex = 0; vertex < vertex_count; vertex++)
             if (is_feature[vertex]) features.push_back(vertex);
@@ -1262,33 +1244,30 @@ GridHandle build_grid(const TriangleUtilsMesh * mesh, const GridOptions & option
             std::ostringstream markers;
             for (std::size_t k = 0; k < options.markers.size(); k++)
                 markers << (k == 0 ? "" : ", ") << options.markers[k];
-            throw triangle_utils::Error(triangle_utils::message(
-                "no segment of the mesh has marker ", markers.str(), " for the hybrid grid"));
+            throw mgu::Error(mgu::message("no segment of the mesh has marker ", markers.str(),
+                                          " for the hybrid grid"));
         }
-        check_status(triangle_utils_mesh_hybrid_grid(mesh, static_cast<int>(features.size()),
-                                                     features.data(), TRIANGLE_UTILS_CENTROID,
-                                                     &built));
+        check_status(mgu_mesh_hybrid_grid(mesh, static_cast<int>(features.size()), features.data(),
+                                          MGU_CENTROID, &built));
     }
     else
-        check_status(triangle_utils_mesh_triangle_grid(
-            mesh,
-            options.name == "centroid" ? TRIANGLE_UTILS_CENTROID : TRIANGLE_UTILS_CIRCUMCENTER,
-            &built));
+        check_status(mgu_mesh_triangle_grid(
+            mesh, options.name == "centroid" ? MGU_CENTROID : MGU_CIRCUMCENTER, &built));
     return GridHandle(built);
 }
 
 struct LayersFree
 {
-    void operator()(TriangleUtilsLayers * layers) const { triangle_utils_layers_free(layers); }
+    void operator()(MguLayers * layers) const { mgu_layers_free(layers); }
 };
 
-using LayersHandle = std::unique_ptr<TriangleUtilsLayers, LayersFree>;
+using LayersHandle = std::unique_ptr<MguLayers, LayersFree>;
 
 // A grid's cells, the mesh vertex or triangle of each, and their
 // attributes, through the C API.
 struct GridData
 {
-    triangle_utils::GridCells cells;
+    mgu::GridCells cells;
     std::vector<int> sources;
     // 1 for a cell around a vertex, 0 for one from a triangle
     std::vector<int> around_vertex;
@@ -1298,27 +1277,26 @@ struct GridData
     int columns = 0;
 };
 
-GridData grid_data(const TriangleUtilsGrid * grid)
+GridData grid_data(const MguGrid * grid)
 {
     int vertex_count = 0, cell_count = 0, corner_count = 0;
-    check_status(triangle_utils_grid_counts(grid, &vertex_count, &cell_count, &corner_count));
+    check_status(mgu_grid_counts(grid, &vertex_count, &cell_count, &corner_count));
     std::vector<double> vertex_xy(2 * static_cast<std::size_t>(vertex_count));
-    check_status(triangle_utils_grid_vertices(grid, vertex_count, vertex_xy.data()));
+    check_status(mgu_grid_vertices(grid, vertex_count, vertex_xy.data()));
     std::vector<int> offsets(static_cast<std::size_t>(cell_count) + 1);
     std::vector<int> corners(static_cast<std::size_t>(corner_count));
-    check_status(
-        triangle_utils_grid_cells(grid, cell_count, offsets.data(), corner_count, corners.data()));
+    check_status(mgu_grid_cells(grid, cell_count, offsets.data(), corner_count, corners.data()));
     std::vector<double> center_xy(2 * static_cast<std::size_t>(cell_count));
-    check_status(triangle_utils_grid_centers(grid, cell_count, center_xy.data()));
+    check_status(mgu_grid_centers(grid, cell_count, center_xy.data()));
     GridData data;
     data.sources.resize(static_cast<std::size_t>(cell_count));
-    check_status(triangle_utils_grid_sources(grid, cell_count, data.sources.data()));
+    check_status(mgu_grid_sources(grid, cell_count, data.sources.data()));
     data.around_vertex.resize(static_cast<std::size_t>(cell_count));
-    check_status(triangle_utils_grid_around_vertex(grid, cell_count, data.around_vertex.data()));
-    check_status(triangle_utils_grid_attribute_count(grid, &data.attribute_count));
+    check_status(mgu_grid_around_vertex(grid, cell_count, data.around_vertex.data()));
+    check_status(mgu_grid_attribute_count(grid, &data.attribute_count));
     data.attributes.resize(static_cast<std::size_t>(cell_count) * data.attribute_count);
-    check_status(triangle_utils_grid_attributes(grid, static_cast<int>(data.attributes.size()),
-                                                data.attributes.data()));
+    check_status(mgu_grid_attributes(grid, static_cast<int>(data.attributes.size()),
+                                     data.attributes.data()));
     for (std::size_t vertex = 0; vertex < static_cast<std::size_t>(vertex_count); vertex++)
         data.cells.vertices.push_back({vertex_xy[2 * vertex], vertex_xy[2 * vertex + 1]});
     for (std::size_t cell = 0; cell < static_cast<std::size_t>(cell_count); cell++)
@@ -1392,8 +1370,8 @@ std::vector<double> read_numbers(const std::string & name)
             char * end = nullptr;
             const double value = std::strtod(word.c_str(), &end);
             if (end != word.c_str() + word.size() || !std::isfinite(value))
-                throw triangle_utils::Error(triangle_utils::message(
-                    name, " line ", number, ": \"", word, "\" is not a finite number"));
+                throw mgu::Error(mgu::message(name, " line ", number, ": \"", word,
+                                              "\" is not a finite number"));
             numbers.push_back(value);
         }
     }
@@ -1430,12 +1408,11 @@ struct LayerOptions
     {
         if (bottoms.empty()) bottoms.push_back("0");
         if (!idomain.empty() && idomain.size() != bottoms.size())
-            throw UsageError(triangle_utils::message(command, ": give -i once for each layer, ",
-                                                     bottoms.size(), ", not ", idomain.size(),
-                                                     " times"));
+            throw UsageError(mgu::message(command, ": give -i once for each layer, ",
+                                          bottoms.size(), ", not ", idomain.size(), " times"));
         if (minimum_thickness < 0.0)
-            throw UsageError(triangle_utils::message(command, ": the minimum thickness (",
-                                                     minimum_thickness, ") must not be negative"));
+            throw UsageError(mgu::message(command, ": the minimum thickness (", minimum_thickness,
+                                          ") must not be negative"));
     }
 };
 
@@ -1463,8 +1440,8 @@ std::vector<T> rectangle_values(std::vector<T> values, const Rectangles & rectan
 // A value of each cell: a number, the values of a file with one for each
 // cell, or each rectangle of a grid of rectangles, or with one for each
 // vertex of the mesh, interpolated at the cells' centers.
-std::vector<double> cell_values(const std::string & text, const TriangleUtilsGrid * grid,
-                                const TriangleUtilsMesh * mesh, int cell_count,
+std::vector<double> cell_values(const std::string & text, const MguGrid * grid,
+                                const MguMesh * mesh, int cell_count,
                                 const Rectangles & rectangles = {})
 {
     double number = 0.0;
@@ -1473,17 +1450,16 @@ std::vector<double> cell_values(const std::string & text, const TriangleUtilsGri
     std::vector<double> values = rectangle_values(read_numbers(text), rectangles, cell_count);
     if (values.size() == static_cast<std::size_t>(cell_count)) return values;
     if (mesh == nullptr)
-        throw triangle_utils::Error(
-            triangle_utils::message(text, " has ", values.size(), " values, but the grid has ",
-                                    cell_count, " cells of ", rectangles.count, " rectangles"));
+        throw mgu::Error(mgu::message(text, " has ", values.size(), " values, but the grid has ",
+                                      cell_count, " cells of ", rectangles.count, " rectangles"));
     const int vertex_count = mesh_counts(mesh).first;
     if (values.size() != static_cast<std::size_t>(vertex_count))
-        throw triangle_utils::Error(
-            triangle_utils::message(text, " has ", values.size(), " values, but the grid has ",
-                                    cell_count, " cells and the mesh ", vertex_count, " vertices"));
+        throw mgu::Error(mgu::message(text, " has ", values.size(), " values, but the grid has ",
+                                      cell_count, " cells and the mesh ", vertex_count,
+                                      " vertices"));
     std::vector<double> at_centers(static_cast<std::size_t>(cell_count));
-    check_status(triangle_utils_grid_vertex_values(grid, mesh, vertex_count, values.data(),
-                                                   cell_count, at_centers.data()));
+    check_status(mgu_grid_vertex_values(grid, mesh, vertex_count, values.data(), cell_count,
+                                        at_centers.data()));
     return at_centers;
 }
 
@@ -1498,15 +1474,14 @@ std::vector<int> cell_idomain(const std::string & text, int cell_count,
         is_number ? std::vector<double>(cell_count, number)
                   : rectangle_values(read_numbers(text), rectangles, cell_count);
     if (values.size() != static_cast<std::size_t>(cell_count))
-        throw triangle_utils::Error(triangle_utils::message(text, " has ", values.size(), " ", name,
-                                                            " values, but the grid has ",
-                                                            cell_count, " cells"));
+        throw mgu::Error(mgu::message(text, " has ", values.size(), " ", name,
+                                      " values, but the grid has ", cell_count, " cells"));
     std::vector<int> idomain;
     for (const double value : values)
     {
         if (value != std::floor(value) || std::abs(value) > INT_MAX)
-            throw triangle_utils::Error(triangle_utils::message(
-                "the ", name, " ", value, is_number ? "" : " in " + text, " is not an integer"));
+            throw mgu::Error(mgu::message("the ", name, " ", value, is_number ? "" : " in " + text,
+                                          " is not an integer"));
         idomain.push_back(static_cast<int>(value));
     }
     return idomain;
@@ -1523,9 +1498,9 @@ struct BuiltLayers
     std::vector<int> idomain;
 };
 
-BuiltLayers build_layers(const LayerOptions & options, const TriangleUtilsGrid * grid,
-                         const TriangleUtilsMesh * mesh, int cell_count,
-                         const Rectangles & rectangles = {}, const std::vector<int> & active = {})
+BuiltLayers build_layers(const LayerOptions & options, const MguGrid * grid, const MguMesh * mesh,
+                         int cell_count, const Rectangles & rectangles = {},
+                         const std::vector<int> & active = {})
 {
     BuiltLayers built;
     built.layer_count = static_cast<int>(options.bottoms.size());
@@ -1548,18 +1523,16 @@ BuiltLayers build_layers(const LayerOptions & options, const TriangleUtilsGrid *
         for (std::size_t i = 0; i < built.idomain.size(); i++)
             if (active[i % static_cast<std::size_t>(cell_count)] == 0) built.idomain[i] = 0;
     }
-    TriangleUtilsLayers * layers = nullptr;
-    check_status(triangle_utils_grid_layers(grid, built.layer_count, cell_count, built.top.data(),
-                                            built.bottoms.data(),
-                                            built.idomain.empty() ? nullptr : built.idomain.data(),
-                                            options.minimum_thickness, &layers));
+    MguLayers * layers = nullptr;
+    check_status(mgu_grid_layers(grid, built.layer_count, cell_count, built.top.data(),
+                                 built.bottoms.data(),
+                                 built.idomain.empty() ? nullptr : built.idomain.data(),
+                                 options.minimum_thickness, &layers));
     built.layers.reset(layers);
     const int value_count = static_cast<int>(built.bottoms.size());
     built.idomain.resize(built.bottoms.size());
-    check_status(
-        triangle_utils_layers_idomain(built.layers.get(), value_count, built.idomain.data()));
-    check_status(
-        triangle_utils_layers_bottoms(built.layers.get(), value_count, built.bottoms.data()));
+    check_status(mgu_layers_idomain(built.layers.get(), value_count, built.idomain.data()));
+    check_status(mgu_layers_bottoms(built.layers.get(), value_count, built.bottoms.data()));
     return built;
 }
 
@@ -1593,36 +1566,35 @@ void write_output(const std::string & name, const char * what, Write write)
     if (error)
     {
         std::remove(partial.c_str());
-        throw triangle_utils::Error(
-            triangle_utils::message("cannot create ", name, ": ", error.message()));
+        throw mgu::Error(mgu::message("cannot create ", name, ": ", error.message()));
     }
 }
 
 // Write a DISU file in a format, mf6 or usg.
-void write_disu_file(const std::string & name, const triangle_utils::DisuFile & disu,
+void write_disu_file(const std::string & name, const mgu::DisuFile & disu,
                      const std::string & format)
 {
     write_output(name, "the DISU file",
                  [&](std::ostream & text)
                  {
                      if (format == "mf6")
-                         triangle_utils::write_disu(text, disu);
+                         mgu::write_disu(text, disu);
                      else
-                         triangle_utils::write_usg_disu(text, disu);
+                         mgu::write_usg_disu(text, disu);
                  });
 }
 
 // Write a GNC file of count ghost nodes, in a format, and say so.
-void write_gnc_file(const std::string & name, const triangle_utils::GncFile & gnc,
-                    const std::string & format, int count, int left_out)
+void write_gnc_file(const std::string & name, const mgu::GncFile & gnc, const std::string & format,
+                    int count, int left_out)
 {
     write_output(name, "the GNC file",
                  [&](std::ostream & text)
                  {
                      if (format == "usg")
-                         triangle_utils::write_usg_gnc(text, gnc);
+                         mgu::write_usg_gnc(text, gnc);
                      else
-                         triangle_utils::write_gnc(text, gnc);
+                         mgu::write_gnc(text, gnc);
                  });
     std::cout << name << ": " << count << " ghost nodes, " << left_out << " left out\n";
 }
@@ -1630,7 +1602,7 @@ void write_gnc_file(const std::string & name, const triangle_utils::GncFile & gn
 // Get the DISU nodes of layers into disu with the C API's count and nodes
 // functions; return the count of connections.
 template <typename Layers, typename Count, typename Nodes>
-int get_disu_nodes(triangle_utils::DisuFile & disu, const Layers * layers, Count count, Nodes nodes)
+int get_disu_nodes(mgu::DisuFile & disu, const Layers * layers, Count count, Nodes nodes)
 {
     int node_count = 0, connection_count = 0;
     check_status(count(layers, &node_count, &connection_count));
@@ -1646,8 +1618,8 @@ int get_disu_nodes(triangle_utils::DisuFile & disu, const Layers * layers, Count
 
 // Get the DISU connections of layers into disu, after its nodes.
 template <typename Layers, typename Connections>
-void get_disu_connections(triangle_utils::DisuFile & disu, const Layers * layers,
-                          int connection_count, Connections connections)
+void get_disu_connections(mgu::DisuFile & disu, const Layers * layers, int connection_count,
+                          Connections connections)
 {
     const std::size_t size = static_cast<std::size_t>(connection_count);
     disu.offsets.resize(disu.node_cells.size() + 1);
@@ -1664,11 +1636,11 @@ void get_disu_connections(triangle_utils::DisuFile & disu, const Layers * layers
 // Write the ghost nodes of the layers to <output>.gnc, with DISV cellids, or
 // DISU nodes for MODFLOW 6 (mf6) or MODFLOW-USG (usg), and say how many; with
 // none, write no file.
-void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayers * layers,
-                       int layer_count, int cell_count, const std::string & format)
+void write_ghost_nodes(const std::string & output_base, const MguLayers * layers, int layer_count,
+                       int cell_count, const std::string & format)
 {
     int count = 0, left_out = 0;
-    check_status(triangle_utils_layers_ghost_node_count(layers, &count, &left_out));
+    check_status(mgu_layers_ghost_node_count(layers, &count, &left_out));
     const std::string name = output_base + ".gnc";
     if (count == 0)
     {
@@ -1676,10 +1648,9 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
         return;
     }
     std::vector<int> cells(4 * static_cast<std::size_t>(count));
-    triangle_utils::GncFile gnc;
+    mgu::GncFile gnc;
     gnc.weights.resize(2 * static_cast<std::size_t>(count));
-    check_status(
-        triangle_utils_layers_ghost_nodes(layers, count, cells.data(), gnc.weights.data()));
+    check_status(mgu_layers_ghost_nodes(layers, count, cells.data(), gnc.weights.data()));
     if (format == "disv")
     {
         for (const int cell : cells)
@@ -1691,8 +1662,7 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
     else
     {
         std::vector<int> nodes(static_cast<std::size_t>(layer_count) * cell_count);
-        check_status(
-            triangle_utils_layers_cell_nodes(layers, static_cast<int>(nodes.size()), nodes.data()));
+        check_status(mgu_layers_cell_nodes(layers, static_cast<int>(nodes.size()), nodes.data()));
         gnc.cellid_size = 1;
         for (const int cell : cells) gnc.cellids.push_back(nodes[cell]);
     }
@@ -1700,14 +1670,14 @@ void write_ghost_nodes(const std::string & output_base, const TriangleUtilsLayer
 }
 
 // Write a grid's cells to a GeoJSON file, for a GIS, and say so.
-void write_geojson_file(const std::string & name, const TriangleUtilsGrid * grid)
+void write_geojson_file(const std::string & name, const MguGrid * grid)
 {
-    check_status(triangle_utils_grid_write_geojson(grid, name.c_str(), 0, nullptr, 0, nullptr));
+    check_status(mgu_grid_write_geojson(grid, name.c_str(), 0, nullptr, 0, nullptr));
     std::cout << name << ": the grid's cells for a GIS\n";
 }
 
 // Write DISU nodes as prisms to a VTK file, with each node's layer and cell.
-void write_vtk_file(const std::string & name, const triangle_utils::GridCells & cells,
+void write_vtk_file(const std::string & name, const mgu::GridCells & cells,
                     const std::vector<int> & polygon_of, const std::vector<double> & top,
                     const std::vector<double> & bottom, const std::vector<int> & layers,
                     const std::vector<int> & layer_cells)
@@ -1730,7 +1700,7 @@ void write_vtk_file(const std::string & name, const triangle_utils::GridCells & 
     for (const int layer : layers) values.push_back(layer + 1.0);
     for (const int cell : layer_cells) values.push_back(cell + 1.0);
     const char * names[] = {"layer", "cell"};
-    check_status(triangle_utils_write_vtk(
+    check_status(mgu_write_vtk(
         name.c_str(), static_cast<int>(cells.vertices.size()), xy.data(), static_cast<int>(nodes),
         offsets.data(), static_cast<int>(corners.size()), corners.data(), top.data(), bottom.data(),
         2, names, static_cast<int>(values.size()), values.data()));
@@ -1739,7 +1709,7 @@ void write_vtk_file(const std::string & name, const triangle_utils::GridCells & 
 
 // Write DISU nodes as prisms to a VTK file, each node's cell numbered
 // layer * cell_count + cell in a grid of cell_count cells.
-void write_layers_vtk_file(const std::string & name, const triangle_utils::GridCells & cells,
+void write_layers_vtk_file(const std::string & name, const mgu::GridCells & cells,
                            const std::vector<int> & node_cells, int cell_count,
                            const std::vector<double> & top, const std::vector<double> & bottom)
 {
@@ -1755,13 +1725,10 @@ void write_layers_vtk_file(const std::string & name, const triangle_utils::GridC
 
 struct SubmodelsFree
 {
-    void operator()(TriangleUtilsSubmodels * submodels) const
-    {
-        triangle_utils_submodels_free(submodels);
-    }
+    void operator()(MguSubmodels * submodels) const { mgu_submodels_free(submodels); }
 };
 
-using SubmodelsHandle = std::unique_ptr<TriangleUtilsSubmodels, SubmodelsFree>;
+using SubmodelsHandle = std::unique_ptr<MguSubmodels, SubmodelsFree>;
 
 // The cellids of cells in layers of cell_count cells (layer * cell_count +
 // cell): a layer and a cell for DISV, or the node of each for DISU; -1 stays
@@ -1793,7 +1760,7 @@ struct RectangleOptions
     double x_origin = 0.0;
     double y_origin = 0.0;
     bool origin_given = false;
-    // the widths graded from features, and the extent they cover
+    // the spacing graded from features, and the extent they cover
     double smallest = 0.0;
     double growth = 1.2;
     double largest = 0.0;
@@ -1889,9 +1856,9 @@ struct RectangleOptions
             if (text == "all")
                 quadtree_first = quadtree_last = 0;
             else if (!whole(first) || !whole(last) || std::stoi(last) < std::stoi(first))
-                throw UsageError(triangle_utils::message(
-                    "--quadtree-layers \"", text,
-                    "\" must be all, <first>-<last>, or a layer, numbered from 1"));
+                throw UsageError(
+                    mgu::message("--quadtree-layers \"", text,
+                                 "\" must be all, <first>-<last>, or a layer, numbered from 1"));
             else
             {
                 quadtree_first = std::stoi(first);
@@ -1945,12 +1912,12 @@ struct RectangleOptions
                 throw UsageError(command + ": give --delr and --delc, or --smallest and "
                                            "--largest, not both");
             if (!(smallest > 0.0) || !(largest >= smallest))
-                throw UsageError(triangle_utils::message(command, ": --smallest (", smallest,
-                                                         ") must be over 0 and --largest (",
-                                                         largest, ") not under it"));
+                throw UsageError(mgu::message(command, ": --smallest (", smallest,
+                                              ") must be over 0 and --largest (", largest,
+                                              ") not under it"));
             if ((x_length == 0.0 || y_length == 0.0) && domain.empty())
                 throw UsageError(command + ": give --x-length and --y-length, or --domain, for "
-                                           "the extent of graded widths");
+                                           "the extent of graded spacing");
             if (x_length < 0.0 || y_length < 0.0)
                 throw UsageError(command + ": --x-length and --y-length must not be negative");
         }
@@ -1960,15 +1927,14 @@ struct RectangleOptions
         else if (!refine_points.empty() || !refine_lines.empty() || x_length != 0.0 ||
                  y_length != 0.0)
             throw UsageError(command + ": --refine-points, --refine-lines, --x-length, and "
-                                       "--y-length are for graded widths (--smallest)");
+                                       "--y-length are for graded spacing (--smallest)");
         if (clip && domain.empty()) throw UsageError(command + ": --clip needs --domain");
         if (!holes.empty() && domain.empty()) throw UsageError(command + ": --hole needs --domain");
         if (quadtree_layers_pending)
             throw UsageError(command + ": give a quadtree file after --quadtree-layers");
         if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
-            throw UsageError(triangle_utils::message(command, ": the fraction of --clip (",
-                                                     minimum_fraction,
-                                                     ") must be at least 0 and below 1"));
+            throw UsageError(mgu::message(command, ": the fraction of --clip (", minimum_fraction,
+                                          ") must be at least 0 and below 1"));
         if (grid.name != "voronoi" || !grid.markers.empty() || grid.distance != 0.0 ||
             grid.boundary_nodes)
             throw UsageError(command + ": -g, -V, -d, and -B are for a mesh's grid, not with "
@@ -2000,7 +1966,7 @@ struct ChosenGrid
     std::string name;
 };
 
-ChosenGrid choose_grid(const std::string & base, triangle_utils::VertexFile & vertices,
+ChosenGrid choose_grid(const std::string & base, mgu::VertexFile & vertices,
                        const GridOptions & grid_options, const RectangleOptions & rectangle_options,
                        bool segments = false)
 {
@@ -2027,12 +1993,12 @@ int submodel_count(const std::string & text)
     double number = 0.0;
     if (!parse_number(text, number) || number != std::floor(number) || number < 2.0 ||
         number > INT_MAX)
-        throw UsageError(triangle_utils::message("give -M a whole number of submodels of at "
-                                                 "least 2, not ",
-                                                 text));
+        throw UsageError(mgu::message("give -M a whole number of submodels of at "
+                                      "least 2, not ",
+                                      text));
     return static_cast<int>(number);
 }
-std::vector<int> shapefile_cell_polygons(const std::string & name, const TriangleUtilsGrid * grid,
+std::vector<int> shapefile_cell_polygons(const std::string & name, const MguGrid * grid,
                                          int cell_count);
 
 // The columns and rows the options give, and their lower left corner.
@@ -2050,7 +2016,7 @@ struct RectangleLayout
 // usg), .cells, and with ghost nodes .gnc, and each exchange's to
 // <output>.<m1>-<m2>.gwfgwf, with ghost nodes .gnc, the numbers padded to
 // the digits of the submodel count.
-void write_submodels(const std::string & output_base, const TriangleUtilsGrid * grid,
+void write_submodels(const std::string & output_base, const MguGrid * grid,
                      const BuiltLayers & built, int cell_count, const std::string & partition,
                      int balanced_count, const std::string & format, bool ghost_nodes,
                      const RectangleLayout * layout = nullptr)
@@ -2060,8 +2026,8 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     std::vector<int> models(static_cast<std::size_t>(cell_count));
     if (balanced_count > 0)
     {
-        check_status(triangle_utils_layers_balanced_submodels(built.layers.get(), balanced_count,
-                                                              cell_count, models.data()));
+        check_status(mgu_layers_balanced_submodels(built.layers.get(), balanced_count, cell_count,
+                                                   models.data()));
         for (int & model : models) model++;
     }
     else if (is_shapefile(partition))
@@ -2071,27 +2037,24 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     for (int & model : models)
     {
         if (model < 1)
-            throw triangle_utils::Error(triangle_utils::message("the submodel ", model, " in ",
-                                                                source, " is not numbered from 1"));
+            throw mgu::Error(
+                mgu::message("the submodel ", model, " in ", source, " is not numbered from 1"));
         model--;
     }
     const int largest = *std::max_element(models.begin(), models.end());
     if (largest >= cell_count)
-        throw triangle_utils::Error(triangle_utils::message("the submodel ", largest + 1, " in ",
-                                                            source, " is more than the ",
-                                                            cell_count, " cells"));
+        throw mgu::Error(mgu::message("the submodel ", largest + 1, " in ", source,
+                                      " is more than the ", cell_count, " cells"));
     std::vector<bool> used(static_cast<std::size_t>(largest) + 1);
     for (const int model : models) used[model] = true;
     for (std::size_t model = 0; model < used.size(); model++)
         if (!used[model])
-            throw triangle_utils::Error(
-                triangle_utils::message("submodel ", model + 1, " has no cells in ", source));
-    TriangleUtilsSubmodels * split = nullptr;
-    check_status(
-        triangle_utils_layers_split(built.layers.get(), cell_count, models.data(), &split));
+            throw mgu::Error(mgu::message("submodel ", model + 1, " has no cells in ", source));
+    MguSubmodels * split = nullptr;
+    check_status(mgu_layers_split(built.layers.get(), cell_count, models.data(), &split));
     const SubmodelsHandle submodels(split);
     int model_count = 0, exchange_count = 0;
-    check_status(triangle_utils_submodels_count(submodels.get(), &model_count, &exchange_count));
+    check_status(mgu_submodels_count(submodels.get(), &model_count, &exchange_count));
     // a submodel's number from 1, padded to the digits of the submodel count
     const std::size_t digits = std::to_string(model_count).size();
     const auto number = [digits](int model)
@@ -2113,24 +2076,22 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     {
         const std::string name = output_base + "." + number(model);
         int count = 0;
-        check_status(triangle_utils_submodels_cells(submodels.get(), model, &count, nullptr));
+        check_status(mgu_submodels_cells(submodels.get(), model, &count, nullptr));
         std::vector<int> cells(static_cast<std::size_t>(count));
-        check_status(triangle_utils_submodels_cells(submodels.get(), model, &count, cells.data()));
-        TriangleUtilsLayers * layers = nullptr;
-        check_status(triangle_utils_submodels_layers(submodels.get(), model, &layers));
+        check_status(mgu_submodels_cells(submodels.get(), model, &count, cells.data()));
+        MguLayers * layers = nullptr;
+        check_status(mgu_submodels_layers(submodels.get(), model, &layers));
         model_layers.emplace_back(layers);
         model_cell_counts.push_back(count);
-        TriangleUtilsGrid * grid = nullptr;
-        check_status(triangle_utils_submodels_grid(submodels.get(), model, &grid));
+        MguGrid * grid = nullptr;
+        check_status(mgu_submodels_grid(submodels.get(), model, &grid));
         const GridHandle grid_handle(grid);
         GridData data = grid_data(grid);
         const std::size_t values = static_cast<std::size_t>(built.layer_count) * count;
         std::vector<int> idomain(values);
-        check_status(
-            triangle_utils_layers_idomain(layers, static_cast<int>(values), idomain.data()));
+        check_status(mgu_layers_idomain(layers, static_cast<int>(values), idomain.data()));
         std::vector<int> nodes(values);
-        check_status(
-            triangle_utils_layers_cell_nodes(layers, static_cast<int>(values), nodes.data()));
+        check_status(mgu_layers_cell_nodes(layers, static_cast<int>(values), nodes.data()));
         model_nodes.push_back(nodes);
         if (dis)
         {
@@ -2146,7 +2107,7 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
                 c0 = std::min(c0, cell % columns);
                 c1 = std::max(c1, cell % columns);
             }
-            triangle_utils::DisFile file;
+            mgu::DisFile file;
             file.delr.assign(layout->delr.begin() + c0, layout->delr.begin() + c1 + 1);
             file.delc.assign(layout->delc.begin() + r0, layout->delc.begin() + r1 + 1);
             // the lower left corner: past the columns west of it and the rows
@@ -2171,7 +2132,7 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
                         if (file.idomain.back() > 0) active++;
                     }
             write_output(name + ".dis", "the DIS file",
-                         [&](std::ostream & text) { triangle_utils::write_dis(text, file); });
+                         [&](std::ostream & text) { mgu::write_dis(text, file); });
             std::cout << name << ".dis: " << r1 - r0 + 1 << " rows and " << c1 - c0 + 1
                       << " columns in " << built.layer_count
                       << (built.layer_count == 1 ? " layer" : " layers") << ", " << active
@@ -2181,16 +2142,15 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
         }
         else if (disv)
         {
-            triangle_utils::DisvFile file;
+            mgu::DisvFile file;
             file.grid = std::move(data.cells);
             file.layer_count = built.layer_count;
             for (const int cell : cells) file.top.push_back(built.top[cell]);
             file.bottoms.resize(values);
-            check_status(triangle_utils_layers_bottoms(layers, static_cast<int>(values),
-                                                       file.bottoms.data()));
+            check_status(mgu_layers_bottoms(layers, static_cast<int>(values), file.bottoms.data()));
             file.idomain = idomain;
             write_output(name + ".disv", "the DISV file",
-                         [&](std::ostream & text) { triangle_utils::write_disv(text, file); });
+                         [&](std::ostream & text) { mgu::write_disv(text, file); });
             std::cout << name << ".disv: " << count << " cells and " << file.grid.vertices.size()
                       << " vertices in " << built.layer_count
                       << (built.layer_count == 1 ? " layer" : " layers") << ", "
@@ -2198,12 +2158,11 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
         }
         else
         {
-            triangle_utils::DisuFile file;
+            mgu::DisuFile file;
             file.layer_count = built.layer_count;
-            const int connection_count = get_disu_nodes(
-                file, layers, triangle_utils_layers_disu_count, triangle_utils_layers_disu_nodes);
-            get_disu_connections(file, layers, connection_count,
-                                 triangle_utils_layers_disu_connections);
+            const int connection_count =
+                get_disu_nodes(file, layers, mgu_layers_disu_count, mgu_layers_disu_nodes);
+            get_disu_connections(file, layers, connection_count, mgu_layers_disu_connections);
             file.grid = std::move(data.cells);
             write_disu_file(name + ".disu", file, format);
             std::ofstream nodes_file = open_output(name + ".nodes");
@@ -2228,20 +2187,20 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
     for (int exchange = 0; exchange < exchange_count; exchange++)
     {
         int first = 0, second = 0, count = 0;
-        check_status(triangle_utils_submodels_exchange_count(submodels.get(), exchange, &first,
-                                                             &second, &count));
+        check_status(
+            mgu_submodels_exchange_count(submodels.get(), exchange, &first, &second, &count));
         const std::size_t size = static_cast<std::size_t>(count);
         std::vector<int> cells1(size), cells2(size), nodes1(size), nodes2(size);
-        triangle_utils::ExchangeFile file;
+        mgu::ExchangeFile file;
         file.cellid_size = dis ? 3 : (disv ? 2 : 1);
         file.distances1.resize(size);
         file.distances2.resize(size);
         file.widths.resize(size);
         file.angles.resize(size);
-        check_status(triangle_utils_submodels_exchange(
-            submodels.get(), exchange, count, cells1.data(), cells2.data(), nodes1.data(),
-            nodes2.data(), file.distances1.data(), file.distances2.data(), file.widths.data(),
-            file.angles.data()));
+        check_status(mgu_submodels_exchange(submodels.get(), exchange, count, cells1.data(),
+                                            cells2.data(), nodes1.data(), nodes2.data(),
+                                            file.distances1.data(), file.distances2.data(),
+                                            file.widths.data(), file.angles.data()));
         const int n1 = model_cell_counts[first], n2 = model_cell_counts[second];
         if (dis)
         {
@@ -2269,12 +2228,12 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
         if (ghost_nodes)
         {
             std::vector<int> ghost_cells(2 * size);
-            triangle_utils::GncFile gnc;
+            mgu::GncFile gnc;
             gnc.weights.resize(2 * size);
             int left_out = 0;
-            check_status(triangle_utils_submodels_exchange_ghost_nodes(
-                submodels.get(), exchange, count, ghost_cells.data(), gnc.weights.data(),
-                &left_out));
+            check_status(mgu_submodels_exchange_ghost_nodes(submodels.get(), exchange, count,
+                                                            ghost_cells.data(), gnc.weights.data(),
+                                                            &left_out));
             int ghost_count = 0;
             for (std::size_t i = 0; i < size; i++)
                 if (ghost_cells[2 * i] >= 0) ghost_count++;
@@ -2300,14 +2259,14 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
                                        contributors.begin() + 2 * id * (i + 1));
                 }
                 write_output(name + ".gnc", "the GNC file",
-                             [&](std::ostream & text) { triangle_utils::write_gnc(text, gnc); });
+                             [&](std::ostream & text) { mgu::write_gnc(text, gnc); });
                 std::cout << name << ".gnc: " << ghost_count << " ghost nodes, " << left_out
                           << " left out\n";
                 file.gnc_file = std::filesystem::path(name + ".gnc").filename().string();
             }
         }
         write_output(name + ".gwfgwf", "the exchange file",
-                     [&](std::ostream & text) { triangle_utils::write_exchange(text, file); });
+                     [&](std::ostream & text) { mgu::write_exchange(text, file); });
         std::cout << name << ".gwfgwf: " << count << " connections between submodels " << first + 1
                   << " and " << second + 1 << "\n";
     }
@@ -2317,16 +2276,15 @@ void write_submodels(const std::string & output_base, const TriangleUtilsGrid * 
 // cells, and with geojson or vtk, its cells for a GIS and its active cells as
 // prisms.
 void write_whole_grid_files(const std::string & output_base, const std::string & grid_name,
-                            const GridData & data, int first_number, const TriangleUtilsGrid * grid,
+                            const GridData & data, int first_number, const MguGrid * grid,
                             const BuiltLayers & built, bool geojson, bool vtk)
 {
     write_cells(output_base, grid_name, data, first_number);
     if (geojson) write_geojson_file(output_base + ".geojson", grid);
     if (vtk)
     {
-        triangle_utils::DisuFile disu;
-        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
-                       triangle_utils_layers_disu_nodes);
+        mgu::DisuFile disu;
+        get_disu_nodes(disu, built.layers.get(), mgu_layers_disu_count, mgu_layers_disu_nodes);
         write_layers_vtk_file(output_base + ".vtu", data.cells, disu.node_cells,
                               static_cast<int>(data.sources.size()), disu.top, disu.bottom);
     }
@@ -2383,7 +2341,7 @@ int disv_command(const std::vector<std::string> & arguments)
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;
 
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     auto [mesh, grid, rectangles, columns, grid_name] =
         choose_grid(base, vertices, grid_options, rectangle_options);
     GridData data = grid_data(grid.get());
@@ -2399,14 +2357,14 @@ int disv_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
 
-    triangle_utils::DisvFile disv;
+    mgu::DisvFile disv;
     disv.grid = std::move(data.cells);
     disv.layer_count = built.layer_count;
     disv.top = std::move(built.top);
     disv.bottoms = std::move(built.bottoms);
     disv.idomain = std::move(built.idomain);
     write_output(output_base + ".disv", "the DISV file",
-                 [&](std::ostream & text) { triangle_utils::write_disv(text, disv); });
+                 [&](std::ostream & text) { mgu::write_disv(text, disv); });
     write_cells(output_base, grid_name, data, vertices.first_number);
 
     std::cout << output_base << ".disv: " << cell_count << " cells and "
@@ -2418,9 +2376,8 @@ int disv_command(const std::vector<std::string> & arguments)
     if (geojson) write_geojson_file(output_base + ".geojson", grid.get());
     if (vtk)
     {
-        triangle_utils::DisuFile disu;
-        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
-                       triangle_utils_layers_disu_nodes);
+        mgu::DisuFile disu;
+        get_disu_nodes(disu, built.layers.get(), mgu_layers_disu_count, mgu_layers_disu_nodes);
         write_layers_vtk_file(output_base + ".vtu", disv.grid, disu.node_cells, cell_count,
                               disu.top, disu.bottom);
     }
@@ -2455,29 +2412,27 @@ int quality_command(const std::vector<std::string> & arguments)
     rectangle_options.check("quality", grid_options);
     const std::string & base = bases[0];
 
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     const GridHandle grid =
         std::move(choose_grid(base, vertices, grid_options, rectangle_options).grid);
-    TriangleUtilsConnections * built = nullptr;
-    check_status(triangle_utils_grid_connections(grid.get(), &built));
-    std::unique_ptr<TriangleUtilsConnections, void (*)(TriangleUtilsConnections *)> connections(
-        built, triangle_utils_connections_free);
+    MguConnections * built = nullptr;
+    check_status(mgu_grid_connections(grid.get(), &built));
+    std::unique_ptr<MguConnections, void (*)(MguConnections *)> connections(built,
+                                                                            mgu_connections_free);
     int cell_count = 0, connection_count = 0;
-    check_status(
-        triangle_utils_connections_count(connections.get(), &cell_count, &connection_count));
+    check_status(mgu_connections_count(connections.get(), &cell_count, &connection_count));
     const std::size_t cells = static_cast<std::size_t>(cell_count);
     const std::size_t count = static_cast<std::size_t>(connection_count);
     std::vector<int> offsets(cells + 1), others(count);
     std::vector<double> distances(count), widths(count), angles(count);
-    check_status(triangle_utils_connections(connections.get(), cell_count, offsets.data(),
-                                            connection_count, others.data(), distances.data(),
-                                            widths.data(), angles.data()));
+    check_status(mgu_connections(connections.get(), cell_count, offsets.data(), connection_count,
+                                 others.data(), distances.data(), widths.data(), angles.data()));
     std::vector<double> smallest_angles(cells), areas(cells), ratios(count), nonorthogonal(count),
         face_offsets(count);
     int missed = 0;
-    check_status(triangle_utils_grid_quality(grid.get(), cell_count, smallest_angles.data(),
-                                             areas.data(), connection_count, ratios.data(),
-                                             nonorthogonal.data(), face_offsets.data(), &missed));
+    check_status(mgu_grid_quality(grid.get(), cell_count, smallest_angles.data(), areas.data(),
+                                  connection_count, ratios.data(), nonorthogonal.data(),
+                                  face_offsets.data(), &missed));
 
     const auto largest = [](const std::vector<double> & values)
     { return values.empty() ? 0.0 : *std::max_element(values.begin(), values.end()); };
@@ -2529,18 +2484,15 @@ int quality_command(const std::vector<std::string> & arguments)
 
 struct LayerGridsFree
 {
-    void operator()(TriangleUtilsLayerGrids * layers) const
-    {
-        triangle_utils_layer_grids_free(layers);
-    }
+    void operator()(MguLayerGrids * layers) const { mgu_layer_grids_free(layers); }
 };
 
 // Write the DISU file, the nodes, and with ghost_nodes the GNC file of layers
 // with their own grids, and say what was written: the grid's cells split by
 // the levels in split, the Voronoi grids of the meshes in layer_meshes, or
 // the quadtrees in quadtrees, with their rectangles,
-void write_layer_grids_disu(const std::string & output_base, const TriangleUtilsGrid * grid,
-                            const TriangleUtilsMesh * mesh, const LayerOptions & options,
+void write_layer_grids_disu(const std::string & output_base, const MguGrid * grid,
+                            const MguMesh * mesh, const LayerOptions & options,
                             const std::vector<std::string> & split,
                             const std::vector<MeshHandle> & layer_meshes,
                             const std::string & format, bool ghost_nodes, bool geojson, bool vtk,
@@ -2560,7 +2512,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     }
     // each layer's grid and mesh, for the elevations at its cells
     std::vector<GridHandle> grids;
-    std::vector<const TriangleUtilsMesh *> meshes;
+    std::vector<const MguMesh *> meshes;
     std::vector<int> counts;
     for (int layer = 0; layer < layer_count; layer++)
     {
@@ -2571,11 +2523,11 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
             counts.push_back(static_cast<int>(rectangles[layer].of_cell.size()));
             continue;
         }
-        TriangleUtilsGrid * layer_grid = nullptr;
+        MguGrid * layer_grid = nullptr;
         if (voronoi)
-            check_status(triangle_utils_mesh_voronoi(layer_meshes[layer].get(), &layer_grid));
+            check_status(mgu_mesh_voronoi(layer_meshes[layer].get(), &layer_grid));
         else
-            check_status(triangle_utils_grid_split(
+            check_status(mgu_grid_split(
                 grid, cell_count, levels.data() + static_cast<std::size_t>(layer) * cell_count,
                 &layer_grid));
         grids.emplace_back(layer_grid);
@@ -2601,31 +2553,30 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
                 idomain.insert(idomain.end(), domain.begin(), domain.end());
             }
         }
-        catch (const triangle_utils::Error & error)
+        catch (const mgu::Error & error)
         {
             // each layer has its own cells, so say whose
-            throw triangle_utils::Error(
-                triangle_utils::message("layer ", layer + 1, ": ", error.what()));
+            throw mgu::Error(mgu::message("layer ", layer + 1, ": ", error.what()));
         }
-    TriangleUtilsLayerGrids * built = nullptr;
+    MguLayerGrids * built = nullptr;
     if (voronoi)
     {
-        std::vector<const TriangleUtilsGrid *> handles;
+        std::vector<const MguGrid *> handles;
         for (const auto & layer_grid : grids) handles.push_back(layer_grid.get());
-        check_status((quadtree ? triangle_utils_stacked_layers : triangle_utils_voronoi_layers)(
+        check_status((quadtree ? mgu_stacked_layers : mgu_voronoi_layers)(
             layer_count, handles.data(), static_cast<int>(top.size()), top.data(),
             static_cast<int>(bottoms.size()), bottoms.data(),
             idomain.empty() ? nullptr : idomain.data(), options.minimum_thickness, &built));
     }
     else
-        check_status(triangle_utils_grid_split_layers(
+        check_status(mgu_grid_split_layers(
             grid, layer_count, cell_count, levels.data(), static_cast<int>(top.size()), top.data(),
             static_cast<int>(bottoms.size()), bottoms.data(),
             idomain.empty() ? nullptr : idomain.data(), options.minimum_thickness, &built));
-    const std::unique_ptr<TriangleUtilsLayerGrids, LayerGridsFree> layers(built);
+    const std::unique_ptr<MguLayerGrids, LayerGridsFree> layers(built);
 
     // the layers' cells one after another, as the DISU file's grid
-    triangle_utils::DisuFile disu;
+    mgu::DisuFile disu;
     disu.layer_count = layer_count;
     disu.layer_offsets.push_back(0);
     for (int layer = 0; layer < layer_count; layer++)
@@ -2644,10 +2595,8 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         disu.layer_offsets.push_back(static_cast<int>(disu.grid.cells.size()));
     }
     const int connection_count =
-        get_disu_nodes(disu, layers.get(), triangle_utils_layer_grids_disu_count,
-                       triangle_utils_layer_grids_disu_nodes);
-    get_disu_connections(disu, layers.get(), connection_count,
-                         triangle_utils_layer_grids_disu_connections);
+        get_disu_nodes(disu, layers.get(), mgu_layer_grids_disu_count, mgu_layer_grids_disu_nodes);
+    get_disu_connections(disu, layers.get(), connection_count, mgu_layer_grids_disu_connections);
     const int node_count = static_cast<int>(disu.node_cells.size());
     const std::size_t nodes = disu.node_cells.size();
     write_disu_file(output_base + ".disu", disu, format);
@@ -2655,8 +2604,8 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     // each node's layer, its cell in the layer's grid, and the grid's cell
     // that holds it, numbered from 1
     std::vector<int> base_cells(disu.grid.cells.size());
-    check_status(triangle_utils_layer_grids_base_cells(
-        layers.get(), static_cast<int>(base_cells.size()), base_cells.data()));
+    check_status(mgu_layer_grids_base_cells(layers.get(), static_cast<int>(base_cells.size()),
+                                            base_cells.data()));
     std::ofstream nodes_file = open_output(output_base + ".nodes");
     nodes_file << (voronoi ? "# node, layer, and cell in the layer\n"
                            : "# node, layer, cell in the layer, and the grid's cell that holds "
@@ -2683,8 +2632,8 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
                                                 : ", and ")
                   << counts[layer];
     std::vector<int> final_idomain(disu.grid.cells.size());
-    check_status(triangle_utils_layer_grids_idomain(
-        layers.get(), static_cast<int>(final_idomain.size()), final_idomain.data()));
+    check_status(mgu_layer_grids_idomain(layers.get(), static_cast<int>(final_idomain.size()),
+                                         final_idomain.data()));
     std::cout << " cells, " << pass_through_count(final_idomain) << " pass-through\n";
     if (geojson)
         for (int layer = 0; layer < layer_count; layer++)
@@ -2707,7 +2656,7 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
     if (!ghost_nodes) return;
 
     int count = 0, left_out = 0;
-    check_status(triangle_utils_layer_grids_ghost_node_count(layers.get(), &count, &left_out));
+    check_status(mgu_layer_grids_ghost_node_count(layers.get(), &count, &left_out));
     const std::string name = output_base + ".gnc";
     if (count == 0)
     {
@@ -2715,10 +2664,10 @@ void write_layer_grids_disu(const std::string & output_base, const TriangleUtils
         return;
     }
     std::vector<int> cells(4 * static_cast<std::size_t>(count));
-    triangle_utils::GncFile gnc;
+    mgu::GncFile gnc;
     gnc.weights.resize(2 * static_cast<std::size_t>(count));
-    check_status(triangle_utils_layer_grids_ghost_nodes(layers.get(), count, cells.data(),
-                                                        gnc.weights.data()));
+    check_status(
+        mgu_layer_grids_ghost_nodes(layers.get(), count, cells.data(), gnc.weights.data()));
     std::vector<int> node_of(disu.grid.cells.size(), -1);
     for (std::size_t node = 0; node < nodes; node++)
         node_of[disu.node_cells[node]] = static_cast<int>(node);
@@ -2785,8 +2734,7 @@ int disu_command(const std::vector<std::string> & arguments)
     if (rectangle_options.given() && (!split.empty() || !layer_mesh_bases.empty()))
         throw UsageError("disu: -s and -L are for a mesh's grid, not with --delr and --delc");
     if (format != "mf6" && format != "usg")
-        throw UsageError(
-            triangle_utils::message("disu: the format must be mf6 or usg, not ", format));
+        throw UsageError(mgu::message("disu: the format must be mf6 or usg, not ", format));
     layer_options.check("disu");
     if (!split.empty() && !layer_mesh_bases.empty())
         throw UsageError("disu: give -s or -L, not both");
@@ -2802,9 +2750,9 @@ int disu_command(const std::vector<std::string> & arguments)
     if (!layer_mesh_bases.empty())
     {
         if (layer_mesh_bases.size() != layer_options.bottoms.size())
-            throw UsageError(triangle_utils::message("disu: give -L once for each layer, ",
-                                                     layer_options.bottoms.size(), ", not ",
-                                                     layer_mesh_bases.size(), " times"));
+            throw UsageError(mgu::message("disu: give -L once for each layer, ",
+                                          layer_options.bottoms.size(), ", not ",
+                                          layer_mesh_bases.size(), " times"));
         if (grid_options.name != "voronoi")
             throw UsageError("disu: -L is for Voronoi layers (-g voronoi), Voronoi over Voronoi");
     }
@@ -2814,9 +2762,9 @@ int disu_command(const std::vector<std::string> & arguments)
             throw UsageError("disu: -s is for triangles on centroids (-g centroid), triangles over "
                              "triangles");
         if (split.size() != layer_options.bottoms.size())
-            throw UsageError(triangle_utils::message("disu: give -s once for each layer, ",
-                                                     layer_options.bottoms.size(), ", not ",
-                                                     split.size(), " times"));
+            throw UsageError(mgu::message("disu: give -s once for each layer, ",
+                                          layer_options.bottoms.size(), ", not ", split.size(),
+                                          " times"));
     }
     const std::string & base = bases[0];
     if (output_base.empty()) output_base = base;
@@ -2827,7 +2775,7 @@ int disu_command(const std::vector<std::string> & arguments)
         std::vector<MeshHandle> layer_meshes;
         for (const std::string & layer_base : layer_mesh_bases)
         {
-            triangle_utils::VertexFile layer_vertices;
+            mgu::VertexFile layer_vertices;
             layer_meshes.push_back(
                 to_boundary(read_mesh(layer_base, layer_vertices, grid_options.boundary_nodes),
                             grid_options.boundary_nodes));
@@ -2852,14 +2800,13 @@ int disu_command(const std::vector<std::string> & arguments)
         {
             GridData data = grid_data(quadtrees[layer].get());
             data.columns = layer_columns;
-            write_cells(triangle_utils::message(output_base, ".", layer + 1), "rectangles", data,
-                        0);
+            write_cells(mgu::message(output_base, ".", layer + 1), "rectangles", data, 0);
         }
         write_layer_grids_disu(output_base, nullptr, nullptr, layer_options, {}, {}, format,
                                ghost_nodes, geojson, vtk, std::move(quadtrees), layer_rectangles);
         return EXIT_OK;
     }
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     auto [mesh, grid, rectangles, columns, grid_name] =
         choose_grid(base, vertices, grid_options, rectangle_options);
     if (!split.empty())
@@ -2882,13 +2829,11 @@ int disu_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
 
-    triangle_utils::DisuFile disu;
+    mgu::DisuFile disu;
     disu.layer_count = built.layer_count;
     const int connection_count =
-        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
-                       triangle_utils_layers_disu_nodes);
-    get_disu_connections(disu, built.layers.get(), connection_count,
-                         triangle_utils_layers_disu_connections);
+        get_disu_nodes(disu, built.layers.get(), mgu_layers_disu_count, mgu_layers_disu_nodes);
+    get_disu_connections(disu, built.layers.get(), connection_count, mgu_layers_disu_connections);
     const int node_count = static_cast<int>(disu.node_cells.size());
     const std::size_t nodes = disu.node_cells.size();
     disu.grid = std::move(data.cells);
@@ -2920,21 +2865,15 @@ int disu_command(const std::vector<std::string> & arguments)
 
 struct CellLengthsFree
 {
-    void operator()(TriangleUtilsCellLengths * cell_lengths) const
-    {
-        triangle_utils_cell_lengths_free(cell_lengths);
-    }
+    void operator()(MguCellLengths * cell_lengths) const { mgu_cell_lengths_free(cell_lengths); }
 };
 
 struct FeaturesFree
 {
-    void operator()(TriangleUtilsFeatures * features) const
-    {
-        triangle_utils_features_free(features);
-    }
+    void operator()(MguFeatures * features) const { mgu_features_free(features); }
 };
 
-using FeaturesHandle = std::unique_ptr<TriangleUtilsFeatures, FeaturesFree>;
+using FeaturesHandle = std::unique_ptr<MguFeatures, FeaturesFree>;
 
 // The values of a shapefile's features as the options give them, each a
 // number or the name of a .dbf field.
@@ -2985,14 +2924,12 @@ FeaturesHandle read_shapefile(const std::string & name, const ShapefileValues & 
         if (!parse_number(*texts[i], numbers[i])) fields[i] = *texts[i];
     if (fields[0].empty() &&
         (numbers[0] != std::floor(numbers[0]) || std::abs(numbers[0]) > INT_MAX))
-        throw triangle_utils::Error(
-            triangle_utils::message("the marker ", values.marker, " is not a whole number"));
+        throw mgu::Error(mgu::message("the marker ", values.marker, " is not a whole number"));
     const auto field = [&](std::size_t i)
     { return fields[i].empty() ? nullptr : fields[i].c_str(); };
-    TriangleUtilsFeatures * read = nullptr;
-    check_status(triangle_utils_shapefile_read(name.c_str(), field(0), static_cast<int>(numbers[0]),
-                                               field(1), numbers[1], field(2), numbers[2], field(3),
-                                               numbers[3], &read));
+    MguFeatures * read = nullptr;
+    check_status(mgu_shapefile_read(name.c_str(), field(0), static_cast<int>(numbers[0]), field(1),
+                                    numbers[1], field(2), numbers[2], field(3), numbers[3], &read));
     return FeaturesHandle(read);
 }
 
@@ -3009,10 +2946,10 @@ struct FeatureData
     std::vector<double> area_limits;
 };
 
-FeatureData feature_data(const TriangleUtilsFeatures * features)
+FeatureData feature_data(const MguFeatures * features)
 {
     int feature_count = 0, point_count = 0;
-    check_status(triangle_utils_features_count(features, &feature_count, &point_count));
+    check_status(mgu_features_count(features, &feature_count, &point_count));
     const std::size_t n = static_cast<std::size_t>(feature_count);
     FeatureData data;
     data.kinds.resize(n);
@@ -3023,16 +2960,16 @@ FeatureData feature_data(const TriangleUtilsFeatures * features)
     data.spacings.resize(n);
     data.attributes.resize(n);
     data.area_limits.resize(n);
-    check_status(triangle_utils_features(features, feature_count, data.kinds.data(),
-                                         data.rows.data(), data.offsets.data(), point_count,
-                                         data.xy.data(), data.markers.data(), data.spacings.data(),
-                                         data.attributes.data(), data.area_limits.data()));
+    check_status(mgu_features(features, feature_count, data.kinds.data(), data.rows.data(),
+                              data.offsets.data(), point_count, data.xy.data(), data.markers.data(),
+                              data.spacings.data(), data.attributes.data(),
+                              data.area_limits.data()));
     return data;
 }
 
 // The submodel of each cell, from 1: the record, in order among those with
 // polygons, of the shapefile polygon that holds the centroid of its area.
-std::vector<int> shapefile_cell_polygons(const std::string & name, const TriangleUtilsGrid * grid,
+std::vector<int> shapefile_cell_polygons(const std::string & name, const MguGrid * grid,
                                          int cell_count)
 {
     const FeaturesHandle features = read_shapefile(name, {});
@@ -3041,23 +2978,21 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
     std::vector<double> xy;
     for (std::size_t i = 0; i < data.kinds.size(); i++)
     {
-        if (data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON)
-            throw triangle_utils::Error(triangle_utils::message(
-                "record ", data.rows[i] + 1, " of ", name,
-                " has a hole, or an outer ring wound counterclockwise; give the area "
-                "inside a hole its own record"));
-        if (data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
+        if (data.kinds[i] == MGU_HOLE_POLYGON)
+            throw mgu::Error(
+                mgu::message("record ", data.rows[i] + 1, " of ", name,
+                             " has a hole, or an outer ring wound counterclockwise; give the area "
+                             "inside a hole its own record"));
+        if (data.kinds[i] != MGU_POLYGON) continue;
         xy.insert(xy.end(), data.xy.begin() + 2 * data.offsets[i],
                   data.xy.begin() + 2 * data.offsets[i + 1]);
         offsets.push_back(static_cast<int>(xy.size() / 2));
         rows.push_back(data.rows[i]);
     }
-    if (rows.empty())
-        throw triangle_utils::Error(triangle_utils::message(name, " has no polygons"));
+    if (rows.empty()) throw mgu::Error(mgu::message(name, " has no polygons"));
     std::vector<int> polygons(static_cast<std::size_t>(cell_count));
-    check_status(triangle_utils_grid_cell_polygons(grid, static_cast<int>(rows.size()),
-                                                   offsets.data(), xy.data(), cell_count,
-                                                   polygons.data()));
+    check_status(mgu_grid_cell_polygons(grid, static_cast<int>(rows.size()), offsets.data(),
+                                        xy.data(), cell_count, polygons.data()));
     std::vector<int> ranked = rows;
     std::sort(ranked.begin(), ranked.end());
     ranked.erase(std::unique(ranked.begin(), ranked.end()), ranked.end());
@@ -3072,9 +3007,9 @@ std::vector<int> shapefile_cell_polygons(const std::string & name, const Triangl
     }
     for (std::size_t rank = 0; rank < ranked.size(); rank++)
         if (!used[rank])
-            throw triangle_utils::Error(triangle_utils::message(
-                "record ", ranked[rank] + 1, " of ", name,
-                " holds the centroid of no cell, so its submodel would have none"));
+            throw mgu::Error(
+                mgu::message("record ", ranked[rank] + 1, " of ", name,
+                             " holds the centroid of no cell, so its submodel would have none"));
     return models;
 }
 
@@ -3099,18 +3034,15 @@ std::vector<double> read_line(const std::string & name, bool with_z = false)
         for (int column = 0; column < columns; column++)
         {
             double value = 0.0;
-            if (!(words >> value))
-                throw triangle_utils::Error(
-                    triangle_utils::message(name, " line ", number, expected));
+            if (!(words >> value)) throw mgu::Error(mgu::message(name, " line ", number, expected));
             values.push_back(value);
         }
-        if (words >> extra)
-            throw triangle_utils::Error(triangle_utils::message(name, " line ", number, expected));
+        if (words >> extra) throw mgu::Error(mgu::message(name, " line ", number, expected));
     }
     return values;
 }
 
-// Widths of DIS columns or rows: <n>x<w> for n of width w, or the numbers
+// The spacing of DIS columns or rows: <n>x<w> for n of width w, or the numbers
 // of a file.
 std::vector<double> widths(const std::string & text)
 {
@@ -3120,11 +3052,10 @@ std::vector<double> widths(const std::string & text)
         !parse_number(text.substr(0, times), count))
         return read_numbers(text);
     if (!parse_number(text.substr(times + 1), width))
-        throw UsageError(
-            triangle_utils::message("the widths \"", text, "\" must be <n>x<w> or a file"));
+        throw UsageError(mgu::message("the widths \"", text, "\" must be <n>x<w> or a file"));
     if (count != std::floor(count) || count < 1.0 || count > INT_MAX)
-        throw UsageError(triangle_utils::message("the count of \"", text,
-                                                 "\" must be a whole number of at least 1"));
+        throw UsageError(
+            mgu::message("the count of \"", text, "\" must be a whole number of at least 1"));
     return std::vector<double>(static_cast<std::size_t>(count), width);
 }
 
@@ -3157,18 +3088,17 @@ struct DomainPolygons
         int count = 0;
         for (std::size_t i = 0; i < data.kinds.size(); i++)
         {
-            const bool hole = data.kinds[i] == TRIANGLE_UTILS_HOLE_POLYGON;
-            if (!hole && data.kinds[i] != TRIANGLE_UTILS_POLYGON) continue;
+            const bool hole = data.kinds[i] == MGU_HOLE_POLYGON;
+            if (!hole && data.kinds[i] != MGU_POLYGON) continue;
             add(data.xy.data() + 2 * data.offsets[i], data.xy.data() + 2 * data.offsets[i + 1],
                 all_holes || hole);
             count++;
         }
-        if (count == 0)
-            throw triangle_utils::Error(triangle_utils::message(name, " has no polygons"));
+        if (count == 0) throw mgu::Error(mgu::message(name, " has no polygons"));
     }
 };
 
-// The spans along x and y that graded widths refine: each point's x and y,
+// The spans along x and y that graded spacing refine: each point's x and y,
 // and across each segment of a line or polygon, its x span where it runs
 // more north and south and its y span where it runs more east and west.
 struct FeatureSpans
@@ -3223,21 +3153,21 @@ struct FeatureSpans
         {
             const double * xy = data.xy.data() + 2 * data.offsets[i];
             const auto count = static_cast<std::size_t>(data.offsets[i + 1] - data.offsets[i]);
-            const bool point = data.kinds[i] == TRIANGLE_UTILS_POINT;
+            const bool point = data.kinds[i] == MGU_POINT;
             if (point == lines) continue;
             found++;
             if (point)
                 add_points(xy, count);
             else
-                add_line(xy, count, data.kinds[i] != TRIANGLE_UTILS_LINE);
+                add_line(xy, count, data.kinds[i] != MGU_LINE);
         }
         if (found == 0)
-            throw triangle_utils::Error(
-                triangle_utils::message(name, " has no ", lines ? "lines or polygons" : "points"));
+            throw mgu::Error(
+                mgu::message(name, " has no ", lines ? "lines or polygons" : "points"));
     }
 };
 
-// Widths graded from the features' spans along x (axis 0) or y (axis 1).
+// Spacing graded from the features' spans along x (axis 0) or y (axis 1).
 std::vector<double> graded(double start, double end, const FeatureSpans & spans, int axis,
                            const RectangleOptions & options)
 {
@@ -3246,9 +3176,9 @@ std::vector<double> graded(double start, double end, const FeatureSpans & spans,
     int count = 0;
     const auto call = [&](int capacity, double * widths)
     {
-        check_status(triangle_utils_graded_widths(
-            start, end, static_cast<int>(lows.size()), lows.data(), highs.data(), options.smallest,
-            options.growth, options.largest, capacity, widths, &count));
+        check_status(mgu_graded_spacing(start, end, static_cast<int>(lows.size()), lows.data(),
+                                        highs.data(), options.smallest, options.growth,
+                                        options.largest, capacity, widths, &count));
     };
     call(0, nullptr);
     std::vector<double> widths(static_cast<std::size_t>(count));
@@ -3317,9 +3247,8 @@ QuadtreeFeatures read_quadtree_features(const RectangleOptions & options, int la
     for (const auto & file : options.quadtree)
     {
         if (file.last_layer > layer_count)
-            throw triangle_utils::Error(triangle_utils::message("the layers of ", file.name,
-                                                                " reach layer ", file.last_layer,
-                                                                ", but there are ", layer_count));
+            throw mgu::Error(mgu::message("the layers of ", file.name, " reach layer ",
+                                          file.last_layer, ", but there are ", layer_count));
         const int first = file.first_layer > 0 ? file.first_layer - 1 : 0;
         const int last = file.first_layer > 0 ? file.last_layer - 1 : layer_count - 1;
         const auto add = [&](const double * begin, std::size_t count)
@@ -3344,9 +3273,7 @@ QuadtreeFeatures read_quadtree_features(const RectangleOptions & options, int la
         }
         const FeaturesHandle features = read_shapefile(file.name, {});
         const FeatureData data = feature_data(features.get());
-        const int wanted = file.kind == 0   ? TRIANGLE_UTILS_POINT
-                           : file.kind == 1 ? TRIANGLE_UTILS_LINE
-                                            : TRIANGLE_UTILS_POLYGON;
+        const int wanted = file.kind == 0 ? MGU_POINT : file.kind == 1 ? MGU_LINE : MGU_POLYGON;
         int found = 0;
         for (std::size_t i = 0; i < data.kinds.size(); i++)
         {
@@ -3360,9 +3287,9 @@ QuadtreeFeatures read_quadtree_features(const RectangleOptions & options, int la
                 add(xy, count);
         }
         if (found == 0)
-            throw triangle_utils::Error(triangle_utils::message(
-                file.name, " has no ",
-                file.kind == 0 ? "points" : (file.kind == 1 ? "lines" : "polygons")));
+            throw mgu::Error(
+                mgu::message(file.name, " has no ",
+                             file.kind == 0 ? "points" : (file.kind == 1 ? "lines" : "polygons")));
     }
     return read;
 }
@@ -3378,8 +3305,8 @@ std::vector<GridHandle> quadtree_layer_handles(const RectangleOptions & options,
         polygons.read(options.domain, false);
         for (const std::string & hole : options.holes) polygons.read(hole, true);
     }
-    std::vector<TriangleUtilsGrid *> built(static_cast<std::size_t>(layer_count), nullptr);
-    check_status(triangle_utils_grid_quadtree_layers(
+    std::vector<MguGrid *> built(static_cast<std::size_t>(layer_count), nullptr);
+    check_status(mgu_grid_quadtree_layers(
         static_cast<int>(layout.delr.size()), layout.delr.data(),
         static_cast<int>(layout.delc.size()), layout.delc.data(), layout.x_origin, layout.y_origin,
         layer_count, static_cast<int>(features.kinds.size()), features.layers.data(),
@@ -3387,18 +3314,17 @@ std::vector<GridHandle> quadtree_layer_handles(const RectangleOptions & options,
         static_cast<int>(polygons.holes.size()), polygons.offsets.data(), polygons.xy.data(),
         polygons.holes.data(), options.clip ? 1 : 0, options.minimum_fraction, built.data()));
     std::vector<GridHandle> grids;
-    for (TriangleUtilsGrid * grid : built) grids.emplace_back(grid);
+    for (MguGrid * grid : built) grids.emplace_back(grid);
     columns = static_cast<int>(layout.delr.size());
     rectangles.clear();
     for (const GridHandle & grid : grids)
     {
         int vertex_count = 0, cell_count = 0, corner_count = 0;
-        check_status(
-            triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
+        check_status(mgu_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
         Rectangles of_layer;
         of_layer.count = static_cast<int>(layout.delr.size() * layout.delc.size());
         of_layer.of_cell.resize(static_cast<std::size_t>(cell_count));
-        check_status(triangle_utils_grid_sources(grid.get(), cell_count, of_layer.of_cell.data()));
+        check_status(mgu_grid_sources(grid.get(), cell_count, of_layer.of_cell.data()));
         rectangles.push_back(std::move(of_layer));
     }
     return grids;
@@ -3410,18 +3336,18 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
     const std::vector<double> & delr = layout.delr;
     const std::vector<double> & delc = layout.delc;
     if (delr.size() * delc.size() > static_cast<std::size_t>(INT_MAX))
-        throw triangle_utils::Error("the grid has too many rectangles");
-    TriangleUtilsGrid * built = nullptr;
+        throw mgu::Error("the grid has too many rectangles");
+    MguGrid * built = nullptr;
     if (options.quadtree.empty() && options.domain.empty())
-        check_status(triangle_utils_grid_structured(static_cast<int>(delr.size()), delr.data(),
-                                                    static_cast<int>(delc.size()), delc.data(),
-                                                    layout.x_origin, layout.y_origin, 1, &built));
+        check_status(mgu_grid_structured(static_cast<int>(delr.size()), delr.data(),
+                                         static_cast<int>(delc.size()), delc.data(),
+                                         layout.x_origin, layout.y_origin, 1, &built));
     else if (options.quadtree.empty())
     {
         DomainPolygons polygons;
         polygons.read(options.domain, false);
         for (const std::string & hole : options.holes) polygons.read(hole, true);
-        check_status(triangle_utils_grid_structured_domain(
+        check_status(mgu_grid_structured_domain(
             static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
             layout.x_origin, layout.y_origin, static_cast<int>(polygons.holes.size()),
             polygons.offsets.data(), polygons.xy.data(), polygons.holes.data(),
@@ -3436,7 +3362,7 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
             polygons.read(options.domain, false);
             for (const std::string & hole : options.holes) polygons.read(hole, true);
         }
-        check_status(triangle_utils_grid_quadtree(
+        check_status(mgu_grid_quadtree(
             static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
             layout.x_origin, layout.y_origin, static_cast<int>(features.kinds.size()),
             features.kinds.data(), features.levels.data(), features.offsets.data(),
@@ -3446,10 +3372,10 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
     }
     GridHandle grid(built);
     int vertex_count = 0, cell_count = 0, corner_count = 0;
-    check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
+    check_status(mgu_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
     rectangles.count = static_cast<int>(delr.size() * delc.size());
     rectangles.of_cell.resize(static_cast<std::size_t>(cell_count));
-    check_status(triangle_utils_grid_sources(grid.get(), cell_count, rectangles.of_cell.data()));
+    check_status(mgu_grid_sources(grid.get(), cell_count, rectangles.of_cell.data()));
     columns = static_cast<int>(delr.size());
     return grid;
 }
@@ -3465,23 +3391,21 @@ std::vector<double> shapefile_xyz(const std::string & name, int kind, std::vecto
     const std::size_t feature_count = data.kinds.size();
     std::vector<int> has_z(feature_count);
     std::vector<double> z(data.xy.size() / 2);
-    check_status(triangle_utils_features_z(features.get(), static_cast<int>(feature_count),
-                                           has_z.data(), static_cast<int>(z.size()), z.data()));
+    check_status(mgu_features_z(features.get(), static_cast<int>(feature_count), has_z.data(),
+                                static_cast<int>(z.size()), z.data()));
     std::vector<double> xyz;
     for (std::size_t i = 0; i < feature_count; i++)
     {
         if (data.kinds[i] != kind) continue;
-        if (!has_z[i])
-            throw triangle_utils::Error(
-                triangle_utils::message(name, " has no z, which layer-cells needs"));
+        if (!has_z[i]) throw mgu::Error(mgu::message(name, " has no z, which layer-cells needs"));
         starts.push_back(static_cast<int>(xyz.size() / 3));
         rows.push_back(data.rows[i]);
         for (int point = data.offsets[i]; point < data.offsets[i + 1]; point++)
             xyz.insert(xyz.end(), {data.xy[2 * point], data.xy[2 * point + 1], z[point]});
     }
     if (xyz.empty())
-        throw triangle_utils::Error(triangle_utils::message(
-            name, kind == TRIANGLE_UTILS_POINT ? " has no points" : " has no lines"));
+        throw mgu::Error(
+            mgu::message(name, kind == MGU_POINT ? " has no points" : " has no lines"));
     starts.push_back(static_cast<int>(xyz.size() / 3));
     return xyz;
 }
@@ -3541,12 +3465,11 @@ int dis_command(const std::vector<std::string> & arguments)
     const int columns = static_cast<int>(layout.delr.size());
     const int rows = static_cast<int>(layout.delc.size());
     if (static_cast<double>(columns) * rows > INT_MAX)
-        throw triangle_utils::Error("the grid has too many cells");
+        throw mgu::Error("the grid has too many cells");
     const int cell_count = columns * rows;
-    TriangleUtilsGrid * built_grid = nullptr;
-    check_status(triangle_utils_grid_structured(columns, layout.delr.data(), rows,
-                                                layout.delc.data(), layout.x_origin,
-                                                layout.y_origin, 1, &built_grid));
+    MguGrid * built_grid = nullptr;
+    check_status(mgu_grid_structured(columns, layout.delr.data(), rows, layout.delc.data(),
+                                     layout.x_origin, layout.y_origin, 1, &built_grid));
     const GridHandle grid(built_grid);
     // the cells in the model: centered inside the domain and in no hole
     std::vector<int> active;
@@ -3556,17 +3479,16 @@ int dis_command(const std::vector<std::string> & arguments)
         DomainPolygons polygons;
         polygons.read(rectangle_options.domain, false);
         for (const std::string & hole : rectangle_options.holes) polygons.read(hole, true);
-        TriangleUtilsGrid * in_domain = nullptr;
-        check_status(triangle_utils_grid_structured_domain(
+        MguGrid * in_domain = nullptr;
+        check_status(mgu_grid_structured_domain(
             columns, layout.delr.data(), rows, layout.delc.data(), layout.x_origin, layout.y_origin,
             static_cast<int>(polygons.holes.size()), polygons.offsets.data(), polygons.xy.data(),
             polygons.holes.data(), 0, 0.0, &in_domain));
         const GridHandle domain_grid(in_domain);
         int vertex_count = 0, kept_count = 0, corner_count = 0;
-        check_status(triangle_utils_grid_counts(domain_grid.get(), &vertex_count, &kept_count,
-                                                &corner_count));
+        check_status(mgu_grid_counts(domain_grid.get(), &vertex_count, &kept_count, &corner_count));
         std::vector<int> sources(static_cast<std::size_t>(kept_count));
-        check_status(triangle_utils_grid_sources(domain_grid.get(), kept_count, sources.data()));
+        check_status(mgu_grid_sources(domain_grid.get(), kept_count, sources.data()));
         for (const int source : sources) active[source] = 1;
     }
     BuiltLayers built = build_layers(layer_options, grid.get(), nullptr, cell_count, {}, active);
@@ -3575,7 +3497,7 @@ int dis_command(const std::vector<std::string> & arguments)
                         "dis", false, &layout);
     else
     {
-        triangle_utils::DisFile file;
+        mgu::DisFile file;
         file.delr = layout.delr;
         file.delc = layout.delc;
         file.x_origin = layout.x_origin;
@@ -3585,7 +3507,7 @@ int dis_command(const std::vector<std::string> & arguments)
         file.bottoms = built.bottoms;
         file.idomain = built.idomain;
         write_output(output_base + ".dis", "the DIS file",
-                     [&](std::ostream & text) { triangle_utils::write_dis(text, file); });
+                     [&](std::ostream & text) { mgu::write_dis(text, file); });
         const auto in_model =
             std::count_if(built.idomain.begin(), built.idomain.end(), [](int i) { return i > 0; });
         std::cout << output_base << ".dis: " << rows << " rows and " << columns << " columns in "
@@ -3597,9 +3519,8 @@ int dis_command(const std::vector<std::string> & arguments)
     if (vtk)
     {
         const GridData data = grid_data(grid.get());
-        triangle_utils::DisuFile disu;
-        get_disu_nodes(disu, built.layers.get(), triangle_utils_layers_disu_count,
-                       triangle_utils_layers_disu_nodes);
+        mgu::DisuFile disu;
+        get_disu_nodes(disu, built.layers.get(), mgu_layers_disu_count, mgu_layers_disu_nodes);
         write_layers_vtk_file(output_base + ".vtu", data.cells, disu.node_cells, cell_count,
                               disu.top, disu.bottom);
     }
@@ -3652,7 +3573,7 @@ int cells_command(const std::vector<std::string> & arguments)
     if (both_sides && !points_name.empty()) throw UsageError("cells: -s is for -l and -m");
     const std::string & base = bases[0];
 
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     // a marker needs the segments of <base>.poly
     const auto [mesh, grid, rectangles, columns, grid_name] =
         choose_grid(base, vertices, grid_options, rectangle_options, has_marker);
@@ -3666,17 +3587,16 @@ int cells_command(const std::vector<std::string> & arguments)
             const FeaturesHandle features = read_shapefile(points_name, {});
             const FeatureData data = feature_data(features.get());
             for (std::size_t i = 0; i < data.kinds.size(); i++)
-                if (data.kinds[i] == TRIANGLE_UTILS_POINT)
+                if (data.kinds[i] == MGU_POINT)
                     xy.insert(xy.end(), data.xy.begin() + 2 * data.offsets[i],
                               data.xy.begin() + 2 * data.offsets[i + 1]);
-            if (xy.empty())
-                throw triangle_utils::Error(triangle_utils::message(points_name, " has no points"));
+            if (xy.empty()) throw mgu::Error(mgu::message(points_name, " has no points"));
         }
         else
             xy = read_line(points_name);
         std::vector<int> cells(xy.size() / 2);
-        check_status(triangle_utils_grid_point_cells(grid.get(), static_cast<int>(cells.size()),
-                                                     xy.data(), cells.data()));
+        check_status(mgu_grid_point_cells(grid.get(), static_cast<int>(cells.size()), xy.data(),
+                                          cells.data()));
         // cells from 1, and 0 for a point outside the grid
         std::cout << "# point and cell of " << points_name << "\n";
         for (std::size_t point = 0; point < cells.size(); point++)
@@ -3684,17 +3604,17 @@ int cells_command(const std::vector<std::string> & arguments)
         return EXIT_OK;
     }
     // print the cells found along a line or segments, described
-    const auto print = [both_sides](TriangleUtilsCellLengths * found, const std::string & along)
+    const auto print = [both_sides](MguCellLengths * found, const std::string & along)
     {
-        const std::unique_ptr<TriangleUtilsCellLengths, CellLengthsFree> result(found);
+        const std::unique_ptr<MguCellLengths, CellLengthsFree> result(found);
         int count = 0;
-        check_status(triangle_utils_cell_lengths_count(result.get(), &count));
+        check_status(mgu_cell_lengths_count(result.get(), &count));
         std::vector<int> cells(static_cast<std::size_t>(count));
         std::vector<double> starts(cells.size()), lengths(cells.size());
-        check_status(triangle_utils_cell_lengths(result.get(), count, cells.data(), starts.data(),
-                                                 lengths.data()));
+        check_status(
+            mgu_cell_lengths(result.get(), count, cells.data(), starts.data(), lengths.data()));
         std::vector<int> shared(cells.size());
-        check_status(triangle_utils_cell_lengths_shared(result.get(), count, shared.data()));
+        check_status(mgu_cell_lengths_shared(result.get(), count, shared.data()));
         std::cout << (both_sides ? "# cell, start, length, and shared"
                                  : "# cell, start, and length")
                   << " along " << along << "\n";
@@ -3705,11 +3625,11 @@ int cells_command(const std::vector<std::string> & arguments)
             std::cout << "\n";
         }
     };
-    TriangleUtilsCellLengths * found = nullptr;
+    MguCellLengths * found = nullptr;
     if (has_marker)
     {
-        check_status(triangle_utils_grid_segment_cells_sides(grid.get(), mesh.get(), marker,
-                                                             both_sides, &found));
+        check_status(
+            mgu_grid_segment_cells_sides(grid.get(), mesh.get(), marker, both_sides, &found));
         print(found, "the segments with marker " + std::to_string(marker));
     }
     else if (is_shapefile(line_name))
@@ -3720,22 +3640,20 @@ int cells_command(const std::vector<std::string> & arguments)
         int line = 0;
         for (std::size_t i = 0; i < data.kinds.size(); i++)
         {
-            if (data.kinds[i] != TRIANGLE_UTILS_LINE) continue;
+            if (data.kinds[i] != MGU_LINE) continue;
             line++;
-            check_status(triangle_utils_grid_line_cells_sides(
+            check_status(mgu_grid_line_cells_sides(
                 grid.get(), data.offsets[i + 1] - data.offsets[i],
                 data.xy.data() + 2 * data.offsets[i], both_sides, &found));
-            print(found,
-                  triangle_utils::message(line_name, " line ", line, ", from row ", data.rows[i]));
+            print(found, mgu::message(line_name, " line ", line, ", from row ", data.rows[i]));
         }
-        if (line == 0)
-            throw triangle_utils::Error(triangle_utils::message(line_name, " has no lines"));
+        if (line == 0) throw mgu::Error(mgu::message(line_name, " has no lines"));
     }
     else
     {
         const std::vector<double> xy = read_line(line_name);
-        check_status(triangle_utils_grid_line_cells_sides(
-            grid.get(), static_cast<int>(xy.size() / 2), xy.data(), both_sides, &found));
+        check_status(mgu_grid_line_cells_sides(grid.get(), static_cast<int>(xy.size() / 2),
+                                               xy.data(), both_sides, &found));
         print(found, line_name);
     }
     return EXIT_OK;
@@ -3778,31 +3696,30 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     layer_options.check("layer-cells");
     const std::string & base = bases[0];
 
-    triangle_utils::VertexFile vertices;
+    mgu::VertexFile vertices;
     const auto [mesh, grid, rectangles, columns, grid_name] =
         choose_grid(base, vertices, grid_options, rectangle_options);
     int vertex_count = 0, cell_count = 0, corner_count = 0;
-    check_status(triangle_utils_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
+    check_status(mgu_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
     const BuiltLayers built =
         build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
     std::vector<int> nodes(built.idomain.size());
-    check_status(triangle_utils_layers_cell_nodes(built.layers.get(),
-                                                  static_cast<int>(nodes.size()), nodes.data()));
+    check_status(
+        mgu_layers_cell_nodes(built.layers.get(), static_cast<int>(nodes.size()), nodes.data()));
     // the layer, cell, and node of a cell in the layers, numbered from 1,
     // with 0 for none
     const auto describe = [&](int found)
     {
         if (found < 0) return std::string("0 0 0");
-        return triangle_utils::message(found / cell_count + 1, " ", found % cell_count + 1, " ",
-                                       nodes[static_cast<std::size_t>(found)] + 1);
+        return mgu::message(found / cell_count + 1, " ", found % cell_count + 1, " ",
+                            nodes[static_cast<std::size_t>(found)] + 1);
     };
     std::cout.precision(std::numeric_limits<double>::max_digits10);
     const std::string & name = points_name.empty() ? line_name : points_name;
     std::vector<int> starts, rows;
     std::vector<double> xyz;
     if (is_shapefile(name))
-        xyz = shapefile_xyz(name, points_name.empty() ? TRIANGLE_UTILS_LINE : TRIANGLE_UTILS_POINT,
-                            starts, rows);
+        xyz = shapefile_xyz(name, points_name.empty() ? MGU_LINE : MGU_POINT, starts, rows);
     else
     {
         xyz = read_line(name, true);
@@ -3811,8 +3728,8 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     if (!points_name.empty())
     {
         std::vector<int> found(xyz.size() / 3);
-        check_status(triangle_utils_layers_point_cells(
-            built.layers.get(), static_cast<int>(found.size()), xyz.data(), found.data()));
+        check_status(mgu_layers_point_cells(built.layers.get(), static_cast<int>(found.size()),
+                                            xyz.data(), found.data()));
         std::cout << "# point, layer, cell, and node of " << name << "\n";
         for (std::size_t point = 0; point < found.size(); point++)
             std::cout << point + 1 << " " << describe(found[point]) << "\n";
@@ -3820,17 +3737,16 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     }
     for (std::size_t line = 0; line + 1 < starts.size(); line++)
     {
-        TriangleUtilsCellLengths * result = nullptr;
-        check_status(triangle_utils_layers_line_cells(built.layers.get(),
-                                                      starts[line + 1] - starts[line],
-                                                      xyz.data() + 3 * starts[line], &result));
-        const std::unique_ptr<TriangleUtilsCellLengths, CellLengthsFree> found(result);
+        MguCellLengths * result = nullptr;
+        check_status(mgu_layers_line_cells(built.layers.get(), starts[line + 1] - starts[line],
+                                           xyz.data() + 3 * starts[line], &result));
+        const std::unique_ptr<MguCellLengths, CellLengthsFree> found(result);
         int count = 0;
-        check_status(triangle_utils_cell_lengths_count(found.get(), &count));
+        check_status(mgu_cell_lengths_count(found.get(), &count));
         std::vector<int> cells(static_cast<std::size_t>(count));
         std::vector<double> part_starts(cells.size()), lengths(cells.size());
-        check_status(triangle_utils_cell_lengths(found.get(), count, cells.data(),
-                                                 part_starts.data(), lengths.data()));
+        check_status(
+            mgu_cell_lengths(found.get(), count, cells.data(), part_starts.data(), lengths.data()));
         std::cout << "# layer, cell, node, start, and length along " << name;
         if (!rows.empty()) std::cout << " line " << line + 1 << ", from row " << rows[line];
         std::cout << "\n";
@@ -3881,9 +3797,9 @@ int generate_command(const std::vector<std::string> & arguments)
         else if (options.is("-f", "--features") || options.is("-r", "--regions") ||
                  options.is("-H", "--holes"))
         {
-            const int points = options.is("-f", "--features")  ? TRIANGLE_UTILS_VERTICES
-                               : options.is("-r", "--regions") ? TRIANGLE_UTILS_REGIONS
-                                                               : TRIANGLE_UTILS_HOLES;
+            const int points = options.is("-f", "--features")  ? MGU_VERTICES
+                               : options.is("-r", "--regions") ? MGU_REGIONS
+                                                               : MGU_HOLES;
             // the values are the next shapefile's only
             shapefiles.push_back({options.value(), points, values});
             values = {};
@@ -3906,76 +3822,74 @@ int generate_command(const std::vector<std::string> & arguments)
     // the .poly file's vertices, or the .node file's if it has none, as
     // Triangle reads them; a .poly file starts with a vertex section
     const std::string poly_name = base + ".poly";
-    triangle_utils::VertexFile node;
-    const triangle_utils::VertexFile * separate_vertices = nullptr;
-    triangle_utils::PolyFile poly;
+    mgu::VertexFile node;
+    const mgu::VertexFile * separate_vertices = nullptr;
+    mgu::PolyFile poly;
     const bool has_poly = shapefiles.empty() || std::filesystem::exists(poly_name);
     if (has_poly)
     {
         std::ifstream poly_vertices = open_input(poly_name);
-        if (triangle_utils::read_node(poly_vertices, poly_name).vertices.empty())
+        if (mgu::read_node(poly_vertices, poly_name).vertices.empty())
         {
             const std::string node_name = base + ".node";
             std::ifstream node_file = open_input(node_name);
-            node = triangle_utils::read_node(node_file, node_name);
+            node = mgu::read_node(node_file, node_name);
             separate_vertices = &node;
         }
     }
     if (has_poly)
     {
         std::ifstream poly_file = open_input(poly_name);
-        poly = triangle_utils::read_poly(poly_file, poly_name, separate_vertices);
+        poly = mgu::read_poly(poly_file, poly_name, separate_vertices);
     }
-    const triangle_utils::VertexFile & vertices =
-        poly.vertices.vertices.empty() ? node : poly.vertices;
+    const mgu::VertexFile & vertices = poly.vertices.vertices.empty() ? node : poly.vertices;
 
-    TriangleUtilsGeometry * created = nullptr;
-    check_status(triangle_utils_geometry_create(&created));
-    const std::unique_ptr<TriangleUtilsGeometry, GeometryFree> geometry(created);
+    MguGeometry * created = nullptr;
+    check_status(mgu_geometry_create(&created));
+    const std::unique_ptr<MguGeometry, GeometryFree> geometry(created);
     std::vector<double> point_xy;
-    for (const triangle_utils::Point & vertex : vertices.vertices)
+    for (const mgu::Point & vertex : vertices.vertices)
     {
         point_xy.push_back(vertex.x);
         point_xy.push_back(vertex.y);
     }
     // the file readers limit the counts to what an int holds
-    check_status(triangle_utils_geometry_add_points(
-        geometry.get(), static_cast<int>(vertices.vertices.size()), point_xy.data()));
+    check_status(mgu_geometry_add_points(geometry.get(), static_cast<int>(vertices.vertices.size()),
+                                         point_xy.data()));
     // each segment is a line, so the spacing and its marker apply to it
     for (std::size_t segment = 0; segment < poly.segments.size(); segment++)
     {
-        const triangle_utils::Point & first = vertices.vertices[poly.segments[segment][0]];
-        const triangle_utils::Point & second = vertices.vertices[poly.segments[segment][1]];
+        const mgu::Point & first = vertices.vertices[poly.segments[segment][0]];
+        const mgu::Point & second = vertices.vertices[poly.segments[segment][1]];
         const double ends[] = {first.x, first.y, second.x, second.y};
         const int marker = poly.segment_markers.empty() ? 0 : poly.segment_markers[segment];
-        check_status(triangle_utils_geometry_add_line(geometry.get(), 2, ends, spacing, marker));
+        check_status(mgu_geometry_add_line(geometry.get(), 2, ends, spacing, marker));
     }
-    for (const triangle_utils::Point & hole : poly.holes)
+    for (const mgu::Point & hole : poly.holes)
     {
-        check_status(triangle_utils_geometry_add_hole(geometry.get(), hole.x, hole.y));
+        check_status(mgu_geometry_add_hole(geometry.get(), hole.x, hole.y));
     }
-    for (const triangle_utils::Region & region : poly.regions)
+    for (const mgu::Region & region : poly.regions)
     {
-        check_status(triangle_utils_geometry_add_region(
-            geometry.get(), region.point.x, region.point.y, region.attribute, region.area_limit));
+        check_status(mgu_geometry_add_region(geometry.get(), region.point.x, region.point.y,
+                                             region.attribute, region.area_limit));
     }
     // the shapefiles' regions and holes are written to the output's .poly
     // file, as the input's are
-    triangle_utils::PolyFile output_poly = poly;
+    mgu::PolyFile output_poly = poly;
     for (const Shapefile & shapefile : shapefiles)
     {
         const FeaturesHandle features = read_shapefile(shapefile.name, shapefile.values);
-        check_status(
-            triangle_utils_geometry_add_features(geometry.get(), features.get(), shapefile.points));
-        if (shapefile.points == TRIANGLE_UTILS_VERTICES) continue;
+        check_status(mgu_geometry_add_features(geometry.get(), features.get(), shapefile.points));
+        if (shapefile.points == MGU_VERTICES) continue;
         const FeatureData data = feature_data(features.get());
         for (std::size_t i = 0; i < data.kinds.size(); i++)
         {
-            if (data.kinds[i] != TRIANGLE_UTILS_POINT) continue;
+            if (data.kinds[i] != MGU_POINT) continue;
             for (int point = data.offsets[i]; point < data.offsets[i + 1]; point++)
             {
-                const triangle_utils::Point xy{data.xy[2 * point], data.xy[2 * point + 1]};
-                if (shapefile.points == TRIANGLE_UTILS_REGIONS)
+                const mgu::Point xy{data.xy[2 * point], data.xy[2 * point + 1]};
+                if (shapefile.points == MGU_REGIONS)
                     output_poly.regions.push_back({xy, data.attributes[i], data.area_limits[i]});
                 else
                     output_poly.holes.push_back(xy);
@@ -3983,10 +3897,9 @@ int generate_command(const std::vector<std::string> & arguments)
         }
     }
 
-    TriangleUtilsMesh * generated = nullptr;
-    check_status(triangle_utils_mesh_generate(geometry.get(), maximum_area, minimum_angle,
-                                              merge_distance, conforming_delaunay ? 1 : 0,
-                                              &generated));
+    MguMesh * generated = nullptr;
+    check_status(mgu_mesh_generate(geometry.get(), maximum_area, minimum_angle, merge_distance,
+                                   conforming_delaunay ? 1 : 0, &generated));
     const MeshHandle mesh(generated);
     write_mesh(mesh.get(), output_base, has_poly ? vertices.first_number : 1, output_poly);
     std::cout << output_base << ": " << mesh_summary(mesh.get()) << "\n";
@@ -4005,15 +3918,15 @@ int run(const std::vector<std::string> & arguments)
     if (first == "--version")
     {
         if (arguments.size() > 1) throw UsageError("--version takes no arguments");
-        std::cout << PROGRAM << " " << triangle_utils_version() << "\n"
-                  << "Triangle " << triangle_utils_triangle_version() << " (MODFLOW-ORG/triangle "
-                  << triangle_utils_triangle_release() << ")\n";
+        std::cout << "modflow-grid-utils " << mgu_version() << "\n"
+                  << "Triangle " << mgu_triangle_version() << " (MODFLOW-ORG/triangle "
+                  << mgu_triangle_release() << ")\n";
         return EXIT_OK;
     }
     if (first == "--license")
     {
         if (arguments.size() > 1) throw UsageError("--license takes no arguments");
-        std::cout << triangle_utils_license() << "\n" << triangle_utils_triangle_copyright();
+        std::cout << mgu_license() << "\n" << mgu_triangle_copyright();
         return EXIT_OK;
     }
     const std::vector<std::string> rest(arguments.begin() + 1, arguments.end());
@@ -4027,9 +3940,8 @@ int run(const std::vector<std::string> & arguments)
     if (first == "quality") return quality_command(rest);
     if (first == "cells") return cells_command(rest);
     if (first == "layer-cells") return layer_cells_command(rest);
-    if (!first.empty() && first[0] == '-')
-        throw UsageError(triangle_utils::message("unknown option ", first));
-    throw UsageError(triangle_utils::message("unknown command ", first));
+    if (!first.empty() && first[0] == '-') throw UsageError(mgu::message("unknown option ", first));
+    throw UsageError(mgu::message("unknown command ", first));
 }
 
 } // namespace
@@ -4040,7 +3952,7 @@ int main(int argc, char * argv[])
     {
         const int status = run(std::vector<std::string>(argv + 1, argv + argc));
         std::cout.flush();
-        if (!std::cout) throw triangle_utils::Error("cannot write to standard output");
+        if (!std::cout) throw mgu::Error("cannot write to standard output");
         return status;
     }
     catch (const UsageError & error)

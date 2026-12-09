@@ -22,7 +22,7 @@
 #include "shapefile.hpp"
 #include "shapelib/shapefil.h"
 
-using namespace triangle_utils;
+using namespace mgu;
 using test_helpers::error_message;
 
 namespace
@@ -33,7 +33,7 @@ class Folder
 {
 public:
     explicit Folder(const std::string & name)
-        : m_path(std::filesystem::temp_directory_path() / ("triangle_utils_" + name))
+        : m_path(std::filesystem::temp_directory_path() / ("mgu_" + name))
     {
         std::filesystem::remove_all(m_path);
         std::filesystem::create_directories(m_path);

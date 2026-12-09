@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import basins  # noqa: E402
 import gallery  # noqa: E402
-import triangle_utils as tu  # noqa: E402
+import mgu  # noqa: E402
 import uniform_flow  # noqa: E402
 import valley  # noqa: E402
 import valley_model  # noqa: E402
@@ -176,28 +176,28 @@ def choose_windows(mesh):
 # of the first and last statements; each runs from any comment just above
 # its first statement to the end of its last
 EXCERPTS = {
-    "geometry": ("valley.py", "geometry = tu.Geometry()", "geometry.add_polygon(LAKE"),
+    "geometry": ("valley.py", "geometry = mgu.Geometry()", "geometry.add_polygon(LAKE"),
     "regions": ("valley.py", "for (x, y), attribute", "for x, y in WELLS:"),
-    "generate": ("valley.py", "mesh = tu.generate(", "mesh = tu.generate("),
-    "refine": ("valley.py", "refined = tu.refine(", "refined = tu.refine("),
-    "improve": ("valley.py", "improved = tu.improve(", "improved = tu.improve("),
-    "delaunay": ("valley.py", "delaunay_mesh = tu.generate(", "delaunay_refined ="),
-    "voronoi": ("valley.py", "grid = tu.voronoi(", "disv_cell2d ="),
-    "lloyd": ("valley.py", "smoothed = tu.improve(", "smoothed_grid ="),
-    "connections": ("valley.py", "connections = tu.connect_cells(", "connections ="),
+    "generate": ("valley.py", "mesh = mgu.generate(", "mesh = mgu.generate("),
+    "refine": ("valley.py", "refined = mgu.refine(", "refined = mgu.refine("),
+    "improve": ("valley.py", "improved = mgu.improve(", "improved = mgu.improve("),
+    "delaunay": ("valley.py", "delaunay_mesh = mgu.generate(", "delaunay_refined ="),
+    "voronoi": ("valley.py", "grid = mgu.voronoi(", "disv_cell2d ="),
+    "lloyd": ("valley.py", "smoothed = mgu.improve(", "smoothed_grid ="),
+    "connections": ("valley.py", "connections = mgu.connect_cells(", "connections ="),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "quadtreelayers": (
         "gallery.py",
-        "quadtree_layers = tu.stacked_layers(",
+        "quadtree_layers = mgu.stacked_layers(",
         "quadtree_ghost_nodes =",
     ),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
     "graded": ("valley.py", "def spans_across(", "graded_active ="),
-    "quadtree": ("valley.py", "QUADTREE_WELL_LEVEL =", "quadtree = tu.quadtree_grid("),
+    "quadtree": ("valley.py", "QUADTREE_WELL_LEVEL =", "quadtree = mgu.quadtree_grid("),
     "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
     "gisvtk": ("valley.py", "def write_for_gis_and_3d(", "def write_for_gis_and_3d("),
-    "hybrid": ("valley.py", "delaunay_improved = tu.improve(", "hybrid ="),
+    "hybrid": ("valley.py", "delaunay_improved = mgu.improve(", "hybrid ="),
     "quality": ("valley.py", "quality = {", "quality = {"),
     "hybridghostnodes": (
         "valley.py",
@@ -205,41 +205,41 @@ EXCERPTS = {
         "hybrid_gncdata =",
     ),
     "features": ("valley.py", "stream_cells =", "well_cells ="),
-    "faces": ("valley.py", "face_geometry = tu.Geometry()", "lake_cells ="),
+    "faces": ("valley.py", "face_geometry = mgu.Geometry()", "lake_cells ="),
     "lake": ("valley.py", "face_land, face_clay, face_base", "lak_connectiondata ="),
     "surfaces": ("valley.py", "def surfaces(", "def surfaces("),
     "layers": ("valley.py", "land_surface, clay_base", "disu = layers.disu"),
     "revised": ("valley.py", "revised = layers.with_elevations(", "revised ="),
     "screens": ("valley.py", "screens = [", "screens = ["),
-    "ghostnodes": ("valley.py", "triangles = tu.triangle_grid(", "gncdata ="),
-    "uniformgrid": ("uniform_flow.py", "geometry = tu.Geometry()", "ghost_nodes ="),
+    "ghostnodes": ("valley.py", "triangles = mgu.triangle_grid(", "gncdata ="),
+    "uniformgrid": ("uniform_flow.py", "geometry = mgu.Geometry()", "ghost_nodes ="),
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
     "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
     "vmrun": ("valley_model.py", "def run(", "def run("),
     "vmrefine": ("valley_model.py", "def refine_by_heads(", "def refine_by_heads("),
-    "basins": ("basins.py", "def join_basins(", "grid = tu.voronoi("),
+    "basins": ("basins.py", "def join_basins(", "grid = mgu.voronoi("),
     "basinfaces": (
         "gallery.py",
         "basin_rings = rings(",
         "face_joined_grid =",
     ),
-    "gis": ("valley_gis.py", "columns = {", "for well in tu.read_features("),
-    "shapefile": ("valley_gis.py", "streams = tu.read_shapefile(", "streams ="),
+    "gis": ("valley_gis.py", "columns = {", "for well in mgu.read_features("),
+    "shapefile": ("valley_gis.py", "streams = mgu.read_shapefile(", "streams ="),
 }
 
 
 def check_names():
     """Raise ValueError if the guide names a Python or C function that the
     module or the C header does not have."""
-    text = (HERE / "triangle-utils.tex").read_text().replace("\\_", "_")
-    header = (HERE.parents[1] / "src" / "triangle_utils.h").read_text()
-    declared = set(re.findall(r"\b(triangle_utils_\w+)\(", header))
-    missing = [n for n in re.findall(r"\btu\.(\w+)", text) if not hasattr(tu, n)]
-    missing += [
-        n for n in re.findall(r"\b(triangle_utils_\w+)", text) if n not in declared
+    text = (HERE / "modflow-grid-utils.tex").read_text().replace("\\_", "_")
+    header = (HERE.parents[1] / "src" / "mgu.h").read_text()
+    declared = set(re.findall(r"\b(mgu_\w+)\(", header))
+    missing = [
+        n for n in re.findall(r"\bmgu\.(?!h\b)(\w+)", text) if not hasattr(mgu, n)
     ]
+    missing += [n for n in re.findall(r"\b(mgu_\w+)", text) if n not in declared]
     if missing:
         raise ValueError(f"the guide names functions that do not exist: {missing}")
 
@@ -665,7 +665,7 @@ def cell_offsets(grid, mesh):
 def misalignment(mesh):
     """The mean angle, in degrees, between the line joining neighboring
     triangles' centroids and the normal of their shared edge."""
-    report = tu.grid_quality(tu.triangle_grid(mesh, "centroid"))
+    report = mgu.grid_quality(mgu.triangle_grid(mesh, "centroid"))
     return report.nonorthogonal_angles.mean()
 
 
@@ -674,8 +674,8 @@ def lloyd_figure(windows):
     of Lloyd's algorithm, and the mean and largest offset by sweep."""
     sweeps = np.arange(LLOYD_SWEEPS + 1)
     offsets = [
-        tu.centroid_offsets(
-            tu.improve(
+        mgu.centroid_offsets(
+            mgu.improve(
                 delaunay_refined, smoothing="voronoi", iterations=n, tolerance=0.0
             )
         )
@@ -685,8 +685,8 @@ def lloyd_figure(windows):
     # the full step of Lloyd's algorithm, for comparison
     full = np.array(
         [
-            tu.centroid_offsets(
-                tu.improve(
+            mgu.centroid_offsets(
+                mgu.improve(
                     delaunay_refined,
                     smoothing="voronoi",
                     iterations=n,
@@ -703,10 +703,10 @@ def lloyd_figure(windows):
         axd = fig.subplot_mosaic([["A", "B"], ["C", "D"]])
         limits = (0.0, 0.25)
         for letter, n in zip("ABC", LLOYD_SHOWN, strict=True):
-            mesh_n = tu.improve(
+            mesh_n = mgu.improve(
                 delaunay_refined, smoothing="voronoi", iterations=n, tolerance=0.0
             )
-            grid_n = tu.voronoi(mesh_n)
+            grid_n = mgu.voronoi(mesh_n)
             ax = axd[letter]
             shading = PolyCollection(
                 [grid_n.vertices[cell] for cell in grid_n.cells],
@@ -937,16 +937,16 @@ def boundary_end_figure():
     """The valley fault's end on the south boundary, and a fault that meets a
     boundary at a slant and turns square to it; returns the values the text
     quotes."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)], spacing=10.0)
     geometry.add_face_line(SLANTED_FAULT, SLANTED_SPACING)
     with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", tu.TriangleUtilsWarning)
-        mesh = tu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
+        warnings.simplefilter("always", mgu.MguWarning)
+        mesh = mgu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
     message = next(str(w.message) for w in caught if "turns" in str(w.message))
     distance = float(message.rsplit("up to ", 1)[1].split()[0])
-    grid = tu.voronoi(mesh)
-    pairs = tu.barrier_pairs(grid, SLANTED_FAULT).cells
+    grid = mgu.voronoi(mesh)
+    pairs = mgu.barrier_pairs(grid, SLANTED_FAULT).cells
     # the valley's end, from the face grid
     end = np.array(FAULT[0], dtype=float)
     with styles.USGSMap():
@@ -1033,18 +1033,18 @@ def boundary_nodes_figure():
     faces, some meeting beyond the boundary, and the grid after the vertices
     opposite those edges are moved onto them, with the lines joining the
     cells' centers; returns the values the text quotes."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon(NODES_RECTANGLE, spacing=NODES_SPACING)
     geometry.add_points(NODES_POINTS)
     # the points are ordinary vertices here, free to move, not wells
     mesh = dataclasses.replace(
-        tu.generate(geometry, boundary_points=False),
+        mgu.generate(geometry, boundary_points=False),
         fixed_vertices=np.zeros(0, dtype=np.int32),
     )
-    moved = tu.move_to_boundary(mesh)
-    grid = tu.voronoi(moved)
-    connections = tu.connect_cells(grid)
-    quality = tu.grid_quality(grid)
+    moved = mgu.move_to_boundary(mesh)
+    grid = mgu.voronoi(moved)
+    connections = mgu.connect_cells(grid)
+    quality = mgu.grid_quality(grid)
     shifted = np.flatnonzero(np.abs(moved.vertices - mesh.vertices).sum(axis=1) > 0.0)
     centers = circumcenters(mesh)
     # each mesh edge's triangles, for the faces between their circumcenters
@@ -1214,7 +1214,7 @@ def junction_figure():
     with styles.USGSMap():
         fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.4), layout="constrained")
         for ax, (letter, angles) in zip(axes, JUNCTION_ANGLES.items(), strict=True):
-            geometry = tu.Geometry()
+            geometry = mgu.Geometry()
             geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)], spacing=10.0)
             lines = []
             for angle in np.radians(angles):
@@ -1222,8 +1222,8 @@ def junction_figure():
                 line = np.array([middle, middle + 40.0 * direction])
                 geometry.add_face_line(line, JUNCTION_SPACING)
                 lines.append(line)
-            mesh = tu.generate(geometry, maximum_area=6.0, conforming_delaunay=True)
-            grid = tu.voronoi(mesh)
+            mesh = mgu.generate(geometry, maximum_area=6.0, conforming_delaunay=True)
+            grid = mgu.voronoi(mesh)
             # the zone of each cell, by the lines its center lies between
             bearing = np.degrees(np.arctan2(*(grid.centers - middle).T[::-1])) % 360.0
             zone = np.searchsorted(np.sort(np.array(angles) % 360.0), bearing) % len(
@@ -1517,7 +1517,7 @@ def merged_figure():
     grid = gallery.merged_grid
     rectangles = int(np.count_nonzero(~gallery.in_patch))
     is_triangle = grid.sources >= rectangles
-    layers = tu.layer_grid(grid, 1.0, [0.0])
+    layers = mgu.layer_grid(grid, 1.0, [0.0])
     ghost_nodes = layers.ghost_nodes()
     with styles.USGSMap():
         fig, ax = plt.subplots(figsize=(4.0, 4.2), layout="constrained")
@@ -1584,7 +1584,7 @@ def squares_figure():
     valley_area = polygon_area(boundary)
     cut_areas = polygon_areas(valley.cut_squares)
     # the area of each square inside the valley, from every square cut to it
-    whole_cut = tu.structured_grid(
+    whole_cut = mgu.structured_grid(
         [valley.SQUARE_SIDE] * valley.square_columns,
         [valley.SQUARE_SIDE] * valley.square_rows,
         domain=valley.BOUNDARY,
@@ -1599,7 +1599,7 @@ def squares_figure():
     cut_kept = np.isin(np.arange(len(inside)), valley.cut_squares.sources)
     cut_misplaced = inside[~cut_kept].sum()
     is_cut = cut_areas < square * (1.0 - 1e-9)
-    ghost_nodes = tu.layer_grid(valley.cut_squares, 1.0, [0.0]).ghost_nodes()
+    ghost_nodes = mgu.layer_grid(valley.cut_squares, 1.0, [0.0]).ghost_nodes()
     with styles.USGSMap():
         fig, axes = plt.subplots(1, 2, figsize=(6.5, 5.6), layout="constrained")
         whole = np.zeros(len(valley.kept_squares.cells), dtype=bool)
@@ -1693,7 +1693,7 @@ def graded_figure():
     side = valley.GRADED_SMALLEST
     columns = round((boundary[:, 0].max() - boundary[:, 0].min()) / side)
     rows = round((boundary[:, 1].max() - boundary[:, 1].min()) / side)
-    uniform = tu.structured_grid(
+    uniform = mgu.structured_grid(
         [side] * columns, [side] * rows, *boundary.min(axis=0), domain=valley.BOUNDARY
     )
     return {
@@ -1715,7 +1715,7 @@ def quadtree_figure():
     levels = grid.attributes[:, 0].astype(int)
     shades = ["#f7fbff", "#c6dbef", "#6baed6", "#2171b5"]
     boundary = np.array(valley.BOUNDARY, dtype=float)
-    ghost_nodes = tu.layer_grid(grid, 1.0, [0.0]).ghost_nodes()
+    ghost_nodes = mgu.layer_grid(grid, 1.0, [0.0]).ghost_nodes()
     with styles.USGSMap():
         fig, ax = plt.subplots(figsize=(4.6, 6.4), layout="constrained")
         ax.add_collection(
@@ -1863,15 +1863,15 @@ def simplify_figure():
     """A fault with segments too short for its corners, and the Voronoi grid
     whose faces follow it once simplified; returns the values the text
     quotes."""
-    geometry = tu.Geometry()
+    geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (100, 0), (100, 100), (0, 100)])
     geometry.add_face_line(JOGGED_FAULT, JOGGED_SPACING)
     with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", tu.TriangleUtilsWarning)
-        mesh = tu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
+        warnings.simplefilter("always", mgu.MguWarning)
+        mesh = mgu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
     message = next(str(w.message) for w in caught if "simplified" in str(w.message))
     distance = float(message.rsplit("up to ", 1)[1].split()[0])
-    grid = tu.voronoi(mesh)
+    grid = mgu.voronoi(mesh)
     # the points kept are corners of the cells, on the faces
     kept = np.array(
         [np.hypot(*(grid.vertices - point).T).min() < 1e-6 for point in JOGGED_FAULT]
@@ -2014,7 +2014,7 @@ def quality_figure(windows):
     grids = {
         "Voronoi": grid,
         "Hybrid": hybrid,
-        "Triangles": tu.triangle_grid(delaunay_improved, "centroid"),
+        "Triangles": mgu.triangle_grid(delaunay_improved, "centroid"),
     }
     colors = {"Voronoi": "#1f78b4", "Hybrid": "#33a02c", "Triangles": "#e31a1c"}
     styles_of = {"Voronoi": "-", "Hybrid": "--", "Triangles": ":"}
@@ -2270,12 +2270,12 @@ def connections_figure(grid, triangles):
             ("A", triangles, "Triangle grid, centered on centroids"),
             ("B", grid, "Voronoi grid"),
         ):
-            g_connections = connections if g is grid else tu.connect_cells(g)
+            g_connections = connections if g is grid else mgu.connect_cells(g)
             # the triangle whose centroid is nearest the Voronoi cell's center,
             # one of its corners
             cell = int(np.argmin(np.hypot(*(g.centers - center).T)))
             # the ghost nodes of the triangles, in one layer
-            ghosts = None if g is grid else tu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
+            ghosts = None if g is grid else mgu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
             # the triangle centered in its panel, so its neighbors and their
             # ghost nodes show
             panel = window if g is grid else (*g.centers[cell], window[2])
@@ -2487,7 +2487,7 @@ def layers_figure(grid, mesh, layers):
         styles.ylabel(ax=axd["A"], label="y, in meters")
 
         ax = axd["D"]
-        along = tu.cells_along_line(grid, SECTION)
+        along = mgu.cells_along_line(grid, SECTION)
         tops = np.vstack([layers.top, layers.botm[:-1]])
         for cell, start, length in zip(
             along.cells, along.starts, along.lengths, strict=True
@@ -2646,40 +2646,40 @@ def circumcenter(a, b, c):
 WORKFLOW_FIRST = (
     (
         "1. Describe the model area",
-        "tu.Geometry, tu.read_features",
+        "mgu.Geometry, mgu.read_features",
         "a .poly file, generate -f",
     ),
 )
 WORKFLOW_ROWS = (
     (
         "Rows and columns",
-        "tu.structured_grid, tu.graded_widths",
+        "mgu.structured_grid, mgu.graded_spacing",
         "dis, disv --delr",
     ),
-    ("Quadtree", "tu.quadtree_grid", "disv --quadtree-points"),
+    ("Quadtree", "mgu.quadtree_grid", "disv --quadtree-points"),
 )
 # rows and columns cut to the boundary, or merged with a mesh's triangles
-WORKFLOW_CUT = ("Cut or merged", "clip=, tu.merge_grids", "disv --clip")
+WORKFLOW_CUT = ("Cut or merged", "clip=, mgu.merge_grids", "disv --clip")
 WORKFLOW_MESH = (
-    ("Generate a mesh", "tu.generate", "generate"),
-    ("Refine the mesh", "tu.refine, tu.refine_by_field", "refine"),
-    ("Improve the mesh", "tu.improve", "improve"),
-    ("Grid of the mesh", "tu.voronoi, tu.triangle_grid, tu.hybrid_grid", "disv -g"),
+    ("Generate a mesh", "mgu.generate", "generate"),
+    ("Refine the mesh", "mgu.refine, mgu.refine_by_field", "refine"),
+    ("Improve the mesh", "mgu.improve", "improve"),
+    ("Grid of the mesh", "mgu.voronoi, mgu.triangle_grid, mgu.hybrid_grid", "disv -g"),
 )
 WORKFLOW_LAST = (
     (
         "3. Find the cells of features",
-        "tu.cells_along_line, tu.cells_at_points",
+        "mgu.cells_along_line, mgu.cells_at_points",
         "cells",
     ),
     (
         "4. Add layers",
-        "tu.layer_grid, tu.quadtree_layer_grids",
+        "mgu.layer_grid, mgu.quadtree_layer_grids",
         "disv, disu",
     ),
     (
         "5. Check and correct the flow",
-        "tu.grid_quality, layers.ghost_nodes",
+        "mgu.grid_quality, layers.ghost_nodes",
         "quality, -n",
     ),
     (
@@ -2951,7 +2951,7 @@ def holes_figure():
                 # a hole inside another is not meshed, so has no segments
                 if marker not in hole_mesh.segment_markers:
                     continue
-                cells = np.unique(tu.cells_on_segments(grid, hole_mesh, marker).cells)
+                cells = np.unique(mgu.cells_on_segments(grid, hole_mesh, marker).cells)
                 if cells.size:
                     ax.add_collection(
                         PolyCollection(
@@ -3504,7 +3504,7 @@ def main():
     close_up_figure(
         mesh, refined, windows, MAXIMUM_ANGLE, ("generated", "refined"), "close_ups.pdf"
     )
-    traded = tu.improve(
+    traded = mgu.improve(
         refined, maximum_angle=IMPROVE_ANGLE, minimum_angle=TRADED_ANGLE
     )
     improve_figure(refined, improved, traded, windows)
@@ -3532,7 +3532,7 @@ def main():
     # streams, though in chains that break at the confluence; the confluence
     # is the tributary's last cell, centered on the point it shares with the
     # river, and one of the river's
-    on_segments = tu.cells_on_segments(grid, delaunay, RIVER_MARKER)
+    on_segments = mgu.cells_on_segments(grid, delaunay, RIVER_MARKER)
     along = np.concatenate([cells.cells for cells in stream_cells])
     if set(on_segments.cells) != set(along) or not np.isclose(
         on_segments.lengths.sum(), sum(cells.lengths.sum() for cells in stream_cells)
@@ -3546,7 +3546,7 @@ def main():
     features_figure(grid, delaunay, windows)
     lloyd_mean, lloyd_largest, lloyd_full = lloyd_figure(windows)
     # smoothing after improving, kept to the same maximum angle
-    improved_smoothed = tu.improve(
+    improved_smoothed = mgu.improve(
         delaunay_improved,
         smoothing="voronoi",
         maximum_angle=IMPROVE_ANGLE,
@@ -3587,7 +3587,7 @@ def main():
     square_values = squares_figure()
     graded_values = graded_figure()
     quadtree_values = quadtree_figure()
-    connections_figure(grid, tu.triangle_grid(delaunay))
+    connections_figure(grid, mgu.triangle_grid(delaunay))
     kinds = hybrid_figure(hybrid, delaunay_improved, windows)
     quality_figure(windows)
     with tempfile.TemporaryDirectory() as workspace:
@@ -3603,10 +3603,10 @@ def main():
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
         field_runs = {
             name: (
-                tu.voronoi(field_mesh),
+                mgu.voronoi(field_mesh),
                 well_flow.run(
                     Path(workspace) / f"field {name}",
-                    tu.voronoi(field_mesh),
+                    mgu.voronoi(field_mesh),
                     field_mesh,
                 ),
             )
@@ -3665,10 +3665,10 @@ def main():
         "lloydmeanone": f"{lloyd_mean[1]:.3f}",
         "lloydside": f"{LLOYD_SIDE:.0f}",
         "lloydfullmeanafter": f"{lloyd_full[-1]:.3f}",
-        "lloydimprovedover": tu.count_angles_over(delaunay_improved, IMPROVE_ANGLE),
-        "lloydsmoothedover": tu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
-        "lloydimprovedmean": f"{tu.centroid_offsets(delaunay_improved)[0]:.3f}",
-        "lloydsmoothedmean": f"{tu.centroid_offsets(improved_smoothed)[0]:.3f}",
+        "lloydimprovedover": mgu.count_angles_over(delaunay_improved, IMPROVE_ANGLE),
+        "lloydsmoothedover": mgu.count_angles_over(improved_smoothed, IMPROVE_ANGLE),
+        "lloydimprovedmean": f"{mgu.centroid_offsets(delaunay_improved)[0]:.3f}",
+        "lloydsmoothedmean": f"{mgu.centroid_offsets(improved_smoothed)[0]:.3f}",
         "lloydimprovedtilt": f"{misalignment(delaunay_improved):.1f}",
         "lloydsmoothedtilt": f"{misalignment(improved_smoothed):.1f}",
         "facecells": f"{len(face_grid.cells):,}",
@@ -3790,9 +3790,9 @@ def main():
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         "sectiony": f"{SECTION_Y:,.0f}",
-        "tuversion": tu.version()[0],
-        "triangleversion": tu.version()[1],
-        "trianglerelease": tu.version()[2],
+        "mguversion": mgu.version()[0],
+        "triangleversion": mgu.version()[1],
+        "trianglerelease": mgu.version()[2],
     }
     lines = [
         f"\\newcommand{{\\{name}}}{{{value:,}}}"

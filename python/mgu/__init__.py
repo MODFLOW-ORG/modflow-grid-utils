@@ -1,5 +1,5 @@
 """
-Python access to triangle-utils through its C API.
+Python access to modflow-grid-utils through its C API.
 
 Meshes and grids go in and out as NumPy arrays; geometry is added to a
 Geometry and meshed with generate(), and a grid's vertices and cells are
@@ -31,7 +31,7 @@ from ._library import (
     NO_BOUNDARY_POINTS,
     OK,
     SUBMODELS_POINTER,
-    TriangleUtilsWarning,
+    MguWarning,
     load,
 )
 
@@ -54,8 +54,8 @@ __all__ = [
     "LayerGrids",
     "Layers",
     "Mesh",
+    "MguWarning",
     "Submodels",
-    "TriangleUtilsWarning",
     "barrier_pairs",
     "basin_geometries",
     "cell_polygons",
@@ -68,7 +68,7 @@ __all__ = [
     "feature_vertices",
     "field_area_limits",
     "generate",
-    "graded_widths",
+    "graded_spacing",
     "grid_quality",
     "has_metis",
     "hybrid_grid",
@@ -137,10 +137,10 @@ def _caller_level():
 def _check(status):
     api = _api()
     if status != OK:
-        raise Error(api.triangle_utils_last_error().decode())
-    for index in range(api.triangle_utils_warning_count()):
-        message = api.triangle_utils_warning(index).decode()
-        warnings.warn(message, TriangleUtilsWarning, stacklevel=_caller_level())
+        raise Error(api.mgu_last_error().decode())
+    for index in range(api.mgu_warning_count()):
+        message = api.mgu_warning(index).decode()
+        warnings.warn(message, MguWarning, stacklevel=_caller_level())
 
 
 # _doubles and _ints return the array with its pointer: the array must be kept
@@ -210,51 +210,37 @@ def _mesh_from_handle(handle):
     vertex_count = ctypes.c_int()
     triangle_count = ctypes.c_int()
     _check(
-        api.triangle_utils_mesh_counts(
+        api.mgu_mesh_counts(
             handle, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
         )
     )
     vertices, vertex_pointer = _doubles(np.zeros((vertex_count.value, 2)))
-    _check(api.triangle_utils_mesh_vertices(handle, vertex_count, vertex_pointer))
+    _check(api.mgu_mesh_vertices(handle, vertex_count, vertex_pointer))
     triangles, triangle_pointer = _ints(np.zeros((triangle_count.value, 3)))
-    _check(api.triangle_utils_mesh_triangles(handle, triangle_count, triangle_pointer))
+    _check(api.mgu_mesh_triangles(handle, triangle_count, triangle_pointer))
     attribute_count = ctypes.c_int()
-    _check(
-        api.triangle_utils_mesh_triangle_attribute_count(
-            handle, ctypes.byref(attribute_count)
-        )
-    )
+    _check(api.mgu_mesh_triangle_attribute_count(handle, ctypes.byref(attribute_count)))
     attributes, attribute_pointer = _doubles(
         np.zeros((triangle_count.value, attribute_count.value))
     )
-    _check(
-        api.triangle_utils_mesh_triangle_attributes(
-            handle, attributes.size, attribute_pointer
-        )
-    )
+    _check(api.mgu_mesh_triangle_attributes(handle, attributes.size, attribute_pointer))
     neighbors, neighbor_pointer = _ints(np.zeros((triangle_count.value, 3)))
-    _check(api.triangle_utils_mesh_neighbors(handle, triangle_count, neighbor_pointer))
+    _check(api.mgu_mesh_neighbors(handle, triangle_count, neighbor_pointer))
     segment_count = ctypes.c_int()
-    _check(api.triangle_utils_mesh_segment_count(handle, ctypes.byref(segment_count)))
+    _check(api.mgu_mesh_segment_count(handle, ctypes.byref(segment_count)))
     segments, segment_pointer = _ints(np.zeros((segment_count.value, 2)))
     markers, marker_pointer = _ints(np.zeros(segment_count.value))
     _check(
-        api.triangle_utils_mesh_segments(
-            handle, segment_count, segment_pointer, marker_pointer
-        )
+        api.mgu_mesh_segments(handle, segment_count, segment_pointer, marker_pointer)
     )
     fixed_count = ctypes.c_int()
-    _check(
-        api.triangle_utils_mesh_fixed_vertex_count(handle, ctypes.byref(fixed_count))
-    )
+    _check(api.mgu_mesh_fixed_vertex_count(handle, ctypes.byref(fixed_count)))
     fixed, fixed_pointer = _ints(np.zeros(fixed_count.value))
-    _check(api.triangle_utils_mesh_fixed_vertices(handle, fixed_count, fixed_pointer))
+    _check(api.mgu_mesh_fixed_vertices(handle, fixed_count, fixed_pointer))
     given_count = ctypes.c_int()
-    _check(
-        api.triangle_utils_mesh_given_segment_count(handle, ctypes.byref(given_count))
-    )
+    _check(api.mgu_mesh_given_segment_count(handle, ctypes.byref(given_count)))
     given, given_pointer = _ints(np.zeros((given_count.value, 2)))
-    _check(api.triangle_utils_mesh_given_segments(handle, given_count, given_pointer))
+    _check(api.mgu_mesh_given_segments(handle, given_count, given_pointer))
     return Mesh(
         vertices,
         triangles,
@@ -354,7 +340,7 @@ def _to_handle(mesh):
 
     handle = MESH_POINTER()
     _check(
-        api.triangle_utils_mesh_create(
+        api.mgu_mesh_create(
             len(vertices), vertex_pointer, count, triangle_pointer, ctypes.byref(handle)
         )
     )
@@ -362,7 +348,7 @@ def _to_handle(mesh):
         if attributes is not None:
             attributes, pointer = _doubles(attributes)
             _check(
-                api.triangle_utils_mesh_set_triangle_attributes(
+                api.mgu_mesh_set_triangle_attributes(
                     handle, count, attributes.shape[1], pointer
                 )
             )
@@ -372,27 +358,23 @@ def _to_handle(mesh):
             if markers is not None:
                 markers, marker_pointer = _ints(markers)
             _check(
-                api.triangle_utils_mesh_set_segments(
+                api.mgu_mesh_set_segments(
                     handle, len(segments), pointer, marker_pointer
                 )
             )
         if limits is not None:
             limits, pointer = _doubles(limits)
-            _check(api.triangle_utils_mesh_set_area_limits(handle, count, pointer))
+            _check(api.mgu_mesh_set_area_limits(handle, count, pointer))
         if fixed is not None:
             fixed, pointer = _ints(fixed)
-            _check(
-                api.triangle_utils_mesh_set_fixed_vertices(handle, len(fixed), pointer)
-            )
+            _check(api.mgu_mesh_set_fixed_vertices(handle, len(fixed), pointer))
         if mesh.given_segments is not None and len(mesh.given_segments):
             given, pointer = _ints(
                 _rows(mesh.given_segments, 2, "given_segments", np.intc)
             )
-            _check(
-                api.triangle_utils_mesh_set_given_segments(handle, len(given), pointer)
-            )
+            _check(api.mgu_mesh_set_given_segments(handle, len(given), pointer))
     except BaseException:
-        api.triangle_utils_mesh_free(handle)
+        api.mgu_mesh_free(handle)
         raise
     return handle
 
@@ -405,7 +387,7 @@ class _GeometryHandle:
 
     def __del__(self):
         try:
-            _api().triangle_utils_geometry_free(self._as_parameter_)
+            _api().mgu_geometry_free(self._as_parameter_)
         except Exception:
             pass
 
@@ -549,17 +531,17 @@ class Geometry:
         """A new geometry handle with the features; free it after use."""
         api = _api()
         handle = GEOMETRY_POINTER()
-        _check(api.triangle_utils_geometry_create(ctypes.byref(handle)))
+        _check(api.mgu_geometry_create(ctypes.byref(handle)))
         try:
             for name, kind, *arguments in self._features:
-                function = getattr(api, f"triangle_utils_{name}")
+                function = getattr(api, f"mgu_{name}")
                 if kind is None:
                     _check(function(handle, *arguments))
                     continue
                 points, pointer = _doubles(arguments[0])
                 _check(function(handle, len(points), pointer, *arguments[1:]))
         except BaseException:
-            api.triangle_utils_geometry_free(handle)
+            api.mgu_geometry_free(handle)
             raise
         return handle
 
@@ -594,7 +576,7 @@ def basin_geometries(basins, divides, spacing, markers=None):
     markers, marker_pointer = _ints(markers)
     handles = (GEOMETRY_POINTER * max(len(basin_rows), 1))()
     if divides is None:
-        status = api.triangle_utils_basin_geometries_shared(
+        status = api.mgu_basin_geometries_shared(
             len(basin_rows),
             basin_offset_pointer,
             basin_point_pointer,
@@ -608,7 +590,7 @@ def basin_geometries(basins, divides, spacing, markers=None):
         divide_offsets, divide_offset_pointer = _ints(divide_offsets)
         divide_points, divide_point_pointer = _doubles(divide_points)
         _spacings, spacing_pointer = _doubles(np.full(len(divide_rows), float(spacing)))
-        status = api.triangle_utils_basin_geometries(
+        status = api.mgu_basin_geometries(
             len(basin_rows),
             basin_offset_pointer,
             basin_point_pointer,
@@ -653,7 +635,7 @@ def generate(
         # checked inside, since a warning raised as an error leaves the mesh
         # to free
         _check(
-            api.triangle_utils_mesh_generate(
+            api.mgu_mesh_generate(
                 geometry_handle,
                 maximum_area,
                 minimum_angle,
@@ -665,8 +647,8 @@ def generate(
         )
         return _mesh_from_handle(mesh_handle)
     finally:
-        api.triangle_utils_geometry_free(geometry_handle)
-        api.triangle_utils_mesh_free(mesh_handle)
+        api.mgu_geometry_free(geometry_handle)
+        api.mgu_mesh_free(mesh_handle)
 
 
 def _mesh_to_mesh(mesh, call):
@@ -678,11 +660,11 @@ def _mesh_to_mesh(mesh, call):
         result = MESH_POINTER()
         _check(call(mesh_handle, ctypes.byref(result)))
     finally:
-        api.triangle_utils_mesh_free(mesh_handle)
+        api.mgu_mesh_free(mesh_handle)
     try:
         return _mesh_from_handle(result)
     finally:
-        api.triangle_utils_mesh_free(result)
+        api.mgu_mesh_free(result)
 
 
 def refine(
@@ -697,7 +679,7 @@ def refine(
     maximum_angle_splits = _int(maximum_angle_splits, "maximum_angle_splits")
     return _mesh_to_mesh(
         mesh,
-        lambda handle, refined: _api().triangle_utils_mesh_refine(
+        lambda handle, refined: _api().mgu_mesh_refine(
             handle,
             maximum_area,
             minimum_angle,
@@ -723,7 +705,7 @@ def field_area_limits(mesh, values, change, minimum_area=0.0):
         count = len(mesh.triangles)
         limits, limit_pointer = _doubles(np.zeros(count))
         _check(
-            api.triangle_utils_mesh_field_area_limits(
+            api.mgu_mesh_field_area_limits(
                 handle,
                 len(values),
                 value_pointer,
@@ -734,7 +716,7 @@ def field_area_limits(mesh, values, change, minimum_area=0.0):
             )
         )
     finally:
-        api.triangle_utils_mesh_free(handle)
+        api.mgu_mesh_free(handle)
     return limits
 
 
@@ -756,35 +738,31 @@ def count_angles_over(mesh, limit):
     handle = _to_handle(mesh)
     try:
         count = ctypes.c_int()
-        _check(
-            api.triangle_utils_mesh_count_angles_over(
-                handle, limit, ctypes.byref(count)
-            )
-        )
+        _check(api.mgu_mesh_count_angles_over(handle, limit, ctypes.byref(count)))
         return count.value
     finally:
-        api.triangle_utils_mesh_free(handle)
+        api.mgu_mesh_free(handle)
 
 
 def version():
-    """The versions of triangle-utils, Triangle, and its MODFLOW-ORG release."""
+    """The versions of modflow-grid-utils, Triangle, and its MODFLOW-ORG release."""
     api = _api()
     return (
-        api.triangle_utils_version().decode(),
-        api.triangle_utils_triangle_version().decode(),
-        api.triangle_utils_triangle_release().decode(),
+        api.mgu_version().decode(),
+        api.mgu_triangle_version().decode(),
+        api.mgu_triangle_release().decode(),
     )
 
 
 def set_threads(threads):
     """Set the threads that improving a mesh uses, 0 for every core (the
     default); the result does not depend on the number."""
-    _check(_api().triangle_utils_set_threads(_int(threads, "threads")))
+    _check(_api().mgu_set_threads(_int(threads, "threads")))
 
 
 def threads():
     """The threads that improving a mesh uses."""
-    return _api().triangle_utils_threads()
+    return _api().mgu_threads()
 
 
 def centroid_offsets(mesh):
@@ -797,13 +775,13 @@ def centroid_offsets(mesh):
         mean = ctypes.c_double()
         largest = ctypes.c_double()
         _check(
-            api.triangle_utils_mesh_centroid_offsets(
+            api.mgu_mesh_centroid_offsets(
                 handle, ctypes.byref(mean), ctypes.byref(largest)
             )
         )
         return mean.value, largest.value
     finally:
-        api.triangle_utils_mesh_free(handle)
+        api.mgu_mesh_free(handle)
 
 
 def improve(
@@ -832,7 +810,7 @@ def improve(
     iterations = _int(iterations, "iterations")
     return _mesh_to_mesh(
         mesh,
-        lambda handle, improved: _api().triangle_utils_mesh_improve(
+        lambda handle, improved: _api().mgu_mesh_improve(
             handle,
             choices[smoothing] + (FIX_NEIGHBORS if fix_neighbors else 0),
             maximum_angle,
@@ -850,7 +828,7 @@ def move_to_boundary(mesh):
     degrees moved onto the edge, so its Voronoi cell is centered on the
     boundary and every face stays perpendicular to the line between centers;
     the vertices keep their numbers."""
-    return _mesh_to_mesh(mesh, _api().triangle_utils_mesh_move_to_boundary)
+    return _mesh_to_mesh(mesh, _api().mgu_mesh_move_to_boundary)
 
 
 def join(meshes, merge_distance=0.0):
@@ -865,17 +843,15 @@ def join(meshes, merge_distance=0.0):
         array = (MESH_POINTER * len(handles))(*handles)
         joined = MESH_POINTER()
         _check(
-            api.triangle_utils_mesh_join(
-                len(handles), array, merge_distance, ctypes.byref(joined)
-            )
+            api.mgu_mesh_join(len(handles), array, merge_distance, ctypes.byref(joined))
         )
     finally:
         for handle in handles:
-            api.triangle_utils_mesh_free(handle)
+            api.mgu_mesh_free(handle)
     try:
         return _mesh_from_handle(joined)
     finally:
-        api.triangle_utils_mesh_free(joined)
+        api.mgu_mesh_free(joined)
 
 
 # cells whose offsets Cells iterates as Python ints at once
@@ -973,7 +949,7 @@ def _grid_from_handle(handle):
     cell_count = ctypes.c_int()
     corner_count = ctypes.c_int()
     _check(
-        api.triangle_utils_grid_counts(
+        api.mgu_grid_counts(
             handle,
             ctypes.byref(vertex_count),
             ctypes.byref(cell_count),
@@ -981,30 +957,26 @@ def _grid_from_handle(handle):
         )
     )
     vertices, vertex_pointer = _doubles(np.zeros((vertex_count.value, 2)))
-    _check(api.triangle_utils_grid_vertices(handle, vertex_count, vertex_pointer))
+    _check(api.mgu_grid_vertices(handle, vertex_count, vertex_pointer))
     offsets, offset_pointer = _ints(np.zeros(cell_count.value + 1))
     corners, corner_pointer = _ints(np.zeros(corner_count.value))
     _check(
-        api.triangle_utils_grid_cells(
+        api.mgu_grid_cells(
             handle, cell_count, offset_pointer, corner_count, corner_pointer
         )
     )
     centers, center_pointer = _doubles(np.zeros((cell_count.value, 2)))
-    _check(api.triangle_utils_grid_centers(handle, cell_count, center_pointer))
+    _check(api.mgu_grid_centers(handle, cell_count, center_pointer))
     sources, source_pointer = _ints(np.zeros(cell_count.value))
-    _check(api.triangle_utils_grid_sources(handle, cell_count, source_pointer))
+    _check(api.mgu_grid_sources(handle, cell_count, source_pointer))
     attribute_count = ctypes.c_int()
-    _check(
-        api.triangle_utils_grid_attribute_count(handle, ctypes.byref(attribute_count))
-    )
+    _check(api.mgu_grid_attribute_count(handle, ctypes.byref(attribute_count)))
     attributes, attribute_pointer = _doubles(
         np.zeros((cell_count.value, attribute_count.value))
     )
-    _check(
-        api.triangle_utils_grid_attributes(handle, attributes.size, attribute_pointer)
-    )
+    _check(api.mgu_grid_attributes(handle, attributes.size, attribute_pointer))
     around, around_pointer = _ints(np.zeros(cell_count.value))
-    _check(api.triangle_utils_grid_around_vertex(handle, cell_count, around_pointer))
+    _check(api.mgu_grid_around_vertex(handle, cell_count, around_pointer))
     return Grid(
         vertices,
         Cells(offsets, corners),
@@ -1023,17 +995,17 @@ def _grid(mesh, build):
         grid = GRID_POINTER()
         _check(build(mesh_handle, ctypes.byref(grid)))
     finally:
-        api.triangle_utils_mesh_free(mesh_handle)
+        api.mgu_mesh_free(mesh_handle)
     try:
         return _grid_from_handle(grid)
     finally:
-        api.triangle_utils_grid_free(grid)
+        api.mgu_grid_free(grid)
 
 
 def voronoi(mesh):
     """The Voronoi grid of a conforming Delaunay mesh: a cell around each
     vertex, centered on it."""
-    return _grid(mesh, _api().triangle_utils_mesh_voronoi)
+    return _grid(mesh, _api().mgu_mesh_voronoi)
 
 
 def _center(center):
@@ -1050,9 +1022,7 @@ def triangle_grid(mesh, center="centroid"):
     value = _center(center)
     return _grid(
         mesh,
-        lambda handle, grid: _api().triangle_utils_mesh_triangle_grid(
-            handle, value, grid
-        ),
+        lambda handle, grid: _api().mgu_mesh_triangle_grid(handle, value, grid),
     )
 
 
@@ -1072,7 +1042,7 @@ def hybrid_grid(mesh, vertices, center="centroid"):
     chosen, chosen_pointer = _ints(_integers(np.ravel(vertices), "vertices"))
     return _grid(
         mesh,
-        lambda handle, grid: _api().triangle_utils_mesh_hybrid_grid(
+        lambda handle, grid: _api().mgu_mesh_hybrid_grid(
             handle, len(chosen), chosen_pointer, value, grid
         ),
     )
@@ -1088,7 +1058,7 @@ def feature_vertices(mesh, markers, distance=0.0):
     try:
         found, found_pointer = _ints(np.zeros(len(mesh.vertices)))
         _check(
-            api.triangle_utils_mesh_feature_vertices(
+            api.mgu_mesh_feature_vertices(
                 handle,
                 len(chosen),
                 marker_pointer,
@@ -1098,7 +1068,7 @@ def feature_vertices(mesh, markers, distance=0.0):
             )
         )
     finally:
-        api.triangle_utils_mesh_free(handle)
+        api.mgu_mesh_free(handle)
     return np.flatnonzero(found).astype(np.intc)
 
 
@@ -1106,7 +1076,7 @@ def _grid_handle(grid, with_attributes=False):
     """A grid handle with the grid's vertices, cells, centers, sources, and
     which cells are around a vertex, and its attributes if with_attributes,
     as merging and splitting keep them; free it with
-    triangle_utils_grid_free."""
+    mgu_grid_free."""
     vertices = _rows(grid.vertices, 2, "vertices", np.float64)
     centers = _rows(grid.centers, 2, "centers", np.float64)
     if isinstance(grid.cells, Cells):
@@ -1124,7 +1094,7 @@ def _grid_handle(grid, with_attributes=False):
     _center_array, center_pointer = _doubles(centers)
     handle = GRID_POINTER()
     _check(
-        _api().triangle_utils_grid_create(
+        _api().mgu_grid_create(
             len(vertex_array),
             vertex_pointer,
             len(offsets) - 1,
@@ -1140,18 +1110,12 @@ def _grid_handle(grid, with_attributes=False):
         if sources is not None and len(sources):
             _check_length(sources, len(offsets) - 1, "sources", "cells")
             sources, source_pointer = _ints(sources)
-            _check(
-                _api().triangle_utils_grid_set_sources(
-                    handle, len(sources), source_pointer
-                )
-            )
+            _check(_api().mgu_grid_set_sources(handle, len(sources), source_pointer))
         around = getattr(grid, "around_vertex", None)
         if around is not None and len(around):
             around, around_pointer = _ints(around)
             _check(
-                _api().triangle_utils_grid_set_around_vertex(
-                    handle, len(around), around_pointer
-                )
+                _api().mgu_grid_set_around_vertex(handle, len(around), around_pointer)
             )
         attributes = getattr(grid, "attributes", None) if with_attributes else None
         if (
@@ -1161,12 +1125,12 @@ def _grid_handle(grid, with_attributes=False):
         ):
             values, value_pointer = _doubles(attributes)
             _check(
-                _api().triangle_utils_grid_set_attributes(
+                _api().mgu_grid_set_attributes(
                     handle, values.shape[1], values.size, value_pointer
                 )
             )
     except BaseException:
-        _api().triangle_utils_grid_free(handle)
+        _api().mgu_grid_free(handle)
         raise
     return handle
 
@@ -1192,20 +1156,20 @@ def _cell_lengths(build):
     try:
         _check(build(ctypes.byref(handle)))
         count = ctypes.c_int()
-        _check(api.triangle_utils_cell_lengths_count(handle, ctypes.byref(count)))
+        _check(api.mgu_cell_lengths_count(handle, ctypes.byref(count)))
         cells, cell_pointer = _ints(np.zeros(count.value))
         starts, start_pointer = _doubles(np.zeros(count.value))
         lengths, length_pointer = _doubles(np.zeros(count.value))
         shared, shared_pointer = _ints(np.zeros(count.value))
         _check(
-            api.triangle_utils_cell_lengths(
+            api.mgu_cell_lengths(
                 handle, count, cell_pointer, start_pointer, length_pointer
             )
         )
-        _check(api.triangle_utils_cell_lengths_shared(handle, count, shared_pointer))
+        _check(api.mgu_cell_lengths_shared(handle, count, shared_pointer))
         return CellLengths(cells, starts, lengths, shared.astype(bool))
     finally:
-        api.triangle_utils_cell_lengths_free(handle)
+        api.mgu_cell_lengths_free(handle)
 
 
 def cells_along_line(grid, line, both_sides=False):
@@ -1219,12 +1183,12 @@ def cells_along_line(grid, line, both_sides=False):
     handle = _grid_handle(grid)
     try:
         return _cell_lengths(
-            lambda result: api.triangle_utils_grid_line_cells_sides(
+            lambda result: api.mgu_grid_line_cells_sides(
                 handle, len(points), point_pointer, int(bool(both_sides)), result
             )
         )
     finally:
-        api.triangle_utils_grid_free(handle)
+        api.mgu_grid_free(handle)
 
 
 def cells_on_segments(grid, mesh, marker, both_sides=False):
@@ -1240,14 +1204,14 @@ def cells_on_segments(grid, mesh, marker, both_sides=False):
         mesh_handle = _to_handle(mesh)
         try:
             return _cell_lengths(
-                lambda result: api.triangle_utils_grid_segment_cells_sides(
+                lambda result: api.mgu_grid_segment_cells_sides(
                     grid_handle, mesh_handle, marker, int(bool(both_sides)), result
                 )
             )
         finally:
-            api.triangle_utils_mesh_free(mesh_handle)
+            api.mgu_mesh_free(mesh_handle)
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
 
 
 def cells_at_points(grid, points):
@@ -1259,13 +1223,9 @@ def cells_at_points(grid, points):
     api = _api()
     handle = _grid_handle(grid)
     try:
-        _check(
-            api.triangle_utils_grid_point_cells(
-                handle, len(xy), point_pointer, cell_pointer
-            )
-        )
+        _check(api.mgu_grid_point_cells(handle, len(xy), point_pointer, cell_pointer))
     finally:
-        api.triangle_utils_grid_free(handle)
+        api.mgu_grid_free(handle)
     return cells
 
 
@@ -1288,24 +1248,24 @@ def _cell_pairs(build):
     try:
         _check(build(ctypes.byref(handle)))
         count = ctypes.c_int()
-        _check(api.triangle_utils_cell_pairs_count(handle, ctypes.byref(count)))
+        _check(api.mgu_cell_pairs_count(handle, ctypes.byref(count)))
         left, left_pointer = _ints(np.zeros(count.value))
         right, right_pointer = _ints(np.zeros(count.value))
         starts, start_pointer = _doubles(np.zeros(count.value))
         _check(
-            api.triangle_utils_cell_pairs(
+            api.mgu_cell_pairs(
                 handle, count, left_pointer, right_pointer, start_pointer
             )
         )
         return np.column_stack((left, right)).astype(np.intc), starts
     finally:
-        api.triangle_utils_cell_pairs_free(handle)
+        api.mgu_cell_pairs_free(handle)
 
 
 def has_metis():
     """Whether the library was built with METIS, for
     Layers.balanced_submodels()."""
-    return bool(_api().triangle_utils_has_metis())
+    return bool(_api().mgu_has_metis())
 
 
 def cell_polygons(grid, polygons):
@@ -1326,7 +1286,7 @@ def cell_polygons(grid, polygons):
     handle = _grid_handle(grid)
     try:
         _check(
-            api.triangle_utils_grid_cell_polygons(
+            api.mgu_grid_cell_polygons(
                 handle,
                 len(rows),
                 offset_pointer,
@@ -1336,7 +1296,7 @@ def cell_polygons(grid, polygons):
             )
         )
     finally:
-        api.triangle_utils_grid_free(handle)
+        api.mgu_grid_free(handle)
     return found
 
 
@@ -1359,13 +1319,13 @@ def barrier_pairs(grid, line):
     try:
         return CellPairs(
             *_cell_pairs(
-                lambda result: api.triangle_utils_grid_barrier_pairs(
+                lambda result: api.mgu_grid_barrier_pairs(
                     handle, len(points), point_pointer, result
                 )
             )
         )
     finally:
-        api.triangle_utils_grid_free(handle)
+        api.mgu_grid_free(handle)
 
 
 @dataclass(eq=False)
@@ -1397,14 +1357,14 @@ def connect_cells(grid):
     grid_handle = _grid_handle(grid)
     try:
         handle = CONNECTIONS_POINTER()
-        _check(api.triangle_utils_grid_connections(grid_handle, ctypes.byref(handle)))
+        _check(api.mgu_grid_connections(grid_handle, ctypes.byref(handle)))
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
     try:
         cell_count = ctypes.c_int()
         count = ctypes.c_int()
         _check(
-            api.triangle_utils_connections_count(
+            api.mgu_connections_count(
                 handle, ctypes.byref(cell_count), ctypes.byref(count)
             )
         )
@@ -1414,7 +1374,7 @@ def connect_cells(grid):
         widths, width_pointer = _doubles(np.zeros(count.value))
         angles, angle_pointer = _doubles(np.zeros(count.value))
         _check(
-            api.triangle_utils_connections(
+            api.mgu_connections(
                 handle,
                 cell_count,
                 offset_pointer,
@@ -1427,7 +1387,7 @@ def connect_cells(grid):
         )
         return Connections(offsets, cells, distances, widths, angles)
     finally:
-        api.triangle_utils_connections_free(handle)
+        api.mgu_connections_free(handle)
 
 
 @dataclass(eq=False)
@@ -1488,7 +1448,7 @@ def grid_quality(grid):
     grid_handle = _grid_handle(grid)
     try:
         _check(
-            api.triangle_utils_grid_quality(
+            api.mgu_grid_quality(
                 grid_handle,
                 cell_count,
                 smallest_angle_pointer,
@@ -1501,7 +1461,7 @@ def grid_quality(grid):
             )
         )
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
     return GridQuality(
         smallest_angles,
         areas,
@@ -1533,7 +1493,7 @@ def write_disv(path, grid, top, botm, idomain=None):
     grid_handle = _grid_handle(grid)
     try:
         _check(
-            _api().triangle_utils_grid_write_disv(
+            _api().mgu_grid_write_disv(
                 grid_handle,
                 os.fsencode(path),
                 layer_count,
@@ -1543,7 +1503,7 @@ def write_disv(path, grid, top, botm, idomain=None):
             )
         )
     finally:
-        _api().triangle_utils_grid_free(grid_handle)
+        _api().mgu_grid_free(grid_handle)
 
 
 def values_at_centers(grid, mesh, vertex_values):
@@ -1562,7 +1522,7 @@ def values_at_centers(grid, mesh, vertex_values):
         mesh_handle = _to_handle(mesh)
         try:
             _check(
-                api.triangle_utils_grid_vertex_values(
+                api.mgu_grid_vertex_values(
                     grid_handle,
                     mesh_handle,
                     len(values),
@@ -1572,9 +1532,9 @@ def values_at_centers(grid, mesh, vertex_values):
                 )
             )
         finally:
-            api.triangle_utils_mesh_free(mesh_handle)
+            api.mgu_mesh_free(mesh_handle)
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
     return result
 
 
@@ -1873,7 +1833,7 @@ class Layers:
         handle = self._handle()
         try:
             _check(
-                api.triangle_utils_layers_balanced_submodels(
+                api.mgu_layers_balanced_submodels(
                     handle,
                     _int(count, "count"),
                     len(found),
@@ -1881,7 +1841,7 @@ class Layers:
                 )
             )
         finally:
-            api.triangle_utils_layers_free(handle)
+            api.mgu_layers_free(handle)
         return found
 
     def split(self, models):
@@ -1902,17 +1862,17 @@ class Layers:
         try:
             result = SUBMODELS_POINTER()
             _check(
-                api.triangle_utils_layers_split(
+                api.mgu_layers_split(
                     handle, values.size, value_pointer, ctypes.byref(result)
                 )
             )
         finally:
-            api.triangle_utils_layers_free(handle)
+            api.mgu_layers_free(handle)
         try:
             model_count = ctypes.c_int()
             exchange_count = ctypes.c_int()
             _check(
-                api.triangle_utils_submodels_count(
+                api.mgu_submodels_count(
                     result, ctypes.byref(model_count), ctypes.byref(exchange_count)
                 )
             )
@@ -1920,24 +1880,20 @@ class Layers:
             for model in range(model_count.value):
                 count = ctypes.c_int()
                 _check(
-                    api.triangle_utils_submodels_cells(
-                        result, model, ctypes.byref(count), None
-                    )
+                    api.mgu_submodels_cells(result, model, ctypes.byref(count), None)
                 )
                 cells, cell_pointer = _ints(np.zeros(count.value))
                 _check(
-                    api.triangle_utils_submodels_cells(
+                    api.mgu_submodels_cells(
                         result, model, ctypes.byref(count), cell_pointer
                     )
                 )
                 grid = GRID_POINTER()
-                _check(
-                    api.triangle_utils_submodels_grid(result, model, ctypes.byref(grid))
-                )
+                _check(api.mgu_submodels_grid(result, model, ctypes.byref(grid)))
                 try:
                     sub_grid = _grid_from_handle(grid)
                 finally:
-                    api.triangle_utils_grid_free(grid)
+                    api.mgu_grid_free(grid)
                 submodels.cells.append(cells)
                 submodels.models.append(
                     layer_grid(
@@ -1953,7 +1909,7 @@ class Layers:
                 second = ctypes.c_int()
                 count = ctypes.c_int()
                 _check(
-                    api.triangle_utils_submodels_exchange_count(
+                    api.mgu_submodels_exchange_count(
                         result,
                         exchange,
                         ctypes.byref(first),
@@ -1965,7 +1921,7 @@ class Layers:
                 ints = [_ints(np.zeros(n)) for _ in range(4)]
                 doubles = [_doubles(np.zeros(n)) for _ in range(4)]
                 _check(
-                    api.triangle_utils_submodels_exchange(
+                    api.mgu_submodels_exchange(
                         result,
                         exchange,
                         n,
@@ -1981,7 +1937,7 @@ class Layers:
                 weights, weight_pointer = _doubles(np.zeros((n, 2)))
                 left_out = ctypes.c_int()
                 _check(
-                    api.triangle_utils_submodels_exchange_ghost_nodes(
+                    api.mgu_submodels_exchange_ghost_nodes(
                         result,
                         exchange,
                         n,
@@ -2015,7 +1971,7 @@ class Layers:
                 )
             return submodels
         finally:
-            api.triangle_utils_submodels_free(result)
+            api.mgu_submodels_free(result)
 
     def cells_at_points(self, points):
         """The cells in the layers of (x, y, z) points, such as well screens'
@@ -2029,12 +1985,12 @@ class Layers:
         handle = self._handle()
         try:
             _check(
-                api.triangle_utils_layers_point_cells(
+                api.mgu_layers_point_cells(
                     handle, len(xyz), point_pointer, found_pointer
                 )
             )
         finally:
-            api.triangle_utils_layers_free(handle)
+            api.mgu_layers_free(handle)
         return LayerCells(*self._layer_cells(found))
 
     def cells_along_line(self, line):
@@ -2048,12 +2004,12 @@ class Layers:
         handle = self._handle()
         try:
             found = _cell_lengths(
-                lambda result: api.triangle_utils_layers_line_cells(
+                lambda result: api.mgu_layers_line_cells(
                     handle, len(points), point_pointer, result
                 )
             )
         finally:
-            api.triangle_utils_layers_free(handle)
+            api.mgu_layers_free(handle)
         return LayerCellLengths(
             *self._layer_cells(found.cells), found.starts, found.lengths
         )
@@ -2067,12 +2023,12 @@ class Layers:
         handle = self._handle()
         try:
             found, starts = _cell_pairs(
-                lambda result: api.triangle_utils_layers_barrier_pairs(
+                lambda result: api.mgu_layers_barrier_pairs(
                     handle, len(points), point_pointer, result
                 )
             )
         finally:
-            api.triangle_utils_layers_free(handle)
+            api.mgu_layers_free(handle)
         layers, cells, nodes = (
             a.reshape(-1, 2) for a in self._layer_cells(found.ravel())
         )
@@ -2117,7 +2073,7 @@ class Layers:
             handle = LAYERS_POINTER()
             # the thin cells are pass-through already
             _check(
-                api.triangle_utils_grid_layers(
+                api.mgu_grid_layers(
                     grid_handle,
                     layer_count,
                     cell_count,
@@ -2129,7 +2085,7 @@ class Layers:
                 )
             )
         finally:
-            api.triangle_utils_grid_free(grid_handle)
+            api.mgu_grid_free(grid_handle)
         return handle
 
     def disv_arguments(self):
@@ -2213,14 +2169,12 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
     handle = FEATURES_POINTER()
     try:
         _check(
-            api.triangle_utils_shapefile_read(
-                os.fsencode(name), *arguments, ctypes.byref(handle)
-            )
+            api.mgu_shapefile_read(os.fsencode(name), *arguments, ctypes.byref(handle))
         )
         feature_count = ctypes.c_int()
         point_count = ctypes.c_int()
         _check(
-            api.triangle_utils_features_count(
+            api.mgu_features_count(
                 handle, ctypes.byref(feature_count), ctypes.byref(point_count)
             )
         )
@@ -2234,7 +2188,7 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
         has_z, has_z_pointer = _ints(np.zeros(n))
         z, z_pointer = _doubles(np.zeros(point_count.value))
         _check(
-            api.triangle_utils_features(
+            api.mgu_features(
                 handle,
                 n,
                 kind_pointer,
@@ -2247,12 +2201,10 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
             )
         )
         _check(
-            api.triangle_utils_features_z(
-                handle, n, has_z_pointer, point_count.value, z_pointer
-            )
+            api.mgu_features_z(handle, n, has_z_pointer, point_count.value, z_pointer)
         )
     finally:
-        api.triangle_utils_features_free(handle)
+        api.mgu_features_free(handle)
     spacings, attributes, area_limits = (array for array, _ in values)
     return [
         Feature(
@@ -2304,19 +2256,19 @@ def _read_ghost_nodes(handle, prefix):
         count = ctypes.c_int()
         left_out = ctypes.c_int()
         _check(
-            getattr(api, f"triangle_utils_{prefix}_ghost_node_count")(
+            getattr(api, f"mgu_{prefix}_ghost_node_count")(
                 handle, ctypes.byref(count), ctypes.byref(left_out)
             )
         )
         found, found_pointer = _ints(np.zeros(4 * count.value))
         weights, weight_pointer = _doubles(np.zeros((count.value, 2)))
         _check(
-            getattr(api, f"triangle_utils_{prefix}_ghost_nodes")(
+            getattr(api, f"mgu_{prefix}_ghost_nodes")(
                 handle, count.value, found_pointer, weight_pointer
             )
         )
     finally:
-        getattr(api, f"triangle_utils_{prefix}_free")(handle)
+        getattr(api, f"mgu_{prefix}_free")(handle)
     return found, weights, left_out.value
 
 
@@ -2326,7 +2278,7 @@ def _read_disu(api, handle, prefix):
     node_count = ctypes.c_int()
     count = ctypes.c_int()
     _check(
-        getattr(api, f"triangle_utils_{prefix}_disu_count")(
+        getattr(api, f"mgu_{prefix}_disu_count")(
             handle, ctypes.byref(node_count), ctypes.byref(count)
         )
     )
@@ -2336,7 +2288,7 @@ def _read_disu(api, handle, prefix):
     node_bot, node_bot_pointer = _doubles(np.zeros(n))
     area, area_pointer = _doubles(np.zeros(n))
     _check(
-        getattr(api, f"triangle_utils_{prefix}_disu_nodes")(
+        getattr(api, f"mgu_{prefix}_disu_nodes")(
             handle,
             n,
             cell_pointer,
@@ -2352,7 +2304,7 @@ def _read_disu(api, handle, prefix):
     hwva, hwva_pointer = _doubles(np.zeros(count.value))
     angles, angle_pointer = _doubles(np.zeros(count.value))
     _check(
-        getattr(api, f"triangle_utils_{prefix}_disu_connections")(
+        getattr(api, f"mgu_{prefix}_disu_connections")(
             handle,
             n,
             offset_pointer,
@@ -2422,7 +2374,7 @@ def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
     try:
         handle = LAYERS_POINTER()
         _check(
-            api.triangle_utils_grid_layers(
+            api.mgu_grid_layers(
                 grid_handle,
                 layer_count,
                 cell_count,
@@ -2434,16 +2386,16 @@ def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
             )
         )
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
     try:
         result, result_pointer = _ints(np.zeros((layer_count, cell_count)))
-        _check(api.triangle_utils_layers_idomain(handle, result.size, result_pointer))
+        _check(api.mgu_layers_idomain(handle, result.size, result_pointer))
         bottoms, bottom_pointer = _doubles(np.zeros((layer_count, cell_count)))
-        _check(api.triangle_utils_layers_bottoms(handle, bottoms.size, bottom_pointer))
+        _check(api.mgu_layers_bottoms(handle, bottoms.size, bottom_pointer))
         cells, disu_values = _read_disu(api, handle, "layers")
         n = len(cells)
     finally:
-        api.triangle_utils_layers_free(handle)
+        api.mgu_layers_free(handle)
     nodes = np.full(layer_count * cell_count, -1, dtype=np.intc)
     nodes[cells] = np.arange(n, dtype=np.intc)
     disu = Disu(
@@ -2480,16 +2432,16 @@ def split_grid(grid, levels):
     try:
         result = GRID_POINTER()
         _check(
-            api.triangle_utils_grid_split(
+            api.mgu_grid_split(
                 grid_handle, len(levels), level_pointer, ctypes.byref(result)
             )
         )
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
     try:
         return _grid_from_handle(result)
     finally:
-        api.triangle_utils_grid_free(result)
+        api.mgu_grid_free(result)
 
 
 @dataclass(eq=False)
@@ -2570,7 +2522,7 @@ def _split_layers_handle(grid, levels, top, botm, idomain, minimum_thickness):
     try:
         handle = LAYER_GRIDS_POINTER()
         _check(
-            api.triangle_utils_grid_split_layers(
+            api.mgu_grid_split_layers(
                 grid_handle,
                 layer_count,
                 cell_count,
@@ -2585,7 +2537,7 @@ def _split_layers_handle(grid, levels, top, botm, idomain, minimum_thickness):
             )
         )
     finally:
-        api.triangle_utils_grid_free(grid_handle)
+        api.mgu_grid_free(grid_handle)
     return handle
 
 
@@ -2628,18 +2580,14 @@ def _layer_grids(grids, top, botm, idomain, make_handle):
     try:
         total = sum(counts)
         all_tops, all_top_pointer = _doubles(np.zeros(total))
-        _check(api.triangle_utils_layer_grids_top(handle, total, all_top_pointer))
+        _check(api.mgu_layer_grids_top(handle, total, all_top_pointer))
         all_bottoms, all_bottom_pointer = _doubles(np.zeros(total))
-        _check(
-            api.triangle_utils_layer_grids_bottoms(handle, total, all_bottom_pointer)
-        )
+        _check(api.mgu_layer_grids_bottoms(handle, total, all_bottom_pointer))
         all_domains, all_domain_pointer = _ints(np.zeros(total))
-        _check(
-            api.triangle_utils_layer_grids_idomain(handle, total, all_domain_pointer)
-        )
+        _check(api.mgu_layer_grids_idomain(handle, total, all_domain_pointer))
         cells, disu_values = _read_disu(api, handle, "layer_grids")
     finally:
-        api.triangle_utils_layer_grids_free(handle)
+        api.mgu_layer_grids_free(handle)
     first = np.cumsum([0, *counts])
     node_layers = (np.searchsorted(first, cells, side="right") - 1).astype(np.intc)
     disu = Disu(
@@ -2708,11 +2656,7 @@ def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness, voronoi
         handles = (GRID_POINTER * len(grids))(*grid_handles)
         handle = LAYER_GRIDS_POINTER()
         _check(
-            (
-                api.triangle_utils_voronoi_layers
-                if voronoi
-                else api.triangle_utils_stacked_layers
-            )(
+            (api.mgu_voronoi_layers if voronoi else api.mgu_stacked_layers)(
                 len(grids),
                 handles,
                 len(tops),
@@ -2726,7 +2670,7 @@ def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness, voronoi
         )
     finally:
         for grid_handle in grid_handles:
-            api.triangle_utils_grid_free(grid_handle)
+            api.mgu_grid_free(grid_handle)
     return handle
 
 
@@ -2810,7 +2754,7 @@ def structured_grid(
             np.r_[np.zeros(len(polygons)), np.ones(len(holes))]
         )
         _check(
-            api.triangle_utils_grid_structured_domain(
+            api.mgu_grid_structured_domain(
                 len(delr),
                 delr_pointer,
                 len(delc),
@@ -2829,11 +2773,11 @@ def structured_grid(
         try:
             return _grid_from_handle(handle)
         finally:
-            api.triangle_utils_grid_free(handle)
+            api.mgu_grid_free(handle)
     if clip is not None:
         raise ValueError("clip is for a grid with a domain")
     _check(
-        api.triangle_utils_grid_structured(
+        api.mgu_grid_structured(
             len(delr),
             delr_pointer,
             len(delc),
@@ -2847,7 +2791,7 @@ def structured_grid(
     try:
         return _grid_from_handle(handle)
     finally:
-        api.triangle_utils_grid_free(handle)
+        api.mgu_grid_free(handle)
 
 
 def quadtree_grid(
@@ -2936,7 +2880,7 @@ def quadtree_layer_grids(
     api = _api()
     handles = (GRID_POINTER * len(layer_features))()
     _check(
-        api.triangle_utils_grid_quadtree_layers(
+        api.mgu_grid_quadtree_layers(
             len(delr),
             delr_pointer,
             len(delc),
@@ -2963,11 +2907,11 @@ def quadtree_layer_grids(
         return [_grid_from_handle(handle) for handle in handles]
     finally:
         for handle in handles:
-            api.triangle_utils_grid_free(handle)
+            api.mgu_grid_free(handle)
 
 
-def graded_widths(start, end, features, smallest, growth, largest):
-    """DIS column or row widths from start to end: the smallest width over
+def graded_spacing(start, end, features, smallest, growth, largest):
+    """DIS column or row spacing from start to end: the smallest width over
     each feature, a coordinate for a point, centered in a cell unless it
     shares a span with another feature or an end, or a low
     and high pair for a line's span, growing by at most growth (over 1)
@@ -2996,13 +2940,11 @@ def graded_widths(start, end, features, smallest, growth, largest):
     ]
     # the count only; the call that fills the widths gives the warnings
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", TriangleUtilsWarning)
-        _check(
-            api.triangle_utils_graded_widths(*arguments, 0, None, ctypes.byref(count))
-        )
+        warnings.simplefilter("ignore", MguWarning)
+        _check(api.mgu_graded_spacing(*arguments, 0, None, ctypes.byref(count)))
     widths, widths_pointer = _doubles(np.zeros(count.value))
     _check(
-        api.triangle_utils_graded_widths(
+        api.mgu_graded_spacing(
             *arguments, count.value, widths_pointer, ctypes.byref(count)
         )
     )
@@ -3024,17 +2966,17 @@ def merge_grids(grids, tolerance=0.0):
         array = (GRID_POINTER * len(handles))(*handles)
         merged = GRID_POINTER()
         _check(
-            api.triangle_utils_grids_merge(
+            api.mgu_grids_merge(
                 len(handles), array, float(tolerance), ctypes.byref(merged)
             )
         )
     finally:
         for handle in handles:
-            api.triangle_utils_grid_free(handle)
+            api.mgu_grid_free(handle)
     try:
         return _grid_from_handle(merged)
     finally:
-        api.triangle_utils_grid_free(merged)
+        api.mgu_grid_free(merged)
 
 
 def _named_values(values, count):
@@ -3065,12 +3007,12 @@ def write_geojson(path, grid, values=None):
     handle = _grid_handle(grid, with_attributes=True)
     try:
         _check(
-            api.triangle_utils_grid_write_geojson(
+            api.mgu_grid_write_geojson(
                 handle, os.fsencode(path), count, names, size, flat_pointer
             )
         )
     finally:
-        api.triangle_utils_grid_free(handle)
+        api.mgu_grid_free(handle)
 
 
 def write_vtk(path, layers, values=None):
@@ -3119,7 +3061,7 @@ def write_vtk(path, layers, values=None):
     _top, top_pointer = _doubles(d.top)
     _bottom, bottom_pointer = _doubles(d.bot)
     _check(
-        _api().triangle_utils_write_vtk(
+        _api().mgu_write_vtk(
             os.fsencode(path),
             len(vertices),
             vertex_pointer,

@@ -1,13 +1,13 @@
 // Improving a mesh by moving vertices and flipping edges.
 
-#ifndef TRIANGLE_UTILS_IMPROVE_HPP
-#define TRIANGLE_UTILS_IMPROVE_HPP
+#ifndef MGU_IMPROVE_HPP
+#define MGU_IMPROVE_HPP
 
 #include <vector>
 
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Where a free vertex is moved toward.
@@ -67,6 +67,6 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options);
 // an area limit. Throws Error if such a vertex is fixed or on the boundary.
 Mesh move_to_boundary(const Mesh & mesh);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

@@ -13,16 +13,16 @@
 #include "mesh.hpp"
 #include "triangle_status.h"
 
+using mgu::check_neighbors;
+using mgu::check_triangles;
+using mgu::Error;
+using mgu::from_triangulateio;
+using mgu::Mesh;
+using mgu::NO_NEIGHBOR;
+using mgu::to_triangulateio;
+using mgu::total_area;
+using mgu::TriangleOutput;
 using test_helpers::error_message;
-using triangle_utils::check_neighbors;
-using triangle_utils::check_triangles;
-using triangle_utils::Error;
-using triangle_utils::from_triangulateio;
-using triangle_utils::Mesh;
-using triangle_utils::NO_NEIGHBOR;
-using triangle_utils::to_triangulateio;
-using triangle_utils::total_area;
-using triangle_utils::TriangleOutput;
 
 namespace
 {
@@ -150,7 +150,7 @@ TEST(Mesh, AreaLimitsRefineEachTriangle)
     EXPECT_GT(refined.triangles.size(), mesh.triangles.size());
     for (std::size_t triangle = 0; triangle < refined.triangles.size(); triangle++)
     {
-        EXPECT_LE(triangle_utils::signed_area(refined, triangle), AREA_LIMIT * (1.0 + 1e-12))
+        EXPECT_LE(mgu::signed_area(refined, triangle), AREA_LIMIT * (1.0 + 1e-12))
             << "triangle " << triangle;
     }
     EXPECT_NEAR(total_area(refined), 1.0, 1e-12);

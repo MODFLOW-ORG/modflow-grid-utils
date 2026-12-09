@@ -1,7 +1,7 @@
 // A scope in which the program's locale writes decimals with a comma.
 
-#ifndef TRIANGLE_UTILS_TEST_COMMA_LOCALE_HPP
-#define TRIANGLE_UTILS_TEST_COMMA_LOCALE_HPP
+#ifndef MGU_TEST_COMMA_LOCALE_HPP
+#define MGU_TEST_COMMA_LOCALE_HPP
 
 #include <clocale>
 #include <cstring>

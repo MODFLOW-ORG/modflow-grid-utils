@@ -18,7 +18,7 @@
 #include "error.hpp"
 #include "join.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {

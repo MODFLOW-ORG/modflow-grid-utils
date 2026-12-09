@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 import flopy
+import mgu
 import numpy as np
-import triangle_utils as tu
 
 # the aquifer: length west to east and width, in meters
 LENGTH, WIDTH = 1000.0, 400.0
@@ -27,13 +27,13 @@ IMPROVE_ANGLE = 90.0
 
 # the triangles of a refined and improved mesh, centered on their centroids,
 # in one layer, and their ghost nodes
-geometry = tu.Geometry()
+geometry = mgu.Geometry()
 geometry.add_polygon([(0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH)], marker=1)
-mesh = tu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE)
-mesh = tu.refine(mesh, minimum_angle=MINIMUM_ANGLE, maximum_angle=REFINE_ANGLE)
-mesh = tu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
-grid = tu.triangle_grid(mesh, "centroid")
-layers = tu.layer_grid(grid, THICKNESS, [0.0])
+mesh = mgu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_ANGLE)
+mesh = mgu.refine(mesh, minimum_angle=MINIMUM_ANGLE, maximum_angle=REFINE_ANGLE)
+mesh = mgu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
+grid = mgu.triangle_grid(mesh, "centroid")
+layers = mgu.layer_grid(grid, THICKNESS, [0.0])
 ghost_nodes = layers.ghost_nodes()
 
 # the triangles with a side on the west or east end, held at the head of a

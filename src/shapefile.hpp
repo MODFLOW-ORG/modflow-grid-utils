@@ -1,14 +1,14 @@
 // Features read from ESRI shapefiles with shapelib (src/shapelib/).
 
-#ifndef TRIANGLE_UTILS_SHAPEFILE_HPP
-#define TRIANGLE_UTILS_SHAPEFILE_HPP
+#ifndef MGU_SHAPEFILE_HPP
+#define MGU_SHAPEFILE_HPP
 
 #include <string>
 #include <vector>
 
 #include "geometry.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // A value of each feature: from the field of the .dbf file named, or the
@@ -41,6 +41,6 @@ struct FeatureValues
 // multipatch has triangles.
 std::vector<Feature> read_shapefile(const std::string & name, const FeatureValues & values);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

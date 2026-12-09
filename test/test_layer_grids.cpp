@@ -22,7 +22,7 @@
 #include "mesh.hpp"
 #include "layer_grids.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {

@@ -16,7 +16,7 @@
 #include "error.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -425,4 +425,4 @@ Mesh join_meshes(const std::vector<const Mesh *> & meshes, double merge_distance
     return joined;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

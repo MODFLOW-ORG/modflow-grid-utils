@@ -13,7 +13,7 @@
 #include "error.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -224,4 +224,4 @@ Connections connect_cells(const Grid & grid)
     return connections;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

@@ -1,13 +1,13 @@
 # the version as macros, for a caller to check at compile time
 version_parts = meson.project_version().split('.')
 version_data = configuration_data()
-version_data.set_quoted('TRIANGLE_UTILS_VERSION', meson.project_version())
-version_data.set('TRIANGLE_UTILS_VERSION_MAJOR', version_parts[0])
-version_data.set('TRIANGLE_UTILS_VERSION_MINOR', version_parts[1])
-version_data.set('TRIANGLE_UTILS_VERSION_PATCH', version_parts[2])
+version_data.set_quoted('MGU_VERSION', meson.project_version())
+version_data.set('MGU_VERSION_MAJOR', version_parts[0])
+version_data.set('MGU_VERSION_MINOR', version_parts[1])
+version_data.set('MGU_VERSION_PATCH', version_parts[2])
 version_header = configure_file(
-  input: 'triangle_utils_version.h.in',
-  output: 'triangle_utils_version.h',
+  input: 'mgu_version.h.in',
+  output: 'mgu_version.h',
   configuration: version_data,
 )
 if not python_package
@@ -73,7 +73,7 @@ if get_option('metis').allowed()
     endif
     metis_dep = declare_dependency(
       dependencies: metis_lib,
-      compile_args: metis_args + ['-DTRIANGLE_UTILS_METIS'],
+      compile_args: metis_args + ['-DMGU_METIS'],
       link_args: metis_rpath,
     )
   endif
@@ -82,7 +82,7 @@ endif
 # the core, which works on meshes in memory, and reads shapefiles; the C API
 # and the command line are built on it
 core_lib = static_library(
-  'triangle_utils_core',
+  'mgu_core',
   'basins.cpp',
   'connections.cpp',
   'export_files.cpp',
@@ -114,15 +114,15 @@ core_dep = declare_dependency(
 )
 
 # the C API as a shared library that exports only the API; Windows uses
-# triangle_utils.def
+# mgu.def
 export_args = []
 export_files = []
 if host_machine.system() == 'darwin'
-  export_args = ['-Wl,-exported_symbols_list,' + meson.current_source_dir() / 'triangle_utils.exports']
-  export_files = ['triangle_utils.exports']
+  export_args = ['-Wl,-exported_symbols_list,' + meson.current_source_dir() / 'mgu.exports']
+  export_files = ['mgu.exports']
 elif host_machine.system() != 'windows'
-  export_args = ['-Wl,--version-script=' + meson.current_source_dir() / 'triangle_utils.map']
-  export_files = ['triangle_utils.map']
+  export_args = ['-Wl,--version-script=' + meson.current_source_dir() / 'mgu.map']
+  export_files = ['mgu.map']
 endif
 if python_package
   static_runtime_args = []
@@ -133,30 +133,30 @@ if python_package
   # no symbolic links, with gcc's runtime libraries linked in, so the
   # package needs nothing beside it
   api_lib = shared_library(
-    'triangle_utils',
-    'triangle_utils.cpp',
+    'mgu',
+    'mgu.cpp',
     dependencies: core_dep,
     name_prefix: 'lib',
-    vs_module_defs: 'triangle_utils.def',
+    vs_module_defs: 'mgu.def',
     link_args: export_args + static_runtime_args,
     link_depends: export_files,
     install: true,
-    install_dir: import('python').find_installation().get_install_dir(pure: false) / 'triangle_utils',
+    install_dir: import('python').find_installation().get_install_dir(pure: false) / 'mgu',
   )
 else
   api_lib = shared_library(
-    'triangle_utils',
-    'triangle_utils.cpp',
+    'mgu',
+    'mgu.cpp',
     dependencies: core_dep,
     name_prefix: 'lib',
     version: meson.project_version(),
     soversion: version_parts[0],
-    vs_module_defs: 'triangle_utils.def',
+    vs_module_defs: 'mgu.def',
     link_args: export_args,
     link_depends: export_files,
     install: true,
   )
-  install_headers('triangle_utils.h')
+  install_headers('mgu.h')
 endif
 api_dep = declare_dependency(
   include_directories: include_directories('.'),
@@ -167,7 +167,7 @@ api_dep = declare_dependency(
 # Triangle's files and the command line, built on the C API
 triangle_headers_dep = triangle_dep.partial_dependency(includes: true)
 files_lib = static_library(
-  'triangle_utils_files',
+  'mgu_files',
   # also in the core, for the C API, which exports none of it
   'modflow_files.cpp',
   'triangle_files.cpp',
@@ -180,7 +180,7 @@ files_dep = declare_dependency(
 )
 program_rpath = host_machine.system() == 'darwin' ? '@loader_path/../lib' : '$ORIGIN/../lib'
 program = executable(
-  'triangle-utils',
+  'mgu',
   'main.cpp',
   dependencies: [api_dep, files_dep],
   build_by_default: not python_package,

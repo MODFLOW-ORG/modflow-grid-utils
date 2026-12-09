@@ -13,7 +13,7 @@
 #include "error.hpp"
 #include "run_triangle.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -197,4 +197,4 @@ std::size_t count_angles_over(const Mesh & mesh, double limit)
     return count;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

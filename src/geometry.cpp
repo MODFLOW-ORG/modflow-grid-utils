@@ -24,7 +24,7 @@
 #include "run_triangle.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -1857,4 +1857,4 @@ void add_features(Geometry & geometry, const std::vector<Feature> & features, Po
     }
 }
 
-} // namespace triangle_utils
+} // namespace mgu

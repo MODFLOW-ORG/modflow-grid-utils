@@ -14,7 +14,7 @@
 #include "classic_numbers.hpp"
 #include "error.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -505,4 +505,4 @@ void write_neigh(std::ostream & output, const std::vector<std::array<int, 3>> & 
     check_written(output);
 }
 
-} // namespace triangle_utils
+} // namespace mgu

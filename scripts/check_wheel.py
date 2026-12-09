@@ -27,7 +27,7 @@ ALLOWED = {
     ),
     "darwin": re.compile(
         r"(/usr/lib/libSystem\.B\.dylib|/usr/lib/libc\+\+\.1\.dylib"
-        r"|@rpath/libtriangle_utils\.dylib)"
+        r"|@rpath/libmgu\.dylib)"
     ),
     "win32": re.compile(r"kernel32\.dll", re.IGNORECASE),
 }
@@ -99,9 +99,9 @@ def version(text):
 
 def expected_files(dist_info, library):
     """The files a wheel should hold."""
-    modules = sorted((REPOSITORY / "python" / "triangle_utils").glob("*.py"))
-    package = [f"triangle_utils/{path.name}" for path in modules]
-    package += [f"triangle_utils/{name}" for name in (*LICENSES, library)]
+    modules = sorted((REPOSITORY / "python" / "mgu").glob("*.py"))
+    package = [f"mgu/{path.name}" for path in modules]
+    package += [f"mgu/{name}" for name in (*LICENSES, library)]
     metadata = [f"{dist_info}/{name}" for name in ("METADATA", "WHEEL", "RECORD")]
     metadata += [f"{dist_info}/licenses/{name}" for name in LICENSES]
     return set(package + metadata)
@@ -118,9 +118,7 @@ def check(wheel):
             archive.extractall(directory)
         dist_info = next(name.split("/")[0] for name in names if ".dist-info/" in name)
         libraries = [
-            Path(directory) / name
-            for name in names
-            if name.startswith("triangle_utils/libtriangle_utils.")
+            Path(directory) / name for name in names if name.startswith("mgu/libmgu.")
         ]
         if len(libraries) != 1:
             return [f"{wheel.name} holds {len(libraries)} libraries, not 1"]

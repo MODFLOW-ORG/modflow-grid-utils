@@ -10,7 +10,7 @@
 #include "shortest.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -267,4 +267,4 @@ void write_vtu(std::ostream & output, const Prisms & prisms, const CellValues & 
     if (!output) throw Error("the VTK file could not be written");
 }
 
-} // namespace triangle_utils
+} // namespace mgu

@@ -17,7 +17,7 @@
 #include "grid.hpp"
 #include "quality.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {

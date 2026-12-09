@@ -1,6 +1,6 @@
 // The C API: each function catches the core's exceptions and returns a status.
 
-#include "triangle_utils.h"
+#include "mgu.h"
 
 #include <algorithm>
 #include <array>
@@ -46,64 +46,64 @@
 #include "submodels.hpp"
 #include "layer_grids.hpp"
 
-struct TriangleUtilsMesh
+struct MguMesh
 {
-    triangle_utils::Mesh mesh;
+    mgu::Mesh mesh;
 };
 
-struct TriangleUtilsGrid
+struct MguGrid
 {
-    triangle_utils::Grid grid;
+    mgu::Grid grid;
 };
 
-struct TriangleUtilsCellLengths
+struct MguCellLengths
 {
-    std::vector<triangle_utils::CellLength> cell_lengths;
+    std::vector<mgu::CellLength> cell_lengths;
 };
 
-struct TriangleUtilsCellPairs
+struct MguCellPairs
 {
-    std::vector<triangle_utils::CellPair> cell_pairs;
+    std::vector<mgu::CellPair> cell_pairs;
 };
 
-struct TriangleUtilsConnections
+struct MguConnections
 {
-    triangle_utils::Connections connections;
+    mgu::Connections connections;
 };
 
-struct TriangleUtilsLayers
+struct MguLayers
 {
-    triangle_utils::Grid grid;
-    triangle_utils::Layers layers;
+    mgu::Grid grid;
+    mgu::Layers layers;
     // connected on the first DISU call, since DISV does not need them, and
     // kept for layers with new elevations
-    mutable std::optional<triangle_utils::Connections> connections;
-    mutable std::optional<triangle_utils::Disu> disu;
-    mutable std::optional<triangle_utils::GhostNodes> ghost_nodes;
+    mutable std::optional<mgu::Connections> connections;
+    mutable std::optional<mgu::Disu> disu;
+    mutable std::optional<mgu::GhostNodes> ghost_nodes;
 };
 
-struct TriangleUtilsSubmodels
+struct MguSubmodels
 {
-    triangle_utils::Submodels submodels;
+    mgu::Submodels submodels;
 };
 
-struct TriangleUtilsLayerGrids
+struct MguLayerGrids
 {
-    triangle_utils::LayerGrids layers;
+    mgu::LayerGrids layers;
     // connected on the first DISU or ghost node call
-    mutable std::optional<std::vector<triangle_utils::Connections>> connections;
-    mutable std::optional<triangle_utils::Disu> disu;
-    mutable std::optional<triangle_utils::GhostNodes> ghost_nodes;
+    mutable std::optional<std::vector<mgu::Connections>> connections;
+    mutable std::optional<mgu::Disu> disu;
+    mutable std::optional<mgu::GhostNodes> ghost_nodes;
 };
 
-struct TriangleUtilsFeatures
+struct MguFeatures
 {
-    std::vector<triangle_utils::Feature> features;
+    std::vector<mgu::Feature> features;
 };
 
-struct TriangleUtilsGeometry
+struct MguGeometry
 {
-    triangle_utils::Geometry geometry;
+    mgu::Geometry geometry;
 };
 
 namespace
@@ -129,37 +129,37 @@ void set_last_error(const char * reason)
 // Run an action and return its status, keeping the reason for an error.
 template <typename Action> int call(Action && action) noexcept
 {
-    triangle_utils::warnings().clear();
+    mgu::warnings().clear();
     try
     {
         action();
         last_error[0] = '\0';
-        return TRIANGLE_UTILS_OK;
+        return MGU_OK;
     }
     catch (const ArgumentError & error)
     {
         set_last_error(error.what());
-        return TRIANGLE_UTILS_INVALID_ARGUMENT;
+        return MGU_INVALID_ARGUMENT;
     }
-    catch (const triangle_utils::Error & error)
+    catch (const mgu::Error & error)
     {
         set_last_error(error.what());
-        return TRIANGLE_UTILS_ERROR;
+        return MGU_ERROR;
     }
     catch (const std::bad_alloc &)
     {
         set_last_error("there is not enough memory");
-        return TRIANGLE_UTILS_OUT_OF_MEMORY;
+        return MGU_OUT_OF_MEMORY;
     }
     catch (const std::exception & error)
     {
         set_last_error(error.what());
-        return TRIANGLE_UTILS_INTERNAL_ERROR;
+        return MGU_INTERNAL_ERROR;
     }
     catch (...)
     {
-        set_last_error("an unknown error occurred in triangle-utils");
-        return TRIANGLE_UTILS_INTERNAL_ERROR;
+        set_last_error("an unknown error occurred in modflow-grid-utils");
+        return MGU_INTERNAL_ERROR;
     }
 }
 
@@ -167,7 +167,7 @@ void check_pointer(const void * pointer, const char * name)
 {
     if (pointer == nullptr)
     {
-        throw ArgumentError(triangle_utils::message("the ", name, " pointer is null"));
+        throw ArgumentError(mgu::message("the ", name, " pointer is null"));
     }
 }
 
@@ -175,13 +175,12 @@ void check_count(int count, const char * name)
 {
     if (count < 0)
     {
-        throw ArgumentError(
-            triangle_utils::message("the ", name, " count is negative (", count, ")"));
+        throw ArgumentError(mgu::message("the ", name, " count is negative (", count, ")"));
     }
 }
 
 // Copy points out as x and y in turn.
-void put_points(const std::vector<triangle_utils::Point> & points, double * xy)
+void put_points(const std::vector<mgu::Point> & points, double * xy)
 {
     for (std::size_t point = 0; point < points.size(); point++)
     {
@@ -209,66 +208,66 @@ template <std::size_t N> std::vector<std::array<int, N>> take_tuples(int count, 
 
 } // namespace
 
-// C linkage comes from the declarations in triangle_utils.h
+// C linkage comes from the declarations in mgu.h
 
-const char * triangle_utils_last_error(void)
+const char * mgu_last_error(void)
 {
     return last_error;
 }
 
-int triangle_utils_warning_count(void)
+int mgu_warning_count(void)
 {
-    return static_cast<int>(triangle_utils::warnings().size());
+    return static_cast<int>(mgu::warnings().size());
 }
 
-const char * triangle_utils_warning(int index)
+const char * mgu_warning(int index)
 {
-    const auto & kept = triangle_utils::warnings();
+    const auto & kept = mgu::warnings();
     if (index < 0 || static_cast<std::size_t>(index) >= kept.size()) return nullptr;
     return kept[index].c_str();
 }
 
-int triangle_utils_set_threads(int threads)
+int mgu_set_threads(int threads)
 {
-    return call([&] { triangle_utils::set_thread_count(threads); });
+    return call([&] { mgu::set_thread_count(threads); });
 }
 
-int triangle_utils_threads(void)
+int mgu_threads(void)
 {
-    return triangle_utils::thread_count();
+    return mgu::thread_count();
 }
 
-const char * triangle_utils_version(void)
+const char * mgu_version(void)
 {
-    return TRIANGLE_UTILS_VERSION;
+    return MGU_VERSION;
 }
 
-void triangle_utils_version_numbers(int * major, int * minor, int * patch)
+void mgu_version_numbers(int * major, int * minor, int * patch)
 {
-    if (major != nullptr) *major = TRIANGLE_UTILS_VERSION_MAJOR;
-    if (minor != nullptr) *minor = TRIANGLE_UTILS_VERSION_MINOR;
-    if (patch != nullptr) *patch = TRIANGLE_UTILS_VERSION_PATCH;
+    if (major != nullptr) *major = MGU_VERSION_MAJOR;
+    if (minor != nullptr) *minor = MGU_VERSION_MINOR;
+    if (patch != nullptr) *patch = MGU_VERSION_PATCH;
 }
 
-const char * triangle_utils_triangle_version(void)
+const char * mgu_triangle_version(void)
 {
     return triangle_version();
 }
 
-const char * triangle_utils_triangle_release(void)
+const char * mgu_triangle_release(void)
 {
     return triangle_release_version();
 }
 
-const char * triangle_utils_license(void)
+const char * mgu_license(void)
 {
-    return "triangle-utils\n"
+    return "modflow-grid-utils\n"
            "\n"
-           "The code of triangle-utils is dedicated to the public domain under\n"
+           "The code of modflow-grid-utils is dedicated to the public domain under\n"
            "Creative Commons CC0 1.0 Universal:\n"
            "https://creativecommons.org/publicdomain/zero/1.0/\n"
            "It contains Triangle, which is under its own terms\n"
-           "(triangle_utils_triangle_copyright()), and shapelib, which it uses\n"
+           "(mgu_triangle_copyright()), and shapelib, which it uses\n"
            "under the MIT license:\n"
            "\n"
            "MIT License\n"
@@ -295,13 +294,13 @@ const char * triangle_utils_license(void)
            "SOFTWARE.\n";
 }
 
-const char * triangle_utils_triangle_copyright(void)
+const char * mgu_triangle_copyright(void)
 {
     return triangle_copyright();
 }
 
-int triangle_utils_mesh_create(int vertex_count, const double * vertex_xy, int triangle_count,
-                               const int * triangle_corners, TriangleUtilsMesh ** mesh)
+int mgu_mesh_create(int vertex_count, const double * vertex_xy, int triangle_count,
+                    const int * triangle_corners, MguMesh ** mesh)
 {
     return call(
         [&]
@@ -313,7 +312,7 @@ int triangle_utils_mesh_create(int vertex_count, const double * vertex_xy, int t
             if (vertex_count > 0) check_pointer(vertex_xy, "vertex coordinate");
             if (triangle_count > 0) check_pointer(triangle_corners, "triangle corner");
 
-            auto created = std::make_unique<TriangleUtilsMesh>();
+            auto created = std::make_unique<MguMesh>();
             auto & vertices = created->mesh.vertices;
             vertices.resize(static_cast<std::size_t>(vertex_count));
             for (std::size_t vertex = 0; vertex < vertices.size(); vertex++)
@@ -321,19 +320,18 @@ int triangle_utils_mesh_create(int vertex_count, const double * vertex_xy, int t
                 vertices[vertex] = {vertex_xy[2 * vertex], vertex_xy[2 * vertex + 1]};
                 if (!std::isfinite(vertices[vertex].x) || !std::isfinite(vertices[vertex].y))
                 {
-                    throw triangle_utils::Error(triangle_utils::message(
-                        "vertex ", vertex, " has a coordinate that is not finite"));
+                    throw mgu::Error(
+                        mgu::message("vertex ", vertex, " has a coordinate that is not finite"));
                 }
             }
             created->mesh.triangles = take_tuples<3>(triangle_count, triangle_corners);
-            triangle_utils::check_sizes(created->mesh);
-            triangle_utils::check_triangles(created->mesh);
+            mgu::check_sizes(created->mesh);
+            mgu::check_triangles(created->mesh);
             *mesh = created.release();
         });
 }
 
-int triangle_utils_mesh_set_neighbors(TriangleUtilsMesh * mesh, int triangle_count,
-                                      const int * neighbors)
+int mgu_mesh_set_neighbors(MguMesh * mesh, int triangle_count, const int * neighbors)
 {
     return call(
         [&]
@@ -342,25 +340,24 @@ int triangle_utils_mesh_set_neighbors(TriangleUtilsMesh * mesh, int triangle_cou
             check_count(triangle_count, "triangle");
             if (static_cast<std::size_t>(triangle_count) != mesh->mesh.triangles.size())
             {
-                throw ArgumentError(triangle_utils::message(
-                    "the triangle count is ", triangle_count, ", but the mesh has ",
-                    mesh->mesh.triangles.size(), " triangles"));
+                throw ArgumentError(mgu::message("the triangle count is ", triangle_count,
+                                                 ", but the mesh has ", mesh->mesh.triangles.size(),
+                                                 " triangles"));
             }
             if (triangle_count > 0) check_pointer(neighbors, "neighbor");
-            triangle_utils::Mesh checked = mesh->mesh;
+            mgu::Mesh checked = mesh->mesh;
             checked.neighbors = take_tuples<3>(triangle_count, neighbors);
-            triangle_utils::check_neighbors(checked);
+            mgu::check_neighbors(checked);
             mesh->mesh.neighbors = std::move(checked.neighbors);
         });
 }
 
-void triangle_utils_mesh_free(TriangleUtilsMesh * mesh)
+void mgu_mesh_free(MguMesh * mesh)
 {
     delete mesh;
 }
 
-int triangle_utils_mesh_counts(const TriangleUtilsMesh * mesh, int * vertex_count,
-                               int * triangle_count)
+int mgu_mesh_counts(const MguMesh * mesh, int * vertex_count, int * triangle_count)
 {
     return call(
         [&]
@@ -383,28 +380,28 @@ void check_matches(int given, std::size_t actual, const char * name, const char 
     check_count(given, name);
     if (static_cast<std::size_t>(given) != actual)
     {
-        throw ArgumentError(triangle_utils::message("the ", name, " count is ", given, ", but the ",
-                                                    owner, " has ", actual));
+        throw ArgumentError(
+            mgu::message("the ", name, " count is ", given, ", but the ", owner, " has ", actual));
     }
 }
 
 // Copy point_count points from x, y, and z in turn.
-std::vector<triangle_utils::Point3> copy_points3(int point_count, const double * point_xyz)
+std::vector<mgu::Point3> copy_points3(int point_count, const double * point_xyz)
 {
     check_count(point_count, "point");
     if (point_count > 0) check_pointer(point_xyz, "point coordinate");
-    std::vector<triangle_utils::Point3> points(static_cast<std::size_t>(point_count));
+    std::vector<mgu::Point3> points(static_cast<std::size_t>(point_count));
     for (std::size_t point = 0; point < points.size(); point++)
         points[point] = {point_xyz[3 * point], point_xyz[3 * point + 1], point_xyz[3 * point + 2]};
     return points;
 }
 
 // Copy point_count points from x and y in turn.
-std::vector<triangle_utils::Point> copy_points(int point_count, const double * point_xy)
+std::vector<mgu::Point> copy_points(int point_count, const double * point_xy)
 {
     check_count(point_count, "point");
     if (point_count > 0) check_pointer(point_xy, "point coordinate");
-    std::vector<triangle_utils::Point> points(static_cast<std::size_t>(point_count));
+    std::vector<mgu::Point> points(static_cast<std::size_t>(point_count));
     for (std::size_t point = 0; point < points.size(); point++)
     {
         points[point] = {point_xy[2 * point], point_xy[2 * point + 1]};
@@ -424,8 +421,7 @@ void put_values(const std::vector<T> & values, int count, T * out, const char * 
 
 } // namespace
 
-int triangle_utils_mesh_vertices(const TriangleUtilsMesh * mesh, int vertex_count,
-                                 double * vertex_xy)
+int mgu_mesh_vertices(const MguMesh * mesh, int vertex_count, double * vertex_xy)
 {
     return call(
         [&]
@@ -437,8 +433,7 @@ int triangle_utils_mesh_vertices(const TriangleUtilsMesh * mesh, int vertex_coun
         });
 }
 
-int triangle_utils_mesh_triangles(const TriangleUtilsMesh * mesh, int triangle_count,
-                                  int * triangle_corners)
+int mgu_mesh_triangles(const MguMesh * mesh, int triangle_count, int * triangle_corners)
 {
     return call(
         [&]
@@ -450,8 +445,7 @@ int triangle_utils_mesh_triangles(const TriangleUtilsMesh * mesh, int triangle_c
         });
 }
 
-int triangle_utils_mesh_triangle_attribute_count(const TriangleUtilsMesh * mesh,
-                                                 int * attribute_count)
+int mgu_mesh_triangle_attribute_count(const MguMesh * mesh, int * attribute_count)
 {
     return call(
         [&]
@@ -462,8 +456,7 @@ int triangle_utils_mesh_triangle_attribute_count(const TriangleUtilsMesh * mesh,
         });
 }
 
-int triangle_utils_mesh_triangle_attributes(const TriangleUtilsMesh * mesh, int value_count,
-                                            double * attributes)
+int mgu_mesh_triangle_attributes(const MguMesh * mesh, int value_count, double * attributes)
 {
     return call(
         [&]
@@ -474,8 +467,7 @@ int triangle_utils_mesh_triangle_attributes(const TriangleUtilsMesh * mesh, int 
         });
 }
 
-int triangle_utils_mesh_neighbors(const TriangleUtilsMesh * mesh, int triangle_count,
-                                  int * neighbors)
+int mgu_mesh_neighbors(const MguMesh * mesh, int triangle_count, int * neighbors)
 {
     return call(
         [&]
@@ -483,13 +475,13 @@ int triangle_utils_mesh_neighbors(const TriangleUtilsMesh * mesh, int triangle_c
             check_pointer(mesh, "mesh");
             check_matches(triangle_count, mesh->mesh.triangles.size(), "triangle");
             if (mesh->mesh.neighbors.size() != mesh->mesh.triangles.size())
-                throw triangle_utils::Error("the mesh has no neighbors");
+                throw mgu::Error("the mesh has no neighbors");
             if (triangle_count > 0) check_pointer(neighbors, "neighbor");
             put_tuples(mesh->mesh.neighbors, neighbors);
         });
 }
 
-int triangle_utils_mesh_segment_count(const TriangleUtilsMesh * mesh, int * segment_count)
+int mgu_mesh_segment_count(const MguMesh * mesh, int * segment_count)
 {
     return call(
         [&]
@@ -500,8 +492,7 @@ int triangle_utils_mesh_segment_count(const TriangleUtilsMesh * mesh, int * segm
         });
 }
 
-int triangle_utils_mesh_segments(const TriangleUtilsMesh * mesh, int segment_count, int * ends,
-                                 int * markers)
+int mgu_mesh_segments(const MguMesh * mesh, int segment_count, int * ends, int * markers)
 {
     return call(
         [&]
@@ -521,18 +512,18 @@ int triangle_utils_mesh_segments(const TriangleUtilsMesh * mesh, int segment_cou
         });
 }
 
-int triangle_utils_geometry_create(TriangleUtilsGeometry ** geometry)
+int mgu_geometry_create(MguGeometry ** geometry)
 {
     return call(
         [&]
         {
             check_pointer(geometry, "geometry");
             *geometry = nullptr;
-            *geometry = new TriangleUtilsGeometry();
+            *geometry = new MguGeometry();
         });
 }
 
-void triangle_utils_geometry_free(TriangleUtilsGeometry * geometry)
+void mgu_geometry_free(MguGeometry * geometry)
 {
     delete geometry;
 }
@@ -541,9 +532,8 @@ namespace
 {
 
 // Add a chain to one of the geometry's lists.
-int add_chain(TriangleUtilsGeometry * geometry,
-              std::vector<triangle_utils::Chain> triangle_utils::Geometry::* list, int point_count,
-              const double * point_xy, double spacing, int marker)
+int add_chain(MguGeometry * geometry, std::vector<mgu::Chain> mgu::Geometry::* list,
+              int point_count, const double * point_xy, double spacing, int marker)
 {
     return call(
         [&]
@@ -556,42 +546,38 @@ int add_chain(TriangleUtilsGeometry * geometry,
 
 } // namespace
 
-int triangle_utils_geometry_add_polygon(TriangleUtilsGeometry * geometry, int point_count,
-                                        const double * point_xy, double spacing, int marker)
+int mgu_geometry_add_polygon(MguGeometry * geometry, int point_count, const double * point_xy,
+                             double spacing, int marker)
 {
-    return add_chain(geometry, &triangle_utils::Geometry::polygons, point_count, point_xy, spacing,
+    return add_chain(geometry, &mgu::Geometry::polygons, point_count, point_xy, spacing, marker);
+}
+
+int mgu_geometry_add_hole_polygon(MguGeometry * geometry, int point_count, const double * point_xy,
+                                  double spacing, int marker)
+{
+    return add_chain(geometry, &mgu::Geometry::hole_polygons, point_count, point_xy, spacing,
                      marker);
 }
 
-int triangle_utils_geometry_add_hole_polygon(TriangleUtilsGeometry * geometry, int point_count,
-                                             const double * point_xy, double spacing, int marker)
+int mgu_geometry_add_line(MguGeometry * geometry, int point_count, const double * point_xy,
+                          double spacing, int marker)
 {
-    return add_chain(geometry, &triangle_utils::Geometry::hole_polygons, point_count, point_xy,
-                     spacing, marker);
+    return add_chain(geometry, &mgu::Geometry::lines, point_count, point_xy, spacing, marker);
 }
 
-int triangle_utils_geometry_add_line(TriangleUtilsGeometry * geometry, int point_count,
-                                     const double * point_xy, double spacing, int marker)
+int mgu_geometry_add_face_line(MguGeometry * geometry, int point_count, const double * point_xy,
+                               double spacing)
 {
-    return add_chain(geometry, &triangle_utils::Geometry::lines, point_count, point_xy, spacing,
-                     marker);
+    return add_chain(geometry, &mgu::Geometry::face_lines, point_count, point_xy, spacing, 0);
 }
 
-int triangle_utils_geometry_add_face_line(TriangleUtilsGeometry * geometry, int point_count,
-                                          const double * point_xy, double spacing)
+int mgu_geometry_add_face_polygon(MguGeometry * geometry, int point_count, const double * point_xy,
+                                  double spacing)
 {
-    return add_chain(geometry, &triangle_utils::Geometry::face_lines, point_count, point_xy,
-                     spacing, 0);
+    return add_chain(geometry, &mgu::Geometry::face_polygons, point_count, point_xy, spacing, 0);
 }
 
-int triangle_utils_geometry_add_face_polygon(TriangleUtilsGeometry * geometry, int point_count,
-                                             const double * point_xy, double spacing)
-{
-    return add_chain(geometry, &triangle_utils::Geometry::face_polygons, point_count, point_xy,
-                     spacing, 0);
-}
-
-int triangle_utils_geometry_add_hole(TriangleUtilsGeometry * geometry, double x, double y)
+int mgu_geometry_add_hole(MguGeometry * geometry, double x, double y)
 {
     return call(
         [&]
@@ -601,8 +587,8 @@ int triangle_utils_geometry_add_hole(TriangleUtilsGeometry * geometry, double x,
         });
 }
 
-int triangle_utils_geometry_add_region(TriangleUtilsGeometry * geometry, double x, double y,
-                                       double attribute, double area_limit)
+int mgu_geometry_add_region(MguGeometry * geometry, double x, double y, double attribute,
+                            double area_limit)
 {
     return call(
         [&]
@@ -612,8 +598,7 @@ int triangle_utils_geometry_add_region(TriangleUtilsGeometry * geometry, double 
         });
 }
 
-int triangle_utils_geometry_add_points(TriangleUtilsGeometry * geometry, int point_count,
-                                       const double * point_xy)
+int mgu_geometry_add_points(MguGeometry * geometry, int point_count, const double * point_xy)
 {
     return call(
         [&]
@@ -625,17 +610,16 @@ int triangle_utils_geometry_add_points(TriangleUtilsGeometry * geometry, int poi
         });
 }
 
-int triangle_utils_geometry_add_geometry(TriangleUtilsGeometry * geometry,
-                                         const TriangleUtilsGeometry * other)
+int mgu_geometry_add_geometry(MguGeometry * geometry, const MguGeometry * other)
 {
     return call(
         [&]
         {
             check_pointer(geometry, "geometry");
             check_pointer(other, "other geometry");
-            triangle_utils::Geometry & to = geometry->geometry;
+            mgu::Geometry & to = geometry->geometry;
             // a copy, so geometry added to itself is added once
-            const triangle_utils::Geometry from = other->geometry;
+            const mgu::Geometry from = other->geometry;
             const auto append = [](auto & list, const auto & items)
             { list.insert(list.end(), items.begin(), items.end()); };
             append(to.polygons, from.polygons);
@@ -656,20 +640,18 @@ namespace
 
 // Copy count chains whose points are offsets[i] up to offsets[i + 1] of
 // point_xy.
-std::vector<triangle_utils::Chain> copy_chains(int count, const int * offsets,
-                                               const double * point_xy, const char * name)
+std::vector<mgu::Chain> copy_chains(int count, const int * offsets, const double * point_xy,
+                                    const char * name)
 {
     check_count(count, name);
-    std::vector<triangle_utils::Chain> chains(static_cast<std::size_t>(count));
+    std::vector<mgu::Chain> chains(static_cast<std::size_t>(count));
     if (count == 0) return chains;
     check_pointer(offsets, name);
     if (offsets[0] != 0)
-        throw ArgumentError(
-            triangle_utils::message("the first ", name, " offset is ", offsets[0], ", not 0"));
+        throw ArgumentError(mgu::message("the first ", name, " offset is ", offsets[0], ", not 0"));
     for (int i = 0; i < count; i++)
         if (offsets[i + 1] < offsets[i])
-            throw ArgumentError(
-                triangle_utils::message("the ", name, " offsets decrease at ", i + 1));
+            throw ArgumentError(mgu::message("the ", name, " offsets decrease at ", i + 1));
     const auto points = copy_points(offsets[count], point_xy);
     for (int i = 0; i < count; i++)
         chains[static_cast<std::size_t>(i)].points.assign(points.begin() + offsets[i],
@@ -683,13 +665,12 @@ namespace
 {
 
 // Hand each basin's geometry to the caller.
-void return_geometries(std::vector<triangle_utils::Geometry> results,
-                       TriangleUtilsGeometry ** geometries)
+void return_geometries(std::vector<mgu::Geometry> results, MguGeometry ** geometries)
 {
-    std::vector<std::unique_ptr<TriangleUtilsGeometry>> handles;
+    std::vector<std::unique_ptr<MguGeometry>> handles;
     for (auto & result : results)
     {
-        handles.push_back(std::make_unique<TriangleUtilsGeometry>());
+        handles.push_back(std::make_unique<MguGeometry>());
         handles.back()->geometry = std::move(result);
     }
     for (std::size_t i = 0; i < handles.size(); i++) geometries[i] = handles[i].release();
@@ -697,11 +678,10 @@ void return_geometries(std::vector<triangle_utils::Geometry> results,
 
 } // namespace
 
-int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
-                                    const double * basin_xy, const int * basin_markers,
-                                    int divide_count, const int * divide_offsets,
-                                    const double * divide_xy, const double * divide_spacings,
-                                    TriangleUtilsGeometry ** geometries)
+int mgu_basin_geometries(int basin_count, const int * basin_offsets, const double * basin_xy,
+                         const int * basin_markers, int divide_count, const int * divide_offsets,
+                         const double * divide_xy, const double * divide_spacings,
+                         MguGeometry ** geometries)
 {
     return call(
         [&]
@@ -720,13 +700,13 @@ int triangle_utils_basin_geometries(int basin_count, const int * basin_offsets,
             if (divide_count > 0) check_pointer(divide_spacings, "divide spacing");
             for (int i = 0; i < divide_count; i++)
                 divides[static_cast<std::size_t>(i)].spacing = divide_spacings[i];
-            return_geometries(triangle_utils::basin_geometries(basins, divides), geometries);
+            return_geometries(mgu::basin_geometries(basins, divides), geometries);
         });
 }
 
-int triangle_utils_basin_geometries_shared(int basin_count, const int * basin_offsets,
-                                           const double * basin_xy, const int * basin_markers,
-                                           double spacing, TriangleUtilsGeometry ** geometries)
+int mgu_basin_geometries_shared(int basin_count, const int * basin_offsets, const double * basin_xy,
+                                const int * basin_markers, double spacing,
+                                MguGeometry ** geometries)
 {
     return call(
         [&]
@@ -741,17 +721,15 @@ int triangle_utils_basin_geometries_shared(int basin_count, const int * basin_of
             if (basin_count > 0) check_pointer(basin_markers, "basin marker");
             for (int i = 0; i < basin_count; i++)
                 basins[static_cast<std::size_t>(i)].marker = basin_markers[i];
-            return_geometries(triangle_utils::basin_geometries(
-                                  basins, triangle_utils::shared_divides(basins, spacing)),
+            return_geometries(mgu::basin_geometries(basins, mgu::shared_divides(basins, spacing)),
                               geometries);
         });
 }
 
-int triangle_utils_shapefile_read(const char * name, const char * marker_field, int marker,
-                                  const char * spacing_field, double spacing,
-                                  const char * attribute_field, double attribute,
-                                  const char * area_limit_field, double area_limit,
-                                  TriangleUtilsFeatures ** features)
+int mgu_shapefile_read(const char * name, const char * marker_field, int marker,
+                       const char * spacing_field, double spacing, const char * attribute_field,
+                       double attribute, const char * area_limit_field, double area_limit,
+                       MguFeatures ** features)
 {
     return call(
         [&]
@@ -760,16 +738,16 @@ int triangle_utils_shapefile_read(const char * name, const char * marker_field, 
             *features = nullptr;
             check_pointer(name, "name");
             const auto value = [](const char * field, double number)
-            { return triangle_utils::FeatureValue{field == nullptr ? "" : field, number}; };
-            auto read = std::make_unique<TriangleUtilsFeatures>();
-            read->features = triangle_utils::read_shapefile(
+            { return mgu::FeatureValue{field == nullptr ? "" : field, number}; };
+            auto read = std::make_unique<MguFeatures>();
+            read->features = mgu::read_shapefile(
                 name, {value(marker_field, marker), value(spacing_field, spacing),
                        value(attribute_field, attribute), value(area_limit_field, area_limit)});
             *features = read.release();
         });
 }
 
-void triangle_utils_features_free(TriangleUtilsFeatures * features)
+void mgu_features_free(MguFeatures * features)
 {
     delete features;
 }
@@ -778,17 +756,16 @@ namespace
 {
 
 // the C API's numbers for the kinds of features and for what points add
-static_assert(static_cast<int>(triangle_utils::FeatureKind::POLYGON) == TRIANGLE_UTILS_POLYGON);
-static_assert(static_cast<int>(triangle_utils::FeatureKind::HOLE_POLYGON) ==
-              TRIANGLE_UTILS_HOLE_POLYGON);
-static_assert(static_cast<int>(triangle_utils::FeatureKind::LINE) == TRIANGLE_UTILS_LINE);
-static_assert(static_cast<int>(triangle_utils::FeatureKind::POINT) == TRIANGLE_UTILS_POINT);
-static_assert(static_cast<int>(triangle_utils::PointsAs::VERTICES) == TRIANGLE_UTILS_VERTICES);
-static_assert(static_cast<int>(triangle_utils::PointsAs::REGIONS) == TRIANGLE_UTILS_REGIONS);
-static_assert(static_cast<int>(triangle_utils::PointsAs::HOLES) == TRIANGLE_UTILS_HOLES);
+static_assert(static_cast<int>(mgu::FeatureKind::POLYGON) == MGU_POLYGON);
+static_assert(static_cast<int>(mgu::FeatureKind::HOLE_POLYGON) == MGU_HOLE_POLYGON);
+static_assert(static_cast<int>(mgu::FeatureKind::LINE) == MGU_LINE);
+static_assert(static_cast<int>(mgu::FeatureKind::POINT) == MGU_POINT);
+static_assert(static_cast<int>(mgu::PointsAs::VERTICES) == MGU_VERTICES);
+static_assert(static_cast<int>(mgu::PointsAs::REGIONS) == MGU_REGIONS);
+static_assert(static_cast<int>(mgu::PointsAs::HOLES) == MGU_HOLES);
 
 // The number of points of features.
-std::size_t point_total(const TriangleUtilsFeatures * features)
+std::size_t point_total(const MguFeatures * features)
 {
     std::size_t total = 0;
     for (const auto & feature : features->features) total += feature.points.size();
@@ -797,8 +774,7 @@ std::size_t point_total(const TriangleUtilsFeatures * features)
 
 } // namespace
 
-int triangle_utils_features_count(const TriangleUtilsFeatures * features, int * feature_count,
-                                  int * point_count)
+int mgu_features_count(const MguFeatures * features, int * feature_count, int * point_count)
 {
     return call(
         [&]
@@ -809,16 +785,15 @@ int triangle_utils_features_count(const TriangleUtilsFeatures * features, int * 
             const std::size_t points = point_total(features);
             constexpr auto INT_LIMIT = static_cast<std::size_t>(std::numeric_limits<int>::max());
             if (features->features.size() > INT_LIMIT || points > INT_LIMIT)
-                throw triangle_utils::Error("the features have more points than an int counts");
+                throw mgu::Error("the features have more points than an int counts");
             *feature_count = static_cast<int>(features->features.size());
             *point_count = static_cast<int>(points);
         });
 }
 
-int triangle_utils_features(const TriangleUtilsFeatures * features, int feature_count, int * kinds,
-                            int * rows, int * offsets, int point_count, double * point_xy,
-                            int * markers, double * spacings, double * attributes,
-                            double * area_limits)
+int mgu_features(const MguFeatures * features, int feature_count, int * kinds, int * rows,
+                 int * offsets, int point_count, double * point_xy, int * markers,
+                 double * spacings, double * attributes, double * area_limits)
 {
     return call(
         [&]
@@ -859,8 +834,8 @@ int triangle_utils_features(const TriangleUtilsFeatures * features, int feature_
         });
 }
 
-int triangle_utils_features_z(const TriangleUtilsFeatures * features, int feature_count,
-                              int * has_z, int point_count, double * point_z)
+int mgu_features_z(const MguFeatures * features, int feature_count, int * has_z, int point_count,
+                   double * point_z)
 {
     return call(
         [&]
@@ -881,27 +856,24 @@ int triangle_utils_features_z(const TriangleUtilsFeatures * features, int featur
         });
 }
 
-int triangle_utils_geometry_add_features(TriangleUtilsGeometry * geometry,
-                                         const TriangleUtilsFeatures * features, int points)
+int mgu_geometry_add_features(MguGeometry * geometry, const MguFeatures * features, int points)
 {
     return call(
         [&]
         {
             check_pointer(geometry, "geometry");
             check_pointer(features, "features");
-            if (points < TRIANGLE_UTILS_VERTICES || points > TRIANGLE_UTILS_HOLES)
-                throw ArgumentError(triangle_utils::message(
-                    "points is ", points,
-                    ", not TRIANGLE_UTILS_VERTICES, TRIANGLE_UTILS_REGIONS, or "
-                    "TRIANGLE_UTILS_HOLES"));
-            triangle_utils::add_features(geometry->geometry, features->features,
-                                         static_cast<triangle_utils::PointsAs>(points));
+            if (points < MGU_VERTICES || points > MGU_HOLES)
+                throw ArgumentError(mgu::message("points is ", points,
+                                                 ", not MGU_VERTICES, MGU_REGIONS, or "
+                                                 "MGU_HOLES"));
+            mgu::add_features(geometry->geometry, features->features,
+                              static_cast<mgu::PointsAs>(points));
         });
 }
 
-int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x, double y,
-                                     double radius, int point_count, double attribute,
-                                     double area_limit, int marker)
+int mgu_geometry_add_ring(MguGeometry * geometry, double x, double y, double radius,
+                          int point_count, double attribute, double area_limit, int marker)
 {
     return call(
         [&]
@@ -912,9 +884,8 @@ int triangle_utils_geometry_add_ring(TriangleUtilsGeometry * geometry, double x,
         });
 }
 
-int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double maximum_area,
-                                 double minimum_angle, double merge_distance,
-                                 int conforming_delaunay, TriangleUtilsMesh ** mesh)
+int mgu_mesh_generate(const MguGeometry * geometry, double maximum_area, double minimum_angle,
+                      double merge_distance, int conforming_delaunay, MguMesh ** mesh)
 {
     return call(
         [&]
@@ -922,28 +893,24 @@ int triangle_utils_mesh_generate(const TriangleUtilsGeometry * geometry, double 
             check_pointer(mesh, "mesh");
             *mesh = nullptr;
             check_pointer(geometry, "geometry");
-            triangle_utils::MeshOptions options;
+            mgu::MeshOptions options;
             options.maximum_area = maximum_area;
             options.minimum_angle = minimum_angle;
             options.merge_distance = merge_distance;
-            if (conforming_delaunay &
-                ~(TRIANGLE_UTILS_CONFORMING_DELAUNAY | TRIANGLE_UTILS_NO_BOUNDARY_POINTS))
-                throw ArgumentError(triangle_utils::message(
-                    "the meshing flags are ", conforming_delaunay, ", but they must be ",
-                    TRIANGLE_UTILS_CONFORMING_DELAUNAY, " (conforming Delaunay), ",
-                    TRIANGLE_UTILS_NO_BOUNDARY_POINTS, " (no boundary points), or both"));
-            options.conforming_delaunay =
-                (conforming_delaunay & TRIANGLE_UTILS_CONFORMING_DELAUNAY) != 0;
-            options.boundary_points =
-                (conforming_delaunay & TRIANGLE_UTILS_NO_BOUNDARY_POINTS) == 0;
-            auto generated = std::make_unique<TriangleUtilsMesh>();
-            generated->mesh = triangle_utils::generate_mesh(geometry->geometry, options);
+            if (conforming_delaunay & ~(MGU_CONFORMING_DELAUNAY | MGU_NO_BOUNDARY_POINTS))
+                throw ArgumentError(mgu::message("the meshing flags are ", conforming_delaunay,
+                                                 ", but they must be ", MGU_CONFORMING_DELAUNAY,
+                                                 " (conforming Delaunay), ", MGU_NO_BOUNDARY_POINTS,
+                                                 " (no boundary points), or both"));
+            options.conforming_delaunay = (conforming_delaunay & MGU_CONFORMING_DELAUNAY) != 0;
+            options.boundary_points = (conforming_delaunay & MGU_NO_BOUNDARY_POINTS) == 0;
+            auto generated = std::make_unique<MguMesh>();
+            generated->mesh = mgu::generate_mesh(geometry->geometry, options);
             *mesh = generated.release();
         });
 }
 
-int triangle_utils_mesh_set_segments(TriangleUtilsMesh * mesh, int segment_count, const int * ends,
-                                     const int * markers)
+int mgu_mesh_set_segments(MguMesh * mesh, int segment_count, const int * ends, const int * markers)
 {
     return call(
         [&]
@@ -951,7 +918,7 @@ int triangle_utils_mesh_set_segments(TriangleUtilsMesh * mesh, int segment_count
             check_pointer(mesh, "mesh");
             check_count(segment_count, "segment");
             if (segment_count > 0) check_pointer(ends, "segment end");
-            triangle_utils::Mesh checked = mesh->mesh;
+            mgu::Mesh checked = mesh->mesh;
             checked.segments.resize(static_cast<std::size_t>(segment_count));
             checked.segment_markers.clear();
             for (std::size_t segment = 0; segment < checked.segments.size(); segment++)
@@ -960,20 +927,20 @@ int triangle_utils_mesh_set_segments(TriangleUtilsMesh * mesh, int segment_count
                 {
                     const int vertex = ends[2 * segment + end];
                     if (vertex < 0 || static_cast<std::size_t>(vertex) >= checked.vertices.size())
-                        throw triangle_utils::Error(triangle_utils::message(
-                            "segment ", segment, " refers to vertex ", vertex,
-                            ", but the mesh has ", checked.vertices.size(), " vertices"));
+                        throw mgu::Error(mgu::message("segment ", segment, " refers to vertex ",
+                                                      vertex, ", but the mesh has ",
+                                                      checked.vertices.size(), " vertices"));
                     checked.segments[segment][end] = vertex;
                 }
                 if (markers != nullptr) checked.segment_markers.push_back(markers[segment]);
             }
-            triangle_utils::check_sizes(checked);
+            mgu::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
 }
 
-int triangle_utils_mesh_set_triangle_attributes(TriangleUtilsMesh * mesh, int triangle_count,
-                                                int attribute_count, const double * attributes)
+int mgu_mesh_set_triangle_attributes(MguMesh * mesh, int triangle_count, int attribute_count,
+                                     const double * attributes)
 {
     return call(
         [&]
@@ -984,19 +951,17 @@ int triangle_utils_mesh_set_triangle_attributes(TriangleUtilsMesh * mesh, int tr
             const std::size_t value_count = static_cast<std::size_t>(triangle_count) *
                                             static_cast<std::size_t>(attribute_count);
             if (value_count > 0) check_pointer(attributes, "attribute");
-            triangle_utils::Mesh checked = mesh->mesh;
+            mgu::Mesh checked = mesh->mesh;
             checked.triangle_attribute_count = attribute_count;
             checked.triangle_attributes.assign(attributes, attributes + value_count);
             for (const double value : checked.triangle_attributes)
-                if (!std::isfinite(value))
-                    throw triangle_utils::Error("a triangle attribute is not finite");
-            triangle_utils::check_sizes(checked);
+                if (!std::isfinite(value)) throw mgu::Error("a triangle attribute is not finite");
+            mgu::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
 }
 
-int triangle_utils_mesh_set_area_limits(TriangleUtilsMesh * mesh, int triangle_count,
-                                        const double * area_limits)
+int mgu_mesh_set_area_limits(MguMesh * mesh, int triangle_count, const double * area_limits)
 {
     return call(
         [&]
@@ -1006,15 +971,14 @@ int triangle_utils_mesh_set_area_limits(TriangleUtilsMesh * mesh, int triangle_c
             if (triangle_count > 0) check_pointer(area_limits, "area limit");
             std::vector<double> limits(area_limits, area_limits + triangle_count);
             for (const double limit : limits)
-                if (!std::isfinite(limit))
-                    throw triangle_utils::Error("an area limit is not finite");
+                if (!std::isfinite(limit)) throw mgu::Error("an area limit is not finite");
             mesh->mesh.triangle_area_limits = std::move(limits);
         });
 }
 
-int triangle_utils_mesh_field_area_limits(const TriangleUtilsMesh * mesh, int vertex_count,
-                                          const double * values, double change, double minimum_area,
-                                          int triangle_count, double * area_limits)
+int mgu_mesh_field_area_limits(const MguMesh * mesh, int vertex_count, const double * values,
+                               double change, double minimum_area, int triangle_count,
+                               double * area_limits)
 {
     return call(
         [&]
@@ -1024,16 +988,16 @@ int triangle_utils_mesh_field_area_limits(const TriangleUtilsMesh * mesh, int ve
             check_matches(triangle_count, mesh->mesh.triangles.size(), "triangle");
             if (vertex_count > 0) check_pointer(values, "value");
             if (triangle_count > 0) check_pointer(area_limits, "area limit");
-            const auto limits = triangle_utils::field_area_limits(
+            const auto limits = mgu::field_area_limits(
                 mesh->mesh, std::vector<double>(values, values + vertex_count), change,
                 minimum_area);
             std::copy(limits.begin(), limits.end(), area_limits);
         });
 }
 
-int triangle_utils_mesh_refine(const TriangleUtilsMesh * mesh, double maximum_area,
-                               double minimum_angle, double maximum_angle, int maximum_angle_splits,
-                               int conforming_delaunay, TriangleUtilsMesh ** refined)
+int mgu_mesh_refine(const MguMesh * mesh, double maximum_area, double minimum_angle,
+                    double maximum_angle, int maximum_angle_splits, int conforming_delaunay,
+                    MguMesh ** refined)
 {
     return call(
         [&]
@@ -1041,24 +1005,23 @@ int triangle_utils_mesh_refine(const TriangleUtilsMesh * mesh, double maximum_ar
             check_pointer(refined, "refined mesh");
             *refined = nullptr;
             check_pointer(mesh, "mesh");
-            triangle_utils::RefineOptions options;
+            mgu::RefineOptions options;
             options.maximum_area = maximum_area;
             options.minimum_angle = minimum_angle;
             options.maximum_angle = maximum_angle;
             options.maximum_angle_splits = maximum_angle_splits;
-            if (conforming_delaunay != 0 &&
-                conforming_delaunay != TRIANGLE_UTILS_CONFORMING_DELAUNAY)
-                throw ArgumentError(triangle_utils::message(
+            if (conforming_delaunay != 0 && conforming_delaunay != MGU_CONFORMING_DELAUNAY)
+                throw ArgumentError(mgu::message(
                     "the refining flags are ", conforming_delaunay, ", but they must be 0 or ",
-                    TRIANGLE_UTILS_CONFORMING_DELAUNAY, " (conforming Delaunay)"));
+                    MGU_CONFORMING_DELAUNAY, " (conforming Delaunay)"));
             options.conforming_delaunay = conforming_delaunay != 0;
-            auto result = std::make_unique<TriangleUtilsMesh>();
-            result->mesh = triangle_utils::refine_mesh(mesh->mesh, options);
+            auto result = std::make_unique<MguMesh>();
+            result->mesh = mgu::refine_mesh(mesh->mesh, options);
             *refined = result.release();
         });
 }
 
-int triangle_utils_mesh_count_angles_over(const TriangleUtilsMesh * mesh, double limit, int * count)
+int mgu_mesh_count_angles_over(const MguMesh * mesh, double limit, int * count)
 {
     return call(
         [&]
@@ -1066,12 +1029,11 @@ int triangle_utils_mesh_count_angles_over(const TriangleUtilsMesh * mesh, double
             check_pointer(mesh, "mesh");
             check_pointer(count, "count");
             // check_sizes limits the triangle count to what an int holds
-            *count = static_cast<int>(triangle_utils::count_angles_over(mesh->mesh, limit));
+            *count = static_cast<int>(mgu::count_angles_over(mesh->mesh, limit));
         });
 }
 
-int triangle_utils_mesh_set_fixed_vertices(TriangleUtilsMesh * mesh, int fixed_count,
-                                           const int * fixed_vertices)
+int mgu_mesh_set_fixed_vertices(MguMesh * mesh, int fixed_count, const int * fixed_vertices)
 {
     return call(
         [&]
@@ -1079,15 +1041,14 @@ int triangle_utils_mesh_set_fixed_vertices(TriangleUtilsMesh * mesh, int fixed_c
             check_pointer(mesh, "mesh");
             check_count(fixed_count, "fixed vertex");
             if (fixed_count > 0) check_pointer(fixed_vertices, "fixed vertex");
-            triangle_utils::Mesh checked = mesh->mesh;
+            mgu::Mesh checked = mesh->mesh;
             checked.fixed_vertices.assign(fixed_vertices, fixed_vertices + fixed_count);
-            triangle_utils::check_sizes(checked);
+            mgu::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
 }
 
-int triangle_utils_mesh_set_given_segments(TriangleUtilsMesh * mesh, int segment_count,
-                                           const int * ends)
+int mgu_mesh_set_given_segments(MguMesh * mesh, int segment_count, const int * ends)
 {
     return call(
         [&]
@@ -1095,14 +1056,14 @@ int triangle_utils_mesh_set_given_segments(TriangleUtilsMesh * mesh, int segment
             check_pointer(mesh, "mesh");
             check_count(segment_count, "given segment");
             if (segment_count > 0) check_pointer(ends, "given segment end");
-            triangle_utils::Mesh checked = mesh->mesh;
+            mgu::Mesh checked = mesh->mesh;
             checked.given_segments = take_tuples<2>(segment_count, ends);
-            triangle_utils::check_sizes(checked);
+            mgu::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
 }
 
-int triangle_utils_mesh_given_segment_count(const TriangleUtilsMesh * mesh, int * segment_count)
+int mgu_mesh_given_segment_count(const MguMesh * mesh, int * segment_count)
 {
     return call(
         [&]
@@ -1113,8 +1074,7 @@ int triangle_utils_mesh_given_segment_count(const TriangleUtilsMesh * mesh, int 
         });
 }
 
-int triangle_utils_mesh_given_segments(const TriangleUtilsMesh * mesh, int segment_count,
-                                       int * ends)
+int mgu_mesh_given_segments(const MguMesh * mesh, int segment_count, int * ends)
 {
     return call(
         [&]
@@ -1126,7 +1086,7 @@ int triangle_utils_mesh_given_segments(const TriangleUtilsMesh * mesh, int segme
         });
 }
 
-int triangle_utils_mesh_fixed_vertex_count(const TriangleUtilsMesh * mesh, int * fixed_count)
+int mgu_mesh_fixed_vertex_count(const MguMesh * mesh, int * fixed_count)
 {
     return call(
         [&]
@@ -1137,8 +1097,7 @@ int triangle_utils_mesh_fixed_vertex_count(const TriangleUtilsMesh * mesh, int *
         });
 }
 
-int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed_count,
-                                       int * fixed_vertices)
+int mgu_mesh_fixed_vertices(const MguMesh * mesh, int fixed_count, int * fixed_vertices)
 {
     return call(
         [&]
@@ -1151,8 +1110,8 @@ int triangle_utils_mesh_fixed_vertices(const TriangleUtilsMesh * mesh, int fixed
         });
 }
 
-int triangle_utils_mesh_join(int mesh_count, const TriangleUtilsMesh * const * meshes,
-                             double merge_distance, TriangleUtilsMesh ** joined)
+int mgu_mesh_join(int mesh_count, const MguMesh * const * meshes, double merge_distance,
+                  MguMesh ** joined)
 {
     return call(
         [&]
@@ -1160,24 +1119,24 @@ int triangle_utils_mesh_join(int mesh_count, const TriangleUtilsMesh * const * m
             check_pointer(joined, "joined mesh");
             *joined = nullptr;
             if (mesh_count < 0)
-                throw ArgumentError(triangle_utils::message("the mesh count is ", mesh_count,
-                                                            ", but it must be 0 or more"));
+                throw ArgumentError(
+                    mgu::message("the mesh count is ", mesh_count, ", but it must be 0 or more"));
             if (mesh_count > 0) check_pointer(meshes, "meshes");
-            std::vector<const triangle_utils::Mesh *> parts;
+            std::vector<const mgu::Mesh *> parts;
             for (int m = 0; m < mesh_count; m++)
             {
                 check_pointer(meshes[m], "mesh");
                 parts.push_back(&meshes[m]->mesh);
             }
-            auto result = std::make_unique<TriangleUtilsMesh>();
-            result->mesh = triangle_utils::join_meshes(parts, merge_distance);
+            auto result = std::make_unique<MguMesh>();
+            result->mesh = mgu::join_meshes(parts, merge_distance);
             *joined = result.release();
         });
 }
 
-int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, double maximum_angle,
-                                double minimum_angle, int iterations, double tolerance,
-                                double damping, TriangleUtilsMesh ** improved)
+int mgu_mesh_improve(const MguMesh * mesh, int smoothing, double maximum_angle,
+                     double minimum_angle, int iterations, double tolerance, double damping,
+                     MguMesh ** improved)
 {
     return call(
         [&]
@@ -1185,33 +1144,33 @@ int triangle_utils_mesh_improve(const TriangleUtilsMesh * mesh, int smoothing, d
             check_pointer(improved, "improved mesh");
             *improved = nullptr;
             check_pointer(mesh, "mesh");
-            triangle_utils::ImproveOptions options;
-            options.fix_beside_fixed = (smoothing & TRIANGLE_UTILS_FIX_NEIGHBORS) != 0;
-            const int kind = smoothing & ~TRIANGLE_UTILS_FIX_NEIGHBORS;
-            if (kind == TRIANGLE_UTILS_LAPLACIAN)
-                options.smoothing = triangle_utils::Smoothing::LAPLACIAN;
-            else if (kind == TRIANGLE_UTILS_CENTROIDAL)
-                options.smoothing = triangle_utils::Smoothing::CENTROIDAL;
-            else if (kind == TRIANGLE_UTILS_VORONOI)
-                options.smoothing = triangle_utils::Smoothing::VORONOI;
+            mgu::ImproveOptions options;
+            options.fix_beside_fixed = (smoothing & MGU_FIX_NEIGHBORS) != 0;
+            const int kind = smoothing & ~MGU_FIX_NEIGHBORS;
+            if (kind == MGU_LAPLACIAN)
+                options.smoothing = mgu::Smoothing::LAPLACIAN;
+            else if (kind == MGU_CENTROIDAL)
+                options.smoothing = mgu::Smoothing::CENTROIDAL;
+            else if (kind == MGU_VORONOI)
+                options.smoothing = mgu::Smoothing::VORONOI;
             else
-                throw ArgumentError(triangle_utils::message(
-                    "the smoothing is ", smoothing, ", but it must be ", TRIANGLE_UTILS_LAPLACIAN,
-                    " (Laplacian), ", TRIANGLE_UTILS_CENTROIDAL, " (centroidal), or ",
-                    TRIANGLE_UTILS_VORONOI, " (Voronoi), plus ", TRIANGLE_UTILS_FIX_NEIGHBORS,
-                    " to fix the neighbors of fixed vertices"));
+                throw ArgumentError(
+                    mgu::message("the smoothing is ", smoothing, ", but it must be ", MGU_LAPLACIAN,
+                                 " (Laplacian), ", MGU_CENTROIDAL, " (centroidal), or ",
+                                 MGU_VORONOI, " (Voronoi), plus ", MGU_FIX_NEIGHBORS,
+                                 " to fix the neighbors of fixed vertices"));
             options.maximum_angle = maximum_angle;
             options.minimum_angle = minimum_angle;
             options.iterations = iterations;
             options.tolerance = tolerance;
             options.damping = damping;
-            auto result = std::make_unique<TriangleUtilsMesh>();
-            result->mesh = triangle_utils::improve_mesh(mesh->mesh, options);
+            auto result = std::make_unique<MguMesh>();
+            result->mesh = mgu::improve_mesh(mesh->mesh, options);
             *improved = result.release();
         });
 }
 
-int triangle_utils_mesh_move_to_boundary(const TriangleUtilsMesh * mesh, TriangleUtilsMesh ** moved)
+int mgu_mesh_move_to_boundary(const MguMesh * mesh, MguMesh ** moved)
 {
     return call(
         [&]
@@ -1219,14 +1178,13 @@ int triangle_utils_mesh_move_to_boundary(const TriangleUtilsMesh * mesh, Triangl
             check_pointer(moved, "moved mesh");
             *moved = nullptr;
             check_pointer(mesh, "mesh");
-            auto result = std::make_unique<TriangleUtilsMesh>();
-            result->mesh = triangle_utils::move_to_boundary(mesh->mesh);
+            auto result = std::make_unique<MguMesh>();
+            result->mesh = mgu::move_to_boundary(mesh->mesh);
             *moved = result.release();
         });
 }
 
-int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double * mean,
-                                         double * largest)
+int mgu_mesh_centroid_offsets(const MguMesh * mesh, double * mean, double * largest)
 {
     return call(
         [&]
@@ -1234,13 +1192,13 @@ int triangle_utils_mesh_centroid_offsets(const TriangleUtilsMesh * mesh, double 
             check_pointer(mesh, "mesh");
             check_pointer(mean, "mean");
             check_pointer(largest, "largest");
-            const auto offsets = triangle_utils::centroid_offsets(mesh->mesh);
+            const auto offsets = mgu::centroid_offsets(mesh->mesh);
             *mean = offsets.mean;
             *largest = offsets.largest;
         });
 }
 
-int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGrid ** grid)
+int mgu_mesh_voronoi(const MguMesh * mesh, MguGrid ** grid)
 {
     return call(
         [&]
@@ -1248,8 +1206,8 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
             check_pointer(grid, "grid");
             *grid = nullptr;
             check_pointer(mesh, "mesh");
-            auto result = std::make_unique<TriangleUtilsGrid>();
-            result->grid = triangle_utils::voronoi_grid(mesh->mesh);
+            auto result = std::make_unique<MguGrid>();
+            result->grid = mgu::voronoi_grid(mesh->mesh);
             *grid = result.release();
         });
 }
@@ -1257,19 +1215,17 @@ int triangle_utils_mesh_voronoi(const TriangleUtilsMesh * mesh, TriangleUtilsGri
 namespace
 {
 
-triangle_utils::TriangleCenter center_of(int center)
+mgu::TriangleCenter center_of(int center)
 {
-    if (center == TRIANGLE_UTILS_CENTROID) return triangle_utils::TriangleCenter::CENTROID;
-    if (center == TRIANGLE_UTILS_CIRCUMCENTER) return triangle_utils::TriangleCenter::CIRCUMCENTER;
-    throw ArgumentError(triangle_utils::message("the center is ", center, ", but it must be ",
-                                                TRIANGLE_UTILS_CENTROID, " (centroid) or ",
-                                                TRIANGLE_UTILS_CIRCUMCENTER, " (circumcenter)"));
+    if (center == MGU_CENTROID) return mgu::TriangleCenter::CENTROID;
+    if (center == MGU_CIRCUMCENTER) return mgu::TriangleCenter::CIRCUMCENTER;
+    throw ArgumentError(mgu::message("the center is ", center, ", but it must be ", MGU_CENTROID,
+                                     " (centroid) or ", MGU_CIRCUMCENTER, " (circumcenter)"));
 }
 
 } // namespace
 
-int triangle_utils_mesh_triangle_grid(const TriangleUtilsMesh * mesh, int center,
-                                      TriangleUtilsGrid ** grid)
+int mgu_mesh_triangle_grid(const MguMesh * mesh, int center, MguGrid ** grid)
 {
     return call(
         [&]
@@ -1278,14 +1234,14 @@ int triangle_utils_mesh_triangle_grid(const TriangleUtilsMesh * mesh, int center
             *grid = nullptr;
             check_pointer(mesh, "mesh");
             const auto at = center_of(center);
-            auto result = std::make_unique<TriangleUtilsGrid>();
-            result->grid = triangle_utils::triangle_grid(mesh->mesh, at);
+            auto result = std::make_unique<MguGrid>();
+            result->grid = mgu::triangle_grid(mesh->mesh, at);
             *grid = result.release();
         });
 }
 
-int triangle_utils_mesh_hybrid_grid(const TriangleUtilsMesh * mesh, int vertex_count,
-                                    const int * vertices, int center, TriangleUtilsGrid ** grid)
+int mgu_mesh_hybrid_grid(const MguMesh * mesh, int vertex_count, const int * vertices, int center,
+                         MguGrid ** grid)
 {
     return call(
         [&]
@@ -1296,16 +1252,15 @@ int triangle_utils_mesh_hybrid_grid(const TriangleUtilsMesh * mesh, int vertex_c
             check_count(vertex_count, "vertex");
             if (vertex_count > 0) check_pointer(vertices, "vertex");
             const auto at = center_of(center);
-            auto result = std::make_unique<TriangleUtilsGrid>();
-            result->grid = triangle_utils::hybrid_grid(
+            auto result = std::make_unique<MguGrid>();
+            result->grid = mgu::hybrid_grid(
                 mesh->mesh, std::vector<int>(vertices, vertices + vertex_count), at);
             *grid = result.release();
         });
 }
 
-int triangle_utils_mesh_feature_vertices(const TriangleUtilsMesh * mesh, int marker_count,
-                                         const int * markers, double distance, int vertex_count,
-                                         int * is_feature)
+int mgu_mesh_feature_vertices(const MguMesh * mesh, int marker_count, const int * markers,
+                              double distance, int vertex_count, int * is_feature)
 {
     return call(
         [&]
@@ -1315,14 +1270,14 @@ int triangle_utils_mesh_feature_vertices(const TriangleUtilsMesh * mesh, int mar
             if (marker_count > 0) check_pointer(markers, "marker");
             check_matches(vertex_count, mesh->mesh.vertices.size(), "vertex");
             if (vertex_count > 0) check_pointer(is_feature, "feature");
-            const auto found = triangle_utils::feature_vertices(
+            const auto found = mgu::feature_vertices(
                 mesh->mesh, std::vector<int>(markers, markers + marker_count), distance);
             std::fill(is_feature, is_feature + vertex_count, 0);
             for (const int vertex : found) is_feature[vertex] = 1;
         });
 }
 
-void triangle_utils_grid_free(TriangleUtilsGrid * grid)
+void mgu_grid_free(MguGrid * grid)
 {
     delete grid;
 }
@@ -1330,7 +1285,7 @@ void triangle_utils_grid_free(TriangleUtilsGrid * grid)
 namespace
 {
 
-std::size_t corner_total(const triangle_utils::Grid & grid)
+std::size_t corner_total(const mgu::Grid & grid)
 {
     std::size_t total = 0;
     for (const auto & cell : grid.cells) total += cell.size();
@@ -1339,8 +1294,7 @@ std::size_t corner_total(const triangle_utils::Grid & grid)
 
 } // namespace
 
-int triangle_utils_grid_counts(const TriangleUtilsGrid * grid, int * vertex_count, int * cell_count,
-                               int * corner_count)
+int mgu_grid_counts(const MguGrid * grid, int * vertex_count, int * cell_count, int * corner_count)
 {
     return call(
         [&]
@@ -1356,8 +1310,7 @@ int triangle_utils_grid_counts(const TriangleUtilsGrid * grid, int * vertex_coun
         });
 }
 
-int triangle_utils_grid_vertices(const TriangleUtilsGrid * grid, int vertex_count,
-                                 double * vertex_xy)
+int mgu_grid_vertices(const MguGrid * grid, int vertex_count, double * vertex_xy)
 {
     return call(
         [&]
@@ -1369,8 +1322,8 @@ int triangle_utils_grid_vertices(const TriangleUtilsGrid * grid, int vertex_coun
         });
 }
 
-int triangle_utils_grid_cells(const TriangleUtilsGrid * grid, int cell_count, int * corner_offsets,
-                              int corner_count, int * corners)
+int mgu_grid_cells(const MguGrid * grid, int cell_count, int * corner_offsets, int corner_count,
+                   int * corners)
 {
     return call(
         [&]
@@ -1390,7 +1343,7 @@ int triangle_utils_grid_cells(const TriangleUtilsGrid * grid, int cell_count, in
         });
 }
 
-int triangle_utils_grid_centers(const TriangleUtilsGrid * grid, int cell_count, double * center_xy)
+int mgu_grid_centers(const MguGrid * grid, int cell_count, double * center_xy)
 {
     return call(
         [&]
@@ -1402,7 +1355,7 @@ int triangle_utils_grid_centers(const TriangleUtilsGrid * grid, int cell_count, 
         });
 }
 
-int triangle_utils_grid_sources(const TriangleUtilsGrid * grid, int cell_count, int * sources)
+int mgu_grid_sources(const MguGrid * grid, int cell_count, int * sources)
 {
     return call(
         [&]
@@ -1414,8 +1367,7 @@ int triangle_utils_grid_sources(const TriangleUtilsGrid * grid, int cell_count, 
         });
 }
 
-int triangle_utils_grid_around_vertex(const TriangleUtilsGrid * grid, int cell_count,
-                                      int * around_vertex)
+int mgu_grid_around_vertex(const MguGrid * grid, int cell_count, int * around_vertex)
 {
     return call(
         [&]
@@ -1431,7 +1383,7 @@ int triangle_utils_grid_around_vertex(const TriangleUtilsGrid * grid, int cell_c
         });
 }
 
-int triangle_utils_grid_attribute_count(const TriangleUtilsGrid * grid, int * attribute_count)
+int mgu_grid_attribute_count(const MguGrid * grid, int * attribute_count)
 {
     return call(
         [&]
@@ -1442,8 +1394,7 @@ int triangle_utils_grid_attribute_count(const TriangleUtilsGrid * grid, int * at
         });
 }
 
-int triangle_utils_grid_attributes(const TriangleUtilsGrid * grid, int value_count,
-                                   double * attributes)
+int mgu_grid_attributes(const MguGrid * grid, int value_count, double * attributes)
 {
     return call(
         [&]
@@ -1454,9 +1405,9 @@ int triangle_utils_grid_attributes(const TriangleUtilsGrid * grid, int value_cou
         });
 }
 
-int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
-                               const int * corner_offsets, int corner_count, const int * corners,
-                               const double * center_xy, TriangleUtilsGrid ** grid)
+int mgu_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
+                    const int * corner_offsets, int corner_count, const int * corners,
+                    const double * center_xy, MguGrid ** grid)
 {
     return call(
         [&]
@@ -1469,32 +1420,31 @@ int triangle_utils_grid_create(int vertex_count, const double * vertex_xy, int c
             check_pointer(corner_offsets, "corner offset");
             if (corner_count > 0) check_pointer(corners, "corner");
             if (corner_offsets[0] != 0 || corner_offsets[cell_count] != corner_count)
-                throw ArgumentError(triangle_utils::message(
-                    "the corner offsets run from ", corner_offsets[0], " to ",
-                    corner_offsets[cell_count], ", but they must run from 0 to the corner count, ",
-                    corner_count));
+                throw ArgumentError(mgu::message("the corner offsets run from ", corner_offsets[0],
+                                                 " to ", corner_offsets[cell_count],
+                                                 ", but they must run from 0 to the corner count, ",
+                                                 corner_count));
             // every offset before any is used
             for (std::size_t cell = 0; cell < static_cast<std::size_t>(cell_count); cell++)
                 if (corner_offsets[cell + 1] < corner_offsets[cell])
-                    throw ArgumentError(
-                        triangle_utils::message("the corner offsets decrease at cell ", cell));
-            auto created = std::make_unique<TriangleUtilsGrid>();
+                    throw ArgumentError(mgu::message("the corner offsets decrease at cell ", cell));
+            auto created = std::make_unique<MguGrid>();
             created->grid.vertices = vertices;
             for (std::size_t cell = 0; cell < static_cast<std::size_t>(cell_count); cell++)
                 created->grid.cells.emplace_back(corners + corner_offsets[cell],
                                                  corners + corner_offsets[cell + 1]);
             created->grid.centers = copy_points(cell_count, center_xy);
             created->grid.sources.assign(static_cast<std::size_t>(cell_count), -1);
-            triangle_utils::check_grid(created->grid);
+            mgu::check_grid(created->grid);
             // clockwise, as the library's grids and DISV list cells
             for (auto & cell : created->grid.cells)
             {
                 double twice_area = 0.0;
-                const triangle_utils::Point & origin = vertices[cell[0]];
+                const mgu::Point & origin = vertices[cell[0]];
                 for (std::size_t k = 1; k + 1 < cell.size(); k++)
                 {
-                    const triangle_utils::Point & a = vertices[cell[k]];
-                    const triangle_utils::Point & b = vertices[cell[k + 1]];
+                    const mgu::Point & a = vertices[cell[k]];
+                    const mgu::Point & b = vertices[cell[k + 1]];
                     twice_area +=
                         (a.x - origin.x) * (b.y - origin.y) - (b.x - origin.x) * (a.y - origin.y);
                 }
@@ -1522,7 +1472,7 @@ template <typename F> void write_file(const char * path, F && write)
     }
     catch (const std::exception &)
     {
-        throw triangle_utils::Error(triangle_utils::message("the path ", path, " is not valid"));
+        throw mgu::Error(mgu::message("the path ", path, " is not valid"));
     }
     // a large buffer, since a file can be tens of gigabytes
     std::vector<char> buffer(1 << 20);
@@ -1530,22 +1480,18 @@ template <typename F> void write_file(const char * path, F && write)
     output.rdbuf()->pubsetbuf(buffer.data(), static_cast<std::streamsize>(buffer.size()));
     output.open(partial, std::ios::binary);
     // not removed, since this call did not create it
-    if (!output)
-        throw triangle_utils::Error(
-            triangle_utils::message("the file ", path, ".partial could not be opened"));
+    if (!output) throw mgu::Error(mgu::message("the file ", path, ".partial could not be opened"));
     try
     {
         write(output);
         output.close();
         if (!output)
-            throw triangle_utils::Error(
-                triangle_utils::message("the file ", path, ".partial could not be written"));
+            throw mgu::Error(mgu::message("the file ", path, ".partial could not be written"));
         std::error_code renamed;
         std::filesystem::rename(partial, target, renamed);
         if (renamed)
-            throw triangle_utils::Error(triangle_utils::message("the file ", path,
-                                                                ".partial could not be renamed to ",
-                                                                path, ": ", renamed.message()));
+            throw mgu::Error(mgu::message("the file ", path, ".partial could not be renamed to ",
+                                          path, ": ", renamed.message()));
     }
     catch (...)
     {
@@ -1557,15 +1503,14 @@ template <typename F> void write_file(const char * path, F && write)
 }
 
 // Named values for each of cell_count cells.
-triangle_utils::CellValues cell_values(int value_count, const char * const * names, int values_size,
-                                       const double * values, std::size_t cell_count)
+mgu::CellValues cell_values(int value_count, const char * const * names, int values_size,
+                            const double * values, std::size_t cell_count)
 {
     if (value_count < 0)
-        throw ArgumentError(
-            triangle_utils::message("the value count is ", value_count, ", not at least 0"));
+        throw ArgumentError(mgu::message("the value count is ", value_count, ", not at least 0"));
     check_matches(values_size, static_cast<std::size_t>(value_count) * cell_count, "value",
                   "cells");
-    triangle_utils::CellValues result;
+    mgu::CellValues result;
     if (value_count == 0) return result;
     check_pointer(names, "names");
     if (values_size > 0) check_pointer(values, "values");
@@ -1580,9 +1525,8 @@ triangle_utils::CellValues cell_values(int value_count, const char * const * nam
 
 } // namespace
 
-int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char * path,
-                                      int value_count, const char * const * names, int values_size,
-                                      const double * values)
+int mgu_grid_write_geojson(const MguGrid * grid, const char * path, int value_count,
+                           const char * const * names, int values_size, const double * values)
 {
     return call(
         [&]
@@ -1592,15 +1536,14 @@ int triangle_utils_grid_write_geojson(const TriangleUtilsGrid * grid, const char
             const auto named =
                 cell_values(value_count, names, values_size, values, grid->grid.cells.size());
             write_file(path, [&](std::ostream & output)
-                       { triangle_utils::write_geojson(output, grid->grid, named); });
+                       { mgu::write_geojson(output, grid->grid, named); });
         });
 }
 
-int triangle_utils_write_vtk(const char * path, int vertex_count, const double * vertex_xy,
-                             int cell_count, const int * corner_offsets, int corner_count,
-                             const int * corners, const double * top, const double * bottom,
-                             int value_count, const char * const * names, int values_size,
-                             const double * values)
+int mgu_write_vtk(const char * path, int vertex_count, const double * vertex_xy, int cell_count,
+                  const int * corner_offsets, int corner_count, const int * corners,
+                  const double * top, const double * bottom, int value_count,
+                  const char * const * names, int values_size, const double * values)
 {
     return call(
         [&]
@@ -1616,7 +1559,7 @@ int triangle_utils_write_vtk(const char * path, int vertex_count, const double *
                 check_pointer(top, "top");
                 check_pointer(bottom, "bottom");
             }
-            triangle_utils::Prisms prisms;
+            mgu::Prisms prisms;
             for (int v = 0; v < vertex_count; v++)
                 prisms.vertices.push_back({vertex_xy[2 * v], vertex_xy[2 * v + 1]});
             if (corner_offsets[0] != 0 || corner_offsets[cell_count] != corner_count)
@@ -1632,14 +1575,12 @@ int triangle_utils_write_vtk(const char * path, int vertex_count, const double *
             prisms.bottom.assign(bottom, bottom + cell_count);
             const auto named = cell_values(value_count, names, values_size, values,
                                            static_cast<std::size_t>(cell_count));
-            write_file(path, [&](std::ostream & output)
-                       { triangle_utils::write_vtu(output, prisms, named); });
+            write_file(path, [&](std::ostream & output) { mgu::write_vtu(output, prisms, named); });
         });
 }
 
-int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * path,
-                                   int layer_count, const double * top, const double * bottoms,
-                                   const int * idomain)
+int mgu_grid_write_disv(const MguGrid * grid, const char * path, int layer_count,
+                        const double * top, const double * bottoms, const int * idomain)
 {
     return call(
         [&]
@@ -1649,18 +1590,17 @@ int triangle_utils_grid_write_disv(const TriangleUtilsGrid * grid, const char * 
             check_pointer(top, "top");
             check_pointer(bottoms, "bottoms");
             if (layer_count < 1)
-                throw ArgumentError(triangle_utils::message("the layer count is ", layer_count,
-                                                            ", but it must be at least 1"));
+                throw ArgumentError(mgu::message("the layer count is ", layer_count,
+                                                 ", but it must be at least 1"));
             const std::size_t cell_count = grid->grid.cells.size();
             const std::size_t value_count = static_cast<std::size_t>(layer_count) * cell_count;
             write_file(path,
                        [&](std::ostream & output)
                        {
-                           triangle_utils::write_disv(
-                               output, grid->grid, layer_count, {top, cell_count},
-                               {bottoms, value_count},
-                               idomain ? std::span<const int>(idomain, value_count)
-                                       : std::span<const int>());
+                           mgu::write_disv(output, grid->grid, layer_count, {top, cell_count},
+                                           {bottoms, value_count},
+                                           idomain ? std::span<const int>(idomain, value_count)
+                                                   : std::span<const int>());
                        });
         });
 }
@@ -1669,26 +1609,25 @@ namespace
 {
 
 // Store cell pairs in a new handle.
-TriangleUtilsCellPairs * store_pairs(std::vector<triangle_utils::CellPair> cell_pairs)
+MguCellPairs * store_pairs(std::vector<mgu::CellPair> cell_pairs)
 {
-    auto stored = std::make_unique<TriangleUtilsCellPairs>();
+    auto stored = std::make_unique<MguCellPairs>();
     stored->cell_pairs = std::move(cell_pairs);
     return stored.release();
 }
 
 // Store cell lengths in a new handle.
-TriangleUtilsCellLengths * store(std::vector<triangle_utils::CellLength> cell_lengths)
+MguCellLengths * store(std::vector<mgu::CellLength> cell_lengths)
 {
-    auto stored = std::make_unique<TriangleUtilsCellLengths>();
+    auto stored = std::make_unique<MguCellLengths>();
     stored->cell_lengths = std::move(cell_lengths);
     return stored.release();
 }
 
 } // namespace
 
-int triangle_utils_grid_line_cells(const TriangleUtilsGrid * grid, int point_count,
-                                   const double * point_xy,
-                                   TriangleUtilsCellLengths ** cell_lengths)
+int mgu_grid_line_cells(const MguGrid * grid, int point_count, const double * point_xy,
+                        MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -1696,14 +1635,41 @@ int triangle_utils_grid_line_cells(const TriangleUtilsGrid * grid, int point_cou
             check_pointer(cell_lengths, "cell lengths");
             *cell_lengths = nullptr;
             check_pointer(grid, "grid");
-            *cell_lengths = store(
-                triangle_utils::cells_along_line(grid->grid, copy_points(point_count, point_xy)));
+            *cell_lengths =
+                store(mgu::cells_along_line(grid->grid, copy_points(point_count, point_xy)));
         });
 }
 
-int triangle_utils_grid_segment_cells(const TriangleUtilsGrid * grid,
-                                      const TriangleUtilsMesh * mesh, int marker,
-                                      TriangleUtilsCellLengths ** cell_lengths)
+int mgu_grid_segment_cells(const MguGrid * grid, const MguMesh * mesh, int marker,
+                           MguCellLengths ** cell_lengths)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_lengths, "cell lengths");
+            *cell_lengths = nullptr;
+            check_pointer(grid, "grid");
+            check_pointer(mesh, "mesh");
+            *cell_lengths = store(mgu::cells_on_segments(grid->grid, mesh->mesh, marker));
+        });
+}
+
+int mgu_grid_line_cells_sides(const MguGrid * grid, int point_count, const double * point_xy,
+                              int both_sides, MguCellLengths ** cell_lengths)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_lengths, "cell lengths");
+            *cell_lengths = nullptr;
+            check_pointer(grid, "grid");
+            *cell_lengths = store(mgu::cells_along_line(
+                grid->grid, copy_points(point_count, point_xy), both_sides != 0));
+        });
+}
+
+int mgu_grid_segment_cells_sides(const MguGrid * grid, const MguMesh * mesh, int marker,
+                                 int both_sides, MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -1713,44 +1679,12 @@ int triangle_utils_grid_segment_cells(const TriangleUtilsGrid * grid,
             check_pointer(grid, "grid");
             check_pointer(mesh, "mesh");
             *cell_lengths =
-                store(triangle_utils::cells_on_segments(grid->grid, mesh->mesh, marker));
+                store(mgu::cells_on_segments(grid->grid, mesh->mesh, marker, both_sides != 0));
         });
 }
 
-int triangle_utils_grid_line_cells_sides(const TriangleUtilsGrid * grid, int point_count,
-                                         const double * point_xy, int both_sides,
-                                         TriangleUtilsCellLengths ** cell_lengths)
-{
-    return call(
-        [&]
-        {
-            check_pointer(cell_lengths, "cell lengths");
-            *cell_lengths = nullptr;
-            check_pointer(grid, "grid");
-            *cell_lengths = store(triangle_utils::cells_along_line(
-                grid->grid, copy_points(point_count, point_xy), both_sides != 0));
-        });
-}
-
-int triangle_utils_grid_segment_cells_sides(const TriangleUtilsGrid * grid,
-                                            const TriangleUtilsMesh * mesh, int marker,
-                                            int both_sides,
-                                            TriangleUtilsCellLengths ** cell_lengths)
-{
-    return call(
-        [&]
-        {
-            check_pointer(cell_lengths, "cell lengths");
-            *cell_lengths = nullptr;
-            check_pointer(grid, "grid");
-            check_pointer(mesh, "mesh");
-            *cell_lengths = store(
-                triangle_utils::cells_on_segments(grid->grid, mesh->mesh, marker, both_sides != 0));
-        });
-}
-
-int triangle_utils_grid_barrier_pairs(const TriangleUtilsGrid * grid, int point_count,
-                                      const double * point_xy, TriangleUtilsCellPairs ** cell_pairs)
+int mgu_grid_barrier_pairs(const MguGrid * grid, int point_count, const double * point_xy,
+                           MguCellPairs ** cell_pairs)
 {
     return call(
         [&]
@@ -1759,17 +1693,17 @@ int triangle_utils_grid_barrier_pairs(const TriangleUtilsGrid * grid, int point_
             *cell_pairs = nullptr;
             check_pointer(grid, "grid");
             const auto line = copy_points(point_count, point_xy);
-            *cell_pairs = store_pairs(triangle_utils::barrier_pairs(
-                grid->grid, triangle_utils::connect_cells(grid->grid), line));
+            *cell_pairs =
+                store_pairs(mgu::barrier_pairs(grid->grid, mgu::connect_cells(grid->grid), line));
         });
 }
 
-void triangle_utils_cell_pairs_free(TriangleUtilsCellPairs * cell_pairs)
+void mgu_cell_pairs_free(MguCellPairs * cell_pairs)
 {
     delete cell_pairs;
 }
 
-int triangle_utils_cell_pairs_count(const TriangleUtilsCellPairs * cell_pairs, int * count)
+int mgu_cell_pairs_count(const MguCellPairs * cell_pairs, int * count)
 {
     return call(
         [&]
@@ -1781,8 +1715,8 @@ int triangle_utils_cell_pairs_count(const TriangleUtilsCellPairs * cell_pairs, i
         });
 }
 
-int triangle_utils_cell_pairs(const TriangleUtilsCellPairs * cell_pairs, int count, int * left,
-                              int * right, double * starts)
+int mgu_cell_pairs(const MguCellPairs * cell_pairs, int count, int * left, int * right,
+                   double * starts)
 {
     return call(
         [&]
@@ -1804,12 +1738,12 @@ int triangle_utils_cell_pairs(const TriangleUtilsCellPairs * cell_pairs, int cou
         });
 }
 
-void triangle_utils_cell_lengths_free(TriangleUtilsCellLengths * cell_lengths)
+void mgu_cell_lengths_free(MguCellLengths * cell_lengths)
 {
     delete cell_lengths;
 }
 
-int triangle_utils_cell_lengths_count(const TriangleUtilsCellLengths * cell_lengths, int * count)
+int mgu_cell_lengths_count(const MguCellLengths * cell_lengths, int * count)
 {
     return call(
         [&]
@@ -1821,8 +1755,8 @@ int triangle_utils_cell_lengths_count(const TriangleUtilsCellLengths * cell_leng
         });
 }
 
-int triangle_utils_cell_lengths(const TriangleUtilsCellLengths * cell_lengths, int count,
-                                int * cells, double * starts, double * lengths)
+int mgu_cell_lengths(const MguCellLengths * cell_lengths, int count, int * cells, double * starts,
+                     double * lengths)
 {
     return call(
         [&]
@@ -1844,8 +1778,7 @@ int triangle_utils_cell_lengths(const TriangleUtilsCellLengths * cell_lengths, i
         });
 }
 
-int triangle_utils_cell_lengths_shared(const TriangleUtilsCellLengths * cell_lengths, int count,
-                                       int * shared)
+int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int * shared)
 {
     return call(
         [&]
@@ -1858,8 +1791,8 @@ int triangle_utils_cell_lengths_shared(const TriangleUtilsCellLengths * cell_len
         });
 }
 
-int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_count,
-                                    const double * point_xy, int * cells)
+int mgu_grid_point_cells(const MguGrid * grid, int point_count, const double * point_xy,
+                         int * cells)
 {
     return call(
         [&]
@@ -1867,13 +1800,12 @@ int triangle_utils_grid_point_cells(const TriangleUtilsGrid * grid, int point_co
             check_pointer(grid, "grid");
             const auto points = copy_points(point_count, point_xy);
             if (point_count > 0) check_pointer(cells, "cell");
-            const auto found = triangle_utils::cells_at_points(grid->grid, points);
+            const auto found = mgu::cells_at_points(grid->grid, points);
             std::copy(found.begin(), found.end(), cells);
         });
 }
 
-int triangle_utils_grid_connections(const TriangleUtilsGrid * grid,
-                                    TriangleUtilsConnections ** connections)
+int mgu_grid_connections(const MguGrid * grid, MguConnections ** connections)
 {
     return call(
         [&]
@@ -1881,19 +1813,19 @@ int triangle_utils_grid_connections(const TriangleUtilsGrid * grid,
             check_pointer(connections, "connections");
             *connections = nullptr;
             check_pointer(grid, "grid");
-            auto stored = std::make_unique<TriangleUtilsConnections>();
-            stored->connections = triangle_utils::connect_cells(grid->grid);
+            auto stored = std::make_unique<MguConnections>();
+            stored->connections = mgu::connect_cells(grid->grid);
             *connections = stored.release();
         });
 }
 
-void triangle_utils_connections_free(TriangleUtilsConnections * connections)
+void mgu_connections_free(MguConnections * connections)
 {
     delete connections;
 }
 
-int triangle_utils_connections_count(const TriangleUtilsConnections * connections, int * cell_count,
-                                     int * connection_count)
+int mgu_connections_count(const MguConnections * connections, int * cell_count,
+                          int * connection_count)
 {
     return call(
         [&]
@@ -1907,9 +1839,9 @@ int triangle_utils_connections_count(const TriangleUtilsConnections * connection
         });
 }
 
-int triangle_utils_connections(const TriangleUtilsConnections * connections, int cell_count,
-                               int * offsets, int connection_count, int * cells, double * distances,
-                               double * widths, double * angles)
+int mgu_connections(const MguConnections * connections, int cell_count, int * offsets,
+                    int connection_count, int * cells, double * distances, double * widths,
+                    double * angles)
 {
     return call(
         [&]
@@ -1934,17 +1866,16 @@ int triangle_utils_connections(const TriangleUtilsConnections * connections, int
         });
 }
 
-int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
-                                double * smallest_angles, double * areas, int connection_count,
-                                double * area_ratios, double * nonorthogonal_angles,
-                                double * face_offsets, int * missed_faces)
+int mgu_grid_quality(const MguGrid * grid, int cell_count, double * smallest_angles, double * areas,
+                     int connection_count, double * area_ratios, double * nonorthogonal_angles,
+                     double * face_offsets, int * missed_faces)
 {
     return call(
         [&]
         {
             check_pointer(grid, "grid");
             check_pointer(missed_faces, "missed face count");
-            const auto quality = triangle_utils::grid_quality(grid->grid);
+            const auto quality = mgu::grid_quality(grid->grid);
             check_matches(cell_count, quality.areas.size(), "cell", "grid");
             check_matches(connection_count, quality.area_ratios.size(), "connection", "grid");
             if (cell_count > 0)
@@ -1969,10 +1900,8 @@ int triangle_utils_grid_quality(const TriangleUtilsGrid * grid, int cell_count,
         });
 }
 
-int triangle_utils_grid_vertex_values(const TriangleUtilsGrid * grid,
-                                      const TriangleUtilsMesh * mesh, int vertex_count,
-                                      const double * vertex_values, int cell_count,
-                                      double * cell_values)
+int mgu_grid_vertex_values(const MguGrid * grid, const MguMesh * mesh, int vertex_count,
+                           const double * vertex_values, int cell_count, double * cell_values)
 {
     return call(
         [&]
@@ -1983,16 +1912,16 @@ int triangle_utils_grid_vertex_values(const TriangleUtilsGrid * grid,
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (vertex_count > 0) check_pointer(vertex_values, "vertex value");
             if (cell_count > 0) check_pointer(cell_values, "cell value");
-            const auto values = triangle_utils::values_at_centers(
+            const auto values = mgu::values_at_centers(
                 grid->grid, mesh->mesh,
                 std::vector<double>(vertex_values, vertex_values + vertex_count));
             std::copy(values.begin(), values.end(), cell_values);
         });
 }
 
-int triangle_utils_grid_layers(const TriangleUtilsGrid * grid, int layer_count, int cell_count,
-                               const double * top, const double * bottoms, const int * idomain,
-                               double minimum_thickness, TriangleUtilsLayers ** layers)
+int mgu_grid_layers(const MguGrid * grid, int layer_count, int cell_count, const double * top,
+                    const double * bottoms, const int * idomain, double minimum_thickness,
+                    MguLayers ** layers)
 {
     return call(
         [&]
@@ -2003,11 +1932,11 @@ int triangle_utils_grid_layers(const TriangleUtilsGrid * grid, int layer_count, 
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (layer_count < 1)
                 throw ArgumentError(
-                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+                    mgu::message("the layer count is ", layer_count, ", not positive"));
             // before the copies, which read layer_count * cell_count values
             if (cell_count > 0 && layer_count > std::numeric_limits<int>::max() / cell_count)
-                throw ArgumentError(triangle_utils::message(layer_count, " layers of ", cell_count,
-                                                            " cells are too many"));
+                throw ArgumentError(
+                    mgu::message(layer_count, " layers of ", cell_count, " cells are too many"));
             const std::size_t cells = static_cast<std::size_t>(cell_count);
             const std::size_t values = static_cast<std::size_t>(layer_count) * cells;
             if (cells > 0)
@@ -2017,8 +1946,8 @@ int triangle_utils_grid_layers(const TriangleUtilsGrid * grid, int layer_count, 
             }
             std::vector<int> domain;
             if (idomain != nullptr) domain.assign(idomain, idomain + values);
-            auto stored = std::make_unique<TriangleUtilsLayers>();
-            stored->layers = triangle_utils::layer_grid(
+            auto stored = std::make_unique<MguLayers>();
+            stored->layers = mgu::layer_grid(
                 grid->grid, layer_count, std::vector<double>(top, top + cells),
                 std::vector<double>(bottoms, bottoms + values), domain, minimum_thickness);
             stored->grid = grid->grid;
@@ -2030,38 +1959,36 @@ namespace
 {
 
 // The connections of the layers' grid, connected on the first call.
-const triangle_utils::Connections & layers_connections(const TriangleUtilsLayers * layers)
+const mgu::Connections & layers_connections(const MguLayers * layers)
 {
     if (!layers->connections)
     {
         try
         {
-            layers->connections = triangle_utils::connect_cells(layers->grid);
+            layers->connections = mgu::connect_cells(layers->grid);
         }
-        catch (const triangle_utils::Error & error)
+        catch (const mgu::Error & error)
         {
-            throw triangle_utils::Error(
-                triangle_utils::message("the layers' connections: ", error.what()));
+            throw mgu::Error(mgu::message("the layers' connections: ", error.what()));
         }
     }
     return *layers->connections;
 }
 
 // The DISU data of layers, connected on the first call.
-const triangle_utils::Disu & layers_disu(const TriangleUtilsLayers * layers)
+const mgu::Disu & layers_disu(const MguLayers * layers)
 {
     if (!layers->disu)
-        layers->disu =
-            triangle_utils::layer_disu(layers->grid, layers_connections(layers), layers->layers);
+        layers->disu = mgu::layer_disu(layers->grid, layers_connections(layers), layers->layers);
     return *layers->disu;
 }
 
 // The ghost nodes of layers, found on the first call.
-const triangle_utils::GhostNodes & layers_ghost_nodes(const TriangleUtilsLayers * layers)
+const mgu::GhostNodes & layers_ghost_nodes(const MguLayers * layers)
 {
     if (!layers->ghost_nodes)
-        layers->ghost_nodes = triangle_utils::layer_ghost_nodes(
-            layers->grid, layers_connections(layers), layers->layers);
+        layers->ghost_nodes =
+            mgu::layer_ghost_nodes(layers->grid, layers_connections(layers), layers->layers);
     return *layers->ghost_nodes;
 }
 
@@ -2071,8 +1998,8 @@ namespace
 {
 
 // Copy a DISU grid's nodes out.
-void put_disu_nodes(const triangle_utils::Disu & d, int node_count, int * cells, double * top,
-                    double * bottom, double * area)
+void put_disu_nodes(const mgu::Disu & d, int node_count, int * cells, double * top, double * bottom,
+                    double * area)
 {
     check_matches(node_count, d.cells.size(), "node", "layers");
     if (node_count > 0)
@@ -2089,9 +2016,9 @@ void put_disu_nodes(const triangle_utils::Disu & d, int node_count, int * cells,
 }
 
 // Copy a DISU grid's connections out.
-void put_disu_connections(const triangle_utils::Disu & d, int node_count, int * offsets,
-                          int connection_count, int * nodes, int * directions, double * distances,
-                          double * widths, double * angles)
+void put_disu_connections(const mgu::Disu & d, int node_count, int * offsets, int connection_count,
+                          int * nodes, int * directions, double * distances, double * widths,
+                          double * angles)
 {
     check_matches(node_count, d.cells.size(), "node", "layers");
     check_matches(connection_count, d.nodes.size(), "connection", "layers");
@@ -2113,19 +2040,16 @@ void put_disu_connections(const triangle_utils::Disu & d, int node_count, int * 
 }
 
 // Copy the count of ghost nodes, and of those left out, out.
-void put_ghost_node_count(const triangle_utils::GhostNodes & g, int * ghost_node_count,
-                          int * left_out)
+void put_ghost_node_count(const mgu::GhostNodes & g, int * ghost_node_count, int * left_out)
 {
     if (g.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-        throw triangle_utils::Error(
-            triangle_utils::message(g.nodes.size(), " ghost nodes are too many"));
+        throw mgu::Error(mgu::message(g.nodes.size(), " ghost nodes are too many"));
     *ghost_node_count = static_cast<int>(g.nodes.size());
     *left_out = g.left_out;
 }
 
 // Copy the ghost nodes out.
-void put_ghost_nodes(const triangle_utils::GhostNodes & g, int ghost_node_count, int * cells,
-                     double * weights)
+void put_ghost_nodes(const mgu::GhostNodes & g, int ghost_node_count, int * cells, double * weights)
 {
     check_matches(ghost_node_count, g.nodes.size(), "ghost node", "layers");
     if (ghost_node_count > 0)
@@ -2147,14 +2071,13 @@ void put_ghost_nodes(const triangle_utils::GhostNodes & g, int ghost_node_count,
 
 } // namespace
 
-void triangle_utils_layers_free(TriangleUtilsLayers * layers)
+void mgu_layers_free(MguLayers * layers)
 {
     delete layers;
 }
 
-int triangle_utils_layers_with_elevations(const TriangleUtilsLayers * layers, int cell_count,
-                                          const double * top, int value_count,
-                                          const double * bottoms, TriangleUtilsLayers ** result)
+int mgu_layers_with_elevations(const MguLayers * layers, int cell_count, const double * top,
+                               int value_count, const double * bottoms, MguLayers ** result)
 {
     return call(
         [&]
@@ -2166,18 +2089,17 @@ int triangle_utils_layers_with_elevations(const TriangleUtilsLayers * layers, in
             check_matches(value_count, layers->layers.bottoms.size(), "bottom value", "layers");
             if (cell_count > 0) check_pointer(top, "top");
             if (value_count > 0) check_pointer(bottoms, "bottom");
-            auto stored = std::make_unique<TriangleUtilsLayers>();
+            auto stored = std::make_unique<MguLayers>();
             stored->grid = layers->grid;
             stored->connections = layers->connections;
-            stored->layers = triangle_utils::layers_with_elevations(
+            stored->layers = mgu::layers_with_elevations(
                 layers->grid, layers->layers, std::vector<double>(top, top + cell_count),
                 std::vector<double>(bottoms, bottoms + value_count));
             *result = stored.release();
         });
 }
 
-int triangle_utils_layers_idomain(const TriangleUtilsLayers * layers, int value_count,
-                                  int * idomain)
+int mgu_layers_idomain(const MguLayers * layers, int value_count, int * idomain)
 {
     return call(
         [&]
@@ -2188,8 +2110,7 @@ int triangle_utils_layers_idomain(const TriangleUtilsLayers * layers, int value_
         });
 }
 
-int triangle_utils_layers_bottoms(const TriangleUtilsLayers * layers, int value_count,
-                                  double * bottoms)
+int mgu_layers_bottoms(const MguLayers * layers, int value_count, double * bottoms)
 {
     return call(
         [&]
@@ -2200,8 +2121,7 @@ int triangle_utils_layers_bottoms(const TriangleUtilsLayers * layers, int value_
         });
 }
 
-int triangle_utils_layers_disu_count(const TriangleUtilsLayers * layers, int * node_count,
-                                     int * connection_count)
+int mgu_layers_disu_count(const MguLayers * layers, int * node_count, int * connection_count)
 {
     return call(
         [&]
@@ -2216,8 +2136,8 @@ int triangle_utils_layers_disu_count(const TriangleUtilsLayers * layers, int * n
         });
 }
 
-int triangle_utils_layers_disu_nodes(const TriangleUtilsLayers * layers, int node_count,
-                                     int * cells, double * top, double * bottom, double * area)
+int mgu_layers_disu_nodes(const MguLayers * layers, int node_count, int * cells, double * top,
+                          double * bottom, double * area)
 {
     return call(
         [&]
@@ -2227,8 +2147,7 @@ int triangle_utils_layers_disu_nodes(const TriangleUtilsLayers * layers, int nod
         });
 }
 
-int triangle_utils_layers_cell_nodes(const TriangleUtilsLayers * layers, int value_count,
-                                     int * nodes)
+int mgu_layers_cell_nodes(const MguLayers * layers, int value_count, int * nodes)
 {
     return call(
         [&]
@@ -2244,8 +2163,8 @@ int triangle_utils_layers_cell_nodes(const TriangleUtilsLayers * layers, int val
         });
 }
 
-int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int point_count,
-                                      const double * point_xyz, int * cells)
+int mgu_layers_point_cells(const MguLayers * layers, int point_count, const double * point_xyz,
+                           int * cells)
 {
     return call(
         [&]
@@ -2253,15 +2172,13 @@ int triangle_utils_layers_point_cells(const TriangleUtilsLayers * layers, int po
             check_pointer(layers, "layers");
             const auto points = copy_points3(point_count, point_xyz);
             if (point_count > 0) check_pointer(cells, "cell");
-            const auto found =
-                triangle_utils::layer_cells_at_points(layers->grid, layers->layers, points);
+            const auto found = mgu::layer_cells_at_points(layers->grid, layers->layers, points);
             std::copy(found.begin(), found.end(), cells);
         });
 }
 
-int triangle_utils_layers_line_cells(const TriangleUtilsLayers * layers, int point_count,
-                                     const double * point_xyz,
-                                     TriangleUtilsCellLengths ** cell_lengths)
+int mgu_layers_line_cells(const MguLayers * layers, int point_count, const double * point_xyz,
+                          MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -2269,14 +2186,13 @@ int triangle_utils_layers_line_cells(const TriangleUtilsLayers * layers, int poi
             check_pointer(cell_lengths, "cell lengths");
             *cell_lengths = nullptr;
             check_pointer(layers, "layers");
-            *cell_lengths = store(triangle_utils::layer_cells_along_line(
+            *cell_lengths = store(mgu::layer_cells_along_line(
                 layers->grid, layers->layers, copy_points3(point_count, point_xyz)));
         });
 }
 
-int triangle_utils_layers_barrier_pairs(const TriangleUtilsLayers * layers, int point_count,
-                                        const double * point_xy,
-                                        TriangleUtilsCellPairs ** cell_pairs)
+int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const double * point_xy,
+                             MguCellPairs ** cell_pairs)
 {
     return call(
         [&]
@@ -2285,15 +2201,14 @@ int triangle_utils_layers_barrier_pairs(const TriangleUtilsLayers * layers, int 
             *cell_pairs = nullptr;
             check_pointer(layers, "layers");
             const auto line = copy_points(point_count, point_xy);
-            *cell_pairs = store_pairs(triangle_utils::layer_barrier_pairs(
+            *cell_pairs = store_pairs(mgu::layer_barrier_pairs(
                 layers->grid, layers_connections(layers), layers->layers, line));
         });
 }
 
-int triangle_utils_layers_disu_connections(const TriangleUtilsLayers * layers, int node_count,
-                                           int * offsets, int connection_count, int * nodes,
-                                           int * directions, double * distances, double * widths,
-                                           double * angles)
+int mgu_layers_disu_connections(const MguLayers * layers, int node_count, int * offsets,
+                                int connection_count, int * nodes, int * directions,
+                                double * distances, double * widths, double * angles)
 {
     return call(
         [&]
@@ -2304,8 +2219,7 @@ int triangle_utils_layers_disu_connections(const TriangleUtilsLayers * layers, i
         });
 }
 
-int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
-                                           int * ghost_node_count, int * left_out)
+int mgu_layers_ghost_node_count(const MguLayers * layers, int * ghost_node_count, int * left_out)
 {
     return call(
         [&]
@@ -2317,8 +2231,8 @@ int triangle_utils_layers_ghost_node_count(const TriangleUtilsLayers * layers,
         });
 }
 
-int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int ghost_node_count,
-                                      int * cells, double * weights)
+int mgu_layers_ghost_nodes(const MguLayers * layers, int ghost_node_count, int * cells,
+                           double * weights)
 {
     return call(
         [&]
@@ -2328,13 +2242,13 @@ int triangle_utils_layers_ghost_nodes(const TriangleUtilsLayers * layers, int gh
         });
 }
 
-int triangle_utils_has_metis(void)
+int mgu_has_metis(void)
 {
-    return triangle_utils::has_metis() ? 1 : 0;
+    return mgu::has_metis() ? 1 : 0;
 }
 
-int triangle_utils_layers_balanced_submodels(const TriangleUtilsLayers * layers, int model_count,
-                                             int cell_count, int * models)
+int mgu_layers_balanced_submodels(const MguLayers * layers, int model_count, int cell_count,
+                                  int * models)
 {
     return call(
         [&]
@@ -2342,14 +2256,14 @@ int triangle_utils_layers_balanced_submodels(const TriangleUtilsLayers * layers,
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
-            const auto found = triangle_utils::balanced_submodels(layers_connections(layers),
-                                                                  layers->layers, model_count);
+            const auto found =
+                mgu::balanced_submodels(layers_connections(layers), layers->layers, model_count);
             std::copy(found.begin(), found.end(), models);
         });
 }
 
-int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_count,
-                                const int * models, TriangleUtilsSubmodels ** submodels)
+int mgu_layers_split(const MguLayers * layers, int cell_count, const int * models,
+                     MguSubmodels ** submodels)
 {
     return call(
         [&]
@@ -2359,17 +2273,16 @@ int triangle_utils_layers_split(const TriangleUtilsLayers * layers, int cell_cou
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
-            auto stored = std::make_unique<TriangleUtilsSubmodels>();
-            stored->submodels = triangle_utils::split_layers(
-                layers->grid, layers_connections(layers), layers->layers,
-                std::vector<int>(models, models + cell_count));
+            auto stored = std::make_unique<MguSubmodels>();
+            stored->submodels =
+                mgu::split_layers(layers->grid, layers_connections(layers), layers->layers,
+                                  std::vector<int>(models, models + cell_count));
             *submodels = stored.release();
         });
 }
 
-int triangle_utils_grid_cell_polygons(const TriangleUtilsGrid * grid, int polygon_count,
-                                      const int * polygon_offsets, const double * polygon_xy,
-                                      int cell_count, int * polygons)
+int mgu_grid_cell_polygons(const MguGrid * grid, int polygon_count, const int * polygon_offsets,
+                           const double * polygon_xy, int cell_count, int * polygons)
 {
     return call(
         [&]
@@ -2378,12 +2291,12 @@ int triangle_utils_grid_cell_polygons(const TriangleUtilsGrid * grid, int polygo
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (cell_count > 0) check_pointer(polygons, "polygons");
             const auto chains = copy_chains(polygon_count, polygon_offsets, polygon_xy, "polygon");
-            const auto found = triangle_utils::cell_polygons(grid->grid, chains);
+            const auto found = mgu::cell_polygons(grid->grid, chains);
             std::copy(found.begin(), found.end(), polygons);
         });
 }
 
-void triangle_utils_submodels_free(TriangleUtilsSubmodels * submodels)
+void mgu_submodels_free(MguSubmodels * submodels)
 {
     delete submodels;
 }
@@ -2392,31 +2305,29 @@ namespace
 {
 
 // The submodel numbered model, checked.
-const triangle_utils::Submodel & submodel(const TriangleUtilsSubmodels * submodels, int model)
+const mgu::Submodel & submodel(const MguSubmodels * submodels, int model)
 {
     check_pointer(submodels, "submodels");
     const auto & models = submodels->submodels.models;
     if (model < 0 || static_cast<std::size_t>(model) >= models.size())
-        throw ArgumentError(
-            triangle_utils::message("submodel ", model, " is not one of the ", models.size()));
+        throw ArgumentError(mgu::message("submodel ", model, " is not one of the ", models.size()));
     return models[model];
 }
 
 // The exchange numbered exchange, checked.
-const triangle_utils::Exchange & exchange_of(const TriangleUtilsSubmodels * submodels, int exchange)
+const mgu::Exchange & exchange_of(const MguSubmodels * submodels, int exchange)
 {
     check_pointer(submodels, "submodels");
     const auto & exchanges = submodels->submodels.exchanges;
     if (exchange < 0 || static_cast<std::size_t>(exchange) >= exchanges.size())
-        throw ArgumentError(triangle_utils::message("exchange ", exchange, " is not one of the ",
-                                                    exchanges.size()));
+        throw ArgumentError(
+            mgu::message("exchange ", exchange, " is not one of the ", exchanges.size()));
     return exchanges[exchange];
 }
 
 } // namespace
 
-int triangle_utils_submodels_count(const TriangleUtilsSubmodels * submodels, int * model_count,
-                                   int * exchange_count)
+int mgu_submodels_count(const MguSubmodels * submodels, int * model_count, int * exchange_count)
 {
     return call(
         [&]
@@ -2429,8 +2340,7 @@ int triangle_utils_submodels_count(const TriangleUtilsSubmodels * submodels, int
         });
 }
 
-int triangle_utils_submodels_layers(const TriangleUtilsSubmodels * submodels, int model,
-                                    TriangleUtilsLayers ** layers)
+int mgu_submodels_layers(const MguSubmodels * submodels, int model, MguLayers ** layers)
 {
     return call(
         [&]
@@ -2438,7 +2348,7 @@ int triangle_utils_submodels_layers(const TriangleUtilsSubmodels * submodels, in
             check_pointer(layers, "layers");
             *layers = nullptr;
             const auto & part = submodel(submodels, model);
-            auto stored = std::make_unique<TriangleUtilsLayers>();
+            auto stored = std::make_unique<MguLayers>();
             stored->grid = part.grid;
             stored->layers = part.layers;
             stored->connections = part.connections;
@@ -2447,8 +2357,7 @@ int triangle_utils_submodels_layers(const TriangleUtilsSubmodels * submodels, in
         });
 }
 
-int triangle_utils_submodels_grid(const TriangleUtilsSubmodels * submodels, int model,
-                                  TriangleUtilsGrid ** grid)
+int mgu_submodels_grid(const MguSubmodels * submodels, int model, MguGrid ** grid)
 {
     return call(
         [&]
@@ -2456,14 +2365,13 @@ int triangle_utils_submodels_grid(const TriangleUtilsSubmodels * submodels, int 
             check_pointer(grid, "grid");
             *grid = nullptr;
             const auto & part = submodel(submodels, model);
-            auto stored = std::make_unique<TriangleUtilsGrid>();
+            auto stored = std::make_unique<MguGrid>();
             stored->grid = part.grid;
             *grid = stored.release();
         });
 }
 
-int triangle_utils_submodels_cells(const TriangleUtilsSubmodels * submodels, int model,
-                                   int * cell_count, int * cells)
+int mgu_submodels_cells(const MguSubmodels * submodels, int model, int * cell_count, int * cells)
 {
     return call(
         [&]
@@ -2475,8 +2383,8 @@ int triangle_utils_submodels_cells(const TriangleUtilsSubmodels * submodels, int
         });
 }
 
-int triangle_utils_submodels_exchange_count(const TriangleUtilsSubmodels * submodels, int exchange,
-                                            int * first, int * second, int * count)
+int mgu_submodels_exchange_count(const MguSubmodels * submodels, int exchange, int * first,
+                                 int * second, int * count)
 {
     return call(
         [&]
@@ -2491,9 +2399,8 @@ int triangle_utils_submodels_exchange_count(const TriangleUtilsSubmodels * submo
         });
 }
 
-int triangle_utils_submodels_exchange_ghost_nodes(const TriangleUtilsSubmodels * submodels,
-                                                  int exchange, int count, int * cells,
-                                                  double * weights, int * left_out)
+int mgu_submodels_exchange_ghost_nodes(const MguSubmodels * submodels, int exchange, int count,
+                                       int * cells, double * weights, int * left_out)
 {
     return call(
         [&]
@@ -2516,10 +2423,9 @@ int triangle_utils_submodels_exchange_ghost_nodes(const TriangleUtilsSubmodels *
         });
 }
 
-int triangle_utils_submodels_exchange(const TriangleUtilsSubmodels * submodels, int exchange,
-                                      int count, int * cells1, int * cells2, int * nodes1,
-                                      int * nodes2, double * distances1, double * distances2,
-                                      double * widths, double * angles)
+int mgu_submodels_exchange(const MguSubmodels * submodels, int exchange, int count, int * cells1,
+                           int * cells2, int * nodes1, int * nodes2, double * distances1,
+                           double * distances2, double * widths, double * angles)
 {
     return call(
         [&]
@@ -2548,9 +2454,8 @@ int triangle_utils_submodels_exchange(const TriangleUtilsSubmodels * submodels, 
         });
 }
 
-int triangle_utils_grid_structured(int column_count, const double * delr, int row_count,
-                                   const double * delc, double x_origin, double y_origin, int parts,
-                                   TriangleUtilsGrid ** grid)
+int mgu_grid_structured(int column_count, const double * delr, int row_count, const double * delc,
+                        double x_origin, double y_origin, int parts, MguGrid ** grid)
 {
     return call(
         [&]
@@ -2558,30 +2463,30 @@ int triangle_utils_grid_structured(int column_count, const double * delr, int ro
             check_pointer(grid, "grid");
             *grid = nullptr;
             if (column_count < 1 || row_count < 1)
-                throw ArgumentError(triangle_utils::message("the column and row counts are ",
-                                                            column_count, " and ", row_count,
-                                                            ", but each must be at least 1"));
+                throw ArgumentError(mgu::message("the column and row counts are ", column_count,
+                                                 " and ", row_count,
+                                                 ", but each must be at least 1"));
             check_pointer(delr, "column width");
             check_pointer(delc, "row width");
             if (parts != 1 && parts != 2 && parts != 4)
                 throw ArgumentError(
-                    triangle_utils::message("parts is ", parts, ", but it must be 1, 2, or 4"));
-            auto stored = std::make_unique<TriangleUtilsGrid>();
-            stored->grid = triangle_utils::structured_grid(
-                std::vector<double>(delr, delr + column_count),
-                std::vector<double>(delc, delc + row_count), x_origin, y_origin,
-                parts == 1   ? triangle_utils::RectangleParts::WHOLE
-                : parts == 2 ? triangle_utils::RectangleParts::TWO
-                             : triangle_utils::RectangleParts::FOUR);
+                    mgu::message("parts is ", parts, ", but it must be 1, 2, or 4"));
+            auto stored = std::make_unique<MguGrid>();
+            stored->grid = mgu::structured_grid(std::vector<double>(delr, delr + column_count),
+                                                std::vector<double>(delc, delc + row_count),
+                                                x_origin, y_origin,
+                                                parts == 1   ? mgu::RectangleParts::WHOLE
+                                                : parts == 2 ? mgu::RectangleParts::TWO
+                                                             : mgu::RectangleParts::FOUR);
             *grid = stored.release();
         });
 }
 
-int triangle_utils_grid_structured_domain(int column_count, const double * delr, int row_count,
-                                          const double * delc, double x_origin, double y_origin,
-                                          int polygon_count, const int * offsets, const double * xy,
-                                          const int * holes, int clip, double minimum_fraction,
-                                          TriangleUtilsGrid ** grid)
+int mgu_grid_structured_domain(int column_count, const double * delr, int row_count,
+                               const double * delc, double x_origin, double y_origin,
+                               int polygon_count, const int * offsets, const double * xy,
+                               const int * holes, int clip, double minimum_fraction,
+                               MguGrid ** grid)
 {
     return call(
         [&]
@@ -2589,45 +2494,42 @@ int triangle_utils_grid_structured_domain(int column_count, const double * delr,
             check_pointer(grid, "grid");
             *grid = nullptr;
             if (column_count < 1 || row_count < 1)
-                throw ArgumentError(triangle_utils::message("the column and row counts are ",
-                                                            column_count, " and ", row_count,
-                                                            ", but each must be at least 1"));
+                throw ArgumentError(mgu::message("the column and row counts are ", column_count,
+                                                 " and ", row_count,
+                                                 ", but each must be at least 1"));
             check_pointer(delr, "column width");
             check_pointer(delc, "row width");
             if (polygon_count < 1)
-                throw ArgumentError(triangle_utils::message("the polygon count is ", polygon_count,
-                                                            ", but at least 1 is needed"));
+                throw ArgumentError(mgu::message("the polygon count is ", polygon_count,
+                                                 ", but at least 1 is needed"));
             check_pointer(offsets, "polygon offsets");
             check_pointer(xy, "polygon points");
-            std::vector<triangle_utils::DomainPolygon> domain;
+            std::vector<mgu::DomainPolygon> domain;
             for (int i = 0; i < polygon_count; i++)
             {
                 if (offsets[i] < 0 || offsets[i + 1] < offsets[i])
-                    throw ArgumentError(triangle_utils::message(
+                    throw ArgumentError(mgu::message(
                         "the offsets of polygon ", i, " are ", offsets[i], " and ", offsets[i + 1],
                         ", but they must be at least 0 and not decrease"));
-                triangle_utils::DomainPolygon polygon;
+                mgu::DomainPolygon polygon;
                 for (int k = offsets[i]; k < offsets[i + 1]; k++)
                     polygon.points.push_back({xy[2 * k], xy[2 * k + 1]});
                 polygon.hole = holes != nullptr && holes[i] != 0;
                 domain.push_back(std::move(polygon));
             }
-            auto stored = std::make_unique<TriangleUtilsGrid>();
-            stored->grid =
-                triangle_utils::domain_grid(std::vector<double>(delr, delr + column_count),
+            auto stored = std::make_unique<MguGrid>();
+            stored->grid = mgu::domain_grid(std::vector<double>(delr, delr + column_count),
                                             std::vector<double>(delc, delc + row_count), x_origin,
                                             y_origin, domain, clip != 0, minimum_fraction);
             *grid = stored.release();
         });
 }
 
-int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_count,
-                                 const double * delc, double x_origin, double y_origin,
-                                 int feature_count, const int * kinds, const int * levels,
-                                 const int * feature_offsets, const double * feature_xy,
-                                 int polygon_count, const int * offsets, const double * xy,
-                                 const int * holes, int clip, double minimum_fraction,
-                                 TriangleUtilsGrid ** grid)
+int mgu_grid_quadtree(int column_count, const double * delr, int row_count, const double * delc,
+                      double x_origin, double y_origin, int feature_count, const int * kinds,
+                      const int * levels, const int * feature_offsets, const double * feature_xy,
+                      int polygon_count, const int * offsets, const double * xy, const int * holes,
+                      int clip, double minimum_fraction, MguGrid ** grid)
 {
     return call(
         [&]
@@ -2635,14 +2537,14 @@ int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_
             check_pointer(grid, "grid");
             *grid = nullptr;
             if (column_count < 1 || row_count < 1)
-                throw ArgumentError(triangle_utils::message("the column and row counts are ",
-                                                            column_count, " and ", row_count,
-                                                            ", but each must be at least 1"));
+                throw ArgumentError(mgu::message("the column and row counts are ", column_count,
+                                                 " and ", row_count,
+                                                 ", but each must be at least 1"));
             check_pointer(delr, "column width");
             check_pointer(delc, "row width");
             if (feature_count < 0 || polygon_count < 0)
                 throw ArgumentError("the feature and polygon counts must not be negative");
-            std::vector<triangle_utils::QuadtreeFeature> features;
+            std::vector<mgu::QuadtreeFeature> features;
             if (feature_count > 0)
             {
                 check_pointer(kinds, "feature kinds");
@@ -2653,19 +2555,18 @@ int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_
             for (int i = 0; i < feature_count; i++)
             {
                 if (kinds[i] < 0 || kinds[i] > 2)
-                    throw ArgumentError(triangle_utils::message("the kind of feature ", i, " is ",
-                                                                kinds[i], ", not 0, 1, or 2"));
+                    throw ArgumentError(mgu::message("the kind of feature ", i, " is ", kinds[i],
+                                                     ", not 0, 1, or 2"));
                 if (feature_offsets[i] < 0 || feature_offsets[i + 1] < feature_offsets[i])
-                    throw ArgumentError(
-                        triangle_utils::message("the offsets of feature ", i, " decrease"));
-                triangle_utils::QuadtreeFeature feature;
-                feature.kind = static_cast<triangle_utils::QuadtreeFeature::Kind>(kinds[i]);
+                    throw ArgumentError(mgu::message("the offsets of feature ", i, " decrease"));
+                mgu::QuadtreeFeature feature;
+                feature.kind = static_cast<mgu::QuadtreeFeature::Kind>(kinds[i]);
                 feature.level = levels[i];
                 for (int k = feature_offsets[i]; k < feature_offsets[i + 1]; k++)
                     feature.points.push_back({feature_xy[2 * k], feature_xy[2 * k + 1]});
                 features.push_back(std::move(feature));
             }
-            std::vector<triangle_utils::DomainPolygon> domain;
+            std::vector<mgu::DomainPolygon> domain;
             if (polygon_count > 0)
             {
                 check_pointer(offsets, "polygon offsets");
@@ -2674,9 +2575,8 @@ int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_
             for (int i = 0; i < polygon_count; i++)
             {
                 if (offsets[i] < 0 || offsets[i + 1] < offsets[i])
-                    throw ArgumentError(
-                        triangle_utils::message("the offsets of polygon ", i, " decrease"));
-                triangle_utils::DomainPolygon polygon;
+                    throw ArgumentError(mgu::message("the offsets of polygon ", i, " decrease"));
+                mgu::DomainPolygon polygon;
                 for (int k = offsets[i]; k < offsets[i + 1]; k++)
                     polygon.points.push_back({xy[2 * k], xy[2 * k + 1]});
                 polygon.hole = holes != nullptr && holes[i] != 0;
@@ -2684,27 +2584,28 @@ int triangle_utils_grid_quadtree(int column_count, const double * delr, int row_
             }
             if (polygon_count > 0 &&
                 std::none_of(domain.begin(), domain.end(),
-                             [](const triangle_utils::DomainPolygon & p) { return !p.hole; }))
-                throw triangle_utils::Error("the domain has no polygon");
+                             [](const mgu::DomainPolygon & p) { return !p.hole; }))
+                throw mgu::Error("the domain has no polygon");
             for (std::size_t i = 0; i < domain.size(); i++)
                 if (domain[i].points.size() < 3)
-                    throw triangle_utils::Error(triangle_utils::message(
-                        "polygon ", i, " of the domain has under 3 points"));
-            auto stored = std::make_unique<TriangleUtilsGrid>();
-            stored->grid = triangle_utils::quadtree_grid(
-                std::vector<double>(delr, delr + column_count),
-                std::vector<double>(delc, delc + row_count), x_origin, y_origin, features, domain,
-                clip != 0, minimum_fraction);
+                    throw mgu::Error(
+                        mgu::message("polygon ", i, " of the domain has under 3 points"));
+            auto stored = std::make_unique<MguGrid>();
+            stored->grid =
+                mgu::quadtree_grid(std::vector<double>(delr, delr + column_count),
+                                   std::vector<double>(delc, delc + row_count), x_origin, y_origin,
+                                   features, domain, clip != 0, minimum_fraction);
             *grid = stored.release();
         });
 }
 
-int triangle_utils_grid_quadtree_layers(
-    int column_count, const double * delr, int row_count, const double * delc, double x_origin,
-    double y_origin, int layer_count, int feature_count, const int * feature_layers,
-    const int * kinds, const int * levels, const int * feature_offsets, const double * feature_xy,
-    int polygon_count, const int * offsets, const double * xy, const int * holes, int clip,
-    double minimum_fraction, TriangleUtilsGrid ** grids)
+int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_count,
+                             const double * delc, double x_origin, double y_origin, int layer_count,
+                             int feature_count, const int * feature_layers, const int * kinds,
+                             const int * levels, const int * feature_offsets,
+                             const double * feature_xy, int polygon_count, const int * offsets,
+                             const double * xy, const int * holes, int clip,
+                             double minimum_fraction, MguGrid ** grids)
 {
     return call(
         [&]
@@ -2712,17 +2613,17 @@ int triangle_utils_grid_quadtree_layers(
             check_pointer(grids, "grids");
             if (layer_count < 1)
                 throw ArgumentError(
-                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+                    mgu::message("the layer count is ", layer_count, ", not positive"));
             for (int layer = 0; layer < layer_count; layer++) grids[layer] = nullptr;
             if (column_count < 1 || row_count < 1)
-                throw ArgumentError(triangle_utils::message("the column and row counts are ",
-                                                            column_count, " and ", row_count,
-                                                            ", but each must be at least 1"));
+                throw ArgumentError(mgu::message("the column and row counts are ", column_count,
+                                                 " and ", row_count,
+                                                 ", but each must be at least 1"));
             check_pointer(delr, "column width");
             check_pointer(delc, "row width");
             if (feature_count < 0 || polygon_count < 0)
                 throw ArgumentError("the feature and polygon counts must not be negative");
-            std::vector<std::vector<triangle_utils::QuadtreeFeature>> features(
+            std::vector<std::vector<mgu::QuadtreeFeature>> features(
                 static_cast<std::size_t>(layer_count));
             if (feature_count > 0)
             {
@@ -2735,23 +2636,22 @@ int triangle_utils_grid_quadtree_layers(
             for (int i = 0; i < feature_count; i++)
             {
                 if (kinds[i] < 0 || kinds[i] > 2)
-                    throw ArgumentError(triangle_utils::message("the kind of feature ", i, " is ",
-                                                                kinds[i], ", not 0, 1, or 2"));
+                    throw ArgumentError(mgu::message("the kind of feature ", i, " is ", kinds[i],
+                                                     ", not 0, 1, or 2"));
                 if (feature_offsets[i] < 0 || feature_offsets[i + 1] < feature_offsets[i])
-                    throw ArgumentError(
-                        triangle_utils::message("the offsets of feature ", i, " decrease"));
-                triangle_utils::QuadtreeFeature feature;
-                feature.kind = static_cast<triangle_utils::QuadtreeFeature::Kind>(kinds[i]);
+                    throw ArgumentError(mgu::message("the offsets of feature ", i, " decrease"));
+                mgu::QuadtreeFeature feature;
+                feature.kind = static_cast<mgu::QuadtreeFeature::Kind>(kinds[i]);
                 feature.level = levels[i];
                 for (int k = feature_offsets[i]; k < feature_offsets[i + 1]; k++)
                     feature.points.push_back({feature_xy[2 * k], feature_xy[2 * k + 1]});
                 if (feature_layers[i] < 0 || feature_layers[i] >= layer_count)
-                    throw ArgumentError(triangle_utils::message("the layer of feature ", i, " is ",
-                                                                feature_layers[i], ", not 0 to ",
-                                                                layer_count - 1));
+                    throw ArgumentError(mgu::message("the layer of feature ", i, " is ",
+                                                     feature_layers[i], ", not 0 to ",
+                                                     layer_count - 1));
                 features[feature_layers[i]].push_back(std::move(feature));
             }
-            std::vector<triangle_utils::DomainPolygon> domain;
+            std::vector<mgu::DomainPolygon> domain;
             if (polygon_count > 0)
             {
                 check_pointer(offsets, "polygon offsets");
@@ -2760,9 +2660,8 @@ int triangle_utils_grid_quadtree_layers(
             for (int i = 0; i < polygon_count; i++)
             {
                 if (offsets[i] < 0 || offsets[i + 1] < offsets[i])
-                    throw ArgumentError(
-                        triangle_utils::message("the offsets of polygon ", i, " decrease"));
-                triangle_utils::DomainPolygon polygon;
+                    throw ArgumentError(mgu::message("the offsets of polygon ", i, " decrease"));
+                mgu::DomainPolygon polygon;
                 for (int k = offsets[i]; k < offsets[i + 1]; k++)
                     polygon.points.push_back({xy[2 * k], xy[2 * k + 1]});
                 polygon.hole = holes != nullptr && holes[i] != 0;
@@ -2770,20 +2669,20 @@ int triangle_utils_grid_quadtree_layers(
             }
             if (polygon_count > 0 &&
                 std::none_of(domain.begin(), domain.end(),
-                             [](const triangle_utils::DomainPolygon & p) { return !p.hole; }))
-                throw triangle_utils::Error("the domain has no polygon");
+                             [](const mgu::DomainPolygon & p) { return !p.hole; }))
+                throw mgu::Error("the domain has no polygon");
             for (std::size_t i = 0; i < domain.size(); i++)
                 if (domain[i].points.size() < 3)
-                    throw triangle_utils::Error(triangle_utils::message(
-                        "polygon ", i, " of the domain has under 3 points"));
-            auto built = triangle_utils::quadtree_layer_grids(
-                std::vector<double>(delr, delr + column_count),
-                std::vector<double>(delc, delc + row_count), x_origin, y_origin, features, domain,
-                clip != 0, minimum_fraction);
-            std::vector<std::unique_ptr<TriangleUtilsGrid>> stored;
+                    throw mgu::Error(
+                        mgu::message("polygon ", i, " of the domain has under 3 points"));
+            auto built =
+                mgu::quadtree_layer_grids(std::vector<double>(delr, delr + column_count),
+                                          std::vector<double>(delc, delc + row_count), x_origin,
+                                          y_origin, features, domain, clip != 0, minimum_fraction);
+            std::vector<std::unique_ptr<MguGrid>> stored;
             for (auto & layer_grid : built)
             {
-                stored.push_back(std::make_unique<TriangleUtilsGrid>());
+                stored.push_back(std::make_unique<MguGrid>());
                 stored.back()->grid = std::move(layer_grid);
             }
             for (int layer = 0; layer < layer_count; layer++)
@@ -2791,9 +2690,9 @@ int triangle_utils_grid_quadtree_layers(
         });
 }
 
-int triangle_utils_graded_widths(double start, double end, int feature_count, const double * lows,
-                                 const double * highs, double smallest, double growth,
-                                 double largest, int capacity, double * widths, int * width_count)
+int mgu_graded_spacing(double start, double end, int feature_count, const double * lows,
+                       const double * highs, double smallest, double growth, double largest,
+                       int capacity, double * widths, int * width_count)
 {
     return call(
         [&]
@@ -2802,7 +2701,7 @@ int triangle_utils_graded_widths(double start, double end, int feature_count, co
             *width_count = 0;
             if (feature_count < 0)
                 throw ArgumentError(
-                    triangle_utils::message("the feature count is ", feature_count, ", negative"));
+                    mgu::message("the feature count is ", feature_count, ", negative"));
             if (feature_count > 0)
             {
                 check_pointer(lows, "feature lows");
@@ -2811,22 +2710,22 @@ int triangle_utils_graded_widths(double start, double end, int feature_count, co
             std::vector<std::pair<double, double>> features;
             for (int i = 0; i < feature_count; i++) features.push_back({lows[i], highs[i]});
             const std::vector<double> found =
-                triangle_utils::graded_widths(start, end, features, smallest, growth, largest);
+                mgu::graded_spacing(start, end, features, smallest, growth, largest);
             if (found.size() > static_cast<std::size_t>(INT_MAX))
-                throw triangle_utils::Error("there are too many widths");
+                throw mgu::Error("there are too many widths");
             if (widths != nullptr)
             {
                 if (capacity < static_cast<int>(found.size()))
-                    throw ArgumentError(triangle_utils::message(
-                        "there are ", found.size(), " widths, but room for ", capacity));
+                    throw ArgumentError(mgu::message("there are ", found.size(),
+                                                     " widths, but room for ", capacity));
                 std::copy(found.begin(), found.end(), widths);
             }
             *width_count = static_cast<int>(found.size());
         });
 }
 
-int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const * grids,
-                               double tolerance, TriangleUtilsGrid ** merged)
+int mgu_grids_merge(int grid_count, const MguGrid * const * grids, double tolerance,
+                    MguGrid ** merged)
 {
     return call(
         [&]
@@ -2835,45 +2734,43 @@ int triangle_utils_grids_merge(int grid_count, const TriangleUtilsGrid * const *
             *merged = nullptr;
             if (grid_count < 1)
                 throw ArgumentError(
-                    triangle_utils::message("the grid count is ", grid_count, ", not positive"));
+                    mgu::message("the grid count is ", grid_count, ", not positive"));
             check_pointer(grids, "grids");
-            std::vector<triangle_utils::Grid> pieces;
+            std::vector<mgu::Grid> pieces;
             for (int i = 0; i < grid_count; i++)
             {
                 check_pointer(grids[i], "grid");
                 pieces.push_back(grids[i]->grid);
             }
-            auto stored = std::make_unique<TriangleUtilsGrid>();
-            stored->grid = triangle_utils::merge_grids(pieces, tolerance);
+            auto stored = std::make_unique<MguGrid>();
+            stored->grid = mgu::merge_grids(pieces, tolerance);
             *merged = stored.release();
         });
 }
 
-int triangle_utils_grid_set_attributes(TriangleUtilsGrid * grid, int attribute_count,
-                                       int value_count, const double * attributes)
+int mgu_grid_set_attributes(MguGrid * grid, int attribute_count, int value_count,
+                            const double * attributes)
 {
     return call(
         [&]
         {
             check_pointer(grid, "grid");
             if (attribute_count < 0)
-                throw ArgumentError(triangle_utils::message("the attribute count is ",
-                                                            attribute_count, ", not at least 0"));
+                throw ArgumentError(
+                    mgu::message("the attribute count is ", attribute_count, ", not at least 0"));
             check_matches(value_count,
                           grid->grid.cells.size() * static_cast<std::size_t>(attribute_count),
                           "attribute value", "grid");
             if (value_count > 0) check_pointer(attributes, "attribute");
             std::vector<double> values(attributes, attributes + value_count);
             for (const double value : values)
-                if (!std::isfinite(value))
-                    throw triangle_utils::Error("an attribute is not finite");
+                if (!std::isfinite(value)) throw mgu::Error("an attribute is not finite");
             grid->grid.attribute_count = attribute_count;
             grid->grid.attributes = std::move(values);
         });
 }
 
-int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_count,
-                                          const int * around_vertex)
+int mgu_grid_set_around_vertex(MguGrid * grid, int cell_count, const int * around_vertex)
 {
     return call(
         [&]
@@ -2884,14 +2781,14 @@ int triangle_utils_grid_set_around_vertex(TriangleUtilsGrid * grid, int cell_cou
             std::vector<int> values(around_vertex, around_vertex + cell_count);
             for (int cell = 0; cell < cell_count; cell++)
                 if (values[cell] != 0 && values[cell] != 1)
-                    throw ArgumentError(triangle_utils::message("cell ", cell,
-                                                                " has an around-vertex value of ",
-                                                                values[cell], ", not 0 or 1"));
+                    throw ArgumentError(mgu::message("cell ", cell,
+                                                     " has an around-vertex value of ",
+                                                     values[cell], ", not 0 or 1"));
             grid->grid.around_vertex = std::move(values);
         });
 }
 
-int triangle_utils_grid_set_sources(TriangleUtilsGrid * grid, int cell_count, const int * sources)
+int mgu_grid_set_sources(MguGrid * grid, int cell_count, const int * sources)
 {
     return call(
         [&]
@@ -2902,14 +2799,13 @@ int triangle_utils_grid_set_sources(TriangleUtilsGrid * grid, int cell_count, co
             std::vector<int> values(sources, sources + cell_count);
             for (int cell = 0; cell < cell_count; cell++)
                 if (values[cell] < -1)
-                    throw ArgumentError(triangle_utils::message("cell ", cell, " has a source of ",
-                                                                values[cell], ", not -1 or more"));
+                    throw ArgumentError(mgu::message("cell ", cell, " has a source of ",
+                                                     values[cell], ", not -1 or more"));
             grid->grid.sources = std::move(values);
         });
 }
 
-int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, const int * levels,
-                              TriangleUtilsGrid ** result)
+int mgu_grid_split(const MguGrid * grid, int cell_count, const int * levels, MguGrid ** result)
 {
     return call(
         [&]
@@ -2919,19 +2815,17 @@ int triangle_utils_grid_split(const TriangleUtilsGrid * grid, int cell_count, co
             check_pointer(grid, "grid");
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (cell_count > 0) check_pointer(levels, "level");
-            auto stored = std::make_unique<TriangleUtilsGrid>();
-            stored->grid = triangle_utils::split_grid(grid->grid,
-                                                      std::vector<int>(levels, levels + cell_count))
-                               .grid;
+            auto stored = std::make_unique<MguGrid>();
+            stored->grid =
+                mgu::split_grid(grid->grid, std::vector<int>(levels, levels + cell_count)).grid;
             *result = stored.release();
         });
 }
 
-int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_count,
-                                     int cell_count, const int * levels, int top_count,
-                                     const double * top, int value_count, const double * bottoms,
-                                     const int * idomain, double minimum_thickness,
-                                     TriangleUtilsLayerGrids ** layers)
+int mgu_grid_split_layers(const MguGrid * grid, int layer_count, int cell_count, const int * levels,
+                          int top_count, const double * top, int value_count,
+                          const double * bottoms, const int * idomain, double minimum_thickness,
+                          MguLayerGrids ** layers)
 {
     return call(
         [&]
@@ -2942,10 +2836,10 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
             if (layer_count < 1)
                 throw ArgumentError(
-                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+                    mgu::message("the layer count is ", layer_count, ", not positive"));
             if (cell_count > 0 && layer_count > std::numeric_limits<int>::max() / cell_count)
-                throw ArgumentError(triangle_utils::message(layer_count, " layers of ", cell_count,
-                                                            " cells are too many"));
+                throw ArgumentError(
+                    mgu::message(layer_count, " layers of ", cell_count, " cells are too many"));
             if (top_count < 0 || value_count < 0) throw ArgumentError("a count is negative");
             if (cell_count > 0) check_pointer(levels, "level");
             if (top_count > 0) check_pointer(top, "top");
@@ -2957,18 +2851,17 @@ int triangle_utils_grid_split_layers(const TriangleUtilsGrid * grid, int layer_c
                                               static_cast<std::size_t>(layer + 1) * cell_count);
             std::vector<int> domain;
             if (idomain != nullptr) domain.assign(idomain, idomain + value_count);
-            auto stored = std::make_unique<TriangleUtilsLayerGrids>();
-            stored->layers = triangle_utils::split_layers(
+            auto stored = std::make_unique<MguLayerGrids>();
+            stored->layers = mgu::split_layers(
                 grid->grid, layer_levels, std::vector<double>(top, top + top_count),
                 std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
             *layers = stored.release();
         });
 }
 
-int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * const * grids,
-                                  int top_count, const double * top, int value_count,
-                                  const double * bottoms, const int * idomain,
-                                  double minimum_thickness, TriangleUtilsLayerGrids ** layers)
+int mgu_voronoi_layers(int layer_count, const MguGrid * const * grids, int top_count,
+                       const double * top, int value_count, const double * bottoms,
+                       const int * idomain, double minimum_thickness, MguLayerGrids ** layers)
 {
     return call(
         [&]
@@ -2977,10 +2870,10 @@ int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * con
             *layers = nullptr;
             if (layer_count < 1)
                 throw ArgumentError(
-                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+                    mgu::message("the layer count is ", layer_count, ", not positive"));
             if (top_count < 0 || value_count < 0) throw ArgumentError("a count is negative");
             check_pointer(grids, "grids");
-            std::vector<triangle_utils::Grid> layer_grids;
+            std::vector<mgu::Grid> layer_grids;
             for (int layer = 0; layer < layer_count; layer++)
             {
                 check_pointer(grids[layer], "grid");
@@ -2990,18 +2883,17 @@ int triangle_utils_voronoi_layers(int layer_count, const TriangleUtilsGrid * con
             if (value_count > 0) check_pointer(bottoms, "bottom");
             std::vector<int> domain;
             if (idomain != nullptr) domain.assign(idomain, idomain + value_count);
-            auto stored = std::make_unique<TriangleUtilsLayerGrids>();
-            stored->layers = triangle_utils::voronoi_layers(
+            auto stored = std::make_unique<MguLayerGrids>();
+            stored->layers = mgu::voronoi_layers(
                 layer_grids, std::vector<double>(top, top + top_count),
                 std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
             *layers = stored.release();
         });
 }
 
-int triangle_utils_stacked_layers(int layer_count, const TriangleUtilsGrid * const * grids,
-                                  int top_count, const double * top, int value_count,
-                                  const double * bottoms, const int * idomain,
-                                  double minimum_thickness, TriangleUtilsLayerGrids ** layers)
+int mgu_stacked_layers(int layer_count, const MguGrid * const * grids, int top_count,
+                       const double * top, int value_count, const double * bottoms,
+                       const int * idomain, double minimum_thickness, MguLayerGrids ** layers)
 {
     return call(
         [&]
@@ -3010,10 +2902,10 @@ int triangle_utils_stacked_layers(int layer_count, const TriangleUtilsGrid * con
             *layers = nullptr;
             if (layer_count < 1)
                 throw ArgumentError(
-                    triangle_utils::message("the layer count is ", layer_count, ", not positive"));
+                    mgu::message("the layer count is ", layer_count, ", not positive"));
             if (top_count < 0 || value_count < 0) throw ArgumentError("a count is negative");
             check_pointer(grids, "grids");
-            std::vector<triangle_utils::Grid> layer_grids;
+            std::vector<mgu::Grid> layer_grids;
             for (int layer = 0; layer < layer_count; layer++)
             {
                 check_pointer(grids[layer], "grid");
@@ -3023,15 +2915,15 @@ int triangle_utils_stacked_layers(int layer_count, const TriangleUtilsGrid * con
             if (value_count > 0) check_pointer(bottoms, "bottom");
             std::vector<int> domain;
             if (idomain != nullptr) domain.assign(idomain, idomain + value_count);
-            auto stored = std::make_unique<TriangleUtilsLayerGrids>();
-            stored->layers = triangle_utils::stacked_layers(
+            auto stored = std::make_unique<MguLayerGrids>();
+            stored->layers = mgu::stacked_layers(
                 layer_grids, std::vector<double>(top, top + top_count),
                 std::vector<double>(bottoms, bottoms + value_count), domain, minimum_thickness);
             *layers = stored.release();
         });
 }
 
-void triangle_utils_layer_grids_free(TriangleUtilsLayerGrids * layers)
+void mgu_layer_grids_free(MguLayerGrids * layers)
 {
     delete layers;
 }
@@ -3040,23 +2932,21 @@ namespace
 {
 
 // The connections of each layer's grid, connected on the first call.
-const std::vector<triangle_utils::Connections> &
-split_connections(const TriangleUtilsLayerGrids * layers)
+const std::vector<mgu::Connections> & split_connections(const MguLayerGrids * layers)
 {
     if (!layers->connections)
     {
-        std::vector<triangle_utils::Connections> connections;
+        std::vector<mgu::Connections> connections;
         for (std::size_t layer = 0; layer < layers->layers.grids.size(); layer++)
         {
             try
             {
-                connections.push_back(
-                    triangle_utils::connect_cells(layers->layers.grids[layer].grid));
+                connections.push_back(mgu::connect_cells(layers->layers.grids[layer].grid));
             }
-            catch (const triangle_utils::Error & error)
+            catch (const mgu::Error & error)
             {
-                throw triangle_utils::Error(triangle_utils::message("the connections of layer ",
-                                                                    layer, ": ", error.what()));
+                throw mgu::Error(
+                    mgu::message("the connections of layer ", layer, ": ", error.what()));
             }
         }
         layers->connections = std::move(connections);
@@ -3064,25 +2954,24 @@ split_connections(const TriangleUtilsLayerGrids * layers)
     return *layers->connections;
 }
 
-const triangle_utils::Disu & layer_grids_disu(const TriangleUtilsLayerGrids * layers)
+const mgu::Disu & layer_grids_disu(const MguLayerGrids * layers)
 {
     if (!layers->disu)
-        layers->disu = triangle_utils::layer_grids_disu(layers->layers, split_connections(layers));
+        layers->disu = mgu::layer_grids_disu(layers->layers, split_connections(layers));
     return *layers->disu;
 }
 
-const triangle_utils::GhostNodes & layer_grids_ghost_nodes(const TriangleUtilsLayerGrids * layers)
+const mgu::GhostNodes & layer_grids_ghost_nodes(const MguLayerGrids * layers)
 {
     if (!layers->ghost_nodes)
         layers->ghost_nodes =
-            triangle_utils::layer_grids_ghost_nodes(layers->layers, split_connections(layers));
+            mgu::layer_grids_ghost_nodes(layers->layers, split_connections(layers));
     return *layers->ghost_nodes;
 }
 
 } // namespace
 
-int triangle_utils_layer_grids_count(const TriangleUtilsLayerGrids * layers, int * layer_count,
-                                     int * value_count)
+int mgu_layer_grids_count(const MguLayerGrids * layers, int * layer_count, int * value_count)
 {
     return call(
         [&]
@@ -3095,8 +2984,7 @@ int triangle_utils_layer_grids_count(const TriangleUtilsLayerGrids * layers, int
         });
 }
 
-int triangle_utils_layer_grids_cell_counts(const TriangleUtilsLayerGrids * layers, int layer_count,
-                                           int * cell_counts)
+int mgu_layer_grids_cell_counts(const MguLayerGrids * layers, int layer_count, int * cell_counts)
 {
     return call(
         [&]
@@ -3110,8 +2998,7 @@ int triangle_utils_layer_grids_cell_counts(const TriangleUtilsLayerGrids * layer
         });
 }
 
-int triangle_utils_layer_grids_grid(const TriangleUtilsLayerGrids * layers, int layer,
-                                    TriangleUtilsGrid ** grid)
+int mgu_layer_grids_grid(const MguLayerGrids * layers, int layer, MguGrid ** grid)
 {
     return call(
         [&]
@@ -3122,15 +3009,14 @@ int triangle_utils_layer_grids_grid(const TriangleUtilsLayerGrids * layers, int 
             const int layer_count = static_cast<int>(layers->layers.grids.size());
             if (layer < 0 || layer >= layer_count)
                 throw ArgumentError(
-                    triangle_utils::message("layer ", layer, " is not 0 to ", layer_count - 1));
-            auto stored = std::make_unique<TriangleUtilsGrid>();
+                    mgu::message("layer ", layer, " is not 0 to ", layer_count - 1));
+            auto stored = std::make_unique<MguGrid>();
             stored->grid = layers->layers.grids[layer].grid;
             *grid = stored.release();
         });
 }
 
-int triangle_utils_layer_grids_base_cells(const TriangleUtilsLayerGrids * layers, int value_count,
-                                          int * base_cells)
+int mgu_layer_grids_base_cells(const MguLayerGrids * layers, int value_count, int * base_cells)
 {
     return call(
         [&]
@@ -3147,8 +3033,7 @@ int triangle_utils_layer_grids_base_cells(const TriangleUtilsLayerGrids * layers
         });
 }
 
-int triangle_utils_layer_grids_idomain(const TriangleUtilsLayerGrids * layers, int value_count,
-                                       int * idomain)
+int mgu_layer_grids_idomain(const MguLayerGrids * layers, int value_count, int * idomain)
 {
     return call(
         [&]
@@ -3158,8 +3043,7 @@ int triangle_utils_layer_grids_idomain(const TriangleUtilsLayerGrids * layers, i
         });
 }
 
-int triangle_utils_layer_grids_bottoms(const TriangleUtilsLayerGrids * layers, int value_count,
-                                       double * bottoms)
+int mgu_layer_grids_bottoms(const MguLayerGrids * layers, int value_count, double * bottoms)
 {
     return call(
         [&]
@@ -3169,8 +3053,7 @@ int triangle_utils_layer_grids_bottoms(const TriangleUtilsLayerGrids * layers, i
         });
 }
 
-int triangle_utils_layer_grids_top(const TriangleUtilsLayerGrids * layers, int value_count,
-                                   double * top)
+int mgu_layer_grids_top(const MguLayerGrids * layers, int value_count, double * top)
 {
     return call(
         [&]
@@ -3180,8 +3063,8 @@ int triangle_utils_layer_grids_top(const TriangleUtilsLayerGrids * layers, int v
         });
 }
 
-int triangle_utils_layer_grids_disu_count(const TriangleUtilsLayerGrids * layers, int * node_count,
-                                          int * connection_count)
+int mgu_layer_grids_disu_count(const MguLayerGrids * layers, int * node_count,
+                               int * connection_count)
 {
     return call(
         [&]
@@ -3195,8 +3078,8 @@ int triangle_utils_layer_grids_disu_count(const TriangleUtilsLayerGrids * layers
         });
 }
 
-int triangle_utils_layer_grids_disu_nodes(const TriangleUtilsLayerGrids * layers, int node_count,
-                                          int * cells, double * top, double * bottom, double * area)
+int mgu_layer_grids_disu_nodes(const MguLayerGrids * layers, int node_count, int * cells,
+                               double * top, double * bottom, double * area)
 {
     return call(
         [&]
@@ -3206,10 +3089,9 @@ int triangle_utils_layer_grids_disu_nodes(const TriangleUtilsLayerGrids * layers
         });
 }
 
-int triangle_utils_layer_grids_disu_connections(const TriangleUtilsLayerGrids * layers,
-                                                int node_count, int * offsets, int connection_count,
-                                                int * nodes, int * directions, double * distances,
-                                                double * widths, double * angles)
+int mgu_layer_grids_disu_connections(const MguLayerGrids * layers, int node_count, int * offsets,
+                                     int connection_count, int * nodes, int * directions,
+                                     double * distances, double * widths, double * angles)
 {
     return call(
         [&]
@@ -3220,8 +3102,8 @@ int triangle_utils_layer_grids_disu_connections(const TriangleUtilsLayerGrids * 
         });
 }
 
-int triangle_utils_layer_grids_ghost_node_count(const TriangleUtilsLayerGrids * layers,
-                                                int * ghost_node_count, int * left_out)
+int mgu_layer_grids_ghost_node_count(const MguLayerGrids * layers, int * ghost_node_count,
+                                     int * left_out)
 {
     return call(
         [&]
@@ -3233,8 +3115,8 @@ int triangle_utils_layer_grids_ghost_node_count(const TriangleUtilsLayerGrids * 
         });
 }
 
-int triangle_utils_layer_grids_ghost_nodes(const TriangleUtilsLayerGrids * layers,
-                                           int ghost_node_count, int * cells, double * weights)
+int mgu_layer_grids_ghost_nodes(const MguLayerGrids * layers, int ghost_node_count, int * cells,
+                                double * weights)
 {
     return call(
         [&]

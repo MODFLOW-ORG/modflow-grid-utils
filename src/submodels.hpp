@@ -1,8 +1,8 @@
 // Layers of a grid split into the submodels of a MODFLOW 6 simulation, with
 // the GWF-GWF exchanges between them.
 
-#ifndef TRIANGLE_UTILS_SUBMODELS_HPP
-#define TRIANGLE_UTILS_SUBMODELS_HPP
+#ifndef MGU_SUBMODELS_HPP
+#define MGU_SUBMODELS_HPP
 
 #include <array>
 #include <vector>
@@ -12,7 +12,7 @@
 #include "grid.hpp"
 #include "layers.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // One submodel: its cells of the whole grid, in order, and its own grid,
@@ -79,6 +79,6 @@ std::vector<int> cell_polygons(const Grid & grid, const std::vector<Chain> & pol
 Submodels split_layers(const Grid & grid, const Connections & connections, const Layers & layers,
                        const std::vector<int> & model_of_cell);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

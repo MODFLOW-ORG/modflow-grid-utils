@@ -1,7 +1,7 @@
 // A two-dimensional triangular mesh and its conversion to and from Triangle.
 
-#ifndef TRIANGLE_UTILS_MESH_HPP
-#define TRIANGLE_UTILS_MESH_HPP
+#ifndef MGU_MESH_HPP
+#define MGU_MESH_HPP
 
 #include <array>
 #include <cstddef>
@@ -11,7 +11,7 @@
 
 #include "triangle_status.h"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // A vertex position.
@@ -108,6 +108,6 @@ void check_neighbors(const Mesh & mesh);
 // The ends of each segment, the lower first.
 std::set<std::pair<int, int>> segment_keys(const Mesh & mesh);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

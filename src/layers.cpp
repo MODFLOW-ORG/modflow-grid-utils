@@ -11,7 +11,7 @@
 #include "features.hpp"
 #include "plane.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -227,4 +227,4 @@ std::vector<double> values_at_centers(const Grid & grid, const Mesh & mesh,
     return values;
 }
 
-} // namespace triangle_utils
+} // namespace mgu

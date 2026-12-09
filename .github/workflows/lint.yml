@@ -1,4 +1,4 @@
-name: triangle-utils lint
+name: modflow-grid-utils lint
 on:
   push:
   pull_request:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
-      - name: Checkout triangle-utils
+      - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
       - name: Setup pixi

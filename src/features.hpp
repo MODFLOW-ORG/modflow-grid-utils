@@ -2,8 +2,8 @@
 // MODFLOW wells (WEL, MAW), stream reaches (SFR), boundaries (RIV, DRN,
 // GHB, CHD), and barriers (HFB).
 
-#ifndef TRIANGLE_UTILS_FEATURES_HPP
-#define TRIANGLE_UTILS_FEATURES_HPP
+#ifndef MGU_FEATURES_HPP
+#define MGU_FEATURES_HPP
 
 #include <vector>
 
@@ -12,7 +12,7 @@
 #include "layers.hpp"
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // A point with an elevation.
@@ -52,7 +52,7 @@ std::vector<CellLength> cells_along_line(const Grid & grid, const std::vector<Po
 // or CHD, each once, in order of where they first meet the segments, with the
 // length of segment in each, which sets a boundary's conductance; start is
 // that distance along the segments. The segments are joined into chains, each
-// run the way most of its vertex numbers rise, which in a mesh triangle-utils
+// run the way most of its vertex numbers rise, which in a mesh modflow-grid-utils
 // generates is the order and direction they were digitized. A segment along a
 // face two cells share, as inside a triangle grid, is in only one of them, or
 // with both_sides in both, marked shared; a cell then appears once for its
@@ -116,6 +116,6 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
 std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections & connections,
                                           const Layers & layers, const std::vector<Point> & line);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

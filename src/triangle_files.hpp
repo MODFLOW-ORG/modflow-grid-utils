@@ -1,8 +1,8 @@
 // Reading and writing Triangle's files (.node, .ele, .poly, .neigh), for the
 // command line; indices in memory are zero based.
 
-#ifndef TRIANGLE_UTILS_TRIANGLE_FILES_HPP
-#define TRIANGLE_UTILS_TRIANGLE_FILES_HPP
+#ifndef MGU_TRIANGLE_FILES_HPP
+#define MGU_TRIANGLE_FILES_HPP
 
 #include <array>
 #include <cstddef>
@@ -14,7 +14,7 @@
 #include "geometry.hpp"
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // The vertices of a .node file, or of the vertex section of a .poly file.
@@ -101,6 +101,6 @@ void write_area(std::ostream & output, const std::vector<double> & area_limits, 
 void write_neigh(std::ostream & output, const std::vector<std::array<int, 3>> & neighbors,
                  int first_number);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

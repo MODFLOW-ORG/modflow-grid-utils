@@ -1,15 +1,15 @@
 // Refining a mesh: smaller triangles by area, and better shaped ones by
 // minimum and maximum angle.
 
-#ifndef TRIANGLE_UTILS_REFINE_HPP
-#define TRIANGLE_UTILS_REFINE_HPP
+#ifndef MGU_REFINE_HPP
+#define MGU_REFINE_HPP
 
 #include <cstddef>
 #include <vector>
 
 #include "mesh.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 // Options for refining.
@@ -48,6 +48,6 @@ std::vector<double> field_area_limits(const Mesh & mesh, const std::vector<doubl
 // The number of triangles with an angle over the limit in degrees.
 std::size_t count_angles_over(const Mesh & mesh, double limit);
 
-} // namespace triangle_utils
+} // namespace mgu
 
 #endif

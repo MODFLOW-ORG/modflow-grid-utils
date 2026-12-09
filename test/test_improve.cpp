@@ -21,7 +21,7 @@
 #include "parallel.hpp"
 #include "refine.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 using test_helpers::error_message;
 
 namespace

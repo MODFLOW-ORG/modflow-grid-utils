@@ -1,16 +1,16 @@
-# the Python package: the module in python/triangle_utils with the C API
+# the Python package: the module in python/mgu with the C API
 # library beside it, built by meson-python with the python option
 [build-system]
 build-backend = "mesonpy"
 requires = ["meson-python>=0.18"]
 
 [project]
-name = "triangle-utils"
+name = "modflow-grid-utils"
 dynamic = ["version"]
 description = "Meshes and grids for MODFLOW from Triangle"
 readme = "README.md"
 requires-python = ">=3.11"
-# triangle-utils is CC0 1.0; Triangle, linked into the library, has its own
+# modflow-grid-utils is CC0 1.0; Triangle, linked into the library, has its own
 # terms (LICENSE-Triangle), and NOTICE says where its modified source is;
 # shapelib, also linked in, is used under the MIT license (LICENSE-shapelib)
 license = "CC0-1.0 AND LicenseRef-Triangle AND MIT"
@@ -49,4 +49,4 @@ test-extras = ["gis"]
 test-command = "pytest -p no:cacheprovider {project}/test/python --ignore={project}/test/python/test_command_line.py --ignore={project}/test/python/test_modflow.py --ignore={project}/test/python/test_check_models.py"
 
 [tool.cibuildwheel.environment]
-TRIANGLE_UTILS_TEST_INSTALLED = "1"
+MGU_TEST_INSTALLED = "1"

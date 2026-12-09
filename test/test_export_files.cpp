@@ -16,7 +16,7 @@
 #include "export_files.hpp"
 #include "modflow_files.hpp"
 
-using namespace triangle_utils;
+using namespace mgu;
 
 namespace
 {

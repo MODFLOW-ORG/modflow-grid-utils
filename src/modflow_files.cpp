@@ -16,7 +16,7 @@
 #include "error.hpp"
 #include "shortest.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -224,7 +224,7 @@ void write_disv_of(std::ostream & output, const G & grid, int layer_count,
                             " cells"));
     check_finite(top, "TOP");
     check_finite(bottoms, "BOTM");
-    output << "# MODFLOW 6 DISV written by triangle-utils\n"
+    output << "# MODFLOW 6 DISV written by modflow-grid-utils\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
            << "  NLAY " << layer_count << "\n"
@@ -279,7 +279,7 @@ void write_dis(std::ostream & output, const DisFile & dis)
     check_finite(dis.delc, "DELC");
     check_finite(dis.top, "TOP");
     check_finite(dis.bottoms, "BOTM");
-    output << "# MODFLOW 6 DIS written by triangle-utils\n"
+    output << "# MODFLOW 6 DIS written by modflow-grid-utils\n"
            << "BEGIN OPTIONS\n  XORIGIN " << exact(dis.x_origin) << "\n  YORIGIN "
            << exact(dis.y_origin) << "\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
@@ -317,7 +317,7 @@ void write_disu(std::ostream & output, const DisuFile & disu)
     const std::size_t connection_count = disu.nodes.size();
     const std::vector<int> iac = connection_counts(disu);
 
-    output << "# MODFLOW 6 DISU written by triangle-utils, " << layers_description(disu) << "\n"
+    output << "# MODFLOW 6 DISU written by modflow-grid-utils, " << layers_description(disu) << "\n"
            << "BEGIN OPTIONS\nEND OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
            << "  NODES " << node_count << "\n"
@@ -382,7 +382,8 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
 
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a
     // connection to a later layer is vertical
-    output << "# MODFLOW-USG DISU written by triangle-utils, " << layers_description(disu) << "\n"
+    output << "# MODFLOW-USG DISU written by modflow-grid-utils, " << layers_description(disu)
+           << "\n"
            << node_count << " " << disu.layer_count << " " << connection_count << " 0 1 0 0 0\n";
     // LAYCBD: no confining beds
     for (int layer = 0; layer < disu.layer_count; layer++) output << (layer == 0 ? "" : " ") << 0;
@@ -438,7 +439,7 @@ void write_gnc_row(std::ostream & output, const GncFile & gnc, std::size_t row)
 void write_gnc(std::ostream & output, const GncFile & gnc)
 {
     const std::size_t count = ghost_node_count(gnc);
-    output << "# MODFLOW 6 GNC written by triangle-utils, " << count << " ghost nodes\n"
+    output << "# MODFLOW 6 GNC written by modflow-grid-utils, " << count << " ghost nodes\n"
            << "BEGIN OPTIONS\n"
            << (gnc.explicit_correction ? "  EXPLICIT\n" : "") << "END OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n  NUMGNC " << count << "\n  NUMALPHAJ 2\nEND DIMENSIONS\n\n"
@@ -465,7 +466,7 @@ void write_exchange(std::ostream & output, const ExchangeFile & exchange)
     check_finite(exchange.distances2, "CL2");
     check_finite(exchange.widths, "HWVA");
     check_finite(exchange.angles, "ANGLDEGX");
-    output << "# MODFLOW 6 GWF-GWF exchange written by triangle-utils, " << count
+    output << "# MODFLOW 6 GWF-GWF exchange written by modflow-grid-utils, " << count
            << " connections\nBEGIN OPTIONS\n  AUXILIARY ANGLDEGX\n";
     if (!exchange.gnc_file.empty()) output << "  GNC6 FILEIN " << exchange.gnc_file << "\n";
     output << "END OPTIONS\n\nBEGIN DIMENSIONS\n  NEXG " << count
@@ -489,10 +490,10 @@ void write_usg_gnc(std::ostream & output, const GncFile & gnc)
     if (gnc.cellid_size != 1) throw Error("MODFLOW-USG ghost nodes need DISU nodes");
     // NPGNCn MXGNn NGNCNPn MXADJn I2Kn ISYMGNCn IFLALPHAn: no parameters, two
     // contributing nodes, and the implicit form
-    output << "# MODFLOW-USG GNC written by triangle-utils, " << count << " ghost nodes\n"
+    output << "# MODFLOW-USG GNC written by modflow-grid-utils, " << count << " ghost nodes\n"
            << "0 0 " << count << " 2 0 0 0\n";
     for (std::size_t row = 0; row < count; row++) write_gnc_row(output, gnc, row);
     if (!output) throw Error("the GNC file could not be written");
 }
 
-} // namespace triangle_utils
+} // namespace mgu

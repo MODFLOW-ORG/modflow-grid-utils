@@ -11,7 +11,7 @@
 
 #include "error.hpp"
 
-namespace triangle_utils
+namespace mgu
 {
 
 namespace
@@ -76,4 +76,4 @@ void parallel_ranges(std::size_t count, std::size_t minimum_size,
     if (failure) std::rethrow_exception(failure);
 }
 
-} // namespace triangle_utils
+} // namespace mgu
