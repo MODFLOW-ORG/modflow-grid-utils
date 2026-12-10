@@ -440,9 +440,7 @@ The hybrid grid is built from the improved mesh and the vertices of the features
 
 \excerpt{hybrid}{valley.py}
 
-The flow between two Voronoi cells needs no correction, as in the Voronoi grid. The flow through the cells between the Voronoi cells and the triangles needs ghost-node correction, as does the flow between the triangles, which are centered on their centroids (Ghost-Node Correction). In the valley's three layers (Adding Layers), the hybrid grid has \hybridghostnodes\ ghost nodes:
-
-\excerpt{hybridghostnodes}{valley.py}
+The flow between two Voronoi cells needs no correction, as in the Voronoi grid. The flow through the cells between the Voronoi cells and the triangles needs ghost-node correction, as does the flow between the triangles, which are centered on their centroids (Ghost-Node Correction). Its ghost nodes are found from its layers, as those of the triangle grid are (Ghost-Node Correction).
 
 \begin{figure}[htbp]
   \centering
@@ -697,6 +695,10 @@ The ghost nodes are found from the layers of the triangle grid:
 
 \excerpt{ghostnodes}{valley.py}
 
+\noindent and those of the hybrid grid from its layers, built from the same surfaces; in the valley's three layers it has \hybridghostnodes\ ghost nodes:
+
+\excerpt{hybridghostnodes}{valley.py}
+
 \subsection*{Vertical Ghost Nodes}
 
 In layers with grids of their own (Layers With Their Own Grids), the center of a cell is not directly below the center of a cell above it that it overlaps, except where the two are centered on the same point, so the head difference between them misrepresents the vertical gradient wherever the head also varies horizontally. Ghost nodes correct this as they do for horizontal connections (Ghost-Node Correction): for each such vertical connection, a ghost node in the larger cell, directly above or below the other cell's center, takes its head from the larger cell's and two cells near it in its layer, or, where the larger cell's neighbors cannot give it, a ghost node in the other cell does so the other way. The triangles' layers have \trianglevertical\ vertical ghost nodes and \trianglehorizontal\ horizontal ones, and the Voronoi layers \voronoivertical\ vertical ones and none horizontal, \triangleleftout\ and \voronoileftout\ left out. Simulations of a flow whose head varies linearly in all three directions, in MODFLOW~6, MODFLOW-USG, and MODFLOW-USG-Transport \citep{panday2025usgtransport}, reproduce the exact heads on layers of either kind with the ghost nodes, and not without them.
@@ -737,13 +739,35 @@ The well is a vertex of the mesh, so in the triangle grid it is a corner of \wfc
   \label{fig:wellflow}
 \end{figure}
 
+\subsection*{Example: The Cost of Correcting the Flow}
+A correction adds to the time a model takes to run. The aquifer of the pumping well is meshed again, as before but with triangles no larger than \cccostarea~m$^2$, so that a run's time is that of solving the flow equations rather than of starting MODFLOW~6. The mesh is run as a Voronoi grid, with no correction, and as triangles centered on their centroids, with no correction, with ghost nodes, and with XT3D (\texttt{correction\_costs} in well\_flow.py). Table~\ref{tab:correctioncosts} gives, for each, the largest head error in the cells on and beyond the ring and the shortest of \cccostruns\ runs on the computer that built this guide; run times differ from one computer to another.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The largest difference from the Thiem head in the cells on and beyond the well's ring, the run time, and the inner iterations of the solution, for a Voronoi grid and a grid of triangles centered on their centroids of the same mesh, with each correction of the flow between cells}
+  \label{tab:correctioncosts}
+  \small
+  \begin{tabular}{llrrrr}
+    \hline
+    Grid & Correction & Cells & Head error (m) & Run time (s) & Inner iterations \\
+    \hline
+    Voronoi & None & \ccvoronoicells & \ccvoronoierror & \ccvoronoiseconds & \ccvoronoiiterations \\
+    Triangles & None & \ccnonecells & \ccnoneerror & \ccnoneseconds & \ccnoneiterations \\
+    Triangles & Ghost nodes & \ccghostcells & \ccghosterror & \ccghostseconds & \ccghostiterations \\
+    Triangles & XT3D & \ccxtthreedcells & \ccxtthreederror & \ccxtthreedseconds & \ccxtthreediterations \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\noindent A mesh has about half as many vertices as triangles, so the Voronoi grid has half the cells; it needs no correction, runs in the least time, and gives the heads closest to the Thiem heads. Ghost nodes and XT3D reduce the triangles' error from \ccnoneerror~m to \ccghosterror~m and \ccxtthreederror~m. Both corrections make the matrix nonsymmetric, which needs the BICGSTAB linear accelerator, and every run uses it, so the run times differ only by the correction. With XT3D, the triangles ran \ccxtthreedratio\ times as long as without a correction, and with ghost nodes \ccghostratio\ times as long.
+
 \subsection*{Before Running the Model}
 
 Before a model is run, its grid is checked in several ways; a model with anisotropic horizontal hydraulic conductivity also needs XT3D, on any grid (Ghost-Node Correction). The largest angles of the mesh show whether refining and improving removed the obtuse triangles (fig.~\ref{fig:angles}), and the \texttt{check} command confirms that the triangles of a mesh read from files have a positive area and that each neighbor is the triangle across its edge. The quality of the grid (Grid Quality) shows where the line between two cell centers departs from the normal to their face, which calls for ghost nodes, and where neighboring cells differ greatly in area, which calls for a more gradual change in the spacings and area limits. The cells found for the rivers, boundaries, and wells, and the grid and its layers drawn in a GIS or in 3D (Grids in a GIS and in 3D), show whether each feature is in the cells intended and whether the layers follow the hydrogeologic units. After the model runs, its heads show where the hydraulic gradient is steepest, and the mesh can be refined there (Refining the Grid From a Model Run).
 
 \subsection*{A Recommended Path}
 
-A model whose features are well enough represented by rows and columns uses rows and columns graded from its wells and streams, written for DIS, DISV, or DISU, which need no ghost nodes; a quadtree refines them only near the features, and is run with its ghost nodes. For a model whose cells must follow its features more closely, the grid is a Voronoi grid of a mesh generated and refined with conforming Delaunay triangles, with a ring at each pumping well, the streams and the model boundary as lines and polygons of the mesh, and faults and lake shores on cell faces where they bound flow; smoothing toward a centroidal Voronoi grid moves each cell's center toward its middle. Such a grid needs no ghost nodes. A grid of triangles or a hybrid grid is refined to a maximum angle of about 100 degrees, improved toward 90 degrees, and run with its ghost nodes.
+A model whose features are well enough represented by rows and columns uses rows and columns graded from its wells and streams, written for DIS, DISV, or DISU, which need no ghost nodes; a quadtree refines them only near the features, and is run with its ghost nodes. For a model whose cells must follow its features more closely, the grid is a Voronoi grid of a mesh generated and refined with conforming Delaunay triangles, with a ring at each pumping well, the streams and the model boundary as lines and polygons of the mesh, and faults and lake shores on cell faces where they bound flow; smoothing toward a centroidal Voronoi grid moves each cell's center toward its middle. Such a grid needs no ghost nodes. A grid of triangles or a hybrid grid is refined to a maximum angle of about 100 degrees, improved toward 90 degrees, and run with its ghost nodes, or with XT3D, which in Example: The Cost of Correcting the Flow gave about the same heads in less time.
 
 \section{Writing the Model Input}
 

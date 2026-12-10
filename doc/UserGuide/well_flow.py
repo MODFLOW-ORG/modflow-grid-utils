@@ -7,6 +7,7 @@ guide shows. Run it with the workspace as its argument.
 """
 
 import sys
+import time
 from pathlib import Path
 
 import flopy
@@ -80,9 +81,11 @@ def thiem(distance):
     return -RATE / (2.0 * np.pi * transmissivity) * np.log(RADIUS / distance)
 
 
-def run(workspace, grid, grid_mesh=None):
+def run(workspace, grid, grid_mesh=None, correction="ghost nodes", runs=1):
     """The heads, the well's cell, and the fixed-head cells of a grid of a
-    mesh, the ring's if not given, run with its ghost nodes, if it needs any."""
+    mesh, the ring's if not given, run with the correction of the flow
+    between cells, "ghost nodes" (if it needs any), "xt3d", or "none"; also
+    the fewest seconds of its runs and its inner iterations, if runs > 1."""
     layers = mgu.layer_grid(grid, THICKNESS, [0.0])
     distance = np.hypot(*grid.centers.T)
     # the cells on the edge, held at the Thiem head at their centers
@@ -90,23 +93,25 @@ def run(workspace, grid, grid_mesh=None):
     well = mgu.cells_at_points(grid, [(0.0, 0.0)])[0]
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
-    # the implicit GNC package needs BICGSTAB
+    # the implicit GNC package and XT3D need BICGSTAB, used for every
+    # correction so the run times compare only the correction
     flopy.mf6.ModflowIms(
         simulation,
         outer_dvclose=1e-9,
         inner_dvclose=1e-10,
         inner_maximum=500,
         linear_acceleration="bicgstab",
+        csv_inner_output_filerecord="inner.csv",
     )
     model = flopy.mf6.ModflowGwf(simulation, modelname="well")
     flopy.mf6.ModflowGwfdisv(model, **layers.disv_arguments())
-    flopy.mf6.ModflowGwfnpf(model, k=CONDUCTIVITY)
+    flopy.mf6.ModflowGwfnpf(model, k=CONDUCTIVITY, xt3doptions=correction == "xt3d")
     flopy.mf6.ModflowGwfic(model, strt=0.0)
     flopy.mf6.ModflowGwfchd(
         model, stress_period_data=[[(0, cell), thiem(distance[cell])] for cell in edge]
     )
     flopy.mf6.ModflowGwfwel(model, stress_period_data=[[(0, well), -RATE]])
-    rows = layers.ghost_nodes().gncdata()
+    rows = layers.ghost_nodes().gncdata() if correction == "ghost nodes" else []
     # a Voronoi grid needs none
     if rows:
         flopy.mf6.ModflowGwfgnc(model, numgnc=len(rows), numalphaj=2, gncdata=rows)
@@ -114,10 +119,20 @@ def run(workspace, grid, grid_mesh=None):
         model, head_filerecord="well.hds", saverecord=[("HEAD", "ALL")]
     )
     simulation.write_simulation(silent=True)
-    success, _ = simulation.run_simulation(silent=True)
-    if not success:
-        raise RuntimeError(f"MODFLOW 6 did not finish in {workspace}")
-    return model.output.head().get_data().ravel(), well, edge
+    seconds = []
+    for _ in range(runs):
+        start = time.perf_counter()
+        success, _ = simulation.run_simulation(silent=True)
+        seconds.append(time.perf_counter() - start)
+        if not success:
+            raise RuntimeError(f"MODFLOW 6 did not finish in {workspace}")
+    heads = model.output.head().get_data().ravel()
+    if runs == 1:
+        return heads, well, edge
+    iterations = np.genfromtxt(
+        Path(workspace) / "inner.csv", delimiter=",", names=True, ndmin=1
+    )["total_inner_iterations"][-1]
+    return heads, well, edge, min(seconds), int(iterations)
 
 
 def head_errors(grid, heads, well, edge):
@@ -177,6 +192,62 @@ def refine_by_heads(workspace):
     return {"coarse": coarse, "by heads": by_heads, "uniform": uniform}
 
 
+# the largest triangle of the mesh the corrections are compared on, in square
+# meters, finer than MAXIMUM_AREA so the run times are not those of starting
+# MODFLOW 6, and the runs of each, the fewest seconds of which is reported
+COST_AREA = 100.0
+COST_RUNS = 5
+COST_CASES = (
+    ("voronoi", "none"),
+    ("triangles", "none"),
+    ("triangles", "ghost nodes"),
+    ("triangles", "xt3d"),
+)
+
+
+def correction_costs(workspace):
+    """For the Voronoi grid with no correction and the triangles with none,
+    ghost nodes, and XT3D, of a mesh refined to COST_AREA: the cells, the
+    largest head error on and beyond the ring, in meters, the seconds of a
+    run, and the inner iterations."""
+    fine = mgu.improve(
+        mgu.refine(
+            mgu.generate(
+                geometry,
+                maximum_area=COST_AREA,
+                minimum_angle=MINIMUM_ANGLE,
+                conforming_delaunay=True,
+            ),
+            minimum_angle=MINIMUM_ANGLE,
+            maximum_angle=REFINE_ANGLE,
+            conforming_delaunay=True,
+        ),
+        maximum_angle=IMPROVE_ANGLE,
+    )
+    fine_grids = {
+        "voronoi": mgu.voronoi(fine),
+        "triangles": mgu.triangle_grid(fine, "centroid"),
+    }
+    costs = {}
+    for name, correction in COST_CASES:
+        grid = fine_grids[name]
+        heads, well, edge, seconds, iterations = run(
+            Path(workspace) / f"{name} {correction}",
+            grid,
+            fine,
+            correction,
+            COST_RUNS,
+        )
+        error, outside = head_errors(grid, heads, well, edge)[1::2]
+        costs[name, correction] = (
+            len(grid.cells),
+            float(np.abs(error[outside]).max()),
+            seconds,
+            iterations,
+        )
+    return costs
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("usage: python well_flow.py <workspace>")
@@ -189,4 +260,11 @@ if __name__ == "__main__":
             f"{distance[well]:.1f} m from it, head error",
             f"{np.abs(error[inside]).max():.3f} m inside the ring and",
             f"{np.abs(error[outside]).max():.3f} m on and beyond it",
+        )
+    for (name, correction), (cells, error, seconds, iterations) in correction_costs(
+        workspace / "costs"
+    ).items():
+        print(
+            f"{name}, {correction}: {cells:,} cells, head error {error:.3f} m on",
+            f"and beyond the ring, {seconds:.2f} s, {iterations} inner iterations",
         )
