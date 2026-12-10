@@ -16,6 +16,11 @@ doc/UserGuide/Figures/
 doc/UserGuide/values.tex
 doc/UserGuide/changes.tex
 doc/UserGuide/history.tex
+# the web pages, converted from the guide by scripts/guide_html.py
+doc/html/guide.rst
+doc/html/Figures/
+doc/html/_build/
+doc/html/_build_guide/
 doc/UserGuide/*.aux
 doc/UserGuide/*.bbl
 doc/UserGuide/*.blg

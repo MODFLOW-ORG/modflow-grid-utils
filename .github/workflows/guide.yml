@@ -5,6 +5,7 @@ on:
       - 'doc/**'
       - 'python/**'
       - 'scripts/release_notes.py'
+      - 'scripts/guide_html.py'
       - 'src/**'
       - 'subprojects/*.wrap'
       - 'meson.build'
@@ -18,6 +19,7 @@ on:
       - 'doc/**'
       - 'python/**'
       - 'scripts/release_notes.py'
+      - 'scripts/guide_html.py'
       - 'src/**'
       - 'subprojects/*.wrap'
       - 'meson.build'
@@ -115,4 +117,17 @@ jobs:
         with:
           name: modflow-grid-utils-user-guide
           path: modflow-grid-utils/doc/UserGuide/modflow-grid-utils.pdf
+          if-no-files-found: error
+
+      # converted from the guide with pandoc, so a construct pandoc cannot
+      # read, or a Sphinx warning, fails here rather than on Read the Docs
+      - name: Build the web pages
+        working-directory: modflow-grid-utils
+        run: pixi run -e doc build-html
+
+      - name: Upload the web pages
+        uses: actions/upload-artifact@v7
+        with:
+          name: modflow-grid-utils-web-pages
+          path: modflow-grid-utils/doc/html/_build/html
           if-no-files-found: error

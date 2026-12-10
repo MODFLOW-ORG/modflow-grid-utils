@@ -30,7 +30,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   builds there link the conda-forge libc++ and corrupt `std::string`.
 - **Build the user guide** (its figures and `doc/UserGuide/modflow-grid-utils.pdf`;
   needs `pixi run build` first, TeX Live, and the usgslatex class from
-  MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`
+  MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`; its web pages
+  (in `doc/html/_build/html`, converted from the LaTeX with pandoc by
+  `scripts/guide_html.py`; needs `build-guide` first): `pixi run -e doc
+  build-html`
 - **Check the release note items**, as CI does: `pixi run
   check-release-notes`; print the items not yet released as a release
   description: `pixi run release-notes`, or a release's with
@@ -361,7 +364,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   feature on one, also gets a panel in the guide's gallery of grids
   (`doc/UserGuide/gallery.py`), with a caption naming the section that
   explains it. Write the guide for groundwater modelers, in LaTeX that
-  pandoc can read (#22).
+  pandoc can read: `scripts/guide_html.py` expands the guide's own macros
+  (the values, excerpts, listings, and figure, table, and appendix
+  numbers) before pandoc, so a new macro is added there too, and `pixi run
+  -e doc build-html` fails on what pandoc or Sphinx cannot convert.
 - **Branching:** `origin` is `jdhughes-dev/modflow-grid-utils`, the repository
   of record until it moves to MODFLOW-ORG; then `origin` is the fork and
   `upstream` is `MODFLOW-ORG/modflow-grid-utils`. Cut each branch from an
