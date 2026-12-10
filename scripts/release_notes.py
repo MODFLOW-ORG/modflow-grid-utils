@@ -1,0 +1,263 @@
+"""
+Check the release note items and write the release notes from them.
+
+The items in doc/release-notes/items/ are the changes since the last
+release, the known issues in doc/release-notes/known-issues/ are open
+defects, and doc/release-notes/previous/ holds the items of each release.
+The user guide's Changes in This Version section and History appendix, and
+the release description, are written from these files.
+"""
+
+import argparse
+import datetime
+import json
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+NOTES = REPOSITORY / "doc" / "release-notes"
+GUIDE = REPOSITORY / "doc" / "UserGuide"
+ISSUES_URL = "https://github.com/jdhughes-dev/modflow-grid-utils/issues"
+
+# characters that are special in LaTeX, in text and in `code`
+LATEX_ESCAPES = {
+    "\\": r"\textbackslash{}",
+    "{": r"\{",
+    "}": r"\}",
+    "~": r"\textasciitilde{}",
+    "^": r"\textasciicircum{}",
+    "&": r"\&",
+    "%": r"\%",
+    "#": r"\#",
+    "_": r"\_",
+    "$": r"\$",
+}
+
+
+def load_toml(path, errors):
+    """Return the table in a TOML file, or None after adding its error."""
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as e:
+        errors.append(f"{path.name}: invalid TOML: {e}")
+        return None
+
+
+def check_item(name, item, sections, errors):
+    """Add an error for each key of an item that is missing or invalid."""
+    unknown = sorted(set(item) - {"section", "description"})
+    if unknown:
+        errors.append(f"{name}: unknown keys {', '.join(unknown)}")
+    if item.get("section") not in sections:
+        errors.append(f"{name}: invalid section {item.get('section')!r}")
+    description = item.get("description")
+    if not isinstance(description, str) or not description.strip():
+        errors.append(f"{name}: 'description' must be a nonempty string")
+
+
+def load_notes(notes=NOTES):
+    """Return the sections, items, known issues, and releases; raise ValueError
+    listing every invalid file."""
+    schema = tomllib.loads((notes / "schema.toml").read_text(encoding="utf-8"))
+    sections = schema["sections"]
+    errors, items, issues, releases = [], [], {}, {}
+    for path in sorted((notes / "items").glob("*.toml")):
+        item = load_toml(path, errors)
+        if item is not None:
+            check_item(path.name, item, sections, errors)
+            items.append(item)
+    for path in sorted((notes / "known-issues").glob("*.toml")):
+        entry = load_toml(path, errors)
+        if entry is None:
+            continue
+        unknown = sorted(set(entry) - {"issue", "description"})
+        if unknown:
+            errors.append(f"{path.name}: unknown keys {', '.join(unknown)}")
+        number, description = entry.get("issue"), entry.get("description")
+        # bool is an int in Python, but not an issue number
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            errors.append(f"{path.name}: 'issue' must be a GitHub issue number")
+        elif number in issues:
+            errors.append(f"{path.name}: issue {number} is listed twice")
+        elif not isinstance(description, str) or not description.strip():
+            errors.append(f"{path.name}: 'description' must be a nonempty string")
+        else:
+            issues[number] = description
+    for path in sorted((notes / "previous").glob("*.toml")):
+        release = load_toml(path, errors)
+        if release is None:
+            continue
+        if release.get("version") != path.stem:
+            errors.append(f"{path.name}: 'version' must be {path.stem!r}")
+        try:
+            datetime.date.fromisoformat(release.get("date", ""))
+        except (TypeError, ValueError):
+            errors.append(f"{path.name}: 'date' must be a date as YYYY-MM-DD")
+        for i, item in enumerate(release.get("items", [])):
+            check_item(f"{path.name} item {i + 1}", item, sections, errors)
+        releases[path.stem] = release
+    if errors:
+        raise ValueError("invalid release notes:\n" + "\n".join(errors))
+    return sections, items, issues, releases
+
+
+def version_key(version):
+    """Sort key of a version, as MAJOR.MINOR.PATCH."""
+    return tuple(int(part) for part in version.split("."))
+
+
+def to_latex(text):
+    """Escape special characters and set `code` in typewriter type."""
+    out = []
+    for part in re.split(r"(`[^`]*`)", text.strip()):
+        is_code = len(part) > 1 and part.startswith("`") and part.endswith("`")
+        if is_code:
+            part = part[1:-1]
+        part = "".join(LATEX_ESCAPES.get(c, c) for c in part)
+        if is_code:
+            part = r"\texttt{" + part + "}"
+        else:
+            # straight double quotes as opening and closing quotes
+            part = re.sub(r'"([^"]*)"', r"``\1''", part)
+        out.append(part)
+    return "".join(out)
+
+
+def latex_changes(sections, items, heading):
+    """Lines of LaTeX listing items under a heading for each section."""
+    lines = []
+    for section, title in sections.items():
+        chosen = [it for it in items if it["section"] == section]
+        if chosen:
+            lines += [heading(title), r"\begin{itemize}"]
+            lines += [r"  \item " + to_latex(it["description"]) for it in chosen]
+            lines.append(r"\end{itemize}")
+    return lines
+
+
+def latex_guide(sections, items, issues, releases):
+    """The guide's Changes in This Version section and History appendix."""
+    head = "% written by scripts/release_notes.py; do not edit"
+    changes = [head]
+    if items:
+        changes += latex_changes(sections, items, lambda t: rf"\subsection*{{{t}}}")
+    else:
+        changes.append("Nothing has changed since the last release.")
+    changes.append(r"\subsection*{Known Issues}")
+    if issues:
+        changes += [
+            "Each defect known in this version is an open issue in the "
+            "repository and is removed from this list when it is fixed.",
+            r"\begin{itemize}",
+        ]
+        for number in sorted(issues):
+            text = to_latex(issues[number]).removesuffix(".")
+            url = f"{ISSUES_URL}/{number}"
+            changes.append(rf"  \item {text} (issue~\href{{{url}}}{{{number}}}).")
+        changes.append(r"\end{itemize}")
+    else:
+        changes.append("No defects are known in this version.")
+    history = [head]
+    if releases:
+        history.append("The changes in each earlier version, newest first.")
+    else:
+        history.append("No earlier version has been released.")
+    for version in sorted(releases, key=version_key, reverse=True):
+        release = releases[version]
+        history.append(rf"\subsection*{{Version {version}, {release['date']}}}")
+        history += latex_changes(
+            sections, release.get("items", []), lambda t: rf"\textit{{{t}}}"
+        )
+    return "\n".join(changes) + "\n", "\n".join(history) + "\n"
+
+
+def markdown(sections, items, issues):
+    """The release description: the changes and the known issues."""
+    lines = []
+    for section, title in sections.items():
+        chosen = [it for it in items if it["section"] == section]
+        if chosen:
+            lines += [f"### {title}", ""]
+            lines += [f"- {it['description'].strip()}" for it in chosen]
+            lines.append("")
+    lines += ["### Known Issues", ""]
+    if issues:
+        for number in sorted(issues):
+            text = issues[number].strip().removesuffix(".")
+            lines.append(f"- {text} ([issue {number}]({ISSUES_URL}/{number})).")
+    else:
+        lines.append("No defects are known in this version.")
+    return "\n".join(lines) + "\n"
+
+
+def meson_version():
+    """The version set in meson.build."""
+    text = (REPOSITORY / "meson.build").read_text(encoding="utf-8")
+    return re.search(r"version:\s*'([^']+)'", text).group(1)
+
+
+def release(version, date, notes=NOTES):
+    """Move the items to previous/<version>.toml; return its path."""
+    _, items, _, releases = load_notes(notes)
+    if version in releases:
+        raise ValueError(f"version {version} is already released")
+    if not items:
+        raise ValueError("there are no release note items")
+    lines = [f'version = "{version}"', f'date = "{date}"']
+    for item in items:
+        # a JSON string is a TOML basic string
+        description = json.dumps(item["description"].strip(), ensure_ascii=False)
+        lines += ["", "[[items]]", f'section = "{item["section"]}"']
+        lines.append(f"description = {description}")
+    path = notes / "previous" / f"{version}.toml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    for item_path in (notes / "items").glob("*.toml"):
+        item_path.unlink()
+    return path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check", help="check the items, known issues, and releases")
+    commands.add_parser("guide", help="write the user guide's sections")
+    md = commands.add_parser("markdown", help="print the release description")
+    md.add_argument("--version", help="a released version (default: the items)")
+    rel = commands.add_parser("release", help="move the items into a release")
+    rel.add_argument("--version", required=True)
+    rel.add_argument("--date", default=datetime.date.today().isoformat())
+    args = parser.parse_args()
+
+    sections, items, issues, releases = load_notes()
+    if args.command == "check":
+        count = sum(len(r.get("items", [])) for r in releases.values())
+        print(
+            f"{len(items)} items, {len(issues)} known issues, and "
+            f"{len(releases)} releases with {count} items are valid"
+        )
+    elif args.command == "guide":
+        changes, history = latex_guide(sections, items, issues, releases)
+        (GUIDE / "changes.tex").write_text(changes, encoding="utf-8")
+        (GUIDE / "history.tex").write_text(history, encoding="utf-8")
+    elif args.command == "markdown":
+        if args.version:
+            if args.version not in releases:
+                raise ValueError(f"version {args.version} is not released")
+            items = releases[args.version].get("items", [])
+        print(markdown(sections, items, issues), end="")
+    else:
+        if args.version != meson_version():
+            raise ValueError(
+                f"version {args.version} is not meson.build's {meson_version()}"
+            )
+        datetime.date.fromisoformat(args.date)
+        print(f"wrote {release(args.version, args.date).relative_to(REPOSITORY)}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ValueError as e:
+        sys.exit(str(e))

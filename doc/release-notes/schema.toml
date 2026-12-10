@@ -1,0 +1,6 @@
+# the sections of the release notes, in the order they are listed
+[sections]
+features = "New Functionality"
+fixes = "Fixes and Other Changes to Existing Functionality"
+build = "Build and Installation"
+documentation = "Documentation"

@@ -69,6 +69,11 @@ coverage = { cmd = "rm -rf builddir-coverage coverage && meson setup -Db_coverag
 # between the threads of a sweep
 sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thread -Db_lundef=false -Ddebug=true -Doptimization=1 -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir-tsan && meson compile -C builddir-tsan && meson test -C builddir-tsan improve --print-errorlogs", env = { TSAN_OPTIONS = "halt_on_error=1" } }
 
+# release notes (doc/release-notes/README.md): check the items, and print
+# them as the release description
+check-release-notes = { cmd = "python scripts/release_notes.py check" }
+release-notes = { cmd = "python scripts/release_notes.py markdown" }
+
 # style (ruff.toml, .codespellrc, .clang-format)
 check-format = { cmd = "ruff format --check . && ruff check . && codespell && python scripts/clang_format.py" }
 fix-format = { cmd = "ruff format . && ruff check --fix . && codespell --write-changes && python scripts/clang_format.py --fix" }
@@ -96,7 +101,7 @@ matplotlib-base = "*"
 modflow6 = "*"
 
 [feature.doc.tasks]
-build-guide = { cmd = "python make_figures.py && latexmk -pdf -interaction=nonstopmode -halt-on-error modflow-grid-utils.tex", cwd = "doc/UserGuide" }
+build-guide = { cmd = "python ../../scripts/release_notes.py guide && python make_figures.py && latexmk -pdf -interaction=nonstopmode -halt-on-error modflow-grid-utils.tex", cwd = "doc/UserGuide" }
 
 [environments]
 gcc = ["gcc"]

@@ -31,6 +31,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Build the user guide** (its figures and `doc/UserGuide/modflow-grid-utils.pdf`;
   needs `pixi run build` first, TeX Live, and the usgslatex class from
   MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`
+- **Check the release note items**, as CI does: `pixi run
+  check-release-notes`; print them as the release description:
+  `pixi run release-notes`
 - **Build the Python package's wheel** (in `dist/`, from the packages in the
   pixi environment): `pixi run wheel`
 - **Get MODFLOW 6** (6.7.0, into the pixi environment's `bin`, with flopy's
@@ -114,6 +117,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `modflow_files.hpp` and `.cpp`,
   which write MODFLOW 6's DISV, DISU, and GNC files and MODFLOW-USG's DISU
   and GNC files.
+- `doc/release-notes/` — the release note items, known issues, and the
+  items of each release (see its `README.md`); `scripts/release_notes.py`
+  checks them and writes the guide's Changes in This Version section and
+  History appendix, and the release description.
 - `python/mgu/` — the Python module over the C API, meshes in
   and out as NumPy arrays (`_library.py` declares the C functions for
   ctypes, and `_features.py` reads features with geopandas, an optional
@@ -334,6 +341,15 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   lines per case, stating what each case does and its expected outcome.
 - **Documentation:** `README.md` and pull request text state what changed
   and what it means for a user, in as few sentences as possible.
+- **Release notes:** a pull request that changes what a user runs, gets
+  back, reads, or compiles (the program, the library and its API, the
+  Python package, the grids and files they write, the user guide, or the
+  build and installation) adds an item in `doc/release-notes/items/`; a
+  `refactor`, `ci`, `test`, `style`, or `chore` pull request that changes
+  none of these adds none. A defect a user can run into gets a known issue
+  when it is filed, removed by the pull request that fixes it. The release
+  pull request runs `python scripts/release_notes.py release --version
+  <version>`.
 - **User guide:** a pull request that adds or changes a feature a user
   sees adds or updates its section of the user guide, with figures made by
   `doc/UserGuide/make_figures.py` and numbers written to `values.tex`
