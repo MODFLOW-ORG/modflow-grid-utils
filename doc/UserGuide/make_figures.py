@@ -3693,6 +3693,42 @@ def well_flow_values(results, errors):
     return values
 
 
+# the macro prefix of each grid and correction of well_flow.COST_CASES
+COST_NAMES = {
+    ("voronoi", "none"): "ccvoronoi",
+    ("triangles", "none"): "ccnone",
+    ("triangles", "ghost nodes"): "ccghost",
+    ("triangles", "xt3d"): "ccxtthreed",
+}
+
+
+def correction_cost_values(costs):
+    """The values the text quotes of the corrections' run times and errors,
+    raising ValueError if the text's comparisons do not hold."""
+    voronoi = costs["voronoi", "none"]
+    none, ghost, xt3d = (
+        costs["triangles", correction] for correction in ("none", "ghost nodes", "xt3d")
+    )
+    if not (
+        voronoi[1] < min(none[1], ghost[1], xt3d[1])
+        and voronoi[2] < none[2] < xt3d[2] < ghost[2]
+        and max(ghost[1], xt3d[1]) < none[1]
+    ):
+        raise ValueError(f"the corrections' costs no longer match the text: {costs}")
+    values = {
+        "cccostarea": f"{well_flow.COST_AREA:g}",
+        "cccostruns": f"{well_flow.COST_RUNS}",
+    }
+    for case, prefix in COST_NAMES.items():
+        cells, error, seconds, iterations = costs[case]
+        values[f"{prefix}cells"] = f"{cells:,}"
+        values[f"{prefix}error"] = up(error, 3)
+        values[f"{prefix}seconds"] = f"{seconds:.2f}"
+        values[f"{prefix}iterations"] = f"{iterations:,}"
+        values[f"{prefix}ratio"] = f"{seconds / none[2]:.1f}"
+    return values
+
+
 def main():
     check_names()
     FIGURES.mkdir(exist_ok=True)
@@ -3797,6 +3833,7 @@ def main():
             name: well_flow.run(Path(workspace) / name, grid)
             for name, grid in well_flow.grids.items()
         }
+        costs = well_flow.correction_costs(Path(workspace) / "costs")
         valley_runs = valley_model.refine_by_heads(Path(workspace) / "valley")
         split_results = valley_split.compare(Path(workspace) / "split")
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
@@ -3990,6 +4027,7 @@ def main():
         **submodel_values,
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
+        **correction_cost_values(costs),
         "sectiony": f"{SECTION_Y:,.0f}",
         "mguversion": mgu.version()[0],
         "triangleversion": mgu.version()[1],
