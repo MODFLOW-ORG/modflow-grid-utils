@@ -27,14 +27,14 @@ def read_values():
     return dict(re.findall(r"\\newcommand\{\\(\w+)\}\{([^}]*)\}", text))
 
 
-def listing(blocks, path, first=None, last=None):
+def listing(blocks, path, first=None, last=None, numbered=True):
     """A placeholder for the lines of a script, all or first to last, kept
     in blocks to be set as a numbered code block after pandoc."""
     lines = (GUIDE / path).read_text(encoding="utf-8").splitlines()
     start = 1 if first is None else int(first)
     if first is not None:
         lines = lines[start - 1 : int(last)]
-    blocks.append((path, start, lines))
+    blocks.append((path, start, lines, numbered))
     return f"\n\n{PLACEHOLDER}{len(blocks) - 1:04d}\n\n"
 
 
@@ -119,7 +119,9 @@ def expand(tex, values, blocks):
     )
     body = re.sub(
         r"\\VerbatimInput(\[[^\]]*\])?\{([^}]+)\}",
-        lambda m: listing(blocks, m.group(2)),
+        lambda m: listing(
+            blocks, m.group(2), numbered="numbers=left" in (m.group(1) or "")
+        ),
         body,
     )
     body, labels = number(body)
@@ -150,15 +152,13 @@ def code_blocks(rst, blocks):
     rst = re.sub(rf"^{PLACEHOLDER}REFS$", lambda m: references, rst, flags=re.M)
 
     def block(m):
-        path, start, lines = blocks[int(m.group(2))]
+        path, start, lines, numbered = blocks[int(m.group(2))]
         indent = m.group(1)
         language = "python" if path.endswith(".py") else "none"
-        head = [
-            f".. code-block:: {language}",
-            "   :linenos:",
-            f"   :lineno-start: {start}",
-            "",
-        ]
+        head = [f".. code-block:: {language}"]
+        if numbered:
+            head += ["   :linenos:", f"   :lineno-start: {start}"]
+        head.append("")
         body = ["   " + line if line else "" for line in lines]
         return "\n".join(indent + line if line else "" for line in head + body)
 
@@ -189,6 +189,8 @@ def main():
             f"--bibliography={GUIDE / 'modflow-grid-utils.bib'}",
             "--resource-path=Figures",
             "--wrap=none",
+            # the sections under the page's title
+            "--shift-heading-level-by=1",
             "--fail-if-warnings",
         ],
         check=True,
