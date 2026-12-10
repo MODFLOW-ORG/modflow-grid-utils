@@ -2696,7 +2696,7 @@ WORKFLOW_LAST = (
 WORKFLOW_SPLIT = (
     "Split for a parallel run",
     "layers.balanced_submodels",
-    "disv -M, -P",
+    "dis, disv, disu -M, -P",
 )
 
 
