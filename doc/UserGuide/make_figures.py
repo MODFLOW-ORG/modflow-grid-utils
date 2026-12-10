@@ -101,6 +101,8 @@ from valley import (  # noqa: E402
 )
 
 FIGURES = HERE / "Figures"
+# the resolution of the figures' PNG copies, for the web pages
+PNG_DPI = 150
 
 
 # the axis limits of a valley panel: a margin around the boundary
@@ -347,6 +349,13 @@ def save(fig, name):
     # the layout leaves no room for the panel headings, which are text above
     # the panels, so the saved figure is cropped to everything drawn
     fig.savefig(FIGURES / name, bbox_inches="tight", pad_inches=0.05)
+    save_png(fig, name)
+
+
+def save_png(fig, name):
+    """Save a PNG copy of a figure for the guide's web pages."""
+    path = (FIGURES / name).with_suffix(".png")
+    fig.savefig(path, dpi=PNG_DPI, bbox_inches="tight", pad_inches=0.05)
 
 
 def well_handle():
@@ -2424,6 +2433,7 @@ def vtk_figure(path, windows):
         ]
         ax.legend(handles=handles, loc="upper left", frameon=False)
         fig.savefig(FIGURES / "valley_vtk.pdf", bbox_inches="tight", pad_inches=0.05)
+        save_png(fig, "valley_vtk.pdf")
         plt.close(fig)
     return {
         "vtkwindow": f"{VTK_WINDOW:,.0f}",

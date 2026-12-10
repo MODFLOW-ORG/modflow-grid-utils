@@ -100,8 +100,15 @@ CXX = "g++"
 matplotlib-base = "*"
 # runs the guide's example of uniform flow
 modflow6 = "*"
+# the guide's web pages, converted from its LaTeX
+pandoc = "*"
+sphinx = "*"
+sphinx_rtd_theme = "*"
 
 [feature.doc.tasks]
+# the web pages, in doc/html/_build/html, from the figures and values the
+# guide's build writes; run build-guide first
+build-html = { cmd = "python scripts/guide_html.py && sphinx-build -W -b html doc/html doc/html/_build/html" }
 build-guide = { cmd = "python ../../scripts/release_notes.py guide && python make_figures.py && latexmk -pdf -interaction=nonstopmode -halt-on-error modflow-grid-utils.tex", cwd = "doc/UserGuide" }
 
 [environments]
