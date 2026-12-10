@@ -3709,10 +3709,15 @@ def correction_cost_values(costs):
     none, ghost, xt3d = (
         costs["triangles", correction] for correction in ("none", "ghost nodes", "xt3d")
     )
+    # the run times must differ by a margin, so a busy computer does not
+    # reverse them
     if not (
-        voronoi[1] < min(none[1], ghost[1], xt3d[1])
-        and voronoi[2] < none[2] < xt3d[2] < ghost[2]
+        voronoi[0] < 0.6 * none[0]
+        and voronoi[1] < min(none[1], ghost[1], xt3d[1])
+        and 1.2 * voronoi[2] < none[2]
+        and 1.5 * xt3d[2] < ghost[2]
         and max(ghost[1], xt3d[1]) < none[1]
+        and abs(xt3d[1] - ghost[1]) < 0.1 * ghost[1]
     ):
         raise ValueError(f"the corrections' costs no longer match the text: {costs}")
     values = {

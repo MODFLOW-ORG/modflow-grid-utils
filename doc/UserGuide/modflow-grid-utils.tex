@@ -759,7 +759,7 @@ A correction adds to the time a model takes to run. The aquifer of the pumping w
   \end{tabular}
 \end{table}
 
-\noindent A mesh has about half as many vertices as triangles, so the Voronoi grid has half the cells; it needs no correction, runs in the least time, and gives the heads closest to the Thiem heads. Ghost nodes and XT3D reduce the triangles' error from \ccnoneerror~m to \ccghosterror~m and \ccxtthreederror~m. Most of the rest comes from the well being off its cell's center, which no correction of the flow between cells removes. Both corrections make the matrix nonsymmetric, so the solution uses the BICGSTAB linear accelerator rather than CG. With XT3D, the triangles ran \ccxtthreedratio\ times as long as without a correction, and with ghost nodes \ccghostratio\ times as long.
+\noindent A mesh has about half as many vertices as triangles, so the Voronoi grid has half the cells; it needs no correction, runs in the least time, and gives the heads closest to the Thiem heads. Ghost nodes and XT3D reduce the triangles' error from \ccnoneerror~m to \ccghosterror~m and \ccxtthreederror~m. Both corrections make the matrix nonsymmetric, which needs the BICGSTAB linear accelerator, and every run uses it, so the run times differ only by the correction. With XT3D, the triangles ran \ccxtthreedratio\ times as long as without a correction, and with ghost nodes \ccghostratio\ times as long.
 
 \subsection*{Before Running the Model}
 

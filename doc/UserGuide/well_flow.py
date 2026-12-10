@@ -93,14 +93,14 @@ def run(workspace, grid, grid_mesh=None, correction="ghost nodes", runs=1):
     well = mgu.cells_at_points(grid, [(0.0, 0.0)])[0]
     simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(simulation)
-    # the implicit GNC package and XT3D make the matrix nonsymmetric, so they
-    # need BICGSTAB
+    # the implicit GNC package and XT3D need BICGSTAB, used for every
+    # correction so the run times compare only the correction
     flopy.mf6.ModflowIms(
         simulation,
         outer_dvclose=1e-9,
         inner_dvclose=1e-10,
         inner_maximum=500,
-        linear_acceleration="cg" if correction == "none" else "bicgstab",
+        linear_acceleration="bicgstab",
         csv_inner_output_filerecord="inner.csv",
     )
     model = flopy.mf6.ModflowGwf(simulation, modelname="well")
@@ -196,7 +196,7 @@ def refine_by_heads(workspace):
 # meters, finer than MAXIMUM_AREA so the run times are not those of starting
 # MODFLOW 6, and the runs of each, the fewest seconds of which is reported
 COST_AREA = 100.0
-COST_RUNS = 3
+COST_RUNS = 5
 COST_CASES = (
     ("voronoi", "none"),
     ("triangles", "none"),
