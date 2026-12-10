@@ -2692,6 +2692,14 @@ WORKFLOW_LAST = (
 )
 
 
+# the optional split into submodels, before the input is written
+WORKFLOW_SPLIT = (
+    "Split for a parallel run",
+    "layers.balanced_submodels",
+    "dis, disv, disu -M, -P",
+)
+
+
 def workflow_box(ax, x, y, width, step):
     """A step centered at (x, y), with its name, functions, and command."""
     name, function, command = step
@@ -2894,13 +2902,26 @@ def workflow_figure():
         )
         workflow_path(ax, [(right, fill - 0.55), (right, first + half)], "No")
         workflow_arrow(ax, (middle, cut - half), (middle, first + half))
-        for k, step in enumerate(WORKFLOW_LAST):
+        for k, step in enumerate(WORKFLOW_LAST[:-1]):
             y = first - k * gap
             workflow_box(ax, middle, y, 6.0, step)
-            if k + 1 < len(WORKFLOW_LAST):
+            if k + 2 < len(WORKFLOW_LAST):
                 workflow_arrow(ax, (middle, y - half), (middle, y - gap + half))
+        # the split into submodels for a parallel run, if wanted
+        parallel = y - gap
+        workflow_arrow(ax, (middle, y - half), (middle, parallel + tip))
+        workflow_decision(ax, middle, parallel, "Parallel\nrun?")
+        split_x = right + 0.9
+        workflow_box(ax, split_x, parallel, 4.4, WORKFLOW_SPLIT)
+        workflow_path(ax, [(middle + 1.2, parallel), (split_x - 2.2, parallel)], "Yes")
+        last = parallel - gap - 0.2
+        workflow_path(
+            ax,
+            [(split_x, parallel - half), (split_x, last), (middle + 3.0, last)],
+        )
+        workflow_path(ax, [(middle, parallel - tip), (middle, last + half)], "No")
+        workflow_box(ax, middle, last, 6.0, WORKFLOW_LAST[-1])
         # a model run's heads refine the mesh again
-        last = first - (len(WORKFLOW_LAST) - 1) * gap
         run = last - 0.95
         workflow_arrow(ax, (middle, last - half), (middle, run + 0.25))
         workflow_terminal(ax, middle, run, "Run the model")
