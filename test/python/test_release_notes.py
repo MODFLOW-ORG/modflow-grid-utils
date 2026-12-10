@@ -58,7 +58,8 @@ def test_latex():
 
 def test_release(notes):
     (notes / "items" / "a.toml").write_text(
-        'section = "fixes"\ndescription = "The \\"well\\" cell, é."\n'
+        'section = "fixes"\ndescription = "The \\"well\\" cell, é."\n',
+        encoding="utf-8",
     )
     path = release_notes.release("0.2.0", "2027-01-15", notes)
     assert path == notes / "previous" / "0.2.0.toml"
