@@ -88,7 +88,7 @@ modflow-grid-utils (mgu) builds the grids of MODFLOW~6 and MODFLOW-USG models fr
 
 A grid that follows the features more closely can calculate the flow between cells less accurately. MODFLOW calculates the flow between two cells from the head difference between the cell centers, which is accurate when the line between the centers is perpendicular to the face the cells share and crosses it. Rows and columns meet that condition, and so does the Voronoi grid of a conforming Delaunay mesh, whose faces are perpendicular to the lines between its centers; triangles with an angle over 90 degrees, whose circumcenters lie outside them, are removed by refining and improving the mesh. Where the line is not perpendicular to the face, as between a rectangle and the smaller cells beside it, between a cut cell and its neighbor, between triangles centered on their centroids, or between layers with grids of their own, the ghost-node correction of MODFLOW~6 and MODFLOW-USG corrects the flow: the head of one of the two cells is replaced by the head at a ghost node, a point on the line through the other cell's center perpendicular to the face, interpolated from the heads of nearby cells. modflow-grid-utils gives the ghost nodes of every grid it builds (Ghost-Node Correction).
 
-This guide describes modflow-grid-utils version \mguversion, which is built with Triangle version \triangleversion\ from the MODFLOW-ORG/triangle repository, release \trianglerelease\ or later. modflow-grid-utils contains Triangle, whose terms of use apply to every program built from it (appendix~\ref{appendix:install}).
+This guide describes modflow-grid-utils version \mguversion, which is built with Triangle version \triangleversion\ from the MODFLOW-ORG/triangle repository, release \trianglerelease\ or later. modflow-grid-utils contains Triangle, whose terms of use apply to every program built from it (appendix~\ref{appendix:install}). The changes in this version are listed in Changes in This Version, and those of earlier versions in appendix~\ref{appendix:history}.
 
 \section{Building a Model Grid, Step by Step}
 
@@ -904,6 +904,12 @@ The script valley\_split.py (appendix~\ref{appendix:listings}) runs the model of
 The commands \texttt{dis}, \texttt{disv}, and \texttt{disu} split the model with \texttt{-P}, a file of each cell's submodel or a shapefile of polygons, or \texttt{-M}, the number of submodels for METIS, writing each submodel's discretization file, its cells in the whole grid, and each exchange. With \texttt{-M}, \texttt{-{}-together} gives a file of lines, each of whose pairs is kept in one submodel, as for a fault, or of polygons, whose cells are kept in one submodel, as for a lake, and \texttt{-{}-split-weights} a file of each cell's weight.
 
 \REFSECTION
+\section{Changes in This Version}
+\label{sec:changes}
+
+% written by scripts/release_notes.py from doc/release-notes
+\input{changes.tex}
+
 \bibliographystyle{usgs}
 \bibliography{modflow-grid-utils}
 
@@ -942,6 +948,12 @@ modflow-grid-utils is used from Python, from the command line, and from C, C++, 
 \subsection*{Triangle and Its Terms of Use}
 
 Triangle generates triangular meshes in which no angle is smaller than a specified limit \citep{shewchuk2002delaunay}. modflow-grid-utils builds Triangle from the MODFLOW-ORG/triangle repository, which distributes Triangle with the changes needed to build it on current compilers and to report its errors. Triangle is copyrighted by its author and may be distributed only free of charge, with its copyright notice and with its source code available; distributing it as part of a commercial system requires an arrangement with the author. These terms apply to every program and library built from modflow-grid-utils, since each contains Triangle. The code of modflow-grid-utils itself is dedicated to the public domain under Creative Commons CC0 1.0. The command \texttt{mgu --license} prints both.
+
+\APPENDIX{History of Changes}{}
+\label{appendix:history}
+
+% written by scripts/release_notes.py from doc/release-notes/previous
+\input{history.tex}
 
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}

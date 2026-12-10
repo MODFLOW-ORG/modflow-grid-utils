@@ -63,7 +63,8 @@ sources and attributes in Python), #163 and #174 (marked lines keep their
 digitized direction, from the segments as given), #105 (the whole code
 reviewed with Fable 5.2; its findings were #154 to #161 and #163). #15
 (structured grids, merged cells, field refinement, and GeoJSON and VTK) was
-split into #142, #143, and #144.
+split into #142, #143, and #144. #24 (release notes, from items in
+`doc/release-notes/`, in the user guide and the release description).
 Closed without a change: #86 (adding vertices raised the count of obtuse
 triangles), #112 (a domain meshed basin by basin in parallel; one mesh is
 faster, #110).
@@ -75,9 +76,8 @@ faster, #110).
 3. #90 the project renamed triangle-mfutils
 4. #82 the repository moved to MODFLOW-ORG
 5. #22 Read the Docs
-6. #24 release notes
-7. #80 a package build portable to a conda-forge feedstock
-8. #10 release and conda-forge package
+6. #80 a package build portable to a conda-forge feedstock
+7. #10 release and conda-forge package
 
 ## Triangle
 

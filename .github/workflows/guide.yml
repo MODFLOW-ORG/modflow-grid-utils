@@ -4,6 +4,7 @@ on:
     paths:
       - 'doc/**'
       - 'python/**'
+      - 'scripts/release_notes.py'
       - 'src/**'
       - 'subprojects/*.wrap'
       - 'meson.build'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'doc/**'
       - 'python/**'
+      - 'scripts/release_notes.py'
       - 'src/**'
       - 'subprojects/*.wrap'
       - 'meson.build'

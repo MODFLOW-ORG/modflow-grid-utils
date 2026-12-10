@@ -1,0 +1,2 @@
+section = "features"
+description = "The first release of modflow-grid-utils, which builds triangular, Voronoi, and rectangular grids of a model area for the MODFLOW 6 DISV and DISU Packages and for MODFLOW-USG, maps rivers, boundaries, and wells to their cells, adds layers, checks and corrects the flow between cells, and splits a model for a parallel run. It is used from Python, from the command line (`mgu`), and from C, C++, and Fortran programs."

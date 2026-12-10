@@ -28,3 +28,6 @@ jobs:
 
       - name: Check format, lint, and spelling
         run: pixi run check-format
+
+      - name: Check the release note items
+        run: pixi run check-release-notes
