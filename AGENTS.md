@@ -32,8 +32,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   needs `pixi run build` first, TeX Live, and the usgslatex class from
   MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`
 - **Check the release note items**, as CI does: `pixi run
-  check-release-notes`; print them as the release description:
-  `pixi run release-notes`
+  check-release-notes`; print the items not yet released as a release
+  description: `pixi run release-notes`, or a release's with
+  `pixi run release-notes --version <version>`
 - **Build the Python package's wheel** (in `dist/`, from the packages in the
   pixi environment): `pixi run wheel`
 - **Get MODFLOW 6** (6.7.0, into the pixi environment's `bin`, with flopy's

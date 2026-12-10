@@ -28,8 +28,8 @@ description = "A river that crossed a pass-through cell was mapped to the layer 
 
 Each open defect a user can run into is one TOML file in `known-issues/`,
 named after the defect. Add it when the issue is filed, and delete it in the
-pull request that fixes the defect, which adds an item instead. Known issues
-are kept at a release.
+pull request that fixes the defect, which adds an item instead. A release
+saves a copy of them and keeps the files.
 
 ```toml
 issue = 12
@@ -40,8 +40,9 @@ description = "What goes wrong, when, and any workaround, ending with a period."
 
 The release pull request runs
 `python scripts/release_notes.py release --version <version>`, which moves
-the items into `previous/<version>.toml` with the date and removes them;
-the version must match `meson.build`. `markdown --version <version>` prints
-that release's description.
+the items into `previous/<version>.toml` with the date and the known issues
+of that moment, and removes the items; the version must match
+`meson.build`. `markdown --version <version>` prints that release's
+description; without `--version` it prints the items not yet released.
 
 `pixi run check-release-notes` checks every file here, and CI runs it.

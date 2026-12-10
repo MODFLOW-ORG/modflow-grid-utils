@@ -19,6 +19,7 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[1]
 NOTES = REPOSITORY / "doc" / "release-notes"
 GUIDE = REPOSITORY / "doc" / "UserGuide"
+VERSION = re.compile(r"\d+\.\d+\.\d+")
 ISSUES_URL = "https://github.com/jdhughes-dev/modflow-grid-utils/issues"
 
 # characters that are special in LaTeX, in text and in `code`
@@ -47,6 +48,9 @@ def load_toml(path, errors):
 
 def check_item(name, item, sections, errors):
     """Add an error for each key of an item that is missing or invalid."""
+    if not isinstance(item, dict):
+        errors.append(f"{name}: must be a table")
+        return
     unknown = sorted(set(item) - {"section", "description"})
     if unknown:
         errors.append(f"{name}: unknown keys {', '.join(unknown)}")
@@ -83,11 +87,16 @@ def load_notes(notes=NOTES):
             errors.append(f"{path.name}: issue {number} is listed twice")
         elif not isinstance(description, str) or not description.strip():
             errors.append(f"{path.name}: 'description' must be a nonempty string")
+        elif not description.strip().endswith("."):
+            errors.append(f"{path.name}: 'description' must end with a period")
         else:
             issues[number] = description
     for path in sorted((notes / "previous").glob("*.toml")):
         release = load_toml(path, errors)
         if release is None:
+            continue
+        if not VERSION.fullmatch(path.stem):
+            errors.append(f"{path.name}: the name must be a version, MAJOR.MINOR.PATCH")
             continue
         if release.get("version") != path.stem:
             errors.append(f"{path.name}: 'version' must be {path.stem!r}")
@@ -95,8 +104,15 @@ def load_notes(notes=NOTES):
             datetime.date.fromisoformat(release.get("date", ""))
         except (TypeError, ValueError):
             errors.append(f"{path.name}: 'date' must be a date as YYYY-MM-DD")
+        for key in ("items", "known-issues"):
+            if not isinstance(release.get(key, []), list):
+                errors.append(f"{path.name}: '{key}' must be an array of tables")
+                release[key] = []
         for i, item in enumerate(release.get("items", [])):
             check_item(f"{path.name} item {i + 1}", item, sections, errors)
+        for i, issue in enumerate(release.get("known-issues", [])):
+            if not isinstance(issue, dict) or not isinstance(issue.get("issue"), int):
+                errors.append(f"{path.name} known issue {i + 1}: invalid")
         releases[path.stem] = release
     if errors:
         raise ValueError("invalid release notes:\n" + "\n".join(errors))
@@ -110,18 +126,21 @@ def version_key(version):
 
 def to_latex(text):
     """Escape special characters and set `code` in typewriter type."""
-    out = []
+    out, quote_open = [], False
     for part in re.split(r"(`[^`]*`)", text.strip()):
         is_code = len(part) > 1 and part.startswith("`") and part.endswith("`")
         if is_code:
-            part = part[1:-1]
-        part = "".join(LATEX_ESCAPES.get(c, c) for c in part)
-        if is_code:
-            part = r"\texttt{" + part + "}"
-        else:
-            # straight double quotes as opening and closing quotes
-            part = re.sub(r'"([^"]*)"', r"``\1''", part)
-        out.append(part)
+            part = "".join(LATEX_ESCAPES.get(c, c) for c in part[1:-1])
+            out.append(r"\texttt{" + part + "}")
+            continue
+        # straight double quotes as opening and closing quotes, paired
+        # across code
+        for c in part:
+            if c == '"':
+                out.append("''" if quote_open else "``")
+                quote_open = not quote_open
+            else:
+                out.append(LATEX_ESCAPES.get(c, c))
     return "".join(out)
 
 
@@ -131,9 +150,19 @@ def latex_changes(sections, items, heading):
     for section, title in sections.items():
         chosen = [it for it in items if it["section"] == section]
         if chosen:
-            lines += [heading(title), r"\begin{itemize}"]
+            lines += [heading(to_latex(title)), r"\begin{itemize}"]
             lines += [r"  \item " + to_latex(it["description"]) for it in chosen]
             lines.append(r"\end{itemize}")
+    return lines
+
+
+def latex_issues(issues):
+    """Lines of LaTeX listing the known issues by number."""
+    lines = []
+    for number in sorted(issues):
+        text = to_latex(issues[number]).removesuffix(".")
+        url = f"{ISSUES_URL}/{number}"
+        lines.append(rf"  \item {text} (issue~\href{{{url}}}{{{number}}}).")
     return lines
 
 
@@ -148,15 +177,12 @@ def latex_guide(sections, items, issues, releases):
     changes.append(r"\subsection*{Known Issues}")
     if issues:
         changes += [
-            "Each defect known in this version is an open issue in the "
-            "repository and is removed from this list when it is fixed.",
+            "The problems known in this version, each with the number of the "
+            "GitHub issue that follows it until it is fixed:",
             r"\begin{itemize}",
+            *latex_issues(issues),
+            r"\end{itemize}",
         ]
-        for number in sorted(issues):
-            text = to_latex(issues[number]).removesuffix(".")
-            url = f"{ISSUES_URL}/{number}"
-            changes.append(rf"  \item {text} (issue~\href{{{url}}}{{{number}}}).")
-        changes.append(r"\end{itemize}")
     else:
         changes.append("No defects are known in this version.")
     history = [head]
@@ -171,6 +197,11 @@ def latex_guide(sections, items, issues, releases):
             sections, release.get("items", []), lambda t: rf"\textit{{{t}}}"
         )
     return "\n".join(changes) + "\n", "\n".join(history) + "\n"
+
+
+def release_issues(release):
+    """The known issues saved with a release, by number."""
+    return {i["issue"]: i["description"] for i in release.get("known-issues", [])}
 
 
 def markdown(sections, items, issues):
@@ -193,14 +224,21 @@ def markdown(sections, items, issues):
 
 
 def meson_version():
-    """The version set in meson.build."""
+    """The version set in project() in meson.build."""
     text = (REPOSITORY / "meson.build").read_text(encoding="utf-8")
-    return re.search(r"version:\s*'([^']+)'", text).group(1)
+    match = re.search(r"project\([^)]*?\bversion:\s*'([^']+)'", text)
+    if match is None:
+        raise ValueError("meson.build sets no version in project()")
+    return match.group(1)
 
 
 def release(version, date, notes=NOTES):
-    """Move the items to previous/<version>.toml; return its path."""
-    _, items, _, releases = load_notes(notes)
+    """Move the items, with the known issues, to previous/<version>.toml;
+    return its path."""
+    if not VERSION.fullmatch(version):
+        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH")
+    datetime.date.fromisoformat(date)
+    _, items, issues, releases = load_notes(notes)
     if version in releases:
         raise ValueError(f"version {version} is already released")
     if not items:
@@ -210,6 +248,10 @@ def release(version, date, notes=NOTES):
         # a JSON string is a TOML basic string
         description = json.dumps(item["description"].strip(), ensure_ascii=False)
         lines += ["", "[[items]]", f'section = "{item["section"]}"']
+        lines.append(f"description = {description}")
+    for number in sorted(issues):
+        description = json.dumps(issues[number].strip(), ensure_ascii=False)
+        lines += ["", "[[known-issues]]", f"issue = {number}"]
         lines.append(f"description = {description}")
     path = notes / "previous" / f"{version}.toml"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -246,13 +288,13 @@ def main():
             if args.version not in releases:
                 raise ValueError(f"version {args.version} is not released")
             items = releases[args.version].get("items", [])
+            issues = release_issues(releases[args.version])
         print(markdown(sections, items, issues), end="")
     else:
         if args.version != meson_version():
             raise ValueError(
                 f"version {args.version} is not meson.build's {meson_version()}"
             )
-        datetime.date.fromisoformat(args.date)
         print(f"wrote {release(args.version, args.date).relative_to(REPOSITORY)}")
 
 
