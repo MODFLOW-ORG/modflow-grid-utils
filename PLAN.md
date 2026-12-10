@@ -64,7 +64,9 @@ digitized direction, from the segments as given), #105 (the whole code
 reviewed with Fable 5.2; its findings were #154 to #161 and #163). #15
 (structured grids, merged cells, field refinement, and GeoJSON and VTK) was
 split into #142, #143, and #144. #24 (release notes, from items in
-`doc/release-notes/`, in the user guide and the release description).
+`doc/release-notes/`, in the user guide and the release description). #82
+(the repository moved to MODFLOW-ORG on 2026-12-10, with
+`jdhughes-dev/modflow-grid-utils` its fork).
 Closed without a change: #86 (adding vertices raised the count of obtuse
 triangles), #112 (a domain meshed basin by basin in parallel; one mesh is
 faster, #110).
@@ -74,10 +76,9 @@ faster, #110).
     #105
 2. #21 user guide, its structure re-evaluated after #93, #94, and #85
 3. #90 the project renamed triangle-mfutils
-4. #82 the repository moved to MODFLOW-ORG
-5. #22 Read the Docs
-6. #80 a package build portable to a conda-forge feedstock
-7. #10 release and conda-forge package
+4. #22 Read the Docs
+5. #80 a package build portable to a conda-forge feedstock
+6. #10 release and conda-forge package
 
 ## Triangle
 

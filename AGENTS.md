@@ -368,11 +368,11 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   (the values, excerpts, listings, and figure, table, and appendix
   numbers) before pandoc, so a new macro is added there too, and `pixi run
   -e doc build-html` fails on what pandoc or Sphinx cannot convert.
-- **Branching:** `origin` is `jdhughes-dev/modflow-grid-utils`, the repository
-  of record until it moves to MODFLOW-ORG; then `origin` is the fork and
-  `upstream` is `MODFLOW-ORG/modflow-grid-utils`. Cut each branch from an
-  up-to-date default branch of the repository of record, and read its refs,
-  not a fork's, for the state of the repository.
+- **Branching:** `origin` is a fork and `upstream` is
+  `MODFLOW-ORG/modflow-grid-utils`, the repository of record. Cut each
+  branch from an up-to-date `upstream/main`, push it to `origin`, and open
+  the pull request on `upstream`; read `upstream` refs, not `origin` refs,
+  for the state of the repository.
 - **Commit messages:** conventional commits (`fix:`, `feat:`, `refactor:`,
   `test:`, `docs:`, `ci:`, `chore:`), kept concise: an imperative, lowercase
   subject with no trailing period, and a body that contrasts the previous
