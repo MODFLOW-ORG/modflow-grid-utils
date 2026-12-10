@@ -88,5 +88,7 @@ def test_release(notes):
     assert '- The "well" cell, é.' in text
     assert "- Heads are wrong ([issue 7](" in text
     assert r"(issue~\href{" in changes
+    with pytest.raises(ValueError, match="is not YYYY-MM-DD"):
+        release_notes.release("0.3.0", "20270115", notes)
     with pytest.raises(ValueError, match="already released"):
         release_notes.release("0.2.0", "2027-01-15", notes)

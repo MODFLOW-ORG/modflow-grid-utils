@@ -20,6 +20,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 NOTES = REPOSITORY / "doc" / "release-notes"
 GUIDE = REPOSITORY / "doc" / "UserGuide"
 VERSION = re.compile(r"\d+\.\d+\.\d+")
+DATE = re.compile(r"\d{4}-\d\d-\d\d")
 ISSUES_URL = "https://github.com/jdhughes-dev/modflow-grid-utils/issues"
 
 # characters that are special in LaTeX, in text and in `code`
@@ -100,9 +101,7 @@ def load_notes(notes=NOTES):
             continue
         if release.get("version") != path.stem:
             errors.append(f"{path.name}: 'version' must be {path.stem!r}")
-        try:
-            datetime.date.fromisoformat(release.get("date", ""))
-        except (TypeError, ValueError):
+        if not is_date(release.get("date")):
             errors.append(f"{path.name}: 'date' must be a date as YYYY-MM-DD")
         for key in ("items", "known-issues"):
             if not isinstance(release.get(key, []), list):
@@ -111,12 +110,32 @@ def load_notes(notes=NOTES):
         for i, item in enumerate(release.get("items", [])):
             check_item(f"{path.name} item {i + 1}", item, sections, errors)
         for i, issue in enumerate(release.get("known-issues", [])):
-            if not isinstance(issue, dict) or not isinstance(issue.get("issue"), int):
+            if (
+                not isinstance(issue, dict)
+                or type(issue.get("issue")) is not int
+                or not isinstance(issue.get("description"), str)
+            ):
                 errors.append(f"{path.name} known issue {i + 1}: invalid")
         releases[path.stem] = release
     if errors:
         raise ValueError("invalid release notes:\n" + "\n".join(errors))
     return sections, items, issues, releases
+
+
+def is_date(text):
+    """Whether text is a date as YYYY-MM-DD."""
+    if not isinstance(text, str) or not DATE.fullmatch(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def toml_string(text):
+    """A TOML basic string of text; JSON leaves DEL, which TOML forbids."""
+    return json.dumps(text.strip(), ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def version_key(version):
@@ -237,7 +256,8 @@ def release(version, date, notes=NOTES):
     return its path."""
     if not VERSION.fullmatch(version):
         raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH")
-    datetime.date.fromisoformat(date)
+    if not is_date(date):
+        raise ValueError(f"date {date!r} is not YYYY-MM-DD")
     _, items, issues, releases = load_notes(notes)
     if version in releases:
         raise ValueError(f"version {version} is already released")
@@ -245,12 +265,11 @@ def release(version, date, notes=NOTES):
         raise ValueError("there are no release note items")
     lines = [f'version = "{version}"', f'date = "{date}"']
     for item in items:
-        # a JSON string is a TOML basic string
-        description = json.dumps(item["description"].strip(), ensure_ascii=False)
+        description = toml_string(item["description"])
         lines += ["", "[[items]]", f'section = "{item["section"]}"']
         lines.append(f"description = {description}")
     for number in sorted(issues):
-        description = json.dumps(issues[number].strip(), ensure_ascii=False)
+        description = toml_string(issues[number])
         lines += ["", "[[known-issues]]", f"issue = {number}"]
         lines.append(f"description = {description}")
     path = notes / "previous" / f"{version}.toml"
