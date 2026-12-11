@@ -13,6 +13,10 @@ Cases:
   - test_release          : a release moves the items to previous/ with the
                             known issues, and the guide's history and the
                             release description list them.
+  - test_prepare          : preparing a release sets the version in
+                            meson.build and pixi.toml and moves the items;
+                            an earlier or released version is an error, and
+                            versions that differ are reported.
 """
 
 import importlib.util
@@ -92,3 +96,40 @@ def test_release(notes):
         release_notes.release("0.3.0", "20270115", notes)
     with pytest.raises(ValueError, match="already released"):
         release_notes.release("0.2.0", "2027-01-15", notes)
+
+
+def test_prepare(notes, tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "meson.build").write_text(
+        "project(\n  'mgu',\n  version: '0.1.0',\n)\n", encoding="utf-8"
+    )
+    (root / "pixi.toml").write_text(
+        '[workspace]\nname = "mgu"\nversion = "0.1.0"\n\n[dependencies]\nnumpy = "*"\n'
+        '\n[feature.x]\nversion = "9.9.9"\n',
+        encoding="utf-8",
+    )
+    (notes / "items" / "a.toml").write_text(
+        'section = "fixes"\ndescription = "A fix."\n', encoding="utf-8"
+    )
+    release_notes.check_versions(root)
+    path = release_notes.prepare("0.2.0", "2027-01-15", root, notes)
+    assert path == notes / "previous" / "0.2.0.toml"
+    assert release_notes.versions(root) == ("0.2.0", "0.2.0")
+    text = (root / "pixi.toml").read_text(encoding="utf-8")
+    assert 'numpy = "*"' in text
+    assert 'version = "9.9.9"' in text
+    with pytest.raises(ValueError, match="already released"):
+        release_notes.prepare("0.2.0", "2027-01-15", root, notes)
+    with pytest.raises(ValueError, match="is before"):
+        release_notes.prepare("0.1.5", "2027-01-15", root, notes)
+    # no items: refused before either file is changed
+    with pytest.raises(ValueError, match="no release note items"):
+        release_notes.prepare("0.3.0", "2027-01-15", root, notes)
+    assert release_notes.versions(root) == ("0.2.0", "0.2.0")
+    release_notes.set_version("0.3.0", root)
+    (root / "pixi.toml").write_text(
+        '[workspace]\nversion = "0.2.0"\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match=r"is not meson\.build's 0\.3\.0"):
+        release_notes.check_versions(root)

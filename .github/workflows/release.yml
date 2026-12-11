@@ -1,0 +1,182 @@
+name: modflow-grid-utils release
+# publishes the version in meson.build, run by hand on main after the
+# release pull request (chore: release <version>) is merged: the wheels, the
+# sdist, and the user guide PDF go to a GitHub release tagged v<version> and
+# the wheels and sdist to PyPI. The GitHub release is a draft until PyPI
+# takes the files, so a failed run leaves no tag or public release and can
+# be run again
+on:
+  workflow_dispatch:
+# one release at a time, never cancelled part way
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout modflow-grid-utils
+        uses: actions/checkout@v7
+
+      # the version in meson.build, the same in pixi.toml, released only from
+      # main, once, after the release pull request moved its items into
+      # previous/<version>.toml
+      - name: Read and check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! version=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; r.check_versions(); print(r.meson_version())"); then
+            echo "::error::meson.build and pixi.toml must set one version"; exit 1
+          fi
+          echo "version $version"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::a release runs on main, not $GITHUB_REF"; exit 1
+          fi
+          if [ ! -f "doc/release-notes/previous/$version.toml" ]; then
+            echo "::error::no release notes for $version; merge the release pull request first"; exit 1
+          fi
+          # exit status 2 is no such tag; any other failure stops the release
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::tag v$version exists, so v$version is already released"; exit 1
+          elif [ "$status" -ne 2 ]; then
+            echo "::error::could not list the tags"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  wheels:
+    name: Wheels
+    needs: version
+    uses: ./.github/workflows/wheels.yml
+
+  guide:
+    name: User guide
+    needs: version
+    uses: ./.github/workflows/guide.yml
+
+  sdist:
+    name: Build the sdist
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout modflow-grid-utils
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      # the sdist holds the wraps, not Triangle's source, which pip downloads
+      # when it builds from the sdist; built and installed here to check it
+      - name: Build and install the sdist
+        run: |
+          python -m pip install build
+          python -m build --sdist
+          python -m venv venv
+          venv/bin/python -m pip install dist/*.tar.gz
+          cd venv && bin/python -c "import mgu; print(mgu.version())"
+
+      - name: Upload the sdist
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          retention-days: 7
+
+  release:
+    name: Draft the GitHub release
+    needs: [version, wheels, guide, sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout modflow-grid-utils
+        uses: actions/checkout@v7
+
+      - name: Download the wheels, sdist, and user guide
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      # a draft has no tag yet; one left by a failed run is replaced
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python3 scripts/release_notes.py markdown --version "$VERSION" > notes.md
+          draft=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"v$VERSION\") | .isDraft")
+          if [ "$draft" = true ]; then
+            gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          elif [ -n "$draft" ]; then
+            echo "::error::v$VERSION is already released"; exit 1
+          fi
+          gh release create "v$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "modflow-grid-utils $VERSION" \
+            --notes-file notes.md \
+            artifacts/wheel-*/*.whl \
+            artifacts/sdist/*.tar.gz \
+            artifacts/modflow-grid-utils-user-guide/modflow-grid-utils.pdf
+
+  pypi:
+    name: Publish to PyPI
+    needs: [version, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # PyPI trusts this workflow and environment (trusted publishing), so no
+    # token is stored; the environment can require a reviewer's approval
+    environment:
+      name: pypi
+      url: https://pypi.org/project/modflow-grid-utils/${{ needs.version.outputs.version }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the wheels
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+
+      - name: Download the sdist
+        uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+
+      # a rerun after a partial upload skips the files PyPI already has,
+      # which are the same files
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          skip-existing: true
+
+  publish:
+    name: Publish the GitHub release
+    needs: [version, pypi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # tags v<version> at the commit the run checked out
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false

@@ -1,6 +1,6 @@
 name: modflow-grid-utils wheels
 # builds the Python package's wheels (pyproject.toml) and tests each in a
-# clean environment; publishing them to PyPI is part of the release (#10)
+# clean environment; release.yml calls it and publishes them to PyPI
 on:
   push:
     paths:
@@ -24,8 +24,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+  # for the release workflow
+  workflow_call:
+# a called workflow takes the caller's workflow name, so the suffix keeps
+# this group apart from the caller's
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-wheels
   cancel-in-progress: true
 permissions:
   contents: read

@@ -18,7 +18,7 @@ on:
     branches:
       - main
   workflow_dispatch:
-  # for the release workflow (#10)
+  # for the release workflow
   workflow_call:
 # a called workflow takes the caller's workflow name, so the suffix keeps
 # this group apart from the caller's

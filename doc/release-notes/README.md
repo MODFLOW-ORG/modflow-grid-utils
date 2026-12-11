@@ -38,11 +38,13 @@ description = "What goes wrong, when, and any workaround, ending with a period."
 
 ## Releases
 
-The release pull request runs
-`python scripts/release_notes.py release --version <version>`, which moves
+The release pull request runs `pixi run prepare-release --version
+<version>`, which sets the version in `meson.build` and `pixi.toml`, moves
 the items into `previous/<version>.toml` with the date and the known issues
-of that moment, and removes the items; the version must match
-`meson.build`. `markdown --version <version>` prints that release's
-description; without `--version` it prints the items not yet released.
+of that moment, and removes the items. (`release --version <version>`
+moves the items alone, for a version already set in `meson.build`.) After
+it is merged, the release workflow publishes the version (`AGENTS.md`).
+`markdown --version <version>` prints that release's description; without
+`--version` it prints the items not yet released.
 
 `pixi run check-release-notes` checks every file here, and CI runs it.
