@@ -23,23 +23,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - 'src/**'
-      - 'python/**'
-      - 'test/python/**'
-      - 'subprojects/*.wrap'
-      - 'meson.build'
-      - 'meson.options'
-      - 'pyproject.toml'
-      - 'LICENSE'
-      - 'LICENSE-Triangle'
-      - 'LICENSE-shapelib'
-      - 'NOTICE'
-      - 'README.md'
-      - 'scripts/check_wheel.py'
-      - 'doc/UserGuide/valley.py'
-      - 'doc/UserGuide/valley_gis.py'
-      - '.github/workflows/wheels.yml'
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -50,8 +33,53 @@ env:
   # the oldest macOS the wheel runs on, for the build and its check
   MACOSX_DEPLOYMENT_TARGET: '11.0'
 jobs:
+  # pull requests always run this workflow so its result can be required;
+  # this job decides whether the changed files need the jobs that follow
+  changes:
+    name: Check the changed files
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - name: Checkout modflow-grid-utils
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # HEAD is the merge commit, so HEAD^1 is the base branch
+      - name: Compare with the base branch
+        id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet HEAD^1 HEAD -- ':(glob)src/**' \
+              ':(glob)python/**' \
+              ':(glob)test/python/**' \
+              ':(glob)subprojects/*.wrap' \
+              ':(glob)meson.build' \
+              ':(glob)meson.options' \
+              ':(glob)pyproject.toml' \
+              ':(glob)LICENSE' \
+              ':(glob)LICENSE-Triangle' \
+              ':(glob)LICENSE-shapelib' \
+              ':(glob)NOTICE' \
+              ':(glob)README.md' \
+              ':(glob)scripts/check_wheel.py' \
+              ':(glob)doc/UserGuide/valley.py' \
+              ':(glob)doc/UserGuide/valley_gis.py' \
+              ':(glob).github/workflows/wheels.yml'; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   wheel:
     name: ${{ matrix.os }} wheel
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -120,3 +148,15 @@ jobs:
           "$venv_python" -m pip install wheelhouse/*.whl pytest
           cd venv
           "$venv_python" -m pytest -p no:cacheprovider ../test/python --ignore=../test/python/test_command_line.py --ignore=../test/python/test_modflow.py -k "not test_triangle_license"
+
+  # the check required on main; it passes when the jobs were skipped
+  passed:
+    name: Wheels passed
+    if: always()
+    needs: [changes, wheel, newest-python]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
