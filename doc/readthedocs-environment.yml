@@ -1,0 +1,5 @@
+# pixi for the Read the Docs build, which installs the rest from pixi.toml
+channels:
+  - conda-forge
+dependencies:
+  - pixi=0.82.1
