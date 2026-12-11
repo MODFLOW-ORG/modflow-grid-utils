@@ -43,8 +43,9 @@ geometry.add_points([WELL])
 # The mesh
 # --------
 # Triangles of at most 200 m2 with no angle under 30 degrees, refined so
-# that none is over 100 degrees. A conforming Delaunay mesh puts each Voronoi
-# cell's center inside the cell.
+# that none is over 100 degrees. In a conforming Delaunay mesh each Voronoi
+# cell is centered on its mesh point, and the line between two cells'
+# centers crosses their shared face at a right angle.
 
 mesh = mgu.generate(
     geometry, maximum_area=200.0, minimum_angle=30.0, conforming_delaunay=True

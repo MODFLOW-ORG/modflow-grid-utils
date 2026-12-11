@@ -73,8 +73,8 @@ refined = mgu.voronoi(
 # %%
 # A hybrid grid
 # -------------
-# Voronoi cells within 20 m of the stream and the well, so their centers lie
-# on them, and triangles elsewhere.
+# Voronoi cells along the stream and around the well, within 20 m of them,
+# and triangles elsewhere.
 
 improved = mgu.improve(mesh, maximum_angle=90.0)
 near = np.union1d(

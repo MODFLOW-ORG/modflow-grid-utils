@@ -5,7 +5,7 @@ Quadtree
 A quadtree starts from coarse rectangles and splits each in four, again and
 again, only near the features: three times at a pumping well and twice
 along a stream and a fault. Neighboring cells stay within one level of each
-other, so each face is shared by at most two cells on a side.
+other, so a cell's side borders at most two smaller cells.
 """
 
 import matplotlib.pyplot as plt

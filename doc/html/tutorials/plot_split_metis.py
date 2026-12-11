@@ -7,8 +7,9 @@ submodels, one for each processor, joined by GWF-GWF exchanges. METIS
 chooses the split: submodels of about the same number of cells, cutting as
 few connections as it can. Here the square, with recharge, a river along
 the stream, and a pumping well, is run as one model and as four submodels,
-and the heads are compared. MODFLOW 6 runs the submodels one after the
-other here, so no MPI is needed; the heads are the same as a parallel run's.
+and the heads are compared. Run without MPI, as here, MODFLOW 6 solves the
+submodels together in one solution; the heads agree with a parallel run's
+to the solver's closure.
 """
 
 import tempfile
@@ -28,7 +29,7 @@ STREAM_MARKER = 3
 # two layers, the top of the aquifer and the layers' bottoms, in meters
 TOP, BOTTOMS = 30.0, [15.0, 0.0]
 # hydraulic conductivity (m/d), recharge (m/d), the river's stage (m) and
-# conductance (m2/d), and the well's rate (m3/d), from the lower layer
+# conductance (m2/d), and the rate (m3/d) of the well, in the lower layer
 CONDUCTIVITY, RECHARGE = 5.0, 0.001
 STAGE, RIVER_CONDUCTANCE = 25.0, 100.0
 PUMPING = -150.0

@@ -49,8 +49,6 @@ ax.add_collection(
     LineCollection(grid.centers[pairs.cells], colors="tab:orange", linewidths=1.0)
 )
 ax.plot(*zip(*FAULT, strict=True), color="tab:red")
-ax.plot(*zip(*STREAM, strict=True), color="tab:blue")
-ax.plot(*WELL, "o", color="black")
 ax.set_xlim(0.0, 200.0)
 ax.set_ylim(0.0, 200.0)
 ax.set_title("Southwest quarter")

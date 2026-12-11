@@ -65,6 +65,7 @@ for ax, (title, holes) in zip(axes, HOLES.items(), strict=True):
         PolyCollection(
             [grid.vertices[cell] for cell in grid.cells],
             array=edge,
+            clim=(0, 3),
             cmap="Pastel1_r",
             edgecolors="0.4",
             linewidths=0.4,

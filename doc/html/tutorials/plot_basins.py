@@ -9,6 +9,8 @@ divide can take HFB or zone budgets. Here the square is three basins whose
 divides meet at a junction.
 """
 
+import warnings
+
 import matplotlib.pyplot as plt
 import mgu
 import numpy as np
@@ -63,7 +65,10 @@ basins = [northwest, southwest, east]
 # to it, and it is meshed without points added on its boundary, so the
 # meshes match along the divides and join.
 
-geometries = mgu.basin_geometries(basins, None, SPACING, markers=[1, 1, 1])
+# mgu notes that each divide, a straight line, is kept as its two ends
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", mgu.MguWarning)
+    geometries = mgu.basin_geometries(basins, None, SPACING, markers=[1, 1, 1])
 geometries[0].add_points([WELL])
 geometries[1].add_face_line(FAULT, 10.0)
 geometries[2].add_line(STREAM, spacing=10.0, marker=3)
