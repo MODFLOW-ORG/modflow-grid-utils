@@ -277,9 +277,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Semantic versioning:** `MAJOR.MINOR.PATCH`, set once in `project()` in
   `meson.build`; `pixi.toml` carries the same version. Releases are tagged
   `v<version>`. The first release is `0.1.0`.
-- **Releases:** a pull request titled `chore: release <version>` sets the
-  version in `meson.build` and `pixi.toml` and runs
-  `python scripts/release_notes.py release --version <version>`. After it is
+- **Releases:** a pull request titled `chore: release <version>` runs
+  `pixi run prepare-release --version <version>`, which sets the version in
+  `meson.build` and `pixi.toml` and moves the items into the release;
+  `check-release-notes` fails if the two versions differ. After it is
   merged, run the `modflow-grid-utils release` workflow
   (`.github/workflows/release.yml`) on `main` by hand. It stops unless the
   version has its release notes and is not yet released, builds the wheels

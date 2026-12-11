@@ -5,7 +5,9 @@ The items in doc/release-notes/items/ are the changes since the last
 release, the known issues in doc/release-notes/known-issues/ are open
 defects, and doc/release-notes/previous/ holds the items of each release.
 The user guide's Changes in This Version section and History appendix, and
-the release description, are written from these files.
+the release description, are written from these files. The version is set
+in meson.build and copied in pixi.toml; prepare sets both and makes the
+release.
 """
 
 import argparse
@@ -242,13 +244,44 @@ def markdown(sections, items, issues):
     return "\n".join(lines) + "\n"
 
 
-def meson_version():
+# the version in project() in meson.build and in [workspace] in pixi.toml
+MESON_VERSION = re.compile(r"(project\([^)]*?\bversion:\s*')([^']+)(')")
+PIXI_VERSION = re.compile(r'^(version = ")([^"]+)(")', re.MULTILINE)
+
+
+def versions(root=REPOSITORY):
+    """The versions meson.build and pixi.toml set."""
+    found = []
+    for name, pattern in (("meson.build", MESON_VERSION), ("pixi.toml", PIXI_VERSION)):
+        match = pattern.search((root / name).read_text(encoding="utf-8"))
+        if match is None:
+            raise ValueError(f"{name} sets no version")
+        found.append(match.group(2))
+    return tuple(found)
+
+
+def meson_version(root=REPOSITORY):
     """The version set in project() in meson.build."""
-    text = (REPOSITORY / "meson.build").read_text(encoding="utf-8")
-    match = re.search(r"project\([^)]*?\bversion:\s*'([^']+)'", text)
-    if match is None:
-        raise ValueError("meson.build sets no version in project()")
-    return match.group(1)
+    return versions(root)[0]
+
+
+def check_versions(root=REPOSITORY):
+    """Raise ValueError unless pixi.toml's version is meson.build's."""
+    meson, pixi = versions(root)
+    if meson != pixi:
+        raise ValueError(f"pixi.toml's version {pixi} is not meson.build's {meson}")
+
+
+def set_version(version, root=REPOSITORY):
+    """Set the version in meson.build and pixi.toml."""
+    if not VERSION.fullmatch(version):
+        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH")
+    for name, pattern in (("meson.build", MESON_VERSION), ("pixi.toml", PIXI_VERSION)):
+        path = root / name
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            pattern.sub(rf"\g<1>{version}\g<3>", text, count=1), encoding="utf-8"
+        )
 
 
 def release(version, date, notes=NOTES):
@@ -279,6 +312,21 @@ def release(version, date, notes=NOTES):
     return path
 
 
+def prepare(version, date, root=REPOSITORY, notes=NOTES):
+    """Set the version and move the items into its release, for the release
+    pull request; return the release's path."""
+    if not VERSION.fullmatch(version):
+        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH")
+    _, _, _, releases = load_notes(notes)
+    if version in releases:
+        raise ValueError(f"version {version} is already released")
+    current = tuple(int(n) for n in meson_version(root).split("."))
+    if tuple(int(n) for n in version.split(".")) < current:
+        raise ValueError(f"version {version} is before {'.'.join(map(str, current))}")
+    set_version(version, root)
+    return release(version, date, notes)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -289,10 +337,16 @@ def main():
     rel = commands.add_parser("release", help="move the items into a release")
     rel.add_argument("--version", required=True)
     rel.add_argument("--date", default=datetime.date.today().isoformat())
+    prep = commands.add_parser(
+        "prepare", help="set the version and move the items into its release"
+    )
+    prep.add_argument("--version", required=True)
+    prep.add_argument("--date", default=datetime.date.today().isoformat())
     args = parser.parse_args()
 
     sections, items, issues, releases = load_notes()
     if args.command == "check":
+        check_versions()
         count = sum(len(r.get("items", [])) for r in releases.values())
         print(
             f"{len(items)} items, {len(issues)} known issues, and "
@@ -309,6 +363,9 @@ def main():
             items = releases[args.version].get("items", [])
             issues = release_issues(releases[args.version])
         print(markdown(sections, items, issues), end="")
+    elif args.command == "prepare":
+        path = prepare(args.version, args.date)
+        print(f"set version {args.version}; wrote {path.relative_to(REPOSITORY)}")
     else:
         if args.version != meson_version():
             raise ValueError(
