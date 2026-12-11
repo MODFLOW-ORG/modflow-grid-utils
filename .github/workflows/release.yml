@@ -32,7 +32,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; r.check_versions(); print(r.meson_version())")
+          if ! version=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; r.check_versions(); print(r.meson_version())"); then
+            echo "::error::meson.build and pixi.toml must set one version"; exit 1
+          fi
           echo "version $version"
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::a release runs on main, not $GITHUB_REF"; exit 1
@@ -40,8 +42,13 @@ jobs:
           if [ ! -f "doc/release-notes/previous/$version.toml" ]; then
             echo "::error::no release notes for $version; merge the release pull request first"; exit 1
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+          # exit status 2 is no such tag; any other failure stops the release
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || status=$?
+          if [ "$status" -eq 0 ]; then
             echo "::error::tag v$version exists, so v$version is already released"; exit 1
+          elif [ "$status" -ne 2 ]; then
+            echo "::error::could not list the tags"; exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -109,7 +116,13 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           python3 scripts/release_notes.py markdown --version "$VERSION" > notes.md
-          gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes 2> /dev/null || true
+          draft=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"v$VERSION\") | .isDraft")
+          if [ "$draft" = true ]; then
+            gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          elif [ -n "$draft" ]; then
+            echo "::error::v$VERSION is already released"; exit 1
+          fi
           gh release create "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
@@ -146,8 +159,12 @@ jobs:
           name: sdist
           path: dist
 
+      # a rerun after a partial upload skips the files PyPI already has,
+      # which are the same files
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          skip-existing: true
 
   publish:
     name: Publish the GitHub release
