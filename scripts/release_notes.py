@@ -21,7 +21,7 @@ NOTES = REPOSITORY / "doc" / "release-notes"
 GUIDE = REPOSITORY / "doc" / "UserGuide"
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
-ISSUES_URL = "https://github.com/jdhughes-dev/modflow-grid-utils/issues"
+ISSUES_URL = "https://github.com/MODFLOW-ORG/modflow-grid-utils/issues"
 
 # characters that are special in LaTeX, in text and in `code`
 LATEX_ESCAPES = {
