@@ -107,7 +107,8 @@ def test_version_key():
     assert sorted(versions, key=release_notes.version_key) == ordered
     assert release_notes.is_prerelease("0.1.0a1")
     assert not release_notes.is_prerelease("0.1.0")
-    assert not release_notes.VERSION.fullmatch("0.1.0-alpha")
+    for version in ["0.1.0-alpha", "0.1.0a", "0.1.0rc", "0.1.0a01"]:
+        assert not release_notes.VERSION.fullmatch(version)
 
 
 def test_prepare(notes, tmp_path):

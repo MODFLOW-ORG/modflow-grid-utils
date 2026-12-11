@@ -281,8 +281,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `meson.build`; `pixi.toml` carries the same version. Releases are tagged
   `v<version>`. A pre-release adds `aN`, `bN`, or `rcN` (`0.2.0a1`), which
   the GitHub release marks as a pre-release and pip installs only with
-  `--pre`; `MGU_VERSION_PATCH` and the shared-library version leave the
-  suffix out.
+  `--pre`, though it is published to PyPI like any release;
+  `MGU_VERSION_PATCH` and the shared-library version leave the suffix out.
 - **Releases:** a pull request titled `chore: release <version>` runs
   `pixi run prepare-release --version <version>`, which sets the version in
   `meson.build` and `pixi.toml` and moves the items into the release;

@@ -6,8 +6,8 @@ release, the known issues in doc/release-notes/known-issues/ are open
 defects, and doc/release-notes/previous/ holds the items of each release.
 The user guide's Changes in This Version section and History appendix, and
 the release description, are written from these files. The version is set
-in meson.build and copied in pixi.toml; prepare sets both and makes the
-release.
+in meson.build and copied in pixi.toml, MAJOR.MINOR.PATCH with an optional
+aN, bN, or rcN; prepare sets both and makes the release.
 """
 
 import argparse
@@ -22,7 +22,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 NOTES = REPOSITORY / "doc" / "release-notes"
 GUIDE = REPOSITORY / "doc" / "UserGuide"
 # MAJOR.MINOR.PATCH, with an alpha, beta, or release candidate number
-VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?")
+VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(0|[1-9]\d*))?")
 PRERELEASE_ORDER = {"a": 0, "b": 1, "rc": 2, None: 3}
 DATE = re.compile(r"\d{4}-\d\d-\d\d")
 ISSUES_URL = "https://github.com/MODFLOW-ORG/modflow-grid-utils/issues"
@@ -101,7 +101,9 @@ def load_notes(notes=NOTES):
         if release is None:
             continue
         if not VERSION.fullmatch(path.stem):
-            errors.append(f"{path.name}: the name must be a version, MAJOR.MINOR.PATCH")
+            errors.append(
+                f"{path.name}: the name must be a version, MAJOR.MINOR.PATCH[aN|bN|rcN]"
+            )
             continue
         if release.get("version") != path.stem:
             errors.append(f"{path.name}: 'version' must be {path.stem!r}")
@@ -291,7 +293,7 @@ def check_versions(root=REPOSITORY):
 def set_version(version, root=REPOSITORY):
     """Set the version in meson.build and pixi.toml."""
     if not VERSION.fullmatch(version):
-        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH")
+        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH[aN|bN|rcN]")
     for name, pattern in (("meson.build", MESON_VERSION), ("pixi.toml", PIXI_VERSION)):
         path = root / name
         text = path.read_text(encoding="utf-8")
@@ -304,7 +306,7 @@ def release(version, date, notes=NOTES):
     """Move the items, with the known issues, to previous/<version>.toml;
     return its path."""
     if not VERSION.fullmatch(version):
-        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH")
+        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH[aN|bN|rcN]")
     if not is_date(date):
         raise ValueError(f"date {date!r} is not YYYY-MM-DD")
     _, items, issues, releases = load_notes(notes)
@@ -332,7 +334,7 @@ def prepare(version, date, root=REPOSITORY, notes=NOTES):
     """Set the version and move the items into its release, for the release
     pull request; return the release's path."""
     if not VERSION.fullmatch(version):
-        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH[a|b|rcN]")
+        raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH[aN|bN|rcN]")
     _, _, _, releases = load_notes(notes)
     if version in releases:
         raise ValueError(f"version {version} is already released")
