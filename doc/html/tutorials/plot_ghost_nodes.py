@@ -68,6 +68,64 @@ print(
 )
 
 # %%
+# Where the ghost nodes are in each layer, near the well. A horizontal ghost node lies in
+# its cell on the line through the connected cell's center at a right angle
+# to their shared face, as far from the face as its own cell's center. A
+# vertical ghost node lies in the larger cell, directly above or below the
+# smaller cell's center.
+
+
+def horizontal_position(layer, cell, other):
+    """The ghost node of cell's connection to other, in one layer."""
+    grid = layers.grids[layer]
+    shared = np.intersect1d(grid.cells[cell], grid.cells[other])
+    start, end = grid.vertices[shared[:2]]
+    along = (end - start) / np.hypot(*(end - start))
+    normal = np.array([-along[1], along[0]])
+    offset = grid.centers[cell] - start
+    if offset @ normal < 0.0:
+        normal = -normal
+    foot = start + ((grid.centers[other] - start) @ along) * along
+    return foot + (offset @ normal) * normal
+
+
+fig, axes = plt.subplots(2, 2, figsize=(9, 9), layout="constrained")
+for layer, ax in enumerate(axes.flat):
+    grid = layers.grids[layer]
+    ax.add_collection(
+        PolyCollection(
+            [grid.vertices[cell] for cell in grid.cells],
+            facecolors="none",
+            edgecolors="0.6",
+            linewidths=0.4,
+        )
+    )
+    ax.plot(*grid.centers.T, ".", color="0.4", ms=1.5)
+    mine = ghost_nodes.layers[:, 0] == layer
+    flat = np.flatnonzero(mine & ~vertical)
+    if len(flat):
+        positions = np.array(
+            [horizontal_position(layer, *ghost_nodes.cells[k, :2]) for k in flat]
+        )
+        ax.plot(*positions.T, "x", color="tab:orange", ms=3, label="Horizontal")
+    up_down = np.flatnonzero(mine & vertical)
+    if len(up_down):
+        # directly above or below the connected cell's center
+        positions = np.array(
+            [
+                layers.grids[ghost_nodes.layers[k, 1]].centers[ghost_nodes.cells[k, 1]]
+                for k in up_down
+            ]
+        )
+        ax.plot(*positions.T, "o", color="tab:blue", ms=2.5, label="Vertical")
+    ax.plot(*WELL, "*", color="black", ms=9)
+    ax.set_xlim(30.0, 130.0)
+    ax.set_ylim(250.0, 350.0)
+    ax.set_aspect("equal")
+    ax.set_title(f"Layer {layer + 1}, near the well")
+    ax.legend(loc="lower right", fontsize=8)
+
+# %%
 # The model
 # ---------
 # The layers differ in their grids, so MODFLOW 6 reads them with DISU. The
