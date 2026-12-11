@@ -277,6 +277,18 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Semantic versioning:** `MAJOR.MINOR.PATCH`, set once in `project()` in
   `meson.build`; `pixi.toml` carries the same version. Releases are tagged
   `v<version>`. The first release is `0.1.0`.
+- **Releases:** a pull request titled `chore: release <version>` sets the
+  version in `meson.build` and `pixi.toml` and runs
+  `python scripts/release_notes.py release --version <version>`. After it is
+  merged, run the `modflow-grid-utils release` workflow
+  (`.github/workflows/release.yml`) on `main` by hand. It stops unless the
+  version has its release notes and is not yet released, builds the wheels
+  (`wheels.yml`), the sdist, and the user guide (`guide.yml`), creates
+  release `v<version>` with them and the notes of `markdown --version`,
+  and publishes the wheels and sdist to PyPI by trusted publishing from the
+  `pypi` environment, with no token stored. A version on PyPI cannot be
+  replaced, so a fix after a release is a new version. Archives of the
+  command-line program wait for a portable build (#80).
 - **What changes the version:** before `1.0.0`, a minor release may change
   the C API or the command line incompatibly. From `1.0.0` on, an
   incompatible change to the C API, its ABI, or the command line is a major
@@ -443,7 +455,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
     and Read the Docs (including TeX Live from apt, pixi from conda-forge,
     and MODFLOW-ORG/usgslatex at a pinned commit, for the user guide, and
     cibuildwheel, its manylinux images, and the Python packages it and the
-    wheel tests install with pip, for the wheels), and MODFLOW 6,
+    wheel tests install with pip, for the wheels, and `build` for the
+    sdist), uploads only by the release workflow to the GitHub release and
+    to PyPI (`pypa/gh-action-pypi-publish`), and MODFLOW 6,
     MODFLOW-USG, and MODFLOW-USG-Transport from MODFLOW-ORG/executables
     and MODFLOW-ORG/modflow6-nightly-build through `pixi run get-mf6`,
     `pixi run get-mf6-nightly`, and `pixi run get-mfusg`;
