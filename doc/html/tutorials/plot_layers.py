@@ -7,7 +7,8 @@ small cells near it while the layers above do not. Each layer can have its
 own grid, as long as every cell lies under cells of the layer above, which
 it may overlap only in part; the vertical flow between cells that partly
 overlap is corrected with ghost nodes. Three layers, each 10 m thick, are
-shown for triangles, Voronoi cells, and quadtrees.
+shown for triangles, Voronoi cells, and quadtrees; the ghost-node tutorial
+runs a model on such layers.
 """
 
 import matplotlib.pyplot as plt
