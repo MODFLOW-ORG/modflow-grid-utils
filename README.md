@@ -1,5 +1,8 @@
 <!-- an absolute link, so the logo also shows on PyPI -->
-<img src="https://raw.githubusercontent.com/MODFLOW-ORG/modflow-grid-utils/main/doc/logo/mgu-logo.svg" alt="mgu logo" width="300">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MODFLOW-ORG/modflow-grid-utils/main/doc/logo/mgu-logo-white.svg">
+  <img src="https://raw.githubusercontent.com/MODFLOW-ORG/modflow-grid-utils/main/doc/logo/mgu-logo.svg" alt="mgu logo" width="300">
+</picture>
 
 # modflow-grid-utils
 

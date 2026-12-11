@@ -39,7 +39,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   and the network for the subprojects; the TeX files go in
   `builddir-texmf`): `scripts/build_docs.sh <usgslatex>`
 - **Redraw the logo** (`doc/logo`, used by the web pages and the
-  README): `pixi run -e doc python doc/logo/make_logo.py`
+  README; needs `pixi run build` first): `pixi run -e doc python
+  doc/logo/make_logo.py`
 - **Check the release note items**, as CI does: `pixi run
   check-release-notes`; print the items not yet released as a release
   description: `pixi run release-notes`, or a release's with

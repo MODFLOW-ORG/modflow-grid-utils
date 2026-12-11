@@ -26,8 +26,10 @@ CORNERS = [(0.0, 0.0), (1.0, 0.0), (0.5, 0.75**0.5)]
 SPACING = 0.2
 # the PNGs' resolution, dots per inch
 DPI = 300
-# make the SVG's text paths, so it needs no font
+# make the SVG's text paths, so it needs no font, and its ids fixed, so a
+# redraw changes only what was changed
 plt.rcParams["svg.fonttype"] = "path"
+plt.rcParams["svg.hashsalt"] = "mgu"
 
 
 def mark(ax, scale):
@@ -61,6 +63,8 @@ def save(fig, name):
             transparent=True,
             bbox_inches="tight",
             pad_inches=0.02,
+            # no date, so a redraw of the same logo is the same file
+            metadata={"Date": None},
         )
     plt.close(fig)
 
