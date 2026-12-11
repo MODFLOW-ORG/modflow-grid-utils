@@ -10,6 +10,8 @@ build:
   apt_packages:
     - cm-super
     - latexmk
+    # T1-WGL4.enc, for the Univers font
+    - texlive-font-utils
     - texlive-fonts-recommended
     - texlive-latex-extra
   jobs:

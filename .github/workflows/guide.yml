@@ -94,7 +94,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cm-super latexmk \
-            texlive-fonts-recommended texlive-latex-extra
+            texlive-font-utils texlive-fonts-recommended texlive-latex-extra
 
       - name: Setup pixi
         uses: prefix-dev/setup-pixi@v0.11.3
