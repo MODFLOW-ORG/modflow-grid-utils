@@ -1,0 +1,30 @@
+# Read the Docs builds the user guide PDF from its LaTeX and the web pages
+# converted from it, with scripts/build_docs.sh; guide.yml runs the same
+# script, with the same TeX Live packages, on each pull request
+version: 2
+build:
+  os: ubuntu-24.04
+  tools:
+    # conda installs pixi, which installs the rest
+    python: miniforge3-latest
+  apt_packages:
+    - cm-super
+    - latexmk
+    - texlive-fonts-recommended
+    - texlive-latex-extra
+  jobs:
+    install:
+      - conda install -y pixi=0.82.1
+      # pinned as in guide.yml; move the pins together
+      - git clone https://github.com/MODFLOW-ORG/usgslatex "$HOME/usgslatex"
+      - git -C "$HOME/usgslatex" checkout b40a0f362f734dabf59ccc742bc066ae10525b6c
+      - scripts/build_docs.sh "$HOME/usgslatex"
+    build:
+      html:
+        - mkdir -p "$READTHEDOCS_OUTPUT"
+        - cp -R doc/html/_build/html "$READTHEDOCS_OUTPUT/html"
+      pdf:
+        - mkdir -p "$READTHEDOCS_OUTPUT/pdf"
+        - cp doc/UserGuide/modflow-grid-utils.pdf "$READTHEDOCS_OUTPUT/pdf/"
+formats:
+  - pdf

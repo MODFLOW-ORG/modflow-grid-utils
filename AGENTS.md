@@ -33,7 +33,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`; its web pages
   (in `doc/html/_build/html`, converted from the LaTeX with pandoc by
   `scripts/guide_html.py`; needs `build-guide` first): `pixi run -e doc
-  build-html`
+  build-html`; both, as Read the Docs and CI build them (needs TeX
+  Live, pixi, and a usgslatex checkout): `scripts/build_docs.sh
+  <usgslatex>`
 - **Check the release note items**, as CI does: `pixi run
   check-release-notes`; print the items not yet released as a release
   description: `pixi run release-notes`, or a release's with
@@ -174,7 +176,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   request to `main` that can affect the build or tests, and daily;
   `.github/workflows/lint.yml` runs `pixi run check-format`;
   `.github/workflows/guide.yml` builds the user guide when it, the library,
-  or the Python module changes, and uploads the PDF as an artifact;
+  or the Python module changes, with `scripts/build_docs.sh` and TeX Live
+  from apt, as `.readthedocs.yaml` does on Read the Docs, and uploads the
+  PDF and the web pages as artifacts; keep the TeX Live packages and the
+  usgslatex commit the same in both;
   `.github/workflows/wheels.yml` builds the wheels with cibuildwheel
   (manylinux x86_64 and aarch64, macOS arm64, and Windows AMD64; not macOS
   x86_64), tests each in a clean environment on Python 3.11 and again on
@@ -433,8 +438,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   - downloads, uploads, or other network access the task does not need.
     Downloads are expected only through the pixi environments (conda-forge),
     the Meson wraps for Triangle and GoogleTest, and the CI workflows
-    (including TeX Live, through `zauguin/install-texlive`, and
-    MODFLOW-ORG/usgslatex at a pinned commit, for the user guide, and
+    and Read the Docs (including TeX Live from apt, pixi from conda-forge,
+    and MODFLOW-ORG/usgslatex at a pinned commit, for the user guide, and
     cibuildwheel, its manylinux images, and the Python packages it and the
     wheel tests install with pip, for the wheels), and MODFLOW 6,
     MODFLOW-USG, and MODFLOW-USG-Transport from MODFLOW-ORG/executables
@@ -444,7 +449,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
     ruff, codespell, the utilities themselves, pytest, pixi tasks, Python
     for `scripts/clang_format.py`, `scripts/benchmark.py`,
     `doc/UserGuide/make_figures.py`, and
-    `doc/UserGuide/valley_files.py`, latexmk and the TeX programs it runs,
+    `doc/UserGuide/valley_files.py`, `scripts/build_docs.sh`, latexmk
+    and the TeX programs it runs, updmap-user,
     flopy's `get-modflow`, mf6, mfusg, mfusgt,
     cibuildwheel and the auditwheel and delocate it runs, pip in the wheel
     workflow, and readelf, otool, vswhere, and dumpbin from

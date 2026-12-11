@@ -11,6 +11,8 @@ on:
       - 'meson.build'
       - 'pixi.toml'
       - 'pixi.lock'
+      - '.readthedocs.yaml'
+      - 'scripts/build_docs.sh'
       - '.github/workflows/guide.yml'
   pull_request:
     branches:
@@ -59,6 +61,8 @@ jobs:
               ':(glob)meson.build' \
               ':(glob)pixi.toml' \
               ':(glob)pixi.lock' \
+              ':(glob).readthedocs.yaml' \
+              ':(glob)scripts/build_docs.sh' \
               ':(glob).github/workflows/guide.yml'; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
@@ -69,7 +73,7 @@ jobs:
     name: Build the user guide
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout modflow-grid-utils
@@ -85,27 +89,12 @@ jobs:
           ref: b40a0f362f734dabf59ccc742bc066ae10525b6c
           path: usgslatex
 
-      # the packages the guide reads and the programs that build it, as for
-      # gridgen's release notes; the installation in ~/texlive is cached
+      # the packages in .readthedocs.yaml; move them together
       - name: Install TeX Live
-        uses: zauguin/install-texlive@v4
-        with:
-          packages: >
-            latex-bin bibtex latexmk
-            amsfonts amsmath atbegshi atveryend bigintcalc bitset caption cm
-            cm-super cmap dvips ec eepic enumitem epstopdf-pkg eso-pic
-            etoolbox fancybox fancyhdr fancyvrb fontname geometry
-            gettitlestring graphics graphics-cfg graphics-def hycolor hyperref
-            iftex infwarerr intcalc kvdefinekeys kvoptions kvsetkeys latex
-            latexconfig ltxcmds mmap mptopdf natbib nextpage pdfescape
-            pdftexcmds ragged2e refcount rerunfilecheck setspace stringenc
-            titlesec tools ttfutils uniquecounter url wallpaper xcolor
-
-      # TeX Live is in ~/texlive, which the runner owns and sudo would drop
-      # from PATH
-      - name: Install USGS LaTeX style files and Univers font
-        working-directory: usgslatex/usgsLaTeX
-        run: ./install.sh --all-users
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cm-super latexmk \
+            texlive-fonts-recommended texlive-latex-extra
 
       - name: Setup pixi
         uses: prefix-dev/setup-pixi@v0.11.3
@@ -129,16 +118,10 @@ jobs:
           done
           exit 1
 
-      # the library the figure script calls, installed in lib/
-      - name: Build modflow-grid-utils
+      # as Read the Docs builds them
+      - name: Build the user guide and web pages
         working-directory: modflow-grid-utils
-        run: |
-          pixi run -e gcc setup
-          pixi run -e gcc build
-
-      - name: Build the user guide
-        working-directory: modflow-grid-utils
-        run: pixi run -e doc build-guide
+        run: scripts/build_docs.sh ../usgslatex
 
       - name: Upload the user guide
         uses: actions/upload-artifact@v7
@@ -146,12 +129,6 @@ jobs:
           name: modflow-grid-utils-user-guide
           path: modflow-grid-utils/doc/UserGuide/modflow-grid-utils.pdf
           if-no-files-found: error
-
-      # converted from the guide with pandoc, so a construct pandoc cannot
-      # read, or a Sphinx warning, fails here rather than on Read the Docs
-      - name: Build the web pages
-        working-directory: modflow-grid-utils
-        run: pixi run -e doc build-html
 
       - name: Upload the web pages
         uses: actions/upload-artifact@v7
