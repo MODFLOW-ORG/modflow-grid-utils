@@ -32,11 +32,12 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   needs `pixi run build` first, TeX Live, and the usgslatex class from
   MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`; its web pages
   (in `doc/html/_build/html`, converted from the LaTeX with pandoc by
-  `scripts/guide_html.py`; needs `build-guide` first): `pixi run -e doc
-  build-html`; the library and both, as Read the Docs and CI build them
-  (needs TeX Live, pixi, a usgslatex checkout, and the network for the
-  subprojects; the TeX files go in `builddir-texmf`):
-  `scripts/build_docs.sh <usgslatex>`
+  `scripts/guide_html.py`, and the tutorials, the scripts in
+  `doc/html/tutorials`, which sphinx-gallery runs; needs `build-guide`
+  first): `pixi run -e doc build-html`; the library and both, as Read
+  the Docs and CI build them (needs TeX Live, pixi, a usgslatex checkout,
+  and the network for the subprojects; the TeX files go in
+  `builddir-texmf`): `scripts/build_docs.sh <usgslatex>`
 - **Check the release note items**, as CI does: `pixi run
   check-release-notes`; print the items not yet released as a release
   description: `pixi run release-notes`, or a release's with
