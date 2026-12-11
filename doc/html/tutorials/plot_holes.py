@@ -8,7 +8,8 @@ are centered on it, and its marker identifies them, so they can take a
 boundary condition of their own. Overlapping holes remove their union, a
 hole across the boundary removes its part inside the model, and a hole
 inside another removes nothing more; meshing warns of each, so a digitizing
-error is not taken for intent.
+error is not taken for intent. Below, the cells along each hole's edge are
+shaded by its marker.
 """
 
 import warnings

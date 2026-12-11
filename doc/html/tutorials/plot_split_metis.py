@@ -129,7 +129,9 @@ def run(workspace, split=None):
         raise RuntimeError(f"MODFLOW 6 did not finish in {workspace}")
     heads = np.empty((len(BOTTOMS), len(grid.cells)))
     for model, (_, cells) in zip(gwfs, parts, strict=True):
-        heads[:, cells] = model.output.head().get_data().reshape(len(BOTTOMS), -1)
+        head_file = model.output.head()
+        heads[:, cells] = head_file.get_data().reshape(len(BOTTOMS), -1)
+        head_file.close()
     return heads
 
 

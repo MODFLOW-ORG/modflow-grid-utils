@@ -25,6 +25,8 @@ sphinx_gallery_conf = {
     "filename_pattern": "plot_",
     "download_all_examples": False,
     "remove_config_comments": True,
+    # run every tutorial on every build, not only those that changed
+    "run_stale_examples": True,
 }
 html_theme = "sphinx_rtd_theme"
 html_title = f"modflow-grid-utils {release}"
