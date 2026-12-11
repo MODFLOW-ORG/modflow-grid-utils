@@ -1,0 +1,37 @@
+# Read the Docs builds the user guide PDF from its LaTeX and the web pages
+# converted from it, with scripts/build_docs.sh; guide.yml runs the same
+# script, with the same TeX Live packages, on each pull request
+version: 2
+build:
+  os: ubuntu-24.04
+  tools:
+    # conda installs pixi, which installs the rest
+    python: miniforge3-latest
+  apt_packages:
+    - cm-super
+    - latexmk
+    # T1-WGL4.enc, for the Univers font
+    - texlive-font-utils
+    - texlive-fonts-recommended
+    - texlive-latex-extra
+  jobs:
+    create_environment:
+      - conda env create --quiet --prefix "$HOME/pixi" --file doc/readthedocs-environment.yml
+    install:
+      # pinned as in guide.yml; move the pins together
+      - git clone https://github.com/MODFLOW-ORG/usgslatex "$HOME/usgslatex"
+      - git -C "$HOME/usgslatex" checkout b40a0f362f734dabf59ccc742bc066ae10525b6c
+      # each command is a new shell, so name the environment holding pixi
+      - PATH="$HOME/pixi/bin:$PATH" scripts/build_docs.sh "$HOME/usgslatex"
+    build:
+      html:
+        - mkdir -p "$READTHEDOCS_OUTPUT/html"
+        - cp -R doc/html/_build/html/. "$READTHEDOCS_OUTPUT/html/"
+      pdf:
+        - mkdir -p "$READTHEDOCS_OUTPUT/pdf"
+        - cp doc/UserGuide/modflow-grid-utils.pdf "$READTHEDOCS_OUTPUT/pdf/"
+formats:
+  - pdf
+# required with conda; create_environment above installs it
+conda:
+  environment: doc/readthedocs-environment.yml
