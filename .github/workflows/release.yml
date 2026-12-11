@@ -123,9 +123,11 @@ jobs:
           elif [ -n "$draft" ]; then
             echo "::error::v$VERSION is already released"; exit 1
           fi
+          prerelease=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; print(str(r.is_prerelease('$VERSION')).lower())")
           gh release create "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" \
             --draft \
+            --prerelease="$prerelease" \
             --target "$GITHUB_SHA" \
             --title "modflow-grid-utils $VERSION" \
             --notes-file notes.md \

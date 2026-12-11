@@ -1,5 +1,14 @@
 # the version as macros, for a caller to check at compile time
+# a pre-release (0.1.0a1) keeps its suffix only in MGU_VERSION
 version_parts = meson.project_version().split('.')
+foreach suffix : ['a', 'b', 'rc']
+  version_parts = [
+    version_parts[0],
+    version_parts[1],
+    version_parts[2].split(suffix)[0],
+  ]
+endforeach
+numeric_version = '.'.join(version_parts)
 version_data = configuration_data()
 version_data.set_quoted('MGU_VERSION', meson.project_version())
 version_data.set('MGU_VERSION_MAJOR', version_parts[0])
@@ -149,7 +158,7 @@ else
     'mgu.cpp',
     dependencies: core_dep,
     name_prefix: 'lib',
-    version: meson.project_version(),
+    version: numeric_version,
     soversion: version_parts[0],
     vs_module_defs: 'mgu.def',
     link_args: export_args,
