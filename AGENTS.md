@@ -180,6 +180,13 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   x86_64), tests each in a clean environment on Python 3.11 and again on
   3.15, checks each with `scripts/check_wheel.py`, and uploads them as
   artifacts; it does not publish them, which waits for the release (#10).
+  On a pull request, the build, guide, and wheel workflows always start;
+  a `changes` job skips their work when no file they cover changed, and a
+  final job (`Build and test passed`, `User guide passed`, `Wheels
+  passed`) always reports. Those three and the lint check are required on
+  `main` for everyone but admins; keep the pathspecs in a `changes` job in
+  step with its workflow's `push` paths, and rename a final job only with
+  the branch protection.
   Dependabot opens the pull requests that bump action versions
   (`.github/dependabot.yml`).
 - `bin/`, `lib/`, `include/`, `builddir/`, `dist/`, `wheelhouse/`, `.pixi/`,

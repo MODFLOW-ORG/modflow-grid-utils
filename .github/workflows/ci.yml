@@ -18,16 +18,6 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
-      - '.github/dependabot.yml'
-      - '.github/workflows/lint.yml'
-      - 'LICENSE'
-      - 'ruff.toml'
-      - '.codespellrc'
-      - '.clang-format'
-      - 'doc/**'
-      - '.github/workflows/guide.yml'
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -37,8 +27,43 @@ permissions:
 env:
   PIXI_BETA_WARNING_OFF: true
 jobs:
+  # pull requests always run this workflow so its result can be required;
+  # this job decides whether the changed files need the jobs that follow
+  changes:
+    name: Check the changed files
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - name: Checkout modflow-grid-utils
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # HEAD is the merge commit, so HEAD^1 is the base branch
+      - name: Compare with the base branch
+        id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet HEAD^1 HEAD -- . ':(exclude,glob)**/*.md' \
+              ':(exclude).github/dependabot.yml' \
+              ':(exclude).github/workflows/lint.yml' ':(exclude)LICENSE' \
+              ':(exclude)ruff.toml' ':(exclude).codespellrc' \
+              ':(exclude).clang-format' ':(exclude,glob)doc/**' \
+              ':(exclude).github/workflows/guide.yml'; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: ${{ matrix.os }} ${{ matrix.compiler }} ${{ matrix.version }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -160,6 +185,8 @@ jobs:
 
   sanitize:
     name: ubuntu-22.04 gcc 15 sanitizers
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     defaults:
@@ -203,3 +230,15 @@ jobs:
 
       - name: Test improving with the thread sanitizer
         run: pixi run -e gcc sanitize-threads
+
+  # the check required on main; it passes when the jobs were skipped
+  passed:
+    name: Build and test passed
+    if: always()
+    needs: [changes, build, sanitize]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if a job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
