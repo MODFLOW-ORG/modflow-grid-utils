@@ -68,11 +68,11 @@ print(
 )
 
 # %%
-# Where the ghost nodes are in each layer, near the well. A horizontal ghost node lies in
-# its cell on the line through the connected cell's center at a right angle
-# to their shared face, as far from the face as its own cell's center. A
-# vertical ghost node lies in the larger cell, directly above or below the
-# smaller cell's center.
+# Where the ghost nodes are in each layer, near the well. A horizontal ghost
+# node lies in its cell on the line through the connected cell's center at a
+# right angle to their shared face, as far from the face as its own cell's
+# center. A vertical ghost node lies in the larger cell, directly above or
+# below the smaller cell's center.
 
 
 def horizontal_position(layer, cell, other):
