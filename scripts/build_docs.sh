@@ -11,6 +11,9 @@ usgslatex=${1:?usage: build_docs.sh <usgslatex checkout>}
 texmf=$(kpsewhich -var-value TEXMFHOME)
 mkdir -p "$texmf"
 cp -R "$usgslatex"/usgsLaTeX/{fonts,tex,dvips,bibtex} "$texmf"/
+# where updmap looks for map files
+mkdir -p "$texmf/fonts/map/dvips/usgs"
+cp "$usgslatex"/usgsLaTeX/dvips/*.map "$texmf/fonts/map/dvips/usgs/"
 updmap-user --enable Map=funivers.map
 updmap-user --enable Map=timesnew.map
 
