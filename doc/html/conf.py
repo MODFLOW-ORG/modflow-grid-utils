@@ -29,4 +29,7 @@ sphinx_gallery_conf = {
     "run_stale_examples": True,
 }
 html_theme = "sphinx_rtd_theme"
+# the logo in white for the sidebar, and the icon as the favicon
+html_logo = "../logo/mgu-logo-white.svg"
+html_favicon = "../logo/mgu-icon.png"
 html_title = f"modflow-grid-utils {release}"
