@@ -31,3 +31,5 @@ doc/UserGuide/*.out
 doc/UserGuide/*.pdf
 doc/UserGuide/*.toc
 coverage/
+doc/html/generated/
+doc/html/sg_execution_times.rst

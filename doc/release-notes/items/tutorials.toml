@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The web pages have tutorials: short scripts, run on each build and downloadable as scripts or notebooks, that build each kind of grid for a small model area and split a model into submodels with METIS."
