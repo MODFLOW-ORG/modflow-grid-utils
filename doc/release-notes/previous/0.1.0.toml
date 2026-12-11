@@ -1,0 +1,22 @@
+version = "0.1.0"
+date = "2026-12-11"
+
+[[items]]
+section = "features"
+description = "The first release of modflow-grid-utils, which builds triangular, Voronoi, and rectangular grids of a model area for the MODFLOW 6 DISV and DISU Packages and for MODFLOW-USG, maps rivers, boundaries, and wells to their cells, adds layers, checks and corrects the flow between cells, and splits a model for a parallel run. It is used from Python, from the command line (`mgu`), and from C, C++, and Fortran programs."
+
+[[items]]
+section = "documentation"
+description = "The user guide is also built as web pages, converted from the same source as its PDF, with its figures, excerpts, tables, and references."
+
+[[items]]
+section = "documentation"
+description = "mgu has a logo, a triangle meshed into triangles and their Voronoi cells, on its web pages and README."
+
+[[items]]
+section = "documentation"
+description = "The user guide PDF and web pages are published on Read the Docs."
+
+[[items]]
+section = "documentation"
+description = "The web pages have tutorials: short scripts, run on each build and downloadable as scripts or notebooks, that build each kind of grid for a small model area and split a model into submodels with METIS."
