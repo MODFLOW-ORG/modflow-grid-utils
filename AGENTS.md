@@ -33,9 +33,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   MODFLOW-ORG/usgslatex): `pixi run -e doc build-guide`; its web pages
   (in `doc/html/_build/html`, converted from the LaTeX with pandoc by
   `scripts/guide_html.py`; needs `build-guide` first): `pixi run -e doc
-  build-html`; both, as Read the Docs and CI build them (needs TeX
-  Live, pixi, and a usgslatex checkout): `scripts/build_docs.sh
-  <usgslatex>`
+  build-html`; the library and both, as Read the Docs and CI build them
+  (needs TeX Live, pixi, a usgslatex checkout, and the network for the
+  subprojects; the TeX files go in `builddir-texmf`):
+  `scripts/build_docs.sh <usgslatex>`
 - **Check the release note items**, as CI does: `pixi run
   check-release-notes`; print the items not yet released as a release
   description: `pixi run release-notes`, or a release's with
@@ -449,8 +450,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
     ruff, codespell, the utilities themselves, pytest, pixi tasks, Python
     for `scripts/clang_format.py`, `scripts/benchmark.py`,
     `doc/UserGuide/make_figures.py`, and
-    `doc/UserGuide/valley_files.py`, `scripts/build_docs.sh`, latexmk
-    and the TeX programs it runs, updmap-user,
+    `doc/UserGuide/valley_files.py`, bash for `scripts/build_docs.sh`,
+    latexmk and the TeX programs it runs, updmap-user, conda (only to
+    install pixi on Read the Docs),
     flopy's `get-modflow`, mf6, mfusg, mfusgt,
     cibuildwheel and the auditwheel and delocate it runs, pip in the wheel
     workflow, and readelf, otool, vswhere, and dumpbin from
