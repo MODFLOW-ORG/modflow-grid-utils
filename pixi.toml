@@ -104,6 +104,7 @@ modflow6 = "*"
 pandoc = "*"
 sphinx = "*"
 sphinx_rtd_theme = "*"
+sphinx-gallery = "*"
 
 [feature.doc.tasks]
 # the web pages, in doc/html/_build/html, from the figures and values the

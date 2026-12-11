@@ -1,9 +1,13 @@
 """Sphinx configuration of the modflow-grid-utils web pages."""
 
 import re
+import sys
 from pathlib import Path
 
-MESON = Path(__file__).resolve().parents[2] / "meson.build"
+ROOT = Path(__file__).resolve().parents[2]
+MESON = ROOT / "meson.build"
+# the tutorials import mgu from the source tree
+sys.path.insert(0, str(ROOT / "python"))
 
 project = "modflow-grid-utils"
 author = "modflow-grid-utils developers"
@@ -12,7 +16,15 @@ release = re.search(r"project\([^)]*?\bversion:\s*'([^']+)'", MESON.read_text())
     1
 )
 version = release
-extensions = []
-exclude_patterns = ["_build", "_build_guide"]
+extensions = ["sphinx_gallery.gen_gallery"]
+exclude_patterns = ["_build", "_build_guide", "tutorials"]
+# the tutorials, run on each build, with their pages in generated/tutorials
+sphinx_gallery_conf = {
+    "examples_dirs": "tutorials",
+    "gallery_dirs": "generated/tutorials",
+    "filename_pattern": "plot_",
+    "download_all_examples": False,
+    "remove_config_comments": True,
+}
 html_theme = "sphinx_rtd_theme"
 html_title = f"modflow-grid-utils {release}"

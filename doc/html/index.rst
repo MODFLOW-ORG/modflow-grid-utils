@@ -8,9 +8,11 @@ It finds the cells of rivers, boundaries, and wells, gives the grid layers,
 corrects the flow between cells with ghost nodes, and writes the input of
 the discretization and Ghost-Node Correction packages.
 
-These pages hold the user guide, converted from the LaTeX of its PDF.
+These pages hold tutorials, short scripts that build each kind of grid for
+a small model area, and the user guide, converted from the LaTeX of its PDF.
 
 .. toctree::
    :maxdepth: 2
 
+   generated/tutorials/index
    guide
