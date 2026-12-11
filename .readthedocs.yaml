@@ -17,11 +17,11 @@ build:
   jobs:
     install:
       - conda install -y pixi=0.82.1
-      - pixi --version
       # pinned as in guide.yml; move the pins together
       - git clone https://github.com/MODFLOW-ORG/usgslatex "$HOME/usgslatex"
       - git -C "$HOME/usgslatex" checkout b40a0f362f734dabf59ccc742bc066ae10525b6c
-      - scripts/build_docs.sh "$HOME/usgslatex"
+      # each command is a new shell; put conda's bin, where pixi is, first
+      - PATH="$(conda info --base)/bin:$PATH" scripts/build_docs.sh "$HOME/usgslatex"
     build:
       html:
         - mkdir -p "$READTHEDOCS_OUTPUT/html"
