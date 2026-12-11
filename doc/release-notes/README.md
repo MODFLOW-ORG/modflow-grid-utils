@@ -43,7 +43,8 @@ The release pull request runs `pixi run prepare-release --version
 the items into `previous/<version>.toml` with the date and the known issues
 of that moment, and removes the items. (`release --version <version>`
 moves the items alone, for a version already set in `meson.build`.) After
-it is merged, the release workflow publishes the version (`AGENTS.md`). `markdown --version <version>` prints that release's
-description; without `--version` it prints the items not yet released.
+it is merged, the release workflow publishes the version (`AGENTS.md`).
+`markdown --version <version>` prints that release's description; without
+`--version` it prints the items not yet released.
 
 `pixi run check-release-notes` checks every file here, and CI runs it.

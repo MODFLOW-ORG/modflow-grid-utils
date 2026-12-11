@@ -246,7 +246,9 @@ def markdown(sections, items, issues):
 
 # the version in project() in meson.build and in [workspace] in pixi.toml
 MESON_VERSION = re.compile(r"(project\([^)]*?\bversion:\s*')([^']+)(')")
-PIXI_VERSION = re.compile(r'^(version = ")([^"]+)(")', re.MULTILINE)
+PIXI_VERSION = re.compile(
+    r'(^\[workspace\]\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]+)(")', re.MULTILINE
+)
 
 
 def versions(root=REPOSITORY):
@@ -323,6 +325,10 @@ def prepare(version, date, root=REPOSITORY, notes=NOTES):
     current = tuple(int(n) for n in meson_version(root).split("."))
     if tuple(int(n) for n in version.split(".")) < current:
         raise ValueError(f"version {version} is before {'.'.join(map(str, current))}")
+    if not is_date(date):
+        raise ValueError(f"date {date!r} is not YYYY-MM-DD")
+    if not load_notes(notes)[1]:
+        raise ValueError("there are no release note items")
     set_version(version, root)
     return release(version, date, notes)
 

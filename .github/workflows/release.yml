@@ -2,7 +2,9 @@ name: modflow-grid-utils release
 # publishes the version in meson.build, run by hand on main after the
 # release pull request (chore: release <version>) is merged: the wheels, the
 # sdist, and the user guide PDF go to a GitHub release tagged v<version> and
-# the wheels and sdist to PyPI
+# the wheels and sdist to PyPI. The GitHub release is a draft until PyPI
+# takes the files, so a failed run leaves no tag or public release and can
+# be run again
 on:
   workflow_dispatch:
 # one release at a time, never cancelled part way
@@ -22,14 +24,15 @@ jobs:
       - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
-      # the version in meson.build, released only from main, once, after the
-      # release pull request moved its items into previous/<version>.toml
+      # the version in meson.build, the same in pixi.toml, released only from
+      # main, once, after the release pull request moved its items into
+      # previous/<version>.toml
       - name: Read and check the version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(python3 -c "import re; print(re.search(r\"project\([^)]*?\bversion:\s*'([^']+)'\", open('meson.build').read()).group(1))")
+          version=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; r.check_versions(); print(r.meson_version())")
           echo "version $version"
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::a release runs on main, not $GITHUB_REF"; exit 1
@@ -37,8 +40,8 @@ jobs:
           if [ ! -f "doc/release-notes/previous/$version.toml" ]; then
             echo "::error::no release notes for $version; merge the release pull request first"; exit 1
           fi
-          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::v$version is already released"; exit 1
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::tag v$version exists, so v$version is already released"; exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -84,7 +87,7 @@ jobs:
           retention-days: 7
 
   release:
-    name: Create the GitHub release
+    name: Draft the GitHub release
     needs: [version, wheels, guide, sdist]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -99,14 +102,17 @@ jobs:
         with:
           path: artifacts
 
-      - name: Create the release
+      # a draft has no tag yet; one left by a failed run is replaced
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           python3 scripts/release_notes.py markdown --version "$VERSION" > notes.md
+          gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes 2> /dev/null || true
           gh release create "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" \
+            --draft \
             --target "$GITHUB_SHA" \
             --title "modflow-grid-utils $VERSION" \
             --notes-file notes.md \
@@ -142,3 +148,18 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@v1.14.3
+
+  publish:
+    name: Publish the GitHub release
+    needs: [version, pypi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # tags v<version> at the commit the run checked out
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false

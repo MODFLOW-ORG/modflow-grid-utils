@@ -186,7 +186,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   (manylinux x86_64 and aarch64, macOS arm64, and Windows AMD64; not macOS
   x86_64), tests each in a clean environment on Python 3.11 and again on
   3.15, checks each with `scripts/check_wheel.py`, and uploads them as
-  artifacts; it does not publish them, which waits for the release (#10).
+  artifacts; the release workflow publishes them.
   On a pull request, the build, guide, and wheel workflows always start;
   a `changes` job skips their work when no file they cover changed, and a
   final job (`Build and test passed`, `User guide passed`, `Wheels
@@ -284,11 +284,16 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   merged, run the `modflow-grid-utils release` workflow
   (`.github/workflows/release.yml`) on `main` by hand. It stops unless the
   version has its release notes and is not yet released, builds the wheels
-  (`wheels.yml`), the sdist, and the user guide (`guide.yml`), creates
+  (`wheels.yml`), the sdist, and the user guide (`guide.yml`), drafts
   release `v<version>` with them and the notes of `markdown --version`,
-  and publishes the wheels and sdist to PyPI by trusted publishing from the
-  `pypi` environment, with no token stored. A version on PyPI cannot be
-  replaced, so a fix after a release is a new version. Archives of the
+  publishes the wheels and sdist to PyPI by trusted publishing from the
+  `pypi` environment, with no token stored, and then publishes the release,
+  which tags the commit. The `pypi` environment allows only `main` and
+  needs a maintainer's approval, and PyPI trusts only `release.yml` from
+  it; keep those settings. A run that fails before PyPI leaves only a
+  draft, which the next run replaces; once PyPI has the version it cannot
+  be replaced, so a fix after that is a new version, and a run that fails
+  after PyPI is finished by re-running its failed job. Archives of the
   command-line program wait for a portable build (#80).
 - **What changes the version:** before `1.0.0`, a minor release may change
   the C API or the command line incompatibly. From `1.0.0` on, an
@@ -379,8 +384,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `refactor`, `ci`, `test`, `style`, or `chore` pull request that changes
   none of these adds none. A defect a user can run into gets a known issue
   when it is filed, removed by the pull request that fixes it. The release
-  pull request runs `python scripts/release_notes.py release --version
-  <version>`.
+  pull request runs `pixi run prepare-release --version <version>`.
 - **User guide:** a pull request that adds or changes a feature a user
   sees adds or updates its section of the user guide, with figures made by
   `doc/UserGuide/make_figures.py` and numbers written to `values.tex`
