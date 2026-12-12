@@ -55,9 +55,10 @@ def test_notice():
 
 def test_conda_recipe():
     recipe = (REPOSITORY / "recipe" / "recipe.yaml").read_text()
-    commit = re.search(r"triangle_commit: (\w+)", recipe).group(1)
+    version = re.search(r'triangle_version: "(.+)"', recipe).group(1)
     url = re.search(r"- url: (.*triangle.*)", recipe).group(1)
-    assert url.replace("${{ triangle_commit }}", commit) == wrap_value("source_url")
+    assert url.replace("${{ triangle_version }}", version) == wrap_value("source_url")
+    assert f"triangle-{version}" == wrap_value("directory")
     assert f"sha256: {wrap_value('source_hash')}" in recipe
 
 

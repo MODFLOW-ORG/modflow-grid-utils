@@ -5,8 +5,8 @@
 # loads libmgu's library.
 context:
   version: "0.1.1"
-  # the commit of MODFLOW-ORG/triangle that subprojects/triangle.wrap names
-  triangle_commit: c0eee16a76f6edb2992beb25fddf050f30dd0fcf
+  # the MODFLOW-ORG/triangle release that subprojects/triangle.wrap names
+  triangle_version: "1.6.3"
 
 recipe:
   name: modflow-grid-utils-split
@@ -16,9 +16,9 @@ source:
   - path: ../
     use_gitignore: true
   # where meson looks for the wrap's source before downloading it
-  - url: https://github.com/MODFLOW-ORG/triangle/archive/${{ triangle_commit }}.tar.gz
-    sha256: 41123e350451e8ebde149ed1494074a8a6537e67698d42fedbfca2d097e0902a
-    target_directory: subprojects/triangle-${{ triangle_commit }}
+  - url: https://github.com/MODFLOW-ORG/triangle/releases/download/v${{ triangle_version }}/triangle_source.zip
+    sha256: 028bf727fd2f39118a806c781cb335793e56255af03681b34b1fa03341f09ed3
+    target_directory: subprojects/triangle-${{ triangle_version }}
 
 build:
   number: 0

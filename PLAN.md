@@ -83,19 +83,15 @@ faster, #110).
 ## Triangle
 
 - Triangle is built from MODFLOW-ORG/triangle as a static subproject
-  (`subprojects/triangle.wrap`), now commit c0eee16 on Triangle's `main`
-  (after v1.6.2).
+  (`subprojects/triangle.wrap`), from release 1.6.3's `triangle_source.zip`.
 - A Triangle change modflow-grid-utils needs is a pull request to Triangle's
-  `main`, with no Triangle release (#10). The wrap then points at that
-  commit, through GitHub's archive of it (`archive/<sha>.tar.gz`) with its
-  hash.
-- One Triangle release is cut just before #10, with every change made
-  since 1.6.2, and the wrap moves to its `triangle_source.zip`. Do not run
-  that release's workflow again once the wrap uses it: it rebuilds the
-  archive, whose hash then changes (Releases in Triangle's `AGENTS.md`).
-- Before proposing that release, check every open issue here for what it
-  needs from Triangle.
-- Changes on Triangle's `main` for modflow-grid-utils:
+  `main`, followed by a Triangle release whose `triangle_source.zip` the
+  wrap, `recipe/recipe.yaml`, and `NOTICE` then name. Do not run a Triangle
+  release's workflow again once the wrap uses it: it rebuilds the archive,
+  whose hash then changes (Releases in Triangle's `AGENTS.md`).
+- Before proposing a Triangle release, check every open issue here for what
+  it needs from Triangle.
+- Changes in Triangle since 1.6.1 for modflow-grid-utils:
   - MODFLOW-ORG/triangle#59 (merged in #60, 5cee628): build with icx on
     Windows, with `/fp:strict`; the meshes match the MSVC build.
   - MODFLOW-ORG/triangle#43 (in 1.6.2): the `u` switch's test,

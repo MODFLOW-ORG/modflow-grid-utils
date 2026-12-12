@@ -1,8 +1,9 @@
 [wrap-file]
-directory = triangle-c0eee16a76f6edb2992beb25fddf050f30dd0fcf
-source_url = https://github.com/MODFLOW-ORG/triangle/archive/c0eee16a76f6edb2992beb25fddf050f30dd0fcf.tar.gz
-source_filename = triangle-c0eee16a76f6edb2992beb25fddf050f30dd0fcf.tar.gz
-source_hash = 41123e350451e8ebde149ed1494074a8a6537e67698d42fedbfca2d097e0902a
+directory = triangle-1.6.3
+source_url = https://github.com/MODFLOW-ORG/triangle/releases/download/v1.6.3/triangle_source.zip
+source_filename = triangle-1.6.3.zip
+source_hash = 028bf727fd2f39118a806c781cb335793e56255af03681b34b1fa03341f09ed3
+lead_directory_missing = true
 
 [provide]
 dependency_names = triangle
