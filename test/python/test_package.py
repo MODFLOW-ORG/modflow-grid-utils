@@ -1,8 +1,9 @@
 """
 Tests the files of the Python package.
 
-The wheel's tests set MGU_TEST_INSTALLED, so the installed
-package is imported rather than the module in the repository.
+The tests of the wheels and of the published packages set
+MGU_TEST_INSTALLED, so the installed package is imported rather than the
+module in the repository.
 
 Cases:
   - test_triangle_license : LICENSE-Triangle is the wrapped subproject's
