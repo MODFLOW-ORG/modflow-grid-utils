@@ -9,6 +9,7 @@ sets, or else the one installed beside the module, or else the one
 
 import ctypes
 import os
+import sys
 from pathlib import Path
 
 OK = 0
@@ -678,19 +679,21 @@ def library_path():
         bundled = Path(__file__).parent / name
         if bundled.exists():
             return bundled
-    # the shared library, or its DLL, which Windows installs in bin
-    for pattern in (
-        "lib/libmgu.so",
-        "lib/libmgu.dylib",
-        "bin/*mgu*.dll",
-    ):
-        found = sorted(REPOSITORY.glob(pattern))
-        if found:
-            return found[0]
+    # the shared library, or its DLL, which Windows installs in bin, in a
+    # clone or in the environment a conda package installs it in
+    for root in (REPOSITORY, Path(sys.prefix), Path(sys.prefix) / "Library"):
+        for pattern in (
+            "lib/libmgu.so",
+            "lib/libmgu.dylib",
+            "bin/*mgu*.dll",
+        ):
+            found = sorted(root.glob(pattern))
+            if found:
+                return found[0]
     raise FileNotFoundError(
-        "the modflow-grid-utils library was not found beside the module or in the "
-        "repository; reinstall the package, run `pixi run build` in a clone, or set "
-        "MGU_LIBRARY to its path"
+        "the modflow-grid-utils library was not found beside the module, in the "
+        "repository, or in the environment; reinstall the package, run `pixi run "
+        "build` in a clone, or set MGU_LIBRARY to its path"
     )
 
 

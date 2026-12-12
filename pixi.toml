@@ -115,6 +115,16 @@ sphinx-gallery = "*"
 build-html = { cmd = "python scripts/guide_html.py && sphinx-build -W -b html doc/html doc/html/_build/html" }
 build-guide = { cmd = "python ../../scripts/release_notes.py guide && python make_figures.py && latexmk -pdf -interaction=nonstopmode -halt-on-error modflow-grid-utils.tex", cwd = "doc/UserGuide" }
 
+# the conda packages, built from recipe/ as a conda-forge feedstock would
+[feature.conda.dependencies]
+python = "*"
+rattler-build = "*"
+
+[feature.conda.tasks]
+# a clean output directory, since a rebuilt package keeps the same name
+build-conda = { cmd = "python -c \"import shutil; shutil.rmtree('builddir-conda', ignore_errors=True)\" && rattler-build build --recipe recipe --output-dir builddir-conda" }
+
 [environments]
 gcc = ["gcc"]
 doc = ["doc"]
+conda = { features = ["conda"], no-default-feature = true }

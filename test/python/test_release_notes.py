@@ -16,7 +16,8 @@ Cases:
   - test_version_key      : alpha, beta, and release candidate versions sort
                             before their release.
   - test_prepare          : preparing a release sets the version in
-                            meson.build and pixi.toml and moves the items;
+                            meson.build, pixi.toml, and the conda recipe
+                            and moves the items;
                             an earlier or released version, including an
                             earlier pre-release, is an error, and
                             versions that differ are reported.
@@ -122,13 +123,18 @@ def test_prepare(notes, tmp_path):
         '\n[feature.x]\nversion = "9.9.9"\n',
         encoding="utf-8",
     )
+    (root / "recipe").mkdir()
+    (root / "recipe" / "recipe.yaml").write_text(
+        'context:\n  version: "0.1.0"\n\nrecipe:\n  version: ${{ version }}\n',
+        encoding="utf-8",
+    )
     (notes / "items" / "a.toml").write_text(
         'section = "fixes"\ndescription = "A fix."\n', encoding="utf-8"
     )
     release_notes.check_versions(root)
     path = release_notes.prepare("0.2.0", "2027-01-15", root, notes)
     assert path == notes / "previous" / "0.2.0.toml"
-    assert release_notes.versions(root) == ("0.2.0", "0.2.0")
+    assert release_notes.versions(root) == ("0.2.0", "0.2.0", "0.2.0")
     text = (root / "pixi.toml").read_text(encoding="utf-8")
     assert 'numpy = "*"' in text
     assert 'version = "9.9.9"' in text
@@ -141,10 +147,18 @@ def test_prepare(notes, tmp_path):
     # no items: refused before either file is changed
     with pytest.raises(ValueError, match="no release note items"):
         release_notes.prepare("0.3.0", "2027-01-15", root, notes)
-    assert release_notes.versions(root) == ("0.2.0", "0.2.0")
+    assert release_notes.versions(root) == ("0.2.0", "0.2.0", "0.2.0")
     release_notes.set_version("0.3.0", root)
     (root / "pixi.toml").write_text(
         '[workspace]\nversion = "0.2.0"\n', encoding="utf-8"
     )
-    with pytest.raises(ValueError, match=r"is not meson\.build's 0\.3\.0"):
+    with pytest.raises(
+        ValueError, match=r"pixi\.toml's .* is not meson\.build's 0\.3\.0"
+    ):
+        release_notes.check_versions(root)
+    release_notes.set_version("0.3.0", root)
+    (root / "recipe" / "recipe.yaml").write_text(
+        'context:\n  version: "0.2.0"\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match=r"recipe\.yaml's .* is not meson\.build's"):
         release_notes.check_versions(root)

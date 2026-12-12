@@ -95,8 +95,15 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `mgu` program.
 - `subprojects/triangle.wrap` — Triangle from GitHub's archive of a
   MODFLOW-ORG/triangle commit, or a release's source archive (see
-  `PLAN.md`), with its hash; `subprojects/gtest.wrap` — GoogleTest from
-  the Meson WrapDB.
+  `PLAN.md`), with its hash, which `recipe/recipe.yaml` repeats as a
+  source (`test_package.py` checks them); `subprojects/gtest.wrap` —
+  GoogleTest from the Meson WrapDB.
+- `recipe/` — the conda packages, as a conda-forge feedstock would build
+  them: `libmgu` (the library, program, and headers, built offline with
+  `-Dtests=false`) and the noarch `modflow-grid-utils` (the module alone,
+  `-Dpython_library=false`, which needs no compiler and loads `libmgu`'s
+  library from the environment). `pixi run -e conda build-conda` builds and
+  tests both in `builddir-conda`.
 - `src/` — the core: `mesh.hpp` and `mesh.cpp` (the mesh type, its conversion
   to and from Triangle's `triangulateio`, `TriangleOutput`, which frees
   Triangle's output, and the property checks), `geometry.hpp` and `.cpp`
@@ -278,15 +285,16 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 ## Versioning
 
 - **Semantic versioning:** `MAJOR.MINOR.PATCH`, set once in `project()` in
-  `meson.build`; `pixi.toml` carries the same version. Releases are tagged
+  `meson.build`; `pixi.toml` and `recipe/recipe.yaml` carry the same
+  version. Releases are tagged
   `v<version>`. A pre-release adds `aN`, `bN`, or `rcN` (`0.2.0a1`), which
   the GitHub release marks as a pre-release and pip installs only with
   `--pre`, though it is published to PyPI like any release;
   `MGU_VERSION_PATCH` and the shared-library version leave the suffix out.
 - **Releases:** a pull request titled `chore: release <version>` runs
   `pixi run prepare-release --version <version>`, which sets the version in
-  `meson.build` and `pixi.toml` and moves the items into the release;
-  `check-release-notes` fails if the two versions differ. After it is
+  `meson.build`, `pixi.toml`, and `recipe/recipe.yaml` and moves the items
+  into the release; `check-release-notes` fails if the versions differ. After it is
   merged, run the `modflow-grid-utils release` workflow
   (`.github/workflows/release.yml`) on `main` by hand. It stops unless the
   version has its release notes and is not yet released, builds the wheels
