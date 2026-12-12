@@ -47,7 +47,8 @@ jobs:
       # the binary wheel only, with the gis extra on the oldest Python as
       # the wheel's own test has it, retried while PyPI makes a new upload
       # available; the tests of the wheel workflow, less the license test,
-      # whose subproject is not downloaded here
+      # whose subproject is not downloaded here, and the program's tests,
+      # since the wheel has no program
       - name: Install and test the package
         env:
           MGU_TEST_INSTALLED: '1'
@@ -91,14 +92,17 @@ jobs:
           pixi-version: v0.82.1
           run-install: false
 
-      # libmgu's program, then the module's tests against libmgu's library;
-      # the conda package keeps the license files in the environment, not
-      # beside the module, so the installed-package test is left out
+      # libmgu's program and its version, then the module's and the
+      # program's tests against libmgu (the MODFLOW tests need MODFLOW); the
+      # conda package keeps the license files in the environment, not beside
+      # the module, so the installed-package test is left out
       - name: Install and test the packages
         env:
           MGU_TEST_INSTALLED: '1'
+          MGU_PROGRAM: mgu
           VERSION: ${{ inputs.version }}
         run: |
-          pixi exec -c conda-forge -s "libmgu==$VERSION" -- mgu --version
+          pixi exec -c conda-forge -s "libmgu==$VERSION" -- mgu --version | tr -d "\r" | tee version.txt
+          grep -Fqx "modflow-grid-utils $VERSION" version.txt
           pixi exec -c conda-forge -s "modflow-grid-utils==$VERSION" -s pytest -- \
-            python -m pytest -p no:cacheprovider test/python --ignore=test/python/test_command_line.py --ignore=test/python/test_modflow.py -k "not test_triangle_license and not test_installed"
+            python -m pytest -p no:cacheprovider test/python --ignore=test/python/test_modflow.py -k "not test_triangle_license and not test_installed"
