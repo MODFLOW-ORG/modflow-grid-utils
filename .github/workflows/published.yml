@@ -44,20 +44,22 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      # the binary wheel only, retried while PyPI makes a new upload
+      # the binary wheel only, with the gis extra on the oldest Python as
+      # the wheel's own test has it, retried while PyPI makes a new upload
       # available; the tests of the wheel workflow, less the license test,
       # whose subproject is not downloaded here
       - name: Install and test the package
         env:
           MGU_TEST_INSTALLED: '1'
           VERSION: ${{ inputs.version }}
+          EXTRAS: ${{ matrix.python == '3.11' && '[gis]' || '' }}
         run: |
           python -m venv venv
           # the venv's Python, in Scripts on Windows
           venv_python=$PWD/venv/bin/python
           if [ ! -x "$venv_python" ]; then venv_python=$PWD/venv/Scripts/python.exe; fi
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            "$venv_python" -m pip install --no-cache-dir --only-binary=modflow-grid-utils "modflow-grid-utils==$VERSION" pytest && break
+            "$venv_python" -m pip install --no-cache-dir --only-binary=modflow-grid-utils "modflow-grid-utils$EXTRAS==$VERSION" pytest && break
             if [ "$attempt" = 10 ]; then echo "::error::modflow-grid-utils $VERSION is not installable from PyPI"; exit 1; fi
             sleep 30
           done

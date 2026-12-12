@@ -313,8 +313,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `published.yml`, which installs the version from PyPI on each platform
   and runs the installed-package tests of the release's source; run that
   workflow by hand, with `conda-forge` checked, once the feedstock has
-  built a version. Archives of the
-  command-line program wait for a portable build (#80).
+  built a version. Archives of the command-line program wait for a
+  portable build (#80).
 - **What changes the version:** before `1.0.0`, a minor release may change
   the C API or the command line incompatibly. From `1.0.0` on, an
   incompatible change to the C API, its ABI, or the command line is a major
