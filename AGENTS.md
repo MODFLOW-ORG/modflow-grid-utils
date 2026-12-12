@@ -309,7 +309,11 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   it; keep those settings. A run that fails before PyPI leaves only a
   draft, which the next run replaces; once PyPI has the version it cannot
   be replaced, so a fix after that is a new version, and a run that fails
-  after PyPI is finished by re-running its failed job. Archives of the
+  after PyPI is finished by re-running its failed job. Its last job runs
+  `published.yml`, which installs the version from PyPI on each platform
+  and runs the installed-package tests of the release's source; run that
+  workflow by hand, with `conda-forge` checked, once the feedstock has
+  built a version. Archives of the
   command-line program wait for a portable build (#80).
 - **What changes the version:** before `1.0.0`, a minor release may change
   the C API or the command line incompatibly. From `1.0.0` on, an

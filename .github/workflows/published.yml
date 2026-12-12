@@ -1,0 +1,102 @@
+name: modflow-grid-utils published
+# installs a released version as users get it, from PyPI and, when asked,
+# from conda-forge, and runs the installed-package tests of the release's
+# source; called by the release workflow after it publishes, or run by hand
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version, such as 0.1.1
+        type: string
+        required: true
+      conda-forge:
+        description: Also test the conda-forge packages
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  pypi:
+    name: PyPI on ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+        python: ['3.11', '3.15']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout modflow-grid-utils
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      # the binary wheel only, retried while PyPI makes a new upload
+      # available; the tests of the wheel workflow, less the license test,
+      # whose subproject is not downloaded here
+      - name: Install and test the package
+        env:
+          MGU_TEST_INSTALLED: '1'
+          VERSION: ${{ inputs.version }}
+        run: |
+          python -m venv venv
+          # the venv's Python, in Scripts on Windows
+          venv_python=$PWD/venv/bin/python
+          if [ ! -x "$venv_python" ]; then venv_python=$PWD/venv/Scripts/python.exe; fi
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            "$venv_python" -m pip install --no-cache-dir --only-binary=modflow-grid-utils "modflow-grid-utils==$VERSION" pytest && break
+            if [ "$attempt" = 10 ]; then echo "::error::modflow-grid-utils $VERSION is not installable from PyPI"; exit 1; fi
+            sleep 30
+          done
+          "$venv_python" -c "import mgu, sys; v = mgu.version()[0]; print(mgu.version()); sys.exit(v != '$VERSION')"
+          cd venv
+          "$venv_python" -m pytest -p no:cacheprovider ../test/python --ignore=../test/python/test_command_line.py --ignore=../test/python/test_modflow.py -k "not test_triangle_license"
+
+  conda-forge:
+    name: conda-forge on ${{ matrix.os }}
+    if: inputs.conda-forge
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout modflow-grid-utils
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Setup pixi
+        uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          pixi-version: v0.82.1
+          run-install: false
+
+      # libmgu's program, then the module's tests against libmgu's library;
+      # the conda package keeps the license files in the environment, not
+      # beside the module, so the installed-package test is left out
+      - name: Install and test the packages
+        env:
+          MGU_TEST_INSTALLED: '1'
+          VERSION: ${{ inputs.version }}
+        run: |
+          pixi exec -c conda-forge -s "libmgu==$VERSION" -- mgu --version
+          pixi exec -c conda-forge -s "modflow-grid-utils==$VERSION" -s pytest -- \
+            python -m pytest -p no:cacheprovider test/python --ignore=test/python/test_command_line.py --ignore=test/python/test_modflow.py -k "not test_triangle_license and not test_installed"
