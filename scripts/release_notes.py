@@ -6,8 +6,9 @@ release, the known issues in doc/release-notes/known-issues/ are open
 defects, and doc/release-notes/previous/ holds the items of each release.
 The user guide's Changes in This Version section and History appendix, and
 the release description, are written from these files. The version is set
-in meson.build and copied in pixi.toml, MAJOR.MINOR.PATCH with an optional
-aN, bN, or rcN; prepare sets both and makes the release.
+in meson.build and copied in pixi.toml and recipe/recipe.yaml,
+MAJOR.MINOR.PATCH with an optional aN, bN, or rcN; prepare sets all three
+and makes the release.
 """
 
 import argparse
@@ -260,7 +261,8 @@ def markdown(sections, items, issues):
     return "\n".join(lines) + "\n"
 
 
-# the version in project() in meson.build and in [workspace] in pixi.toml
+# the version in project() in meson.build, in [workspace] in pixi.toml, and
+# in context: in recipe/recipe.yaml
 MESON_VERSION = re.compile(r"(project\([^)]*?\bversion:\s*')([^']+)(')")
 PIXI_VERSION = re.compile(
     r'(^\[workspace\]\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]+)(")', re.MULTILINE

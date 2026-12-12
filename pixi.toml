@@ -74,8 +74,8 @@ sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thr
 # release's)
 check-release-notes = { cmd = "python scripts/release_notes.py check" }
 release-notes = { cmd = "python scripts/release_notes.py markdown" }
-# the release pull request: set the version in meson.build and pixi.toml
-# and move the items into its release (`--version <v>`)
+# the release pull request: set the version in meson.build, pixi.toml, and
+# recipe/recipe.yaml and move the items into its release (`--version <v>`)
 prepare-release = { cmd = "python scripts/release_notes.py prepare" }
 
 # style (ruff.toml, .codespellrc, .clang-format)

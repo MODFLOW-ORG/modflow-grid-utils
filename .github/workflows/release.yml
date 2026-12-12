@@ -24,9 +24,9 @@ jobs:
       - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
-      # the version in meson.build, the same in pixi.toml, released only from
-      # main, once, after the release pull request moved its items into
-      # previous/<version>.toml
+      # the version in meson.build, the same in pixi.toml and
+      # recipe/recipe.yaml, released only from main, once, after the release
+      # pull request moved its items into previous/<version>.toml
       - name: Read and check the version
         id: version
         env:
