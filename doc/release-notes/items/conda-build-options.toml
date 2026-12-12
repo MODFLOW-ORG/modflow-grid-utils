@@ -1,2 +1,0 @@
-section = "build"
-description = "The Meson options `python_library` and `tests` build the Python module without the library, for a conda package that installs the library separately, and the library without its tests. The module also finds the library in the environment's `lib` (or `Library\\bin` on Windows)."

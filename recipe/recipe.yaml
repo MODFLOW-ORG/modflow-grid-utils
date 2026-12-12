@@ -4,7 +4,7 @@
 # program, and the headers; modflow-grid-utils is the Python module, which
 # loads libmgu's library.
 context:
-  version: "0.1.0"
+  version: "0.1.1"
   # the commit of MODFLOW-ORG/triangle that subprojects/triangle.wrap names
   triangle_commit: c0eee16a76f6edb2992beb25fddf050f30dd0fcf
 

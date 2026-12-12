@@ -1,0 +1,14 @@
+version = "0.1.1"
+date = "2026-12-12"
+
+[[items]]
+section = "documentation"
+description = "The README and PyPI mark modflow-grid-utils as alpha: until version 1.0, its Python module, C library, and command may change between minor versions."
+
+[[items]]
+section = "build"
+description = "The Meson options `python_library` and `tests` build the Python module without the library, for a conda package that installs the library separately, and the library without its tests. The module also finds the library in the environment's `lib` (or `Library\\bin` on Windows)."
+
+[[items]]
+section = "documentation"
+description = "The web pages have an installation page and references of the command line and the C API, written from the program's help and the comments of `mgu.h` on each build, so they match the release."
