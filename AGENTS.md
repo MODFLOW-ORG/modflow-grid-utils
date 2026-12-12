@@ -35,8 +35,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `scripts/guide_html.py`, and the tutorials, the scripts in
   `doc/html/tutorials`, which sphinx-gallery runs, and the command-line and
   C API references, which `doc/html/reference.py` writes from `bin/mgu`
-  and `src/mgu.h`; needs `build-guide` first): `pixi run -e doc build-html`; the library and both, as Read
-  the Docs and CI build them (needs TeX Live, pixi, a usgslatex checkout,
+  and `src/mgu.h`; needs `pixi run build` and `build-guide` first):
+  `pixi run -e doc build-html`; the library and both, as Read the Docs and
+  CI build them (needs TeX Live, pixi, a usgslatex checkout,
   and the network for the subprojects; the TeX files go in
   `builddir-texmf`): `scripts/build_docs.sh <usgslatex>`
 - **Redraw the logo** (`doc/logo`, used by the web pages and the

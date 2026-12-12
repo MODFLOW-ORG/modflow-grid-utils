@@ -72,12 +72,16 @@ def sentence(text):
 
 
 def declarations(text):
-    """Each comment, macro, and declaration of a header, in order."""
+    """Each comment, macro, and declaration of a header, in order; a comment
+    after a blank line is a "section"."""
     token = re.compile(r"/\*(.*?)\*/|(#[^\n]*)|([^#/;{}]+?;)|[{}]|\S", re.S)
+    end = 0
     for match in token.finditer(text):
         comment, directive, declaration = match.groups()
+        blank = "\n\n" in text[end : match.start()]
+        end = match.end()
         if comment is not None:
-            yield "comment", comment_text(comment)
+            yield "section" if blank else "comment", comment_text(comment)
         elif directive:
             yield "directive", directive.strip()
         elif declaration:
@@ -93,18 +97,24 @@ def c_api_page():
         "the header's comment on each.\n",
         items[0][1] + "\n",
     ]
-    comment = ""
+    # the comment before a run of macros describes those without their own
+    comment, group = "", ""
     for kind, text in items[1:]:
-        if kind == "comment":
+        if kind in ("comment", "section"):
             comment = text
+            if kind == "section":
+                group = ""
             continue
         directive, description = None, sentence(comment) if comment else ""
+        if not text.startswith("#define"):
+            group = ""
         if kind == "directive" and (match := MACRO.fullmatch(text)):
             name, value = match.groups()
             # a macro without a value is the include guard
             if value is not None:
+                group = group or description
                 directive = f"c:macro:: {name}"
-                description = f"{description} Value ``{value}``.".strip()
+                description = f"{description or group} Value ``{value}``.".strip()
         elif match := TYPEDEF.fullmatch(text):
             directive = f"c:type:: {match.group(1)}"
         elif match := FUNCTION.fullmatch(text):
