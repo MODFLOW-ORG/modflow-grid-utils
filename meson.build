@@ -2,7 +2,7 @@ project(
   'modflow-grid-utils',
   # C and C++ are added below, unless only the Python module is installed
   [],
-  version: '0.1.0',
+  version: '0.1.1',
   license: 'CC0-1.0',
   meson_version: '>= 1.3.1',
   default_options: [
