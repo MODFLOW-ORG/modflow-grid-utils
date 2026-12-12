@@ -33,3 +33,5 @@ doc/UserGuide/*.toc
 coverage/
 doc/html/generated/
 doc/html/sg_execution_times.rst
+# `pixi run -e conda build-conda` writes
+builddir-conda/

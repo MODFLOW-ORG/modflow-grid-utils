@@ -4,11 +4,13 @@ The C API's functions, status codes, and handles for ctypes.
 load() opens the library and declares each function's types: the library
 named by the MGU_LIBRARY environment variable, which meson test
 sets, or else the one installed beside the module, or else the one
-`pixi run build` installs in the repository.
+`pixi run build` installs in the repository, or else the one in the
+environment, which a conda package installs.
 """
 
 import ctypes
 import os
+import sys
 from pathlib import Path
 
 OK = 0
@@ -678,19 +680,21 @@ def library_path():
         bundled = Path(__file__).parent / name
         if bundled.exists():
             return bundled
-    # the shared library, or its DLL, which Windows installs in bin
-    for pattern in (
-        "lib/libmgu.so",
-        "lib/libmgu.dylib",
-        "bin/*mgu*.dll",
-    ):
-        found = sorted(REPOSITORY.glob(pattern))
-        if found:
-            return found[0]
+    # the shared library, or its DLL, which Windows installs in bin, in a
+    # clone or in the environment a conda package installs it in
+    for root in (REPOSITORY, Path(sys.prefix), Path(sys.prefix) / "Library"):
+        for pattern in (
+            "lib/libmgu.so",
+            "lib/libmgu.dylib",
+            "bin/*mgu*.dll",
+        ):
+            found = sorted(root.glob(pattern))
+            if found:
+                return found[0]
     raise FileNotFoundError(
-        "the modflow-grid-utils library was not found beside the module or in the "
-        "repository; reinstall the package, run `pixi run build` in a clone, or set "
-        "MGU_LIBRARY to its path"
+        "the modflow-grid-utils library was not found beside the module, in the "
+        "repository, or in the environment; reinstall the package, run `pixi run "
+        "build` in a clone, or set MGU_LIBRARY to its path"
     )
 
 
@@ -699,9 +703,11 @@ def load():
     path = library_path()
     # on Windows, the standard search order (winmode 0), which includes PATH,
     # finds the compiler's runtime DLLs a repository build depends on; the
-    # package's own library needs none, so it is loaded as a user's would be
+    # package's library, and a conda environment's, whose DLLs are beside it,
+    # are loaded with the default order, which searches the library's folder
     bundled = path.parent == Path(__file__).parent
-    winmode = 0 if os.name == "nt" and not bundled else None
+    in_environment = path.resolve().is_relative_to(Path(sys.prefix).resolve())
+    winmode = 0 if os.name == "nt" and not (bundled or in_environment) else None
     library = ctypes.CDLL(str(path), winmode=winmode)
     for name, (result, arguments) in SIGNATURES.items():
         function = getattr(library, f"mgu_{name}")

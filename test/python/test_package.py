@@ -8,6 +8,8 @@ Cases:
   - test_triangle_license : LICENSE-Triangle is the wrapped subproject's
                             license (skipped before it is downloaded).
   - test_notice           : NOTICE gives the wrapped Triangle's source.
+  - test_conda_recipe     : the conda recipe lists the wrapped Triangle's
+                            source and hash.
   - test_shapelib_license : LICENSE-shapelib is the vendored shapelib's MIT
                             license, and its README and NOTICE give the
                             version of its header.
@@ -49,6 +51,14 @@ def test_triangle_license():
 
 def test_notice():
     assert wrap_value("source_url") in (REPOSITORY / "NOTICE").read_text()
+
+
+def test_conda_recipe():
+    recipe = (REPOSITORY / "recipe" / "recipe.yaml").read_text()
+    commit = re.search(r"triangle_commit: (\w+)", recipe).group(1)
+    url = re.search(r"- url: (.*triangle.*)", recipe).group(1)
+    assert url.replace("${{ triangle_commit }}", commit) == wrap_value("source_url")
+    assert f"sha256: {wrap_value('source_hash')}" in recipe
 
 
 def test_shapelib_license():

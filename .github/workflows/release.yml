@@ -24,16 +24,16 @@ jobs:
       - name: Checkout modflow-grid-utils
         uses: actions/checkout@v7
 
-      # the version in meson.build, the same in pixi.toml, released only from
-      # main, once, after the release pull request moved its items into
-      # previous/<version>.toml
+      # the version in meson.build, the same in pixi.toml and
+      # recipe/recipe.yaml, released only from main, once, after the release
+      # pull request moved its items into previous/<version>.toml
       - name: Read and check the version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! version=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; r.check_versions(); print(r.meson_version())"); then
-            echo "::error::meson.build and pixi.toml must set one version"; exit 1
+            echo "::error::meson.build, pixi.toml, and recipe/recipe.yaml must set one version"; exit 1
           fi
           echo "version $version"
           if [ "$GITHUB_REF" != refs/heads/main ]; then

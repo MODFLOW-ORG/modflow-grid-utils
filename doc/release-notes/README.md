@@ -39,7 +39,8 @@ description = "What goes wrong, when, and any workaround, ending with a period."
 ## Releases
 
 The release pull request runs `pixi run prepare-release --version
-<version>`, which sets the version in `meson.build` and `pixi.toml`, moves
+<version>`, which sets the version in `meson.build`, `pixi.toml`, and
+`recipe/recipe.yaml`, moves
 the items into `previous/<version>.toml` with the date and the known issues
 of that moment, and removes the items. (`release --version <version>`
 moves the items alone, for a version already set in `meson.build`.) After

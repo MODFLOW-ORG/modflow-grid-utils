@@ -6,8 +6,9 @@ release, the known issues in doc/release-notes/known-issues/ are open
 defects, and doc/release-notes/previous/ holds the items of each release.
 The user guide's Changes in This Version section and History appendix, and
 the release description, are written from these files. The version is set
-in meson.build and copied in pixi.toml, MAJOR.MINOR.PATCH with an optional
-aN, bN, or rcN; prepare sets both and makes the release.
+in meson.build and copied in pixi.toml and recipe/recipe.yaml,
+MAJOR.MINOR.PATCH with an optional aN, bN, or rcN; prepare sets all three
+and makes the release.
 """
 
 import argparse
@@ -260,17 +261,27 @@ def markdown(sections, items, issues):
     return "\n".join(lines) + "\n"
 
 
-# the version in project() in meson.build and in [workspace] in pixi.toml
+# the version in project() in meson.build, in [workspace] in pixi.toml, and
+# in context: in recipe/recipe.yaml
 MESON_VERSION = re.compile(r"(project\([^)]*?\bversion:\s*')([^']+)(')")
 PIXI_VERSION = re.compile(
     r'(^\[workspace\]\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]+)(")', re.MULTILINE
 )
+RECIPE_VERSION = re.compile(
+    r'(^context:\n(?:  [^\n]*\n)*?  version: ")([^"]+)(")', re.M
+)
+# the files that set the version, meson.build first
+VERSION_FILES = (
+    ("meson.build", MESON_VERSION),
+    ("pixi.toml", PIXI_VERSION),
+    ("recipe/recipe.yaml", RECIPE_VERSION),
+)
 
 
 def versions(root=REPOSITORY):
-    """The versions meson.build and pixi.toml set."""
+    """The versions meson.build, pixi.toml, and the conda recipe set."""
     found = []
-    for name, pattern in (("meson.build", MESON_VERSION), ("pixi.toml", PIXI_VERSION)):
+    for name, pattern in VERSION_FILES:
         match = pattern.search((root / name).read_text(encoding="utf-8"))
         if match is None:
             raise ValueError(f"{name} sets no version")
@@ -284,17 +295,18 @@ def meson_version(root=REPOSITORY):
 
 
 def check_versions(root=REPOSITORY):
-    """Raise ValueError unless pixi.toml's version is meson.build's."""
-    meson, pixi = versions(root)
-    if meson != pixi:
-        raise ValueError(f"pixi.toml's version {pixi} is not meson.build's {meson}")
+    """Raise ValueError unless every version is meson.build's."""
+    meson, *others = versions(root)
+    for (name, _), version in zip(VERSION_FILES[1:], others, strict=True):
+        if version != meson:
+            raise ValueError(f"{name}'s version {version} is not meson.build's {meson}")
 
 
 def set_version(version, root=REPOSITORY):
-    """Set the version in meson.build and pixi.toml."""
+    """Set the version in meson.build, pixi.toml, and the conda recipe."""
     if not VERSION.fullmatch(version):
         raise ValueError(f"version {version!r} is not MAJOR.MINOR.PATCH[aN|bN|rcN]")
-    for name, pattern in (("meson.build", MESON_VERSION), ("pixi.toml", PIXI_VERSION)):
+    for name, pattern in VERSION_FILES:
         path = root / name
         text = path.read_text(encoding="utf-8")
         path.write_text(
