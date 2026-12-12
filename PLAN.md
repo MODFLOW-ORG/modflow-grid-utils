@@ -91,7 +91,7 @@ faster, #110).
   whose hash then changes (Releases in Triangle's `AGENTS.md`).
 - Before proposing a Triangle release, check every open issue here for what
   it needs from Triangle.
-- Changes in Triangle 1.6.3 for modflow-grid-utils:
+- Changes in Triangle since 1.6.1 for modflow-grid-utils:
   - MODFLOW-ORG/triangle#59 (merged in #60, 5cee628): build with icx on
     Windows, with `/fp:strict`; the meshes match the MSVC build.
   - MODFLOW-ORG/triangle#43 (in 1.6.2): the `u` switch's test,
