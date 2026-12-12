@@ -4,7 +4,8 @@ The C API's functions, status codes, and handles for ctypes.
 load() opens the library and declares each function's types: the library
 named by the MGU_LIBRARY environment variable, which meson test
 sets, or else the one installed beside the module, or else the one
-`pixi run build` installs in the repository.
+`pixi run build` installs in the repository, or else the one in the
+environment, which a conda package installs.
 """
 
 import ctypes

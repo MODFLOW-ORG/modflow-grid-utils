@@ -88,7 +88,8 @@ outputs:
       run:
         - python >=${{ python_min }}
         - numpy
-        - ${{ pin_subpackage("libmgu", exact=True) }}
+        # the version only: an exact pin would name one platform's build
+        - libmgu ==${{ version }}
     tests:
       - python:
           imports:
