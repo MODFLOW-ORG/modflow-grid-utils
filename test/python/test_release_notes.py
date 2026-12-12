@@ -13,9 +13,12 @@ Cases:
   - test_release          : a release moves the items to previous/ with the
                             known issues, and the guide's history and the
                             release description list them.
+  - test_version_key      : alpha, beta, and release candidate versions sort
+                            before their release.
   - test_prepare          : preparing a release sets the version in
                             meson.build and pixi.toml and moves the items;
-                            an earlier or released version is an error, and
+                            an earlier or released version, including an
+                            earlier pre-release, is an error, and
                             versions that differ are reported.
 """
 
@@ -98,6 +101,16 @@ def test_release(notes):
         release_notes.release("0.2.0", "2027-01-15", notes)
 
 
+def test_version_key():
+    versions = ["0.2.0", "0.1.0", "0.1.0rc1", "0.1.0a2", "0.1.0b1", "0.1.0a1"]
+    ordered = ["0.1.0a1", "0.1.0a2", "0.1.0b1", "0.1.0rc1", "0.1.0", "0.2.0"]
+    assert sorted(versions, key=release_notes.version_key) == ordered
+    assert release_notes.is_prerelease("0.1.0a1")
+    assert not release_notes.is_prerelease("0.1.0")
+    for version in ["0.1.0-alpha", "0.1.0a", "0.1.0rc", "0.1.0a01"]:
+        assert not release_notes.VERSION.fullmatch(version)
+
+
 def test_prepare(notes, tmp_path):
     root = tmp_path / "root"
     root.mkdir()
@@ -123,6 +136,8 @@ def test_prepare(notes, tmp_path):
         release_notes.prepare("0.2.0", "2027-01-15", root, notes)
     with pytest.raises(ValueError, match="is before"):
         release_notes.prepare("0.1.5", "2027-01-15", root, notes)
+    with pytest.raises(ValueError, match="is before"):
+        release_notes.prepare("0.2.0rc1", "2027-01-15", root, notes)
     # no items: refused before either file is changed
     with pytest.raises(ValueError, match="no release note items"):
         release_notes.prepare("0.3.0", "2027-01-15", root, notes)

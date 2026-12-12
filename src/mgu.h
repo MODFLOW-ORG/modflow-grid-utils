@@ -94,11 +94,12 @@ int mgu_warning_count(void);
    index is out of range; valid until the next such call. */
 const char * mgu_warning(int index);
 
-/* The library's version, such as "0.1.0". */
+/* The library's version, such as "0.1.0" or "0.2.0a1". */
 const char * mgu_version(void);
 
-/* The library's version as numbers, to compare with the
-   MGU_VERSION macros of the header a caller was built with. */
+/* The library's version as numbers, without a pre-release suffix, to
+   compare with the MGU_VERSION macros of the header a caller was built
+   with. */
 void mgu_version_numbers(int * major, int * minor, int * patch);
 
 /* Set the threads that improving a mesh uses, 0 for every core (the

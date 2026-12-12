@@ -136,6 +136,7 @@ Cases:
 
 import ctypes
 import math
+import re
 
 import pytest
 from mgu._library import (
@@ -179,7 +180,9 @@ def test_version(library):
     numbers = [ctypes.c_int(-1) for _ in range(3)]
     library.mgu_version_numbers(*[ctypes.byref(n) for n in numbers])
     version = library.mgu_version().decode()
-    assert version == ".".join(str(n.value) for n in numbers)
+    # a pre-release (0.2.0a1) adds a suffix the numbers leave out
+    numeric = ".".join(str(n.value) for n in numbers)
+    assert re.fullmatch(re.escape(numeric) + r"((a|b|rc)(0|[1-9]\d*))?", version)
     library.mgu_version_numbers(None, None, None)
 
 
