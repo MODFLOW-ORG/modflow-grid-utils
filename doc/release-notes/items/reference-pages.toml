@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The web pages have an installation page and references of the command line and the C API, written from the program's help and the comments of `mgu.h` on each build, so they match the release."
