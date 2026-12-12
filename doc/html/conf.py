@@ -8,6 +8,12 @@ ROOT = Path(__file__).resolve().parents[2]
 MESON = ROOT / "meson.build"
 # the tutorials import mgu from the source tree
 sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(Path(__file__).parent))
+
+import reference  # noqa: E402
+
+# the command-line and C API pages, from the program and mgu.h
+reference.write(Path(__file__).parent / "generated")
 
 project = "modflow-grid-utils"
 author = "modflow-grid-utils developers"
