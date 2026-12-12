@@ -16,6 +16,15 @@ requires-python = ">=3.11"
 license = "CC0-1.0 AND LicenseRef-Triangle AND MIT"
 license-files = ["LICENSE", "LICENSE-Triangle", "LICENSE-shapelib", "NOTICE"]
 dependencies = ["numpy"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Hydrology",
+]
 
 [project.optional-dependencies]
 # reading features from GIS files and GeoDataFrames (read_features)

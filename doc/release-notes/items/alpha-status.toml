@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The README and PyPI mark modflow-grid-utils as alpha: until version 1.0, its Python module, C library, and command may change between minor versions."

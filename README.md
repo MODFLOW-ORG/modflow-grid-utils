@@ -6,6 +6,10 @@
 
 # modflow-grid-utils
 
+> [!NOTE]
+> modflow-grid-utils is in alpha: until version 1.0, its Python module,
+> C library, and command may change between minor versions (0.1 to 0.2).
+
 modflow-grid-utils (mgu, the name of its command, Python module, and C
 functions) builds the grids of MODFLOW models. Its utilities call
 [Triangle](https://github.com/MODFLOW-ORG/triangle) to work with
