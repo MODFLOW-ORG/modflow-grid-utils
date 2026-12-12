@@ -9,6 +9,7 @@ foreach suffix : ['a', 'b', 'rc']
   ]
 endforeach
 numeric_version = '.'.join(version_parts)
+abi_version = version_parts[0] == '0' ? '0.' + version_parts[1] : version_parts[0]
 version_data = configuration_data()
 version_data.set_quoted('MGU_VERSION', meson.project_version())
 version_data.set('MGU_VERSION_MAJOR', version_parts[0])
@@ -159,7 +160,9 @@ else
     dependencies: core_dep,
     name_prefix: 'lib',
     version: numeric_version,
-    soversion: version_parts[0],
+    # before 1.0 a minor release may break the ABI, so it names the library
+    soversion: abi_version,
+    darwin_versions: [abi_version, numeric_version],
     vs_module_defs: 'mgu.def',
     link_args: export_args,
     link_depends: export_files,

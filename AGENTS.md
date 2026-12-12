@@ -319,7 +319,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   the C API or the command line incompatibly. From `1.0.0` on, an
   incompatible change to the C API, its ABI, or the command line is a major
   release; a compatible addition is a minor release; a fix is a patch
-  release. The shared library's `soversion` is the major version.
+  release. The shared library's `soversion` is the major version, and
+  `0.<minor>` before `1.0.0`.
 - **Reporting:** the C API returns the modflow-grid-utils version, Triangle's
   version, and the MODFLOW-ORG/triangle release it was built with, passed
   through from Triangle's `triangle_version()` and
