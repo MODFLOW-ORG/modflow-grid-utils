@@ -9,7 +9,10 @@ foreach suffix : ['a', 'b', 'rc']
   ]
 endforeach
 numeric_version = '.'.join(version_parts)
-abi_version = version_parts[0] == '0' ? '0.' + version_parts[1] : version_parts[0]
+abi_version = version_parts[0]
+if abi_version == '0'
+  abi_version = '0.' + version_parts[1]
+endif
 version_data = configuration_data()
 version_data.set_quoted('MGU_VERSION', meson.project_version())
 version_data.set('MGU_VERSION_MAJOR', version_parts[0])
