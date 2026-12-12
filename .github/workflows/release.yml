@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! version=$(python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_notes as r; r.check_versions(); print(r.meson_version())"); then
-            echo "::error::meson.build and pixi.toml must set one version"; exit 1
+            echo "::error::meson.build, pixi.toml, and recipe/recipe.yaml must set one version"; exit 1
           fi
           echo "version $version"
           if [ "$GITHUB_REF" != refs/heads/main ]; then

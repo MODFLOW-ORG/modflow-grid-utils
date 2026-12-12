@@ -702,9 +702,11 @@ def load():
     path = library_path()
     # on Windows, the standard search order (winmode 0), which includes PATH,
     # finds the compiler's runtime DLLs a repository build depends on; the
-    # package's own library needs none, so it is loaded as a user's would be
+    # package's library, and a conda environment's, whose DLLs are beside it,
+    # are loaded with the default order, which searches the library's folder
     bundled = path.parent == Path(__file__).parent
-    winmode = 0 if os.name == "nt" and not bundled else None
+    in_environment = path.resolve().is_relative_to(Path(sys.prefix).resolve())
+    winmode = 0 if os.name == "nt" and not (bundled or in_environment) else None
     library = ctypes.CDLL(str(path), winmode=winmode)
     for name, (result, arguments) in SIGNATURES.items():
         function = getattr(library, f"mgu_{name}")

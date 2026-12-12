@@ -49,14 +49,22 @@ outputs:
     tests:
       - script:
           - mgu --version
+      # the library is libmgu on every platform (name_prefix in src/meson.build)
       - package_contents:
           include:
             - mgu.h
             - mgu_version.h
           bin:
             - mgu
-          lib:
-            - mgu
+          files:
+            - if: linux
+              then: lib/libmgu.so*
+            - if: osx
+              then: lib/libmgu*.dylib
+            - if: win
+              then:
+                - Library/bin/libmgu*.dll
+                - Library/lib/libmgu*.lib
     about:
       license: CC0-1.0 AND LicenseRef-Triangle AND MIT
       license_file:
