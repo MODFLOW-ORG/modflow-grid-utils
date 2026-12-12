@@ -1,0 +1,2 @@
+section = "build"
+description = "Triangle is built from its 1.6.3 release (`triangle_source.zip`) instead of a commit on its `main`; the source is the same, and `mgu.version()` and `mgu --version` report Triangle release 1.6.3."
