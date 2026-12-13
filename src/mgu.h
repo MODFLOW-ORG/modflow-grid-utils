@@ -86,7 +86,7 @@ typedef struct MguFeatures MguFeatures;
 
 /* The reason for the thread's last status other than MGU_OK, or an empty
    string after a function that returns a status succeeded; valid until the
-   next such call. */
+   thread's next such call. */
 const char * mgu_last_error(void);
 
 /* The number of warnings of the thread's last function that returns a
@@ -94,7 +94,7 @@ const char * mgu_last_error(void);
 int mgu_warning_count(void);
 
 /* A warning of the thread's last function that returns a status, or NULL
-   if the index is out of range; valid until the next such call. */
+   if the index is out of range; valid until the thread's next such call. */
 const char * mgu_warning(int index);
 
 /* The library's version, such as "0.1.0" or "0.2.0a1". */

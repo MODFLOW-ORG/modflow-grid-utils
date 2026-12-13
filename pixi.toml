@@ -65,8 +65,8 @@ sanitize = { cmd = "rm -rf builddir-sanitize && meson setup -Db_sanitize=address
 # coverage/index.html, with gcc or clang (not MSVC); gcovr.cfg leaves out
 # shapelib and the tests
 coverage = { cmd = "rm -rf builddir-coverage coverage && meson setup -Db_coverage=true -Ddebug=true -Doptimization=0 -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir-coverage && meson compile -C builddir-coverage && meson test -C builddir-coverage --print-errorlogs && mkdir coverage && gcovr --root . --object-directory builddir-coverage --txt --html-details coverage/index.html" }
-# the improve tests built with the thread sanitizer, which fail on a data race
-# between the threads of a sweep
+# the improve and C API threads tests built with the thread sanitizer, which
+# fail on a data race between the threads of a sweep or of concurrent calls
 sanitize-threads = { cmd = "rm -rf builddir-tsan && meson setup -Db_sanitize=thread -Db_lundef=false -Ddebug=true -Doptimization=1 -Dmetis=enabled \"-Dmetis_dir=$CONDA_PREFIX\" builddir-tsan && meson compile -C builddir-tsan && meson test -C builddir-tsan improve c_api_threads --print-errorlogs", env = { TSAN_OPTIONS = "halt_on_error=1" } }
 
 # release notes (doc/release-notes/README.md): check the items, and print
