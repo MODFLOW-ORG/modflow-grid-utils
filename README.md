@@ -564,6 +564,22 @@ mgu dis --smallest 10 --largest 200 --growth 1.2 \
     --hole quarry.shp -t land.txt -b -50 -b -120 -M 4 basin
 ```
 
+`--angle <a>` turns the rows and columns, or a quadtree's rectangles, a
+degrees counterclockwise about the origin (`--x-origin`, `--y-origin`), as
+MODFLOW 6's ANGROT does, to align them with the predominant direction
+of flow; the features, `--domain`, and `--hole` stay in map coordinates.
+`dis` writes XORIGIN, YORIGIN, and ANGROT, each submodel's origin its own
+lower left corner; `disv` and `disu` write the turned vertices, with no
+ANGROT. With no origin given, a grid graded from `--domain` turns about
+(0, 0). `structured_grid()`, `quadtree_grid()`, and
+`quadtree_layer_grids()` take `angle` in Python, and `mgu_grid_rotate()`
+turns a grid's vertices and centers.
+
+```shell
+mgu dis --delr 60x50 --delc 40x50 --x-origin 500000 --y-origin 4100000 \
+    --angle 30 --domain basin.shp -t land.txt -b -50 basin
+```
+
 With `--quadtree-points`, `--quadtree-lines`, or `--quadtree-polygons`,
 `disv` and `disu` split each rectangle into four, level by level, where a
 point is, a line runs (through it, along a side, or through a corner, not

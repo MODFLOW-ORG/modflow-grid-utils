@@ -15,6 +15,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -2805,6 +2806,35 @@ int mgu_grid_set_attributes(MguGrid * grid, int attribute_count, int value_count
                 if (!std::isfinite(value)) throw mgu::Error("an attribute is not finite");
             grid->grid.attribute_count = attribute_count;
             grid->grid.attributes = std::move(values);
+        });
+}
+
+int mgu_grid_rotate(MguGrid * grid, double x_origin, double y_origin, double angle)
+{
+    return call(
+        [&]
+        {
+            check_pointer(grid, "grid");
+            if (!std::isfinite(x_origin) || !std::isfinite(y_origin) || !std::isfinite(angle))
+                throw ArgumentError(mgu::message("the origin and the angle must be finite, not ",
+                                                 x_origin, ", ", y_origin, ", and ", angle));
+            // a multiple of 90 degrees turns exactly
+            const double turns = std::fmod(angle / 90.0, 4.0);
+            double c = std::cos(angle * std::numbers::pi / 180.0);
+            double s = std::sin(angle * std::numbers::pi / 180.0);
+            if (turns == std::round(turns))
+            {
+                const long quarter = ((std::lround(turns) % 4) + 4) % 4;
+                c = quarter == 0 ? 1.0 : quarter == 2 ? -1.0 : 0.0;
+                s = quarter == 1 ? 1.0 : quarter == 3 ? -1.0 : 0.0;
+            }
+            const auto turn = [&](mgu::Point & p)
+            {
+                const double dx = p.x - x_origin, dy = p.y - y_origin;
+                p = {x_origin + c * dx - s * dy, y_origin + s * dx + c * dy};
+            };
+            for (mgu::Point & p : grid->grid.vertices) turn(p);
+            for (mgu::Point & p : grid->grid.centers) turn(p);
         });
 }
 

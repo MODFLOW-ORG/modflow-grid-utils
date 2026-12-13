@@ -636,6 +636,11 @@ int mgu_grid_set_sources(MguGrid * grid, int cell_count, const int * sources);
 int mgu_grid_set_attributes(MguGrid * grid, int attribute_count, int value_count,
                             const double * attributes);
 
+/* Turn a grid's vertices and centers angle degrees counterclockwise about
+   (x_origin, y_origin), as MODFLOW 6's ANGROT turns a grid about XORIGIN
+   and YORIGIN. */
+int mgu_grid_rotate(MguGrid * grid, double x_origin, double y_origin, double angle);
+
 /* Write a grid's cells to a GeoJSON file of polygons, for a GIS, each with
    its cell number from 1, its center, its attributes, and value_count named
    values, names[k] taking values[k * cell_count + cell], none named cell,

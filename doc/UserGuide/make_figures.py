@@ -196,6 +196,12 @@ EXCERPTS = {
     ),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
+    "turned": ("gallery.py", "TURNED_ANGLE = ", "turned_grid = mgu.structured_grid("),
+    "turnedgraded": (
+        "gallery.py",
+        "def in_frame(",
+        "turned_graded_grid = mgu.structured_grid(",
+    ),
     "graded": ("valley.py", "def spans_across(", "graded_active ="),
     "quadtree": ("valley.py", "QUADTREE_WELL_LEVEL =", "quadtree = mgu.quadtree_grid("),
     "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
@@ -1378,6 +1384,8 @@ GALLERY_FIGURES = {
     "gallery_rows.pdf": {
         "A": ("graded_grid", "Graded rows and columns"),
         "B": ("quadtree_grid", "Quadtree"),
+        "C": ("turned_grid", "Aligned with flow, uniform"),
+        "D": ("turned_graded_grid", "Aligned with flow, graded"),
     },
 }
 # the panels whose fault is on cell faces
@@ -1413,6 +1421,21 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
+        "turnedangle": f"{-gallery.TURNED_ANGLE:g}",
+        "turnedspacing": f"{gallery.STRUCTURED_SPACING:g}",
+        "turnedcells": f"{len(gallery.turned_grid.cells):,}",
+        "turnedrows": f"{gallery.turned_rows}",
+        "turnedcolumns": f"{gallery.turned_columns}",
+        "turnedgradedcolumns": f"{len(gallery.turned_widths)}",
+        "turnedgradedrows": f"{len(gallery.turned_heights)}",
+        "turnedgradedcells": f"{len(gallery.turned_graded_grid.cells):,}",
+        "turnedsmallest": f"{gallery.GRADED_SMALLEST:g}",
+        "turnedlargest": f"{gallery.QUADTREE_SIDE:g}",
+        "turnedstreamspan": f"{np.ptp(np.ravel(gallery.frame_spans[0])):.0f}",
+        "gallerystreamspan": f"{np.ptp(np.ravel(gallery.stream_spans(0))):.0f}",
+        "gallerygradedcells": f"{len(gallery.graded_grid.cells):,}",
+        "turnedxorigin": f"{gallery.turned_origin[0]:.1f}",
+        "turnedyorigin": f"{gallery.turned_origin[1]:.1f}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }
