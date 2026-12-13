@@ -397,8 +397,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   comment says what it does in one phrase, with at most one more short
   sentence; it does not narrate how or why. When a reason is needed, put it
   in a short inline comment in the body. Leave out asides, cross-references,
-  and lists of cases; detail belongs in the user guide. Where a function serves a MODFLOW use, name it in the
-  comment by its package or feature: the wells (WEL, MAW), stream reaches
+  and lists of cases; detail belongs in the user guide. Where a function
+  serves a MODFLOW use, name it in the comment by its package or feature: the wells (WEL, MAW), stream reaches
   (SFR), boundaries (RIV, DRN, GHB, CHD), barriers (HFB) along faults, and
   zones or lakes bounded by polygons.
 - **Constants:** name a constant for what it holds, not for the code that

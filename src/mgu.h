@@ -266,9 +266,10 @@ int mgu_geometry_add_geometry(MguGeometry * geometry, const MguGeometry * other)
    with basin_markers[i]; divide j is the open line of points divide_offsets[j]
    up to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex
    pairs. The basins cover one polygon without holes and share their common
-   edges point for point, and the divides run along the edges two basins share,
-   or it is an error; divides must be at least two spacings apart. The cells along a divide are built in the lowest-numbered
-   basin beside it. The outer boundary has points only at the
+   edges point for point, and the divides run along the edges two basins share
+   at least two spacings from each other, or it is an error. The cells along
+   a divide are built in the lowest-numbered basin beside it. The outer
+   boundary has points only at the
    smallest divide spacing, so the basins are meshed with a maximum area and
    minimum angle triangles of that spacing can meet; finer triangles leave
    those along the boundary larger than the maximum area and those beside

@@ -364,8 +364,8 @@ Options:
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
                           opposite a boundary edge at over 90 degrees onto
                           the edge, so its cell is centered on the boundary;
-                          vertices of <base>.poly's segments, and those with
-                          a nonzero marker, stay
+                          an error if such a vertex is on a segment of
+                          <base>.poly or has a nonzero marker
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
@@ -527,8 +527,8 @@ Options:
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
                           opposite a boundary edge at over 90 degrees onto
                           the edge, so its cell is centered on the boundary;
-                          vertices of <base>.poly's segments, and those with
-                          a nonzero marker, stay
+                          an error if such a vertex is on a segment of
+                          <base>.poly or has a nonzero marker
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
