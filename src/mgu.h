@@ -375,7 +375,7 @@ int mgu_mesh_field_area_limits(const MguMesh * mesh, int vertex_count, const dou
 
 /* Refine a mesh by its area limits, maximum_area, minimum_angle (at most
    34), and maximum_angle (over 60 and under 180), each none if 0, keeping
-   its boundary and segments; see README.md for what Triangle can reach and
+   its boundary and segments; see the C library page for what Triangle can reach and
    how it treats attributes and limits. At most maximum_angle_splits
    triangles are flagged for the maximum angle. conforming_delaunay is 0 or
    MGU_CONFORMING_DELAUNAY; another value is an error. *refined
@@ -557,7 +557,7 @@ int mgu_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
 
 /* The grid of the rectangles of DIS column widths (delr) and row widths
    (delc), numbered row by row from the top, as 1, 2, or 4 cells each
-   (parts); see README.md. *grid is NULL after a failure. */
+   (parts); see the C library page. *grid is NULL after a failure. */
 int mgu_grid_structured(int column_count, const double * delr, int row_count, const double * delc,
                         double x_origin, double y_origin, int parts, MguGrid ** grid);
 
@@ -568,7 +568,7 @@ int mgu_grid_structured(int column_count, const double * delr, int row_count, co
    holes[i] is not 0 (none if holes is NULL): those whose center is inside a
    polygon and not in a hole, or with clip not 0, those with over
    minimum_fraction of their area so, cut to it. Each cell's source is its
-   rectangle; see README.md. *grid is NULL after a failure. */
+   rectangle; see the C library page. *grid is NULL after a failure. */
 int mgu_grid_structured_domain(int column_count, const double * delr, int row_count,
                                const double * delc, double x_origin, double y_origin,
                                int polygon_count, const int * offsets, const double * xy,
@@ -587,7 +587,7 @@ int mgu_grid_structured_domain(int column_count, const double * delr, int row_co
    + 1]]), cells sharing a face at most one level apart, in a domain as
    mgu_grid_structured_domain() keeps them, or all if
    polygon_count is 0. Each cell's source is its rectangle and its
-   attribute its level; see README.md. *grid is NULL after a failure. */
+   attribute its level; see the C library page. *grid is NULL after a failure. */
 int mgu_grid_quadtree(int column_count, const double * delr, int row_count, const double * delc,
                       double x_origin, double y_origin, int feature_count, const int * kinds,
                       const int * levels, const int * feature_offsets, const double * feature_xy,
@@ -610,7 +610,7 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
 /* The spacing of DIS columns or rows from start to end, graded from the smallest
    width over each of feature_count features, from lows[i] to highs[i] (a
    point where they are equal), growing by at most growth (over 1) away from
-   them up to largest where the room between them allows; see README.md.
+   them up to largest where the room between them allows; see the C library page.
    *width_count is the number of widths, and widths, if not NULL, gets
    them, given room for capacity. */
 int mgu_graded_spacing(double start, double end, int feature_count, const double * lows,
@@ -618,7 +618,7 @@ int mgu_graded_spacing(double start, double end, int feature_count, const double
                        int capacity, double * widths, int * width_count);
 
 /* One grid of the cells of grid_count grids, a vertex on another cell's
-   side becoming its corner; see README.md. *merged is NULL after a
+   side becoming its corner; see the C library page. *merged is NULL after a
    failure. */
 int mgu_grids_merge(int grid_count, const MguGrid * const * grids, double tolerance,
                     MguGrid ** merged);

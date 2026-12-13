@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The README says only what modflow-grid-utils is, how to install it, and where the documentation is. Its detail moved to the web pages, which add a Python reference, generated from the module's docstrings, and pages on the commands, the C library, performance, and the license."

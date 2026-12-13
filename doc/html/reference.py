@@ -45,7 +45,7 @@ def cli_page():
     """The command-line reference: the help of mgu and of each command."""
     usage = run("--help")
     parts = [
-        heading("Command line", "="),
+        heading("Command-line reference", "="),
         "The ``mgu`` program and its commands, as ``mgu --help`` and "
         "``mgu <command> -h`` print them.\n",
         literal(usage),
@@ -92,7 +92,7 @@ def c_api_page():
     """The C API reference: each declaration in mgu.h with its comment."""
     items = list(declarations(HEADER.read_text(encoding="utf-8")))
     parts = [
-        heading("C API", "="),
+        heading("C API reference", "="),
         "The functions, types, and constants that ``mgu.h`` declares, with "
         "the header's comment on each.\n",
         items[0][1] + "\n",
