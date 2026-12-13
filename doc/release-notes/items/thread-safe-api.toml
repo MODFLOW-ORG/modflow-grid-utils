@@ -1,0 +1,2 @@
+section = "fixes"
+description = "The C API, and the Python module through it, can be called from several threads at once. Each thread reads its own error and warnings, and Triangle meshes for one call at a time; before, overlapping calls could mix their warnings or fail."

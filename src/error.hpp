@@ -27,10 +27,10 @@ template <typename... Parts> std::string message(const Parts &... parts)
     return text.str();
 }
 
-// The warnings kept since they were last cleared.
+// The warnings this thread kept since they were last cleared.
 inline std::vector<std::string> & warnings()
 {
-    static std::vector<std::string> kept;
+    thread_local std::vector<std::string> kept;
     return kept;
 }
 

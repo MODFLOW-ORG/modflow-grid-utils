@@ -6,8 +6,10 @@
    feature outside the model domain.
    The version is the API version: before 1.0.0 a minor version may change
    the API incompatibly, and from 1.0.0 on only a major version does.
-   Calls must not run concurrently, since Triangle keeps global state, and
-   the library turns off Triangle's printing for the whole process.
+   Calls may run on several threads at once: the error and warnings are
+   the calling thread's, and Triangle, which keeps global state, meshes for
+   one call at a time. The library turns off Triangle's printing for the
+   whole process.
    Indices are zero based. */
 
 #ifndef MGU_H
@@ -82,16 +84,17 @@ typedef struct MguFeatures MguFeatures;
 #define MGU_REGIONS 1
 #define MGU_HOLES 2
 
-/* The reason for the last status other than MGU_OK, or an empty
+/* The reason for the thread's last status other than MGU_OK, or an empty
    string after a function that returns a status succeeded; valid until the
    next such call. */
 const char * mgu_last_error(void);
 
-/* The number of warnings of the last function that returns a status. */
+/* The number of warnings of the thread's last function that returns a
+   status. */
 int mgu_warning_count(void);
 
-/* A warning of the last function that returns a status, or NULL if the
-   index is out of range; valid until the next such call. */
+/* A warning of the thread's last function that returns a status, or NULL
+   if the index is out of range; valid until the next such call. */
 const char * mgu_warning(int index);
 
 /* The library's version, such as "0.1.0" or "0.2.0a1". */

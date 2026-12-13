@@ -3,12 +3,17 @@
 #ifndef MGU_RUN_TRIANGLE_HPP
 #define MGU_RUN_TRIANGLE_HPP
 
+#include <mutex>
 #include <string>
 
 #include "mesh.hpp"
 
 namespace mgu
 {
+
+// A lock on Triangle, whose state is shared by every thread; run_triangle
+// takes it, and a caller that sets Triangle's state first takes it before.
+std::unique_lock<std::recursive_mutex> lock_triangle();
 
 // Run Triangle quietly (Q is added to the switches). Throws Error with
 // Triangle's reason if it fails, or std::bad_alloc if it runs out of memory;

@@ -232,8 +232,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   (`iso_c_binding`), C, and C++ can call it. No C++ exception crosses it:
   each function catches, and returns a status code with a message the
   caller can read. Every allocation it returns has a matching free function,
-  and the API carries a version number. Calls must not run concurrently,
-  since Triangle keeps global state; say so in the API documentation.
+  and the API carries a version number. Calls may run on several threads
+  at once: the error and warnings are `thread_local`, and every call into
+  Triangle, whose state is global, holds `lock_triangle()`
+  (`src/run_triangle.hpp`), including setting the refinement test.
 - **Threads:** work outside Triangle may run on several threads
   (`src/parallel.hpp`, set by `mgu_set_threads()`), and its
   result must not depend on their number: split the work so no two threads

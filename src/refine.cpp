@@ -120,6 +120,8 @@ Mesh refine_mesh(const Mesh & mesh, const RefineOptions & options)
     if (options.conforming_delaunay) switches += "D";
 
     AngleTest test{options.maximum_angle, options.maximum_angle_splits};
+    // the test is Triangle's state, so it is set and cleared under the lock
+    const auto lock = lock_triangle();
     TestGuard guard;
     if (options.maximum_angle > 0.0)
     {
