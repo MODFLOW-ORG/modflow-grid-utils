@@ -485,6 +485,12 @@ int mgu_mesh_move_to_boundary(const MguMesh * mesh, MguMesh ** moved);
    with no vertex inside. The mesh should be conforming Delaunay. */
 int mgu_mesh_centroid_offsets(const MguMesh * mesh, double * mean, double * largest);
 
+/* Whether each vertex of the mesh is on a segment with one of marker_count
+   markers, or within distance of one: 1 or 0 in is_feature, which has
+   vertex_count values, the mesh's vertex count. */
+int mgu_mesh_feature_vertices(const MguMesh * mesh, int marker_count, const int * markers,
+                              double distance, int vertex_count, int * is_feature);
+
 /* == Grids of a mesh == */
 
 /* The Voronoi grid of a mesh: a cell around each vertex, centered on it, with
@@ -524,12 +530,6 @@ int mgu_mesh_triangle_grid(const MguMesh * mesh, int center, MguGrid ** grid);
    conforming Delaunay. *grid is NULL after a failure. */
 int mgu_mesh_hybrid_grid(const MguMesh * mesh, int vertex_count, const int * vertices, int center,
                          MguGrid ** grid);
-
-/* Whether each vertex of the mesh is on a segment with one of marker_count
-   markers, or within distance of one: 1 or 0 in is_feature, which has
-   vertex_count values, the mesh's vertex count. */
-int mgu_mesh_feature_vertices(const MguMesh * mesh, int marker_count, const int * markers,
-                              double distance, int vertex_count, int * is_feature);
 
 /* == Grids == */
 
@@ -786,7 +786,7 @@ int mgu_cell_lengths(const MguCellLengths * cell_lengths, int count, int * cells
    0; count must be the number of cell lengths. */
 int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int * shared);
 
-/* == Connections and grid quality == */
+/* == Connections, grid quality, and values at cells == */
 
 /* The connections of a grid's cells to the cells they share a face with;
    cells that share a face share its two corners, so a corner of one cell

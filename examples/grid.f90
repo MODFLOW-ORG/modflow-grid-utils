@@ -56,7 +56,11 @@ program grid_example
   write (*, '(a, i0, a)') 'modflow-grid-utils: ', cell_count, ' cells'
   ! the first cell is the top row's first column
   if (cell_count /= 6 .or. centers(1) /= 100.0d0 / 2 .or. &
-      centers(2) /= 120.0d0) stop 1
+      centers(2) /= 120.0d0) then
+    write (*, '(a, i0, a, 2g12.5)') 'unexpected: ', cell_count, &
+      ' cells, the first at', centers(1), centers(2)
+    stop 1
+  end if
   do cell = 1, cell_count
     write (*, '(a, i0, a, 2g12.5)') 'cell ', cell, ':', &
       centers(2 * cell - 1), centers(2 * cell)

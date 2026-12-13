@@ -33,7 +33,8 @@ How the API works
   left out.
 - Arrays are read in two steps: a ``*_count`` or ``*_counts`` function gives
   their sizes, and the caller passes arrays of those sizes to be filled.
-- Indices are from 0, and points are x and y of each in turn.
+- Indices passed to and returned by the functions are from 0, and points
+  are x and y of each in turn.
 
 Examples
 --------

@@ -33,7 +33,14 @@ int main(void)
     }
     printf("modflow-grid-utils %s: %d cells\n", mgu_version(), cell_count);
     /* the first cell is the top row's first column */
-    if (cell_count != 6 || centers[0] != 50.0 || centers[1] != 120.0) return 1;
+    if (cell_count != 6 || centers[0] != 50.0 || centers[1] != 120.0)
+    {
+        fprintf(stderr, "unexpected: %d cells, the first at %g %g\n", cell_count, centers[0],
+                centers[1]);
+        free(centers);
+        mgu_grid_free(grid);
+        return 1;
+    }
     for (int cell = 0; cell < cell_count; cell++)
         printf("cell %d: %g %g\n", cell + 1, centers[2 * cell], centers[2 * cell + 1]);
     free(centers);
