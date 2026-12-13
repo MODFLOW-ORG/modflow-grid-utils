@@ -9,8 +9,8 @@
    Calls may run on several threads at once: the error and warnings are
    the calling thread's, and Triangle, which keeps global state, meshes for
    one call at a time. The library turns off Triangle's printing for the
-   whole process. Numbers are read and written with a decimal point
-   whatever the C locale.
+   whole process. Meshing and Triangle's files use a decimal point whatever
+   the C locale.
    Indices are zero based. */
 
 #ifndef MGU_H
@@ -266,8 +266,8 @@ int mgu_geometry_add_geometry(MguGeometry * geometry, const MguGeometry * other)
    with basin_markers[i]; divide j is the open line of points divide_offsets[j]
    up to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex
    pairs. The basins cover one polygon without holes and share their common
-   edges point for point, and the divides run along the edges two basins share
-   at least two spacings apart, or it is an error. The cells along a divide are built in the lowest-numbered
+   edges point for point, and the divides run along the edges two basins share,
+   or it is an error; divides must be at least two spacings apart. The cells along a divide are built in the lowest-numbered
    basin beside it. The outer boundary has points only at the
    smallest divide spacing, so the basins are meshed with a maximum area and
    minimum angle triangles of that spacing can meet; finer triangles leave
@@ -378,7 +378,7 @@ int mgu_mesh_field_area_limits(const MguMesh * mesh, int vertex_count, const dou
 /* Refine a mesh by its area limits, maximum_area, minimum_angle (at most
    34), and maximum_angle (over 60 and under 180), each none if 0, keeping
    its boundary and segments, which must be edges of triangles that do not
-   overlap; the area limits are not kept, and segments of marker 0 on the
+   overlap; its area limits are used but not kept, and segments of marker 0 on the
    boundary get marker 1. At most maximum_angle_splits
    triangles are flagged for the maximum angle. conforming_delaunay is 0 or
    MGU_CONFORMING_DELAUNAY; another value is an error. *refined

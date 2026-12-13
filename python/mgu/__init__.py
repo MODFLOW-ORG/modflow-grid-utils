@@ -554,8 +554,8 @@ def basin_geometries(basins, divides, spacing, markers=None):
 
     The basins are polygons that cover one domain without holes and share their
     common edges point for point; the divides are open lines along the edges
-    two basins share, at least two spacings apart, with vertex pairs spacing
-    apart, or, if None, the runs of
+    two basins share, at least two spacings apart from each other, with vertex
+    pairs spacing apart, or, if None, the runs of
     edges two basins share, each from a junction or the outer boundary to the
     next. Each geometry can take more features, such as points or face lines
     away from the divides."""
@@ -678,8 +678,8 @@ def refine(
     conforming_delaunay=False,
 ):
     """Refine a mesh by its area limits and these limits; 0 is no limit. Its
-    segments must be edges of triangles that do not overlap; the area limits
-    are not kept."""
+    segments must be edges of triangles that do not overlap; its area limits
+    are used but not kept."""
     maximum_angle_splits = _int(maximum_angle_splits, "maximum_angle_splits")
     return _mesh_to_mesh(
         mesh,

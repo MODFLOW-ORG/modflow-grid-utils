@@ -330,7 +330,8 @@ simulation: a file gives the submodel of each cell, numbered from 1, or a
 shapefile of polygons, such as the basins of joined meshes, puts each cell
 in the submodel of the record, numbered from 1 among those with polygons,
 whose polygon holds the centroid of its area; a record with a hole or
-holding no cell is an error. A cell is in its submodel in every layer. Each submodel's grid and layers go
+holding no cell is an error. A cell is in its submodel in every layer.
+Each submodel's grid and layers go
 to <output>.<m>.disv, with its cells numbered from 1 within it, and each
 cell's cell in the whole grid to <output>.<m>.cells. The GWF-GWF exchange
 between submodels m and n, m < n, whose active cells share a face in a

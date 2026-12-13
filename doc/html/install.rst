@@ -35,5 +35,6 @@ conda-forge::
 The program is installed in ``bin/``, the library in ``lib/``, and the
 headers in ``include/``.
 C, C++, and Fortran (``iso_c_binding``) programs call the library through
-``mgu.h``. A source build with pixi includes METIS, which ``-M`` and
+``mgu.h``. A source build with pixi includes METIS (the Meson option
+``metis``), which ``-M`` and
 ``balanced_submodels`` need; the PyPI wheels do not (``mgu.has_metis()``).
