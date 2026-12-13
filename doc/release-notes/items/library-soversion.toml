@@ -1,0 +1,2 @@
+section = "build"
+description = "Before version 1.0 the shared library is named by the minor version (`libmgu.so.0.2`, `libmgu.0.2.dylib`, `libmgu-0.2.dll`), since a minor release may change the C API incompatibly; a program linked against one minor version no longer loads another. From 1.0 it is named by the major version."
