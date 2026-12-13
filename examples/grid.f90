@@ -61,6 +61,7 @@ program grid_example
     write (*, '(a, i0, a, 2g12.5)') 'cell ', cell, ':', &
       centers(2 * cell - 1), centers(2 * cell)
   end do
+  deallocate (centers)
   call mgu_grid_free(grid)
 
 contains

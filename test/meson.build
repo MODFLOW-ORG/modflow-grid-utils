@@ -50,7 +50,12 @@ test(
 if add_languages('fortran', required: false, native: false)
   test(
     'example_fortran',
-    executable('example_grid_fortran', '../examples/grid.f90', dependencies: api_dep),
+    executable(
+      'example_grid_fortran',
+      '../examples/grid.f90',
+      dependencies: api_dep,
+      link_language: 'fortran',
+    ),
   )
 endif
 
