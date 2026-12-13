@@ -277,11 +277,14 @@ void write_dis(std::ostream & output, const DisFile & dis)
                             dis.delc.size(), " rows and ", dis.delr.size(), " columns"));
     check_finite(dis.delr, "DELR");
     check_finite(dis.delc, "DELC");
+    if (!std::isfinite(dis.angle)) throw Error(message("ANGROT is ", dis.angle, ", not finite"));
     check_finite(dis.top, "TOP");
     check_finite(dis.bottoms, "BOTM");
     output << "# MODFLOW 6 DIS written by modflow-grid-utils\n"
            << "BEGIN OPTIONS\n  XORIGIN " << exact(dis.x_origin) << "\n  YORIGIN "
-           << exact(dis.y_origin) << "\nEND OPTIONS\n\n"
+           << exact(dis.y_origin) << "\n";
+    if (dis.angle != 0.0) output << "  ANGROT " << exact(dis.angle) << "\n";
+    output << "END OPTIONS\n\n"
            << "BEGIN DIMENSIONS\n"
            << "  NLAY " << dis.layer_count << "\n"
            << "  NROW " << dis.delc.size() << "\n"

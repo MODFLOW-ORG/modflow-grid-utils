@@ -189,7 +189,7 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \section{Grids of Rows and Columns}
 
-A grid of rows and columns is the grid of a structured model: each column has one width (DELR) and each row one width (DELC) for the whole model, so the line between two cell centers is perpendicular to their shared face and crosses it at its middle, and the flow between cells needs no correction. This section builds rows and columns of uniform spacing, spacing graded from the features, and a quadtree, which splits the rectangles only near the features. Appendix~\ref{appendix:gallery} shows each kind of grid of this guide on one small example (figs.~\ref{fig:galleryrows}--\ref{fig:gallerymore}).
+A grid of rows and columns is the grid of a structured model: each column has one width (DELR) and each row one width (DELC) for the whole model, so the line between two cell centers is perpendicular to their shared face and crosses it at its middle, and the flow between cells needs no correction. This section builds rows and columns of uniform spacing, spacing graded from the features, rows and columns aligned with the direction of flow, and a quadtree, which splits the rectangles only near the features. Appendix~\ref{appendix:gallery} shows each kind of grid of this guide on one small example (figs.~\ref{fig:galleryrows}--\ref{fig:gallerymore}).
 
 \subsection*{Rows and Columns}
 
@@ -230,6 +230,20 @@ The valley's spacing, graded from the wells and across the streams:
   \caption{The example valley as rows and columns graded from \gradedsmallest~m at the wells and across the streams to \gradedlargest~m, each at most \gradedgrowth\ times the one beside it, with the cells centered outside the valley inactive}
   \label{fig:graded}
 \end{figure}
+
+\subsection*{Rows and Columns Aligned With the Direction of Flow}
+
+Rows and columns need not run north and south. Where groundwater flows predominantly in one direction, as down a valley or toward a regional discharge area, rows and columns aligned with that direction follow the flow: a model aligned with it can use fewer cells across the flow than one aligned with the map, and its principal directions of hydraulic conductivity can lie along the rows and columns. MODFLOW~6 places such a grid with three values in the options of the DIS, DISV, or DISU file: XORIGIN and YORIGIN, the lower left corner of the grid, and ANGROT, the angle in degrees through which the rows and columns are turned counterclockwise about that corner. \texttt{mgu.structured\_grid}, \texttt{mgu.quadtree\_grid}, and \texttt{mgu.quadtree\_layer\_grids} take \texttt{angle}, with the same meaning; the boundary, holes, and features are given in map coordinates, as for a grid that is not turned, and the cells are kept, cut, or split where those features fall in the turned grid. The cells of the grid are returned in map coordinates, so a DISV or DISU file lists the turned vertices and needs no ANGROT, while the command \texttt{dis} writes the rows and columns with XORIGIN, YORIGIN, and ANGROT. The commands take the angle as \texttt{-{}-angle}.
+
+The square of the gallery (appendix~\ref{appendix:gallery}) as rows and columns \turnedspacing~m wide turned \turnedangle\ degrees clockwise (ANGROT $-$\turnedangle), so the columns run along the predominant direction of flow, taken here as the stream's general course, is \turnedcolumns\ columns by \turnedrows\ rows, of which \turnedcells\ squares are centered inside the square (fig.~\ref{fig:galleryrows}\textit{C}). The rows and columns cover the square turned into the grid's frame, and their lower left corner, XORIGIN \turnedxorigin~m and YORIGIN \turnedyorigin~m, is that corner turned back:
+
+\excerpt{turned}{gallery.py}
+
+\noindent Graded rows and columns are turned the same way. The well and the stream are turned into the grid's frame, where a segment of the stream that runs more along the columns narrows the columns it spans and one that runs more along the rows narrows the rows, as for a grid that is not turned (Rows and Columns Graded From Features). Graded from \turnedsmallest~m at the well and across the stream to \turnedlargest~m, the turned grid has \turnedgradedcolumns\ columns and \turnedgradedrows\ rows, and \turnedgradedcells\ of its cells are inside the square (fig.~\ref{fig:galleryrows}\textit{D}). Because the stream runs nearly along the columns, the narrow columns that follow it span \turnedstreamspan~m across, where in the grid that is not turned they span the \gallerystreamspan~m the stream crosses from east to west, and the square has \turnedgradedcells\ cells rather than \gallerygradedcells\ (fig.~\ref{fig:galleryrows}\textit{A}):
+
+\excerpt{turnedgraded}{gallery.py}
+
+\noindent Either grid is written for MODFLOW~6 DIS with the same XORIGIN, YORIGIN, and ANGROT, the cells outside the square inactive; the command \texttt{dis} takes \texttt{-{}-angle} with \texttt{-{}-delr} and \texttt{-{}-delc}, or with \texttt{-{}-smallest} and \texttt{-{}-largest} and the features in map coordinates, and turns them itself.
 
 \subsection*{Quadtree Grids}
 
@@ -788,6 +802,7 @@ The DISV and DISU input, and the ghost nodes, are given in the form FloPy's pack
     Structured grid & \texttt{mgu.structured\_grid} & \texttt{mgu\_grid\_structured} & \texttt{disv -{}-delr}, \texttt{-{}-delc} \\
     Rectangles in the model area & \texttt{mgu.structured\_grid(domain=)} & \texttt{mgu\_grid\_structured\_domain} & \texttt{-{}-domain}, \texttt{-{}-hole}, \texttt{-{}-clip} \\
     Graded spacing & \texttt{mgu.graded\_spacing} & \texttt{mgu\_graded\_spacing} & \texttt{dis -{}-smallest} \\
+    Turned rows and columns & \texttt{mgu.structured\_grid(angle=)} & \texttt{mgu\_grid\_rotate} & \texttt{-{}-angle} \\
     Write a DIS file & --- & --- & \texttt{dis} \\
     Quadtree grid & \texttt{mgu.quadtree\_grid} & \texttt{mgu\_grid\_quadtree} & \texttt{disv -{}-quadtree-points} \\
     Generate a mesh & \texttt{mgu.generate} & \texttt{mgu\_mesh\_generate} & \texttt{generate} \\
@@ -922,7 +937,7 @@ A square \galleryside~m on a side is divided into three basins by divides that m
 \begin{figure}[htbp]
   \centering
   \includegraphics{gallery_rows.pdf}
-  \caption{Grids of rows and columns of an example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, rows and columns graded from the well and across the stream (Rows and Columns Graded From Features). \textit{B}, the square's rectangles as a quadtree, split three times at the well and twice along the stream and the fault (Quadtree Grids)}
+  \caption{Grids of rows and columns of an example of three basins (shaded), with a pumping well, a stream, and a fault. \textit{A}, rows and columns graded from the well and across the stream (Rows and Columns Graded From Features). \textit{B}, the square's rectangles as a quadtree, split three times at the well and twice along the stream and the fault (Quadtree Grids). \textit{C}, rows and columns turned \turnedangle\ degrees clockwise to align with the predominant direction of flow, along the stream (Rows and Columns Aligned With the Direction of Flow). \textit{D}, the aligned rows and columns graded from the well and across the stream}
   \label{fig:galleryrows}
 \end{figure}
 

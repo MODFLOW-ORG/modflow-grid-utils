@@ -394,6 +394,76 @@ graded_grid = mgu.structured_grid(
     )[::-1],
 )
 
+# rows and columns turned 25 degrees clockwise (ANGROT -25) to align with
+# the predominant direction of flow, taken as the stream's general course
+# from the northeast toward the south; the rectangles cover the
+# square turned into the grid's frame, and those centered in it are kept
+# (IDOMAIN 1 in DIS)
+TURNED_ANGLE = -25.0
+turned_cos, turned_sin = (
+    np.cos(np.radians(TURNED_ANGLE)),
+    np.sin(np.radians(TURNED_ANGLE)),
+)
+square_in_frame = np.array(BOUNDARY) @ np.array(
+    [[turned_cos, -turned_sin], [turned_sin, turned_cos]]
+)
+low, high = square_in_frame.min(axis=0), square_in_frame.max(axis=0)
+# XORIGIN and YORIGIN: the frame's lower left corner turned back
+turned_origin = (
+    turned_cos * low[0] - turned_sin * low[1],
+    turned_sin * low[0] + turned_cos * low[1],
+)
+turned_columns, turned_rows = np.ceil((high - low) / STRUCTURED_SPACING).astype(int)
+turned_grid = mgu.structured_grid(
+    [STRUCTURED_SPACING] * turned_columns,
+    [STRUCTURED_SPACING] * turned_rows,
+    *turned_origin,
+    angle=TURNED_ANGLE,
+    domain=BOUNDARY,
+)
+
+
+def in_frame(points):
+    """Points in the turned grid's frame, measured from its origin."""
+    turned = np.atleast_2d(points) @ np.array(
+        [[turned_cos, -turned_sin], [turned_sin, turned_cos]]
+    )
+    return turned - low + turned_origin
+
+
+# the same turned rows and columns graded from the well and across the
+# stream, as in the grid that is not turned: the well and the stream in the
+# grid's frame give the spans along its rows and columns
+frame_well = in_frame(WELL)[0]
+frame_stream = in_frame(STREAM)
+frame_spans = [[], []]
+for (xa, ya), (xb, yb) in itertools.pairwise(frame_stream):
+    axis = 0 if abs(yb - ya) >= abs(xb - xa) else 1
+    frame_spans[axis].append(tuple(sorted((xa, xb) if axis == 0 else (ya, yb))))
+turned_widths = mgu.graded_spacing(
+    turned_origin[0],
+    turned_origin[0] + high[0] - low[0],
+    [frame_well[0], *frame_spans[0]],
+    GRADED_SMALLEST,
+    GRADED_GROWTH,
+    QUADTREE_SIDE,
+)
+turned_heights = mgu.graded_spacing(
+    turned_origin[1],
+    turned_origin[1] + high[1] - low[1],
+    [frame_well[1], *frame_spans[1]],
+    GRADED_SMALLEST,
+    GRADED_GROWTH,
+    QUADTREE_SIDE,
+)
+turned_graded_grid = mgu.structured_grid(
+    turned_widths,
+    turned_heights[::-1],
+    *turned_origin,
+    angle=TURNED_ANGLE,
+    domain=BOUNDARY,
+)
+
 # the square's rectangles split as a quadtree: to level 3 at the well and
 # level 2 along the stream and the fault, neighbors at most a level apart
 quadtree_columns = round(SIDE / QUADTREE_SIDE)

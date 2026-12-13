@@ -88,6 +88,8 @@ struct DisFile
     // the lower left corner of the grid
     double x_origin = 0.0;
     double y_origin = 0.0;
+    // the degrees the rows and columns turn counterclockwise about it
+    double angle = 0.0;
     int layer_count = 1;
     std::vector<double> top;
     std::vector<double> bottoms;

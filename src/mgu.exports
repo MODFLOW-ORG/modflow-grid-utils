@@ -116,6 +116,7 @@ _mgu_grid_split_layers
 _mgu_grid_set_around_vertex
 _mgu_grid_set_sources
 _mgu_grid_set_attributes
+_mgu_grid_rotate
 _mgu_grid_structured
 _mgu_grid_structured_domain
 _mgu_graded_spacing

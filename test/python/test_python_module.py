@@ -126,6 +126,12 @@ Cases:
                          passes flow through; mixing kinds, levels on a
                          Voronoi cell, and values of the wrong size raise
                          errors.
+  - test_rotated_grids : structured and quadtree grids turned with angle,
+                         given the domain, holes, and features turned alike,
+                         are the grids unturned, turned about the origin,
+                         exactly for 90 degrees; an angle that is not finite
+                         raises ValueError, and no angle leaves the domain
+                         as given.
   - test_structured_and_merged : a structured grid's rectangles and triangles
                          tile it, numbered from the top row; a domain keeps
                          the rectangles centered in it, or cut to it, a
@@ -836,6 +842,75 @@ def test_split_layers():
         mgu.split_layers(grid, [[0]], 1.0, [0.0])
     with pytest.raises(ValueError, match="botm of layer 1 must be"):
         mgu.split_layers(grid, [levels, levels], 1.0, [0.5, np.zeros(count)])
+
+
+def test_rotated_grids():
+    def turned(points, angle, x0=100.0, y0=200.0):
+        c, s = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+        p = np.asarray(points, dtype=float) - (x0, y0)
+        return np.column_stack(
+            (x0 + c * p[:, 0] - s * p[:, 1], y0 + s * p[:, 0] + c * p[:, 1])
+        )
+
+    origin = {"x_origin": 100.0, "y_origin": 200.0}
+    square = [(100, 200), (100, 204), (104, 204), (104, 200)]
+    middle = [(101, 201), (101, 203), (103, 203), (103, 201)]
+    for angle in (30.0, -47.5):
+        flat = mgu.structured_grid(
+            [1.0] * 4, [1.0] * 4, **origin, domain=square, holes=[middle]
+        )
+        grid = mgu.structured_grid(
+            [1.0] * 4,
+            [1.0] * 4,
+            **origin,
+            domain=turned(square, angle),
+            holes=[turned(middle, angle)],
+            angle=angle,
+        )
+        np.testing.assert_array_equal(grid.sources, flat.sources)
+        np.testing.assert_allclose(
+            grid.vertices, turned(flat.vertices, angle), atol=1e-9
+        )
+        np.testing.assert_allclose(grid.centers, turned(flat.centers, angle), atol=1e-9)
+        features = [
+            ("point", [(101.3, 202.7)], 2),
+            ("line", [(100.5, 200), (103, 204)], 1),
+        ]
+        flat = mgu.quadtree_grid([2.0] * 2, [2.0] * 2, **origin, features=features)
+        grid = mgu.quadtree_grid(
+            [2.0] * 2,
+            [2.0] * 2,
+            **origin,
+            features=[(k, turned(p, angle), level) for k, p, level in features],
+            angle=angle,
+        )
+        assert len(grid.cells) == len(flat.cells) > 4
+        np.testing.assert_array_equal(grid.attributes, flat.attributes)
+        np.testing.assert_allclose(
+            grid.vertices, turned(flat.vertices, angle), atol=1e-9
+        )
+    # a quarter turn is exact
+    grid = mgu.structured_grid([1.0, 2.0], [1.0], **origin, angle=90)
+    assert set(map(tuple, grid.vertices)) == {
+        (100.0, 200.0),
+        (99.0, 200.0),
+        (100.0, 201.0),
+        (99.0, 201.0),
+        (100.0, 203.0),
+        (99.0, 203.0),
+    }
+    with pytest.raises(ValueError, match="finite"):
+        mgu.structured_grid([1.0], [1.0], angle=float("nan"))
+    with pytest.raises(ValueError, match="finite"):
+        mgu.structured_grid([1.0], [1.0], domain=square, angle=float("inf"))
+    # a huge angle is its remainder of a full turn, and no angle leaves the
+    # domain as it is given
+    assert len(mgu.structured_grid([1.0], [1.0], angle=360.0 * 1e300).cells) == 1
+    far = {"x_origin": 500000.1, "y_origin": 4100000.3}
+    box = [(500000.1, 4100000.3), (500000.1, 4100001.3), (500001.1, 4100001.3)]
+    np.testing.assert_array_equal(
+        mgu._to_frame(np.array(box), *far.values(), 0.0), np.array(box)
+    )
 
 
 def test_structured_and_merged():
