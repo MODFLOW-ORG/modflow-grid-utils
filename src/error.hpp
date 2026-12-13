@@ -30,8 +30,15 @@ template <typename... Parts> std::string message(const Parts &... parts)
 // The warnings this thread kept since they were last cleared.
 inline std::vector<std::string> & warnings()
 {
+#ifdef __MINGW32__
+    // MinGW's thread_local destructors can crash at exit, so each thread's
+    // warnings are kept until the process ends
+    thread_local auto * kept = new std::vector<std::string>();
+    return *kept;
+#else
     thread_local std::vector<std::string> kept;
     return kept;
+#endif
 }
 
 // Keep a warning joined from its parts.
