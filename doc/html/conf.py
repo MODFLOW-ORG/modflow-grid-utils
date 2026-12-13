@@ -22,7 +22,9 @@ release = re.search(r"project\([^)]*?\bversion:\s*'([^']+)'", MESON.read_text())
     1
 )
 version = release
-extensions = ["sphinx_gallery.gen_gallery"]
+extensions = ["sphinx.ext.autodoc", "myst_parser", "sphinx_gallery.gen_gallery"]
+# the members of the Python module in the order the source gives them
+autodoc_member_order = "bysource"
 exclude_patterns = ["_build", "_build_guide", "tutorials"]
 # the tutorials, run on each build, with their pages in generated/tutorials
 sphinx_gallery_conf = {

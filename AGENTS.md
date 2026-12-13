@@ -35,7 +35,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `scripts/guide_html.py`, and the tutorials, the scripts in
   `doc/html/tutorials`, which sphinx-gallery runs, and the command-line and
   C API references, which `doc/html/reference.py` writes from `bin/mgu`
-  and `src/mgu.h`; needs `pixi run build` and `build-guide` first):
+  and `src/mgu.h`, and the Python reference, which autodoc writes from the
+  module's docstrings; needs `pixi run build` and `build-guide` first):
   `pixi run -e doc build-html`; the library and both, as Read the Docs and
   CI build them (needs TeX Live, pixi, a usgslatex checkout,
   and the network for the subprojects; the TeX files go in
@@ -78,7 +79,12 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   MODFLOW-ORG/triangle, standing decisions, and open questions. Read it
   before starting an issue or proposing a release, and update it in the
   pull request that changes the plan.
-- `README.md` — what the utilities do, the design, and the license terms.
+- `README.md` — what the utilities do, how to install them, and where the
+  documentation is; also the PyPI description. Keep it that short.
+- `doc/html/` — the web pages: installation, tutorials, the guide, and the
+  Python, command-line, and C API references, generated from the
+  docstrings, `mgu -h`, and `src/mgu.h`; `doc/performance.md` and
+  `doc/license.md`, linked from the README, are included in them.
 - `LICENSE` — CC0 1.0 for the code in this repository; Triangle has its own
   terms (see Licenses below), copied in `LICENSE-Triangle`, which
   `test_package.py` checks against the subproject's; `NOTICE` gives the
@@ -391,19 +397,23 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   comment says what it does in one phrase, with at most one more short
   sentence; it does not narrate how or why. When a reason is needed, put it
   in a short inline comment in the body. Leave out asides, cross-references,
-  and lists of cases; detail belongs in `README.md` and the API
-  documentation. Where a function serves a MODFLOW use, name it in the
-  comment by its package or feature: the wells (WEL, MAW), stream reaches
-  (SFR), boundaries (RIV, DRN, GHB, CHD), barriers (HFB) along faults, and
-  zones or lakes bounded by polygons.
+  and lists of cases; detail belongs in the user guide. Where a function
+  serves a MODFLOW use, name it in the comment by its package or feature:
+  the wells (WEL, MAW), stream reaches (SFR), boundaries (RIV, DRN, GHB,
+  CHD), barriers (HFB) along faults, and zones or lakes bounded by polygons.
 - **Constants:** name a constant for what it holds, not for the code that
   uses it; where it combines with another value to make a number a user
   sees, state the product in a comment.
 - **Python:** a module docstring is a one-line purpose and one or two
   sentences of context; a test module adds a `Cases:` list with one or two
   lines per case, stating what each case does and its expected outcome.
-- **Documentation:** `README.md` and pull request text state what changed
-  and what it means for a user, in as few sentences as possible.
+- **Documentation:** keep the references brief, as MODFLOW 6 keeps its
+  `.dfn` descriptions: a header comment, docstring, or help entry says what
+  the function or option does in a phrase or a sentence, with its units,
+  limits, and errors. The explanation belongs in the user guide, written
+  for hydrologists. `README.md` changes only with what the project is.
+  Pull request text states what changed and what it means for a user, in
+  as few sentences as possible.
 - **Release notes:** a pull request that changes what a user runs, gets
   back, reads, or compiles (the program, the library and its API, the
   Python package, the grids and files they write, the user guide, or the

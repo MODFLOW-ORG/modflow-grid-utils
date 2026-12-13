@@ -9,7 +9,8 @@
    Calls may run on several threads at once: the error and warnings are
    the calling thread's, and Triangle, which keeps global state, meshes for
    one call at a time. The library turns off Triangle's printing for the
-   whole process.
+   whole process. Meshing and Triangle's files use a decimal point whatever
+   the C locale.
    Indices are zero based. */
 
 #ifndef MGU_H
@@ -259,21 +260,21 @@ int mgu_geometry_add_ring(MguGeometry * geometry, double x, double y, double rad
    mgu_basin_geometries(). */
 int mgu_geometry_add_geometry(MguGeometry * geometry, const MguGeometry * other);
 
-/* The geometry of each basin, to mesh with MGU_NO_BOUNDARY_POINTS
-   and join so the divides lie on the faces of a Voronoi grid. Basin i is the
-   polygon of points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy,
-   with basin_markers[i]; divide j is the open line of points divide_offsets[j]
-   up to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex
-   pairs. The basins cover one polygon without holes and share their common
-   edges point for point, and the divides run along the edges two basins share,
-   or it is an error. The cells along a divide are built in the lowest-numbered
-   basin beside it. The outer boundary has points only at the
-   smallest divide spacing, so the basins are meshed with a maximum area and
-   minimum angle triangles of that spacing can meet; finer triangles leave
-   those along the boundary larger than the maximum area and those beside
-   them with smaller angles. geometries has basin_count handles, each freed
-   with mgu_geometry_free(); geometries[0..basin_count) are NULL
-   after a failure. */
+/* The geometry of each basin, to mesh with MGU_NO_BOUNDARY_POINTS and join so
+   the divides lie on the faces of a Voronoi grid. Basin i is the polygon of
+   points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy, with
+   basin_markers[i]; divide j is the open line of points divide_offsets[j] up
+   to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex pairs.
+   The basins cover one polygon without holes and share their common edges
+   point for point, and the divides run along the edges two basins share at
+   least two spacings from each other, or it is an error. The cells along a
+   divide are built in the lowest-numbered basin beside it. The outer boundary
+   has points only at the smallest divide spacing, so the basins are meshed
+   with a maximum area and minimum angle triangles of that spacing can meet;
+   finer triangles leave those along the boundary larger than the maximum area
+   and those beside them with smaller angles. geometries has basin_count
+   handles, each freed with mgu_geometry_free(); geometries[0..basin_count) are
+   NULL after a failure. */
 int mgu_basin_geometries(int basin_count, const int * basin_offsets, const double * basin_xy,
                          const int * basin_markers, int divide_count, const int * divide_offsets,
                          const double * divide_xy, const double * divide_spacings,
@@ -299,7 +300,8 @@ int mgu_basin_geometries_shared(int basin_count, const int * basin_offsets, cons
    A warning if the .prj file gives a projected unit other than feet or
    meters. An error if it gives a geographic coordinate system, a file
    cannot be read, a field is not found, is not a number, or has no value in
-   a row with a shape, or a multipatch has triangles.
+   a row with a shape, or a multipatch has triangles; multipatch rings that
+   follow no first ring are read as polygons.
    *features is NULL after a failure. */
 int mgu_shapefile_read(const char * name, const char * marker_field, int marker,
                        const char * spacing_field, double spacing, const char * attribute_field,
@@ -373,13 +375,13 @@ int mgu_mesh_field_area_limits(const MguMesh * mesh, int vertex_count, const dou
                                double change, double minimum_area, int triangle_count,
                                double * area_limits);
 
-/* Refine a mesh by its area limits, maximum_area, minimum_angle (at most
-   34), and maximum_angle (over 60 and under 180), each none if 0, keeping
-   its boundary and segments; see README.md for what Triangle can reach and
-   how it treats attributes and limits. At most maximum_angle_splits
-   triangles are flagged for the maximum angle. conforming_delaunay is 0 or
-   MGU_CONFORMING_DELAUNAY; another value is an error. *refined
-   is NULL after a failure. */
+/* Refine a mesh by its area limits, maximum_area, minimum_angle (at most 34),
+   and maximum_angle (over 60 and under 180), each none if 0, keeping its
+   boundary and segments, which must be edges of triangles that do not overlap;
+   its area limits are used but not kept, and segments of marker 0 on the
+   boundary get marker 1. At most maximum_angle_splits triangles are flagged
+   for the maximum angle. conforming_delaunay is 0 or MGU_CONFORMING_DELAUNAY;
+   another value is an error. *refined is NULL after a failure. */
 int mgu_mesh_refine(const MguMesh * mesh, double maximum_area, double minimum_angle,
                     double maximum_angle, int maximum_angle_splits, int conforming_delaunay,
                     MguMesh ** refined);
@@ -410,8 +412,11 @@ int mgu_mesh_given_segments(const MguMesh * mesh, int segment_count, int * ends)
 /* Join mesh_count meshes into one, a vertex of one within merge_distance of
    a vertex of another becoming one vertex; a seam's segment is kept once.
    The meshes must have the same number of triangle attributes, a seam the
-   same vertices on both sides, and the joined mesh must be Delaunay.
-   *joined is NULL after a failure. */
+   same vertices on both sides, and the joined mesh must be Delaunay. A
+   merged vertex keeps the first nonzero marker. A boundary vertex within
+   merge_distance of another boundary edge, as across a narrow channel, is
+   taken as a seam. An error if two vertices of one mesh would merge or the
+   meshes overlap along an edge. *joined is NULL after a failure. */
 int mgu_mesh_join(int mesh_count, const MguMesh * const * meshes, double merge_distance,
                   MguMesh ** joined);
 
@@ -557,7 +562,8 @@ int mgu_grid_create(int vertex_count, const double * vertex_xy, int cell_count,
 
 /* The grid of the rectangles of DIS column widths (delr) and row widths
    (delc), numbered row by row from the top, as 1, 2, or 4 cells each
-   (parts); see README.md. *grid is NULL after a failure. */
+   (parts), the lower left corner at the origin. An error if a width is not
+   finite and positive. *grid is NULL after a failure. */
 int mgu_grid_structured(int column_count, const double * delr, int row_count, const double * delc,
                         double x_origin, double y_origin, int parts, MguGrid ** grid);
 
@@ -568,7 +574,10 @@ int mgu_grid_structured(int column_count, const double * delr, int row_count, co
    holes[i] is not 0 (none if holes is NULL): those whose center is inside a
    polygon and not in a hole, or with clip not 0, those with over
    minimum_fraction of their area so, cut to it. Each cell's source is its
-   rectangle; see README.md. *grid is NULL after a failure. */
+   rectangle. Overlapping polygons and holes count as their union; a cut
+   cell's neighbors take its new corners. An error, when clipping, if a
+   rectangle is left in pieces, two polygons cross it, or a hole is inside
+   it. *grid is NULL after a failure. */
 int mgu_grid_structured_domain(int column_count, const double * delr, int row_count,
                                const double * delc, double x_origin, double y_origin,
                                int polygon_count, const int * offsets, const double * xy,
@@ -587,7 +596,9 @@ int mgu_grid_structured_domain(int column_count, const double * delr, int row_co
    + 1]]), cells sharing a face at most one level apart, in a domain as
    mgu_grid_structured_domain() keeps them, or all if
    polygon_count is 0. Each cell's source is its rectangle and its
-   attribute its level; see README.md. *grid is NULL after a failure. */
+   attribute its level; a cell in the domain split into parts all centered
+   outside it keeps those the domain's sides run through. *grid is NULL
+   after a failure. */
 int mgu_grid_quadtree(int column_count, const double * delr, int row_count, const double * delc,
                       double x_origin, double y_origin, int feature_count, const int * kinds,
                       const int * levels, const int * feature_offsets, const double * feature_xy,
@@ -607,19 +618,20 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
                              const double * xy, const int * holes, int clip,
                              double minimum_fraction, MguGrid ** grids);
 
-/* The spacing of DIS columns or rows from start to end, graded from the smallest
-   width over each of feature_count features, from lows[i] to highs[i] (a
-   point where they are equal), growing by at most growth (over 1) away from
-   them up to largest where the room between them allows; see README.md.
-   *width_count is the number of widths, and widths, if not NULL, gets
-   them, given room for capacity. */
+/* The spacing of DIS columns or rows from start to end, graded from the
+   smallest width over each of feature_count features, from lows[i] to highs[i]
+   (a point where they are equal), growing by at most growth (over 1) away from
+   them up to largest where the room between them allows; where it does not,
+   neighbors may differ by more than growth, and a width may fall just outside
+   smallest or largest. *width_count is the number of widths, and widths, if
+   not NULL, gets them, given room for capacity. */
 int mgu_graded_spacing(double start, double end, int feature_count, const double * lows,
                        const double * highs, double smallest, double growth, double largest,
                        int capacity, double * widths, int * width_count);
 
 /* One grid of the cells of grid_count grids, a vertex on another cell's
-   side becoming its corner; see README.md. *merged is NULL after a
-   failure. */
+   side becoming its corner, with attributes only if every grid has as many.
+   *merged is NULL after a failure. */
 int mgu_grids_merge(int grid_count, const MguGrid * const * grids, double tolerance,
                     MguGrid ** merged);
 
@@ -934,7 +946,8 @@ int mgu_layers_balanced_submodels(const MguLayers * layers, int model_count, int
    group_offsets[k + 1], such as the cells of an HFB fault's pairs or of a
    lake, and a weight for each cell, at least 1, or NULL for 1, that makes
    a connection costlier to cut the larger its cells' weights. Also an
-   error if a group holds more active cells than one submodel. */
+   error if a group holds more active cells than one submodel or the
+   weights sum past METIS's integer range. */
 int mgu_layers_balanced_submodels_grouped(const MguLayers * layers, int model_count, int cell_count,
                                           int group_count, const int * group_offsets,
                                           const int * group_cells, const int * weights,

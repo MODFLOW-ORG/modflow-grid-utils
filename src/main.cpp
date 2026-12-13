@@ -58,7 +58,8 @@ Options:
                 MODFLOW-ORG/triangle release
   --license     show the license and Triangle's copyright and terms
 
-Run 'mgu <command> -h' for the options of a command.
+Run 'mgu <command> -h' for the options of a command. mgu exits 0 on
+success, 1 on an error, and 2 on a usage error.
 )";
 
 constexpr const char * CHECK_USAGE = R"(usage: mgu check [-h] <base>
@@ -328,8 +329,9 @@ With -P, the layers are split into the submodels of a MODFLOW 6
 simulation: a file gives the submodel of each cell, numbered from 1, or a
 shapefile of polygons, such as the basins of joined meshes, puts each cell
 in the submodel of the record, numbered from 1 among those with polygons,
-whose polygon holds the centroid of its area. A cell is in its submodel in
-every layer. Each submodel's grid and layers go
+whose polygon holds the centroid of its area; a record with a hole or
+holding no cell is an error. A cell is in its submodel in every layer.
+Each submodel's grid and layers go
 to <output>.<m>.disv, with its cells numbered from 1 within it, and each
 cell's cell in the whole grid to <output>.<m>.cells. The GWF-GWF exchange
 between submodels m and n, m < n, whose active cells share a face in a
@@ -361,7 +363,9 @@ Options:
                           the triangles centered on either, or hybrid
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
                           opposite a boundary edge at over 90 degrees onto
-                          the edge, so its cell is centered on the boundary
+                          the edge, so its cell is centered on the boundary;
+                          an error if such a vertex is on a segment of
+                          <base>.poly or has a nonzero marker
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
@@ -522,7 +526,9 @@ Options:
                           the triangles centered on either, or hybrid
   -B, --boundary-nodes    for a Voronoi grid, first move each free vertex
                           opposite a boundary edge at over 90 degrees onto
-                          the edge, so its cell is centered on the boundary
+                          the edge, so its cell is centered on the boundary;
+                          an error if such a vertex is on a segment of
+                          <base>.poly or has a nonzero marker
   -V, --voronoi-marker <m>
                           for a hybrid grid, the marker of segments in
                           <base>.poly whose vertices get Voronoi cells
