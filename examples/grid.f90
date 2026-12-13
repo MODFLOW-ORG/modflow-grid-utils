@@ -82,6 +82,7 @@ contains
       length = length + 1
     end do
     write (*, '(a, 1024a)') 'error: ', text(1:length)
+    if (allocated(centers)) deallocate (centers)
     if (c_associated(grid)) call mgu_grid_free(grid)
     stop 1
   end subroutine fail

@@ -24,7 +24,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Check the format, lint, and spelling** (clang-format, ruff,
   codespell), as CI does: `pixi run check-format`; apply the fixes:
   `pixi run fix-format`
-- **Build with gcc and g++ from conda-forge** (Linux and Windows):
+- **Build with gcc, g++, and gfortran from conda-forge** (Linux and Windows):
   `pixi run -e gcc setup`, and `-e gcc` for the commands above. On macOS
   use Homebrew gcc, as gridgen's CI does: programs the conda-forge g++
   builds there link the conda-forge libc++ and corrupt `std::string`.
