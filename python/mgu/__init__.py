@@ -1728,7 +1728,9 @@ class Exchange:
         """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
         ["ANGLDEGX"]: for each connection, the cellid of its cell in each
         submodel, (layer, cell) for "disv" or (node,) for "disu", IHC (1,
-        horizontal), CL1, CL2, HWVA, and ANGLDEGX."""
+        horizontal), CL1, CL2, HWVA, and ANGLDEGX, from the x axis of the
+        grid's coordinates; for DIS submodels of a turned grid, subtract
+        ANGROT."""
         first = _cellids(
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
