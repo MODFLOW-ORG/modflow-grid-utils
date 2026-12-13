@@ -33,13 +33,15 @@ GIS files. To build the program and library from source, see the
 
 The [documentation](https://modflow-grid-utils.readthedocs.io) has
 tutorials, the user guide, and the references of the Python module, the
-command line, and the C library.
+command line, and the C library. [Performance](https://github.com/MODFLOW-ORG/modflow-grid-utils/blob/main/doc/performance.md) gives
+the time and memory of large grids.
 
 ## License
 
-The code in this repository is released under CC0 1.0 (see [LICENSE](LICENSE)).
+The code in this repository is released under CC0 1.0 (see [LICENSE](https://github.com/MODFLOW-ORG/modflow-grid-utils/blob/main/LICENSE)).
 Triangle, linked into the library, is copyright Jonathan Richard Shewchuk and
 may be redistributed only free of charge, with its copyright notices;
 distribution as part of a commercial system requires an arrangement with the
 author (see `LICENSE-Triangle`). shapelib, also linked in, is used under the
-MIT license (`LICENSE-shapelib`).
+MIT license (`LICENSE-shapelib`). See [the license terms](https://github.com/MODFLOW-ORG/modflow-grid-utils/blob/main/doc/license.md) for
+detail.

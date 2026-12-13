@@ -42,9 +42,7 @@ error.
    :caption: Reference
 
    python
-   commands
    generated/cli
-   library
    generated/c_api
    performance
    license

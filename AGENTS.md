@@ -81,9 +81,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   pull request that changes the plan.
 - `README.md` — what the utilities do, how to install them, and where the
   documentation is; also the PyPI description. Keep it that short.
-- `doc/html/*.rst` — the web pages: installation, the Python module
-  (`python.rst`), the commands (`commands.rst`), the C library's behavior
-  (`library.rst`), performance, and the license terms.
+- `doc/html/` — the web pages: installation, tutorials, the guide, and the
+  Python, command-line, and C API references, generated from the
+  docstrings, `mgu -h`, and `src/mgu.h`; `doc/performance.md` and
+  `doc/license.md`, linked from the README, are included in them.
 - `LICENSE` — CC0 1.0 for the code in this repository; Triangle has its own
   terms (see Licenses below), copied in `LICENSE-Triangle`, which
   `test_package.py` checks against the subproject's; `NOTICE` gives the
@@ -396,8 +397,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   comment says what it does in one phrase, with at most one more short
   sentence; it does not narrate how or why. When a reason is needed, put it
   in a short inline comment in the body. Leave out asides, cross-references,
-  and lists of cases; detail belongs in the web pages (`doc/html/`) and
-  the API documentation. Where a function serves a MODFLOW use, name it in the
+  and lists of cases; detail belongs in the user guide. Where a function serves a MODFLOW use, name it in the
   comment by its package or feature: the wells (WEL, MAW), stream reaches
   (SFR), boundaries (RIV, DRN, GHB, CHD), barriers (HFB) along faults, and
   zones or lakes bounded by polygons.
@@ -407,11 +407,13 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Python:** a module docstring is a one-line purpose and one or two
   sentences of context; a test module adds a `Cases:` list with one or two
   lines per case, stating what each case does and its expected outcome.
-- **Documentation:** the web pages and pull request text state what
-  changed and what it means for a user, in as few sentences as possible.
-  A change to the program goes in `commands.rst`, to the C library in
-  `library.rst`, and to the Python module in its docstrings, which
-  `python.rst` shows; `README.md` changes only with what the project is.
+- **Documentation:** keep the references brief, as MODFLOW 6 keeps its
+  `.dfn` descriptions: a header comment, docstring, or help entry says what
+  the function or option does in a phrase or a sentence, with its units,
+  limits, and errors. The explanation belongs in the user guide, written
+  for hydrologists. `README.md` changes only with what the project is.
+  Pull request text states what changed and what it means for a user, in
+  as few sentences as possible.
 - **Release notes:** a pull request that changes what a user runs, gets
   back, reads, or compiles (the program, the library and its API, the
   Python package, the grids and files they write, the user guide, or the

@@ -106,6 +106,8 @@ modflow6 = "*"
 # the guide's web pages, converted from its LaTeX
 pandoc = "*"
 sphinx = "*"
+# the Markdown pages in doc/, which GitHub also shows
+myst-parser = "*"
 sphinx_rtd_theme = "*"
 sphinx-gallery = "*"
 

@@ -554,7 +554,8 @@ def basin_geometries(basins, divides, spacing, markers=None):
 
     The basins are polygons that cover one domain without holes and share their
     common edges point for point; the divides are open lines along the edges
-    two basins share, with vertex pairs spacing apart, or, if None, the runs of
+    two basins share, at least two spacings apart, with vertex pairs spacing
+    apart, or, if None, the runs of
     edges two basins share, each from a junction or the outer boundary to the
     next. Each geometry can take more features, such as points or face lines
     away from the divides."""
@@ -676,7 +677,9 @@ def refine(
     maximum_angle_splits=100000,
     conforming_delaunay=False,
 ):
-    """Refine a mesh by its area limits and these limits; 0 is no limit."""
+    """Refine a mesh by its area limits and these limits; 0 is no limit. Its
+    segments must be edges of triangles that do not overlap; the area limits
+    are not kept."""
     maximum_angle_splits = _int(maximum_angle_splits, "maximum_angle_splits")
     return _mesh_to_mesh(
         mesh,
@@ -835,7 +838,10 @@ def move_to_boundary(mesh):
 def join(meshes, merge_distance=0.0):
     """Join meshes into one, a vertex of one within merge_distance of a vertex
     of another becoming one vertex; the meshes must have the same vertices on
-    each seam, and the joined mesh must be Delaunay."""
+    each seam, and the joined mesh must be Delaunay. A boundary vertex within
+    merge_distance of another boundary edge, as across a narrow channel, is
+    taken as a seam; two vertices of one mesh that would merge, or meshes
+    that overlap along an edge, raise Error."""
     api = _api()
     handles = []
     try:
@@ -1833,8 +1839,9 @@ class Layers:
         weights, an integer of at least 1 for each cell, make a connection
         costlier to cut the larger its cells' weights, to keep boundaries out
         of an area. Raises Error if
-        the library was built without METIS (has_metis()), or a group holds
-        more active cells than one submodel."""
+        the library was built without METIS (has_metis()), a group holds
+        more active cells than one submodel, or the weights sum past METIS's
+        integer range."""
         found = np.zeros(len(self.grid.cells), dtype=np.intc)
         groups = []
         for group in [] if together is None else together:
@@ -3112,7 +3119,8 @@ def merge_grids(grids, tolerance=0.0):
     structured grid with a finer grid placed in a hole in it: vertices within
     tolerance of each other are one, and a vertex on another cell's side
     becomes a corner of that cell, so the cells share faces. A cell's source
-    is its index in the grids' cells one grid after another."""
+    is its index in the grids' cells one grid after another; attributes are
+    kept only if every grid has as many."""
     grids = list(grids)
     api = _api()
     handles = []
