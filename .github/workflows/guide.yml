@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'doc/**'
+      - 'examples/**'
       - 'python/**'
       - 'scripts/release_notes.py'
       - 'scripts/guide_html.py'

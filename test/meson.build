@@ -41,6 +41,24 @@ test(
   ),
 )
 
+# the examples of calling the library from C and, with a Fortran compiler,
+# Fortran
+test(
+  'example_c',
+  executable('example_grid_c', '../examples/grid.c', dependencies: api_dep),
+)
+if add_languages('fortran', required: false, native: false)
+  test(
+    'example_fortran',
+    executable(
+      'example_grid_fortran',
+      '../examples/grid.f90',
+      dependencies: api_dep,
+      link_language: 'fortran',
+    ),
+  )
+endif
+
 # the C API through ctypes, and the program; not under the sanitizers, whose
 # runtime must be loaded before Python starts
 python = import('python').find_installation(modules: ['pytest'])

@@ -82,19 +82,22 @@ prepare-release = { cmd = "python scripts/release_notes.py prepare" }
 check-format = { cmd = "ruff format --check . && ruff check . && codespell && python scripts/clang_format.py" }
 fix-format = { cmd = "ruff format . && ruff check --fix . && codespell --write-changes && python scripts/clang_format.py --fix" }
 
-# gcc and g++ for Linux and Windows, from conda-forge rather than the package
-# sources of each operating system; a separate environment, since it sets CC
-# and CXX. Not for macOS, where programs the conda-forge g++ builds link the
-# conda-forge libc++ and corrupt std::string
+# gcc, g++, and gfortran for Linux and Windows, from conda-forge rather than
+# the package sources of each operating system; a separate environment, since
+# it sets CC, CXX, and FC. Not for macOS, where programs the conda-forge g++
+# builds link the conda-forge libc++ and corrupt std::string
 [feature.gcc]
 platforms = ["linux-64", "win-64"]
 
 [feature.gcc.dependencies]
 gxx = "15.*"
+# the Fortran example of calling the library
+gfortran = "15.*"
 
 [feature.gcc.activation.env]
 CC = "gcc"
 CXX = "g++"
+FC = "gfortran"
 
 # the user guide: figures drawn with matplotlib in FloPy's USGS styles, and
 # the PDF built with latexmk, which needs TeX Live and the usgslatex class

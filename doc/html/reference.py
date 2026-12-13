@@ -18,6 +18,37 @@ COMMAND = re.compile(r"^  ([a-z][a-z-]*)  ", re.M)
 TYPEDEF = re.compile(r"typedef struct \w+ (\w+);")
 MACRO = re.compile(r"#define (MGU_\w+)(?: (.+))?")
 FUNCTION = re.compile(r"(.*\bmgu_\w+\(.*\));", re.S)
+# a group of declarations, /* == title == */ in the header
+GROUP = re.compile(r"== (.+) ==")
+USAGE = """\
+How the API works
+-----------------
+
+- Meshes, geometry, grids, layers, and the other results are opaque handles:
+  a function creates one, others read or change it, and its ``*_free``
+  function frees it.
+- Each function that can fail returns a status, ``MGU_OK`` on success; after
+  another status, :c:func:`mgu_last_error` gives the reason, and
+  :c:func:`mgu_warning_count` and :c:func:`mgu_warning` give the input a call
+  left out.
+- Arrays are read in two steps: a ``*_count`` or ``*_counts`` function gives
+  their sizes, and the caller passes arrays of those sizes to be filled.
+- Indices passed to and returned by the functions are from 0, and points
+  are x and y of each in turn.
+
+Examples
+--------
+
+A C program that builds a grid of rows and columns, prints each cell's center,
+and frees it, and the same in Fortran with ``iso_c_binding``; both are built and
+run by the tests.
+
+.. literalinclude:: ../../../examples/grid.c
+   :language: c
+
+.. literalinclude:: ../../../examples/grid.f90
+   :language: fortran
+"""
 
 
 def heading(text, underline):
@@ -96,10 +127,16 @@ def c_api_page():
         "The functions, types, and constants that ``mgu.h`` declares, with "
         "the header's comment on each.\n",
         items[0][1] + "\n",
+        ".. contents::\n   :local:\n   :depth: 1\n",
+        USAGE,
     ]
     # the comment before a run of macros describes those without their own
     comment, group = "", ""
     for kind, text in items[1:]:
+        if kind == "section" and (match := GROUP.fullmatch(text)):
+            parts.append(heading(match.group(1), "-"))
+            comment, group = "", ""
+            continue
         if kind in ("comment", "section"):
             comment = text
             if kind == "section":

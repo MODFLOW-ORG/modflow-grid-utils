@@ -24,7 +24,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - **Check the format, lint, and spelling** (clang-format, ruff,
   codespell), as CI does: `pixi run check-format`; apply the fixes:
   `pixi run fix-format`
-- **Build with gcc and g++ from conda-forge** (Linux and Windows):
+- **Build with gcc, g++, and gfortran from conda-forge** (Linux and Windows):
   `pixi run -e gcc setup`, and `-e gcc` for the commands above. On macOS
   use Homebrew gcc, as gridgen's CI does: programs the conda-forge g++
   builds there link the conda-forge libc++ and corrupt `std::string`.
@@ -75,6 +75,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 
 ## Repository orientation
 
+- `examples/` — a C and a Fortran program that call the library, shown on
+  the C API page and run as tests.
 - `PLAN.md` — the order of work to the first release, the dependency on
   MODFLOW-ORG/triangle, standing decisions, and open questions. Read it
   before starting an issue or proposing a release, and update it in the
@@ -414,6 +416,16 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   for hydrologists. `README.md` changes only with what the project is.
   Pull request text states what changed and what it means for a user, in
   as few sentences as possible.
+- **API documentation:** the references are generated, so keep their
+  sources current in the pull request that changes the code. A new or
+  changed C API function gets its comment in `src/mgu.h`, under the
+  `/* == group == */` heading of its task; a Python function its docstring
+  (and its name in `__all__`); a command or option its help. Change
+  `examples/grid.c` and `examples/grid.f90` with the functions they call;
+  the `example_c` and `example_fortran` tests build and run them (the
+  Fortran one where Meson finds a compiler). Build the web pages
+  (`pixi run -e doc build-html`, which runs `sphinx-build -W`) before
+  pushing a change to any of these.
 - **Release notes:** a pull request that changes what a user runs, gets
   back, reads, or compiles (the program, the library and its API, the
   Python package, the grids and files they write, the user guide, or the
