@@ -153,9 +153,10 @@ for ax, grid, (delr, delc), title in zip(
     ax.annotate(
         "XORIGIN, YORIGIN",
         (xorigin, yorigin),
-        textcoords="offset points",
-        xytext=(6, -12),
+        textcoords="axes fraction",
+        xytext=(0.03, 0.03),
         color="tab:red",
+        arrowprops={"arrowstyle": "-", "color": "tab:red", "lw": 0.8},
     )
     ax.set_title(title)
     ax.set_aspect("equal")
