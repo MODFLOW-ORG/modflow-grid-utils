@@ -1,14 +1,16 @@
 """
-Turned rows and columns
-=======================
+Rows and columns aligned with flow
+==================================
 
-Rows and columns can follow a valley or the regional direction of flow
-rather than the map's north. MODFLOW 6's DIS places such a grid by its
-lower left corner, XORIGIN and YORIGIN, and ANGROT, the angle in degrees
-the rows and columns are turned counterclockwise about that corner. Here
-the columns run along a stream that flows south-southwest, first with
-uniform spacing and then with spacing graded from a pumping well and
-across the stream; the cells centered outside the model are inactive.
+Where groundwater flows predominantly in one direction, rows and columns
+aligned with it, rather than with the map's north, follow the flow.
+MODFLOW 6's DIS places such a grid by its lower left corner, XORIGIN and
+YORIGIN, and ANGROT, the angle in degrees the rows and columns are turned
+counterclockwise about that corner. Here the predominant direction of flow
+is taken as the general course of a stream that flows south-southwest, and
+the columns are aligned with it, first with uniform spacing and then with
+spacing graded from a pumping well and across the stream; the cells
+centered outside the model are inactive.
 """
 
 import itertools
@@ -22,7 +24,7 @@ from matplotlib.collections import PolyCollection
 BOUNDARY = [(0.0, 0.0), (400.0, 0.0), (400.0, 400.0), (0.0, 400.0)]
 WELL = (80.0, 300.0)
 STREAM = [(390.0, 360.0), (300.0, 250.0), (280.0, 120.0), (240.0, 40.0)]
-# ANGROT, in degrees: 25 clockwise turns the columns to the stream's course
+# ANGROT, in degrees: 25 clockwise aligns the columns with the flow
 ANGROT = -25.0
 
 # %%

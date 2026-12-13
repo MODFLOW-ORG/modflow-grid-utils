@@ -566,8 +566,8 @@ mgu dis --smallest 10 --largest 200 --growth 1.2 \
 
 `--angle <a>` turns the rows and columns, or a quadtree's rectangles, a
 degrees counterclockwise about the origin (`--x-origin`, `--y-origin`), as
-MODFLOW 6's ANGROT does, so they can follow a valley or the direction of
-flow; the features, `--domain`, and `--hole` stay in map coordinates.
+MODFLOW 6's ANGROT does, to align them with the predominant direction
+of flow; the features, `--domain`, and `--hole` stay in map coordinates.
 `dis` writes XORIGIN, YORIGIN, and ANGROT, each submodel's origin its own
 lower left corner; `disv` and `disu` write the turned vertices, with no
 ANGROT. With no origin given, a grid graded from `--domain` turns about

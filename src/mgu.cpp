@@ -6,7 +6,6 @@
 #include <array>
 #include <climits>
 #include <cmath>
-#include <numbers>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -16,6 +15,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -2819,7 +2819,7 @@ int mgu_grid_rotate(MguGrid * grid, double x_origin, double y_origin, double ang
                 throw ArgumentError(mgu::message("the origin and the angle must be finite, not ",
                                                  x_origin, ", ", y_origin, ", and ", angle));
             // a multiple of 90 degrees turns exactly
-            const double turns = angle / 90.0;
+            const double turns = std::fmod(angle / 90.0, 4.0);
             double c = std::cos(angle * std::numbers::pi / 180.0);
             double s = std::sin(angle * std::numbers::pi / 180.0);
             if (turns == std::round(turns))

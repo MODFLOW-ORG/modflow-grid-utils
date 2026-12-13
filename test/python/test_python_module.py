@@ -129,8 +129,9 @@ Cases:
   - test_rotated_grids : structured and quadtree grids turned with angle,
                          given the domain, holes, and features turned alike,
                          are the grids unturned, turned about the origin,
-                         exactly for 90 degrees; mgu_grid_rotate rejects an
-                         angle that is not finite.
+                         exactly for 90 degrees; an angle that is not finite
+                         raises ValueError, and no angle leaves the domain
+                         as given.
   - test_structured_and_merged : a structured grid's rectangles and triangles
                          tile it, numbered from the top row; a domain keeps
                          the rectangles centered in it, or cut to it, a
@@ -898,8 +899,18 @@ def test_rotated_grids():
         (100.0, 203.0),
         (99.0, 203.0),
     }
-    with pytest.raises(mgu.Error, match="finite"):
+    with pytest.raises(ValueError, match="finite"):
         mgu.structured_grid([1.0], [1.0], angle=float("nan"))
+    with pytest.raises(ValueError, match="finite"):
+        mgu.structured_grid([1.0], [1.0], domain=square, angle=float("inf"))
+    # a huge angle is its remainder of a full turn, and no angle leaves the
+    # domain as it is given
+    assert len(mgu.structured_grid([1.0], [1.0], angle=360.0 * 1e300).cells) == 1
+    far = {"x_origin": 500000.1, "y_origin": 4100000.3}
+    box = [(500000.1, 4100000.3), (500000.1, 4100001.3), (500001.1, 4100001.3)]
+    np.testing.assert_array_equal(
+        mgu._to_frame(np.array(box), *far.values(), 0.0), np.array(box)
+    )
 
 
 def test_structured_and_merged():

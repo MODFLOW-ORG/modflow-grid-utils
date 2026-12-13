@@ -8,6 +8,7 @@ given in the form FloPy's DISV package takes.
 
 import ctypes
 import itertools
+import math
 import os
 import sys
 import warnings
@@ -2815,7 +2816,10 @@ def stacked_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
 
 def _turn(angle):
     """The cosine and sine of angle degrees, exact for a multiple of 90."""
-    turns = float(angle) / 90.0
+    angle = float(angle)
+    if not np.isfinite(angle):
+        raise ValueError(f"angle must be finite, not {angle}")
+    turns = math.fmod(angle / 90.0, 4.0)
     if turns == round(turns):
         return [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][round(turns) % 4]
     radians = np.radians(float(angle))
@@ -2824,8 +2828,10 @@ def _turn(angle):
 
 def _to_frame(points, x_origin, y_origin, angle):
     """Points of x and y in the frame of a grid turned angle degrees
-    counterclockwise about the origin."""
+    counterclockwise about the origin; unchanged for no angle."""
     c, s = _turn(angle)
+    if not angle:
+        return points
     dx, dy = points[:, 0] - x_origin, points[:, 1] - y_origin
     return np.column_stack((x_origin + c * dx + s * dy, y_origin - s * dx + c * dy))
 
@@ -2862,6 +2868,7 @@ def structured_grid(
     columns are turned that many degrees counterclockwise about the origin,
     as MODFLOW 6's ANGROT turns them; domain and holes are in the same
     coordinates as the grid's vertices."""
+    _turn(angle)  # a ValueError if it is not finite
     delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
     delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
     if delr.ndim != 1 or delc.ndim != 1:
@@ -2975,6 +2982,7 @@ def quadtree_layer_grids(
     quadtree_grid takes them), cells sharing a face in a layer or with the
     layers above and below at most one level apart; a grid for each layer,
     for stacked_layers; angle is as for quadtree_grid."""
+    _turn(angle)  # a ValueError if it is not finite
     kinds_of = {"point": 0, "line": 1, "polygon": 2}
     delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
     delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))

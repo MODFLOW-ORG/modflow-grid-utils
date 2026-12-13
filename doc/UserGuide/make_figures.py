@@ -1384,8 +1384,8 @@ GALLERY_FIGURES = {
     "gallery_rows.pdf": {
         "A": ("graded_grid", "Graded rows and columns"),
         "B": ("quadtree_grid", "Quadtree"),
-        "C": ("turned_grid", "Turned, uniform"),
-        "D": ("turned_graded_grid", "Turned, graded"),
+        "C": ("turned_grid", "Aligned with flow, uniform"),
+        "D": ("turned_graded_grid", "Aligned with flow, graded"),
     },
 }
 # the panels whose fault is on cell faces

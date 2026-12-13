@@ -2,22 +2,22 @@
 // and writes the results.
 
 #include <algorithm>
-#include <cstdio>
 #include <array>
 #include <cctype>
-#include <cmath>
 #include <climits>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
-#include <numbers>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -208,8 +208,9 @@ for two grown cells share one span of the smallest width. Graded spacing
 cover --x-length and --y-length from the origin, or the box of --domain,
 whose lower left corner is the origin unless --x-origin and --y-origin are
 given. With --angle, the rows and columns turn that many degrees
-counterclockwise about the origin, written as ANGROT; the features,
---domain, and --hole are in the coordinates the grid is turned into.
+counterclockwise about the origin, or (0, 0) for graded spacing with no
+origin given, written as ANGROT; the features, --domain, and --hole stay
+in map coordinates.
 With --domain, a file of x and y or a shapefile of polygons, whose
 holes, and those of --hole, are not in the model, a cell whose center is
 not in the model has IDOMAIN 0 in every layer. The layers' options are those
@@ -300,28 +301,28 @@ spacing, numbered row by row from the top, in place of a mesh's grid, and
 of the spacing, with the lower left corner at --x-origin and --y-origin
 (default 0), or are graded from features with --smallest and --largest, as
 for dis, and turned with --angle as for dis; the vertices written are
-turned, so the file has no ANGROT. With --domain, a file of x and y or a shapefile of polygons, only
-the rectangles whose centers are inside a polygon and in none of its holes,
-or of the polygons of --hole, are cells, so no inactive cells are needed
-outside the model; with --clip, those with over that fraction of their area
-in the model are cells, cut to it and centered on the centroid of the part
-in it, an error where the cut leaves a rectangle in pieces or with a hole,
-or two polygons cross one. Cut cells need ghost nodes (-n). With
---quadtree-points, --quadtree-lines, or --quadtree-polygons, files of x and
-y or shapefiles, each rectangle is split into four, level by level, where a
-point is, a line runs, or a polygon shares area, to the --quadtree-level
-given before the file (default 1; a polygon's holes are split too), and
-cells sharing a face are kept at
-most one level apart; the cells of different levels need ghost nodes (-n).
---quadtree-layers <first>-<last> or <layer> limits the files after it to
-those layers, numbered from 1, until another (all for every layer), for
-disu: each layer is then its own quadtree, its cells kept a level from
-those above and below as well, the cells a --domain or --hole crosses split
-alike in every layer, and connected to the cells above and below that share
-area with them; each layer's cells go to <output>.<layer>.cells.
-Each cell's row and column, and a quadtree cell's level, go to
-<output>.cells, and a top, bottom, or idomain file may have one value for
-each rectangle, row by row, in place of one for each cell.
+turned, so the file has no ANGROT. With --domain, a file of x and y or a
+shapefile of polygons, only the rectangles whose centers are inside a
+polygon and in none of its holes, or of the polygons of --hole, are cells,
+so no inactive cells are needed outside the model; with --clip, those with
+over that fraction of their area in the model are cells, cut to it and
+centered on the centroid of the part in it, an error where the cut leaves
+a rectangle in pieces or with a hole, or two polygons cross one. Cut cells
+need ghost nodes (-n). With --quadtree-points, --quadtree-lines, or
+--quadtree-polygons, files of x and y or shapefiles, each rectangle is
+split into four, level by level, where a point is, a line runs, or a
+polygon shares area, to the --quadtree-level given before the file
+(default 1; a polygon's holes are split too), and cells sharing a face are
+kept at most one level apart; the cells of different levels need ghost
+nodes (-n). --quadtree-layers <first>-<last> or <layer> limits the files
+after it to those layers, numbered from 1, until another (all for every
+layer), for disu: each layer is then its own quadtree, its cells kept a
+level from those above and below as well, the cells a --domain or --hole
+crosses split alike in every layer, and connected to the cells above and
+below that share area with them; each layer's cells go to
+<output>.<layer>.cells. Each cell's row and column, and a quadtree cell's
+level, go to <output>.cells, and a top, bottom, or idomain file may have
+one value for each rectangle, row by row, in place of one for each cell.
 
 With -P, the layers are split into the submodels of a MODFLOW 6
 simulation: a file gives the submodel of each cell, numbered from 1, or a
@@ -467,8 +468,8 @@ Options:
                           voronoi
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
-  --quadtree-lines, --quadtree-polygons
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
@@ -514,8 +515,8 @@ Options:
   -o, --output <output>   write each cell's quality to <output>.quality
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
-  --quadtree-lines, --quadtree-polygons
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
                           the triangles centered on either, or hybrid
@@ -554,8 +555,8 @@ Options:
   -s, --both-sides        a line or segments along a face in both cells
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
-  --quadtree-lines, --quadtree-polygons
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
@@ -592,8 +593,8 @@ Options:
   -h, --help              show this help
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
-  --quadtree-lines, --quadtree-polygons
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
                           hybrid, with -V and -d, as for disv; -B for
@@ -1781,7 +1782,7 @@ bool is_shapefile(const std::string & name);
 // The cosine and sine of angle degrees, exact for a multiple of 90.
 std::pair<double, double> turn(double angle)
 {
-    const double turns = angle / 90.0;
+    const double turns = std::fmod(angle / 90.0, 4.0);
     if (turns == std::round(turns))
     {
         const long quarter = ((std::lround(turns) % 4) + 4) % 4;
