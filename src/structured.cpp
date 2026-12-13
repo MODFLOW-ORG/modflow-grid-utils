@@ -1124,13 +1124,19 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
                             (p < 0.0 ? t0 : t1) =
                                 p < 0.0 ? std::max(t0, q / p) : std::min(t1, q / p);
                         }
-                        if (!inside || t1 <= t0) continue;
-                        // a part longer than a sliver of the cell, off its sides
-                        const double length = (t1 - t0) * std::hypot(dx, dy);
+                        if (!inside || t1 < t0) continue;
+                        // as GRIDGEN: a part longer than a sliver of the cell,
+                        // inside it or along a side, or the segment passing
+                        // through a corner, but not only touching at its end
+                        const double length = std::hypot(dx, dy);
+                        const double sliver = SHARED_PART * std::hypot(lr.x - ul.x, ul.y - lr.y);
+                        if ((t1 - t0) * length > sliver) return true;
                         const double t = 0.5 * (t0 + t1);
                         const double x = a.x + t * dx, y = a.y + t * dy;
-                        if (length > SHARED_PART * std::hypot(lr.x - ul.x, ul.y - lr.y) &&
-                            x > ul.x && x < lr.x && y > lr.y && y < ul.y)
+                        const bool corner =
+                            (std::abs(x - ul.x) <= sliver || std::abs(x - lr.x) <= sliver) &&
+                            (std::abs(y - ul.y) <= sliver || std::abs(y - lr.y) <= sliver);
+                        if (corner && t * length > sliver && (1.0 - t) * length > sliver)
                             return true;
                     }
                     return false;

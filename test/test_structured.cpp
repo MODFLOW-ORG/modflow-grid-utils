@@ -389,11 +389,19 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         for (int i = connections.offsets[cell]; i < connections.offsets[cell + 1]; i++)
             EXPECT_LE(std::abs(grid.attributes[cell] - grid.attributes[connections.cells[i]]), 1.0);
-    // a line along a cell's side splits neither cell beside it
-    const Grid along =
-        quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0,
-                      {{QuadtreeFeature::LINE, {{1.0, 0.0}, {1.0, 2.0}}, 1}}, {}, false, 0.0);
-    EXPECT_EQ(along.cells.size(), 8u);
+    // as GRIDGEN: a line along a side splits the cells on both sides, one
+    // through a corner the four cells there, and one ending on a corner only
+    // the cell it runs into
+    const auto line_cells = [&](const Point & a, const Point & b)
+    {
+        return quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {a, b}, 1}}, {},
+                             false, 0.0)
+            .cells.size();
+    };
+    EXPECT_EQ(line_cells({1.0, 0.0}, {1.0, 2.0}), 20u);
+    EXPECT_EQ(line_cells({0.5, 0.5}, {1.5, 1.5}), 20u);
+    EXPECT_EQ(line_cells({1.0, 1.0}, {1.5, 1.6}), 11u);
+    EXPECT_EQ(line_cells({0.2, 0.5}, {1.0, 0.5}), 11u);
     // a polygon splits the cells it shares area with
     const Grid pond = quadtree_grid(
         widths, {1.0, 1.0}, 0.0, 0.0,

@@ -566,7 +566,8 @@ mgu dis --smallest 10 --largest 200 --growth 1.2 \
 
 With `--quadtree-points`, `--quadtree-lines`, or `--quadtree-polygons`,
 `disv` and `disu` split each rectangle into four, level by level, where a
-point is, a line runs (not only along a side), or a polygon shares area, to
+point is, a line runs (through it, along a side, or through a corner, not
+only touching it at the line's end), or a polygon shares area, to
 the `--quadtree-level` given before the file, and keep cells that share a
 face at most one level apart, splitting the coarser, deepest first, as
 GRIDGEN does; cells are numbered by rectangle, row by row, then NW, NE, SW,
