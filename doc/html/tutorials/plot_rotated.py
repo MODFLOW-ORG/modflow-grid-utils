@@ -10,7 +10,7 @@ counterclockwise about that corner. Here the predominant direction of flow
 is taken as the general course of a stream that flows south-southwest, and
 the columns are aligned with it, first with uniform spacing and then with
 spacing graded from a pumping well and across the stream; the cells
-centered outside the model are inactive.
+centered outside the model are inactive, shown in light grey.
 """
 
 import itertools
@@ -106,8 +106,38 @@ print(f"{len(graded.cells)} active cells")
 # ANGROT. A quadtree is turned the same way, with
 # ``mgu.quadtree_grid(..., angle=ANGROT)``.
 
+
+def inactive_cells(delr, delc, grid):
+    """The cells of the whole grid, rows from the north, not active in grid."""
+    whole = mgu.structured_grid(
+        delr, delc, x_origin=xorigin, y_origin=yorigin, angle=ANGROT
+    )
+    centers = {tuple(np.round(grid.vertices[c].mean(axis=0), 6)) for c in grid.cells}
+    cells = [whole.vertices[c] for c in whole.cells]
+    return [c for c in cells if tuple(np.round(c.mean(axis=0), 6)) not in centers]
+
+
+def outline(delr, delc):
+    """The corners of the whole grid, turned about XORIGIN, YORIGIN."""
+    width, height = sum(delr), sum(delc)
+    corners = np.array([(0, 0), (width, 0), (width, height), (0, height), (0, 0)])
+    return corners @ to_frame.T + (xorigin, yorigin)
+
+
 fig, axes = plt.subplots(1, 2, figsize=(9, 4.5), layout="constrained")
-for ax, grid, title in zip(axes, (uniform, graded), ("Uniform", "Graded"), strict=True):
+spacings = (([side] * columns, [side] * rows), (widths, heights[::-1]))
+for ax, grid, (delr, delc), title in zip(
+    axes, (uniform, graded), spacings, ("Uniform", "Graded"), strict=True
+):
+    ax.add_collection(
+        PolyCollection(
+            inactive_cells(delr, delc, grid),
+            facecolors="0.85",
+            edgecolors="0.6",
+            linewidths=0.5,
+        )
+    )
+    ax.plot(*outline(delr, delc).T, color="0.3", lw=1.0)
     ax.add_collection(
         PolyCollection(
             [grid.vertices[cell] for cell in grid.cells],
@@ -123,9 +153,10 @@ for ax, grid, title in zip(axes, (uniform, graded), ("Uniform", "Graded"), stric
     ax.annotate(
         "XORIGIN, YORIGIN",
         (xorigin, yorigin),
-        textcoords="offset points",
-        xytext=(6, -12),
+        textcoords="axes fraction",
+        xytext=(0.03, 0.03),
         color="tab:red",
+        arrowprops={"arrowstyle": "-", "color": "tab:red", "lw": 0.8},
     )
     ax.set_title(title)
     ax.set_aspect("equal")
