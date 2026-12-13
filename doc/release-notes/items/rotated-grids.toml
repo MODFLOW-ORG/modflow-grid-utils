@@ -1,0 +1,2 @@
+section = "features"
+description = "Grids of rows and columns and quadtrees can be turned to follow a valley or the direction of flow: `--angle` on the command line and `angle` in Python turn them counterclockwise about the origin, as MODFLOW 6's ANGROT does, with the features, domain, and holes in map coordinates. `dis` writes ANGROT with XORIGIN and YORIGIN; DISV and DISU list the turned vertices. `mgu_grid_rotate()` turns a grid in the C API."

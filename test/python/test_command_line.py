@@ -127,6 +127,11 @@ Cases:
                          submodels over the rows and columns of their cells,
                          with (layer, row, column) cellids in the exchange;
                          ten submodels' file names padded to two digits.
+  - test_rotated       : dis --angle writes ANGROT with the same IDOMAIN as
+                         the grid unturned, its submodels' origins and a
+                         graded grid's origin turned into place; disv
+                         --angle writes the quadtree's vertices turned, with
+                         no ANGROT.
   - test_quadtree      : disv and disu with --quadtree-points and
                          --quadtree-lines at levels split the cells there,
                          write each cell's level to .cells and ghost nodes
@@ -1482,6 +1487,100 @@ def test_dis(tmp_path):
     assert "ten.09-10.gwfgwf" in out
     assert not os.path.exists(f"{ten}.1.dis")
     assert "XORIGIN 9" in Path(f"{ten}.10.dis").read_text()
+
+
+def test_rotated(tmp_path):
+    output = str(tmp_path / "turned")
+
+    def turned(points, angle, x0=100.0, y0=200.0):
+        # points turned counterclockwise about the origin
+        c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        return [
+            (x0 + c * (x - x0) - s * (y - y0), y0 + s * (x - x0) + c * (y - y0))
+            for x, y in points
+        ]
+
+    def write(name, points):
+        (tmp_path / name).write_text("".join(f"{x!r} {y!r}\n" for x, y in points))
+        return str(tmp_path / name)
+
+    square = [(100, 200), (100, 204), (104, 204), (104, 200)]
+    middle = [(101, 201), (101, 203), (103, 203), (103, 201)]
+    rows = ["--delr", "5x1", "--delc", "4x1", "--x-origin", "100", "--y-origin", "200"]
+    status, _, _ = run(
+        "dis",
+        *rows,
+        "--angle",
+        "90",
+        "--domain",
+        write("domain.txt", turned(square, 90)),
+        "--hole",
+        write("hole.txt", turned(middle, 90)),
+        output,
+    )
+    assert status == 0
+    text = Path(f"{output}.dis").read_text()
+    assert "XORIGIN 100\n  YORIGIN 200\n  ANGROT 90\n" in text
+    idomain = text.split("IDOMAIN LAYERED")[1].split()[1:21]
+    assert idomain == "1 1 1 1 0 1 0 0 1 0 1 0 0 1 0 1 1 1 1 0".split()
+    # a submodel's origin is its lower left corner turned into place
+    parts = tmp_path / "parts.txt"
+    parts.write_text("1 1 2 2 2\n" * 4)
+    status, _, _ = run("dis", *rows, "--angle", "90", "-P", str(parts), output)
+    assert status == 0
+    assert (
+        "XORIGIN 100\n  YORIGIN 202\n  ANGROT 90\n"
+        in Path(f"{output}.2.dis").read_text()
+    )
+    # graded from a domain with no origin given, turned about (0, 0)
+    status, _, _ = run(
+        "dis",
+        "--smallest",
+        "1",
+        "--largest",
+        "1",
+        "--angle",
+        "90",
+        "--domain",
+        # (10, 20) to (14, 24) turned 90 degrees about (0, 0)
+        write("box.txt", [(-20, 10), (-24, 10), (-24, 14), (-20, 14)]),
+        output,
+    )
+    assert status == 0
+    assert (
+        "XORIGIN -20\n  YORIGIN 10\n  ANGROT 90\n" in Path(f"{output}.dis").read_text()
+    )
+    # a quadtree turned 30 degrees: the vertices of the grid unturned, turned
+    quadtree = ["--quadtree-level", "2", "--quadtree-points"]
+    status, _, _ = run(
+        "disv",
+        *rows,
+        "--angle",
+        "30",
+        *quadtree,
+        write("well.txt", turned([(101.3, 202.7)], 30)),
+        "-o",
+        output,
+        output,
+    )
+    assert status == 0
+    status, _, _ = run(
+        "disv",
+        *rows,
+        *quadtree,
+        write("flat.txt", [(101.3, 202.7)]),
+        "-o",
+        f"{output}.flat",
+        output,
+    )
+    assert status == 0
+    _, vertices, cells = read_disv(f"{output}.disv")
+    _, flat_vertices, flat_cells = read_disv(f"{output}.flat.disv")
+    assert len(cells) == len(flat_cells) > 20
+    expected = turned([flat_vertices[k] for k in sorted(flat_vertices)], 30)
+    found = [vertices[k] for k in sorted(vertices)]
+    assert found == [pytest.approx(v, abs=1e-9) for v in expected]
+    assert "ANGROT" not in Path(f"{output}.disv").read_text()
 
 
 def test_quadtree(tmp_path):

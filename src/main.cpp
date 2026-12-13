@@ -17,6 +17,8 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <numbers>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -205,7 +207,10 @@ room between features allows; features with too little room between them
 for two grown cells share one span of the smallest width. Graded spacing
 cover --x-length and --y-length from the origin, or the box of --domain,
 whose lower left corner is the origin unless --x-origin and --y-origin are
-given. With --domain, a file of x and y or a shapefile of polygons, whose
+given. With --angle, the rows and columns turn that many degrees
+counterclockwise about the origin, written as ANGROT; the features,
+--domain, and --hole are in the coordinates the grid is turned into.
+With --domain, a file of x and y or a shapefile of polygons, whose
 holes, and those of --hole, are not in the model, a cell whose center is
 not in the model has IDOMAIN 0 in every layer. The layers' options are those
 of disv; a file of values has one for each cell, row by row from the top.
@@ -230,6 +235,8 @@ Options:
   --x-origin <x>, --y-origin <y>
                           the lower left corner (default 0, or the box of
                           --domain for graded spacing)
+  --angle <a>             turn the rows and columns a degrees
+                          counterclockwise about the origin (ANGROT)
   --domain <file>         cells centered outside it have IDOMAIN 0
   --hole <file>           cells centered in it have IDOMAIN 0
   -J, --geojson           write the grid's cells to <output>.geojson, for a
@@ -292,7 +299,8 @@ spacing, numbered row by row from the top, in place of a mesh's grid, and
 <base> only names the output: each is <n>x<w> for n of width w, or a file
 of the spacing, with the lower left corner at --x-origin and --y-origin
 (default 0), or are graded from features with --smallest and --largest, as
-for dis. With --domain, a file of x and y or a shapefile of polygons, only
+for dis, and turned with --angle as for dis; the vertices written are
+turned, so the file has no ANGROT. With --domain, a file of x and y or a shapefile of polygons, only
 the rectangles whose centers are inside a polygon and in none of its holes,
 or of the polygons of --hole, are cells, so no inactive cells are needed
 outside the model; with --clip, those with over that fraction of their area
@@ -365,6 +373,8 @@ Options:
   --x-length, --y-length  spacing graded from features, as for dis
   --x-origin <x>, --y-origin <y>
                           the lower left corner of the rectangles (default 0)
+  --angle <a>             turn the rectangles a degrees counterclockwise
+                          about the origin
   --domain <file>         keep the rectangles centered in its polygons, a
                           file of x and y or a shapefile
   --hole <file>           leave out those centered in its polygons
@@ -456,8 +466,8 @@ Options:
                           hybrid, with -V and -d, as for disv; -B for
                           voronoi
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
-  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
   --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
@@ -503,8 +513,8 @@ Options:
   -h, --help              show this help
   -o, --output <output>   write each cell's quality to <output>.quality
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
-  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
   --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
@@ -543,8 +553,8 @@ Options:
   -h, --help              show this help
   -s, --both-sides        a line or segments along a face in both cells
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
-  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
   --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
@@ -581,8 +591,8 @@ its points.
 Options:
   -h, --help              show this help
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
-  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --domain,
-  --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
+  --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
+  --domain, --hole, --clip, --quadtree-level, --quadtree-layers, --quadtree-points,
   --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
@@ -1768,6 +1778,23 @@ std::vector<int> cellids_of(const std::vector<int> & cells, int cell_count,
 
 bool is_shapefile(const std::string & name);
 
+// The cosine and sine of angle degrees, exact for a multiple of 90.
+std::pair<double, double> turn(double angle)
+{
+    const double turns = angle / 90.0;
+    if (turns == std::round(turns))
+    {
+        const long quarter = ((std::lround(turns) % 4) + 4) % 4;
+        return {quarter == 0   ? 1.0
+                : quarter == 2 ? -1.0
+                               : 0.0,
+                quarter == 1   ? 1.0
+                : quarter == 3 ? -1.0
+                               : 0.0};
+    }
+    return {std::cos(angle * std::numbers::pi / 180.0), std::sin(angle * std::numbers::pi / 180.0)};
+}
+
 // A grid of rectangles the options give, in place of a mesh's grid.
 struct RectangleOptions
 {
@@ -1776,6 +1803,29 @@ struct RectangleOptions
     double x_origin = 0.0;
     double y_origin = 0.0;
     bool origin_given = false;
+    // the rows and columns turned counterclockwise about the origin, as
+    // MODFLOW 6's ANGROT turns them
+    double angle = 0.0;
+
+    // Points of x and y in the frame of the grid before it is turned.
+    void to_frame(std::vector<double> & xy) const
+    {
+        if (angle == 0.0) return;
+        const auto [c, s] = turn(angle);
+        for (std::size_t k = 0; k + 1 < xy.size(); k += 2)
+        {
+            const double dx = xy[k] - x_origin, dy = xy[k + 1] - y_origin;
+            xy[k] = x_origin + c * dx + s * dy;
+            xy[k + 1] = y_origin - s * dx + c * dy;
+        }
+    }
+
+    // A grid built in that frame, turned into place.
+    void place(MguGrid * grid) const
+    {
+        if (angle != 0.0) check_status(mgu_grid_rotate(grid, x_origin, y_origin, angle));
+    }
+
     // the spacing graded from features, and the extent they cover
     double smallest = 0.0;
     double growth = 1.2;
@@ -1830,6 +1880,8 @@ struct RectangleOptions
             y_origin = options.number();
             origin_given = true;
         }
+        else if (options.is("--angle", "--angle"))
+            angle = options.number();
         else if (options.is("--smallest", "--smallest"))
         {
             smallest = options.number();
@@ -2056,6 +2108,18 @@ struct RectangleLayout
     std::vector<double> delc;
     double x_origin = 0.0;
     double y_origin = 0.0;
+    // the angle the grid is turned, and the point it is turned about
+    double angle = 0.0;
+    double x_pivot = 0.0;
+    double y_pivot = 0.0;
+
+    // A point of the frame before the grid is turned, in place.
+    std::pair<double, double> placed(double x, double y) const
+    {
+        const auto [c, s] = turn(angle);
+        const double dx = x - x_pivot, dy = y - y_pivot;
+        return {x_pivot + c * dx - s * dy, y_pivot + s * dx + c * dy};
+    }
 };
 
 // Split the layers into submodels, given a file of the submodel of each
@@ -2176,6 +2240,8 @@ void write_submodels(const std::string & output_base, const MguGrid * grid,
             for (int c = 0; c < c0; c++) file.x_origin += layout->delr[c];
             file.y_origin = layout->y_origin;
             for (int r = r1 + 1; r < rows; r++) file.y_origin += layout->delc[r];
+            std::tie(file.x_origin, file.y_origin) = layout->placed(file.x_origin, file.y_origin);
+            file.angle = layout->angle;
             file.layer_count = built.layer_count;
             for (int r = r0; r <= r1; r++)
                 for (int c = c0; c <= c1; c++) file.top.push_back(built.top[r * columns + c]);
@@ -3285,7 +3351,7 @@ struct FeatureSpans
 
     // Add the points of a file or a shapefile's points, or with lines a
     // file's line or a shapefile's lines and polygons.
-    void read(const std::string & name, bool lines)
+    void read(const std::string & name, bool lines, const RectangleOptions & options)
     {
         const auto add_points = [&](const double * xy, std::size_t count)
         {
@@ -3310,7 +3376,8 @@ struct FeatureSpans
         };
         if (!is_shapefile(name))
         {
-            const std::vector<double> xy = read_line(name, false);
+            std::vector<double> xy = read_line(name, false);
+            options.to_frame(xy);
             if (lines)
                 add_line(xy.data(), xy.size() / 2, false);
             else
@@ -3318,7 +3385,8 @@ struct FeatureSpans
             return;
         }
         const FeaturesHandle features = read_shapefile(name, {});
-        const FeatureData data = feature_data(features.get());
+        FeatureData data = feature_data(features.get());
+        options.to_frame(data.xy);
         int found = 0;
         for (std::size_t i = 0; i < data.kinds.size(); i++)
         {
@@ -3362,6 +3430,9 @@ RectangleLayout rectangle_layout(const RectangleOptions & options)
     RectangleLayout layout;
     layout.x_origin = options.x_origin;
     layout.y_origin = options.y_origin;
+    layout.angle = options.angle;
+    layout.x_pivot = options.x_origin;
+    layout.y_pivot = options.y_origin;
     if (!options.graded())
     {
         layout.delr = widths(options.delr);
@@ -3375,6 +3446,7 @@ RectangleLayout rectangle_layout(const RectangleOptions & options)
     {
         DomainPolygons polygons;
         polygons.read(options.domain, false);
+        options.to_frame(polygons.xy);
         double west = polygons.xy[0], east = west, south = polygons.xy[1], north = south;
         for (std::size_t k = 0; k < polygons.xy.size() / 2; k++)
         {
@@ -3392,8 +3464,8 @@ RectangleLayout rectangle_layout(const RectangleOptions & options)
         y_end = options.y_length > 0.0 ? layout.y_origin + options.y_length : north;
     }
     FeatureSpans spans;
-    for (const std::string & name : options.refine_points) spans.read(name, false);
-    for (const std::string & name : options.refine_lines) spans.read(name, true);
+    for (const std::string & name : options.refine_points) spans.read(name, false, options);
+    for (const std::string & name : options.refine_lines) spans.read(name, true, options);
     layout.delr = graded(layout.x_origin, x_end, spans, 0, options);
     layout.delc = graded(layout.y_origin, y_end, spans, 1, options);
     // DELC runs from the top down
@@ -3462,6 +3534,7 @@ QuadtreeFeatures read_quadtree_features(const RectangleOptions & options, int la
                 mgu::message(file.name, " has no ",
                              file.kind == 0 ? "points" : (file.kind == 1 ? "lines" : "polygons")));
     }
+    options.to_frame(read.xy);
     return read;
 }
 
@@ -3475,6 +3548,7 @@ std::vector<GridHandle> quadtree_layer_handles(const RectangleOptions & options,
     {
         polygons.read(options.domain, false);
         for (const std::string & hole : options.holes) polygons.read(hole, true);
+        options.to_frame(polygons.xy);
     }
     std::vector<MguGrid *> built(static_cast<std::size_t>(layer_count), nullptr);
     check_status(mgu_grid_quadtree_layers(
@@ -3486,6 +3560,7 @@ std::vector<GridHandle> quadtree_layer_handles(const RectangleOptions & options,
         polygons.holes.data(), options.clip ? 1 : 0, options.minimum_fraction, built.data()));
     std::vector<GridHandle> grids;
     for (MguGrid * grid : built) grids.emplace_back(grid);
+    for (const GridHandle & grid : grids) options.place(grid.get());
     columns = static_cast<int>(layout.delr.size());
     rectangles.clear();
     for (const GridHandle & grid : grids)
@@ -3518,6 +3593,7 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
         DomainPolygons polygons;
         polygons.read(options.domain, false);
         for (const std::string & hole : options.holes) polygons.read(hole, true);
+        options.to_frame(polygons.xy);
         check_status(mgu_grid_structured_domain(
             static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
             layout.x_origin, layout.y_origin, static_cast<int>(polygons.holes.size()),
@@ -3532,6 +3608,7 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
         {
             polygons.read(options.domain, false);
             for (const std::string & hole : options.holes) polygons.read(hole, true);
+            options.to_frame(polygons.xy);
         }
         check_status(mgu_grid_quadtree(
             static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
@@ -3542,6 +3619,7 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
             options.minimum_fraction, &built));
     }
     GridHandle grid(built);
+    options.place(grid.get());
     int vertex_count = 0, cell_count = 0, corner_count = 0;
     check_status(mgu_grid_counts(grid.get(), &vertex_count, &cell_count, &corner_count));
     rectangles.count = static_cast<int>(delr.size() * delc.size());
@@ -3643,6 +3721,7 @@ int dis_command(const std::vector<std::string> & arguments)
     check_status(mgu_grid_structured(columns, layout.delr.data(), rows, layout.delc.data(),
                                      layout.x_origin, layout.y_origin, 1, &built_grid));
     const GridHandle grid(built_grid);
+    rectangle_options.place(grid.get());
     // the cells in the model: centered inside the domain and in no hole
     std::vector<int> active;
     if (!rectangle_options.domain.empty())
@@ -3651,6 +3730,7 @@ int dis_command(const std::vector<std::string> & arguments)
         DomainPolygons polygons;
         polygons.read(rectangle_options.domain, false);
         for (const std::string & hole : rectangle_options.holes) polygons.read(hole, true);
+        rectangle_options.to_frame(polygons.xy);
         MguGrid * in_domain = nullptr;
         check_status(mgu_grid_structured_domain(
             columns, layout.delr.data(), rows, layout.delc.data(), layout.x_origin, layout.y_origin,
@@ -3672,8 +3752,8 @@ int dis_command(const std::vector<std::string> & arguments)
         mgu::DisFile file;
         file.delr = layout.delr;
         file.delc = layout.delc;
-        file.x_origin = layout.x_origin;
-        file.y_origin = layout.y_origin;
+        std::tie(file.x_origin, file.y_origin) = layout.placed(layout.x_origin, layout.y_origin);
+        file.angle = layout.angle;
         file.layer_count = built.layer_count;
         file.top = built.top;
         file.bottoms = built.bottoms;

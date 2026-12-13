@@ -196,6 +196,7 @@ EXCERPTS = {
     ),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
+    "turned": ("gallery.py", "TURNED_ANGLE = ", "turned_grid = mgu.structured_grid("),
     "graded": ("valley.py", "def spans_across(", "graded_active ="),
     "quadtree": ("valley.py", "QUADTREE_WELL_LEVEL =", "quadtree = mgu.quadtree_grid("),
     "holes": ("gallery.py", "for name, holes in HOLES", "for name, holes in HOLES"),
@@ -1378,6 +1379,7 @@ GALLERY_FIGURES = {
     "gallery_rows.pdf": {
         "A": ("graded_grid", "Graded rows and columns"),
         "B": ("quadtree_grid", "Quadtree"),
+        "C": ("turned_grid", "Turned to the stream"),
     },
 }
 # the panels whose fault is on cell faces
@@ -1413,6 +1415,11 @@ def gallery_figure():
         "galleryspacing": f"{gallery.SPACING:g}",
         "galleryfeaturespacing": f"{gallery.FEATURE_SPACING:g}",
         "galleryfacecells": f"{len(gallery.face_joined_grid.cells):,}",
+        "turnedangle": f"{-gallery.TURNED_ANGLE:g}",
+        "turnedspacing": f"{gallery.STRUCTURED_SPACING:g}",
+        "turnedcells": f"{len(gallery.turned_grid.cells):,}",
+        "turnedrows": f"{gallery.turned_rows}",
+        "turnedcolumns": f"{gallery.turned_columns}",
         "splitinner": f"{gallery.SPLIT_INNER:g}",
         "splitouter": f"{gallery.SPLIT_OUTER:g}",
     }

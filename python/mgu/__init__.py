@@ -2813,8 +2813,42 @@ def stacked_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
     )
 
 
+def _turn(angle):
+    """The cosine and sine of angle degrees, exact for a multiple of 90."""
+    turns = float(angle) / 90.0
+    if turns == round(turns):
+        return [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][round(turns) % 4]
+    radians = np.radians(float(angle))
+    return float(np.cos(radians)), float(np.sin(radians))
+
+
+def _to_frame(points, x_origin, y_origin, angle):
+    """Points of x and y in the frame of a grid turned angle degrees
+    counterclockwise about the origin."""
+    c, s = _turn(angle)
+    dx, dy = points[:, 0] - x_origin, points[:, 1] - y_origin
+    return np.column_stack((x_origin + c * dx + s * dy, y_origin - s * dx + c * dy))
+
+
+def _rotated(api, handle, x_origin, y_origin, angle):
+    """The grid of a handle, turned angle degrees about the origin."""
+    if angle:
+        _check(
+            api.mgu_grid_rotate(handle, float(x_origin), float(y_origin), float(angle))
+        )
+    return _grid_from_handle(handle)
+
+
 def structured_grid(
-    delr, delc, x_origin=0.0, y_origin=0.0, parts=1, domain=None, clip=None, holes=()
+    delr,
+    delc,
+    x_origin=0.0,
+    y_origin=0.0,
+    parts=1,
+    domain=None,
+    clip=None,
+    holes=(),
+    angle=0.0,
 ):
     """The grid of the rectangles of DIS column spacing (delr, along x) and
     row spacing (delc, along y), its lower left corner at the origin, cells
@@ -2824,7 +2858,10 @@ def structured_grid(
     source is its rectangle. With domain, a polygon of x and y or a list of
     them, and holes, a list of polygons, only the rectangles whose center is
     inside a polygon and not in a hole are cells, or with clip, those with
-    over that fraction of their area so, cut to it."""
+    over that fraction of their area so, cut to it. With angle, the rows and
+    columns are turned that many degrees counterclockwise about the origin,
+    as MODFLOW 6's ANGROT turns them; domain and holes are in the same
+    coordinates as the grid's vertices."""
     delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
     delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
     if delr.ndim != 1 or delc.ndim != 1:
@@ -2849,6 +2886,7 @@ def structured_grid(
                 raise ValueError(
                     "each polygon must be an array of x and y of each point"
                 )
+        arrays = [_to_frame(array, x_origin, y_origin, angle) for array in arrays]
         _offsets, offset_pointer = _ints(
             np.r_[0, np.cumsum([len(array) for array in arrays])]
         )
@@ -2874,7 +2912,7 @@ def structured_grid(
             )
         )
         try:
-            return _grid_from_handle(handle)
+            return _rotated(api, handle, x_origin, y_origin, angle)
         finally:
             api.mgu_grid_free(handle)
     if clip is not None:
@@ -2892,7 +2930,7 @@ def structured_grid(
         )
     )
     try:
-        return _grid_from_handle(handle)
+        return _rotated(api, handle, x_origin, y_origin, angle)
     finally:
         api.mgu_grid_free(handle)
 
@@ -2906,15 +2944,18 @@ def quadtree_grid(
     domain=None,
     holes=(),
     clip=None,
+    angle=0.0,
 ):
     """The quadtree grid of the rectangles of DIS column and row spacing, as
     structured_grid gives them, each split into four, level by level, where
     each feature is, to its level, cells sharing a face at most one level
     apart. Each feature is (kind, points, level), kind "point", "line", or
     "polygon"; domain, holes, and clip are as for structured_grid. A cell's
-    source is its rectangle and its attribute its level."""
+    source is its rectangle and its attribute its level. With angle, the
+    rectangles are turned as structured_grid turns them, and the features
+    are in the same coordinates as the grid's vertices."""
     return quadtree_layer_grids(
-        delr, delc, x_origin, y_origin, [features], domain, holes, clip
+        delr, delc, x_origin, y_origin, [features], domain, holes, clip, angle
     )[0]
 
 
@@ -2927,12 +2968,13 @@ def quadtree_layer_grids(
     domain=None,
     holes=(),
     clip=None,
+    angle=0.0,
 ):
     """The quadtree grids of layers of the same rectangles, each split where
     its layer's features are (layer_features[layer], a list of features as
     quadtree_grid takes them), cells sharing a face in a layer or with the
     layers above and below at most one level apart; a grid for each layer,
-    for stacked_layers."""
+    for stacked_layers; angle is as for quadtree_grid."""
     kinds_of = {"point": 0, "line": 1, "polygon": 2}
     delr, delr_pointer = _doubles(np.atleast_1d(np.asarray(delr, dtype=np.float64)))
     delc, delc_pointer = _doubles(np.atleast_1d(np.asarray(delc, dtype=np.float64)))
@@ -2957,7 +2999,7 @@ def quadtree_layer_grids(
             layers.append(layer)
             kinds.append(kinds_of[kind])
             levels.append(_int(level, "level"))
-            feature_arrays.append(array)
+            feature_arrays.append(_to_frame(array, x_origin, y_origin, angle))
     _layers, layer_pointer = _ints(np.array(layers))
     _kinds, kind_pointer = _ints(np.array(kinds))
     _levels, level_pointer = _ints(np.array(levels))
@@ -2976,7 +3018,10 @@ def quadtree_layer_grids(
         raise ValueError("holes are for a grid with a domain")
     if clip is not None and domain is None:
         raise ValueError("clip is for a grid with a domain")
-    arrays = [np.asarray(p, dtype=np.float64) for p in [*polygons, *holes]]
+    arrays = [
+        _to_frame(np.asarray(p, dtype=np.float64), x_origin, y_origin, angle)
+        for p in [*polygons, *holes]
+    ]
     _offsets, offset_pointer = _ints(np.r_[0, np.cumsum([len(a) for a in arrays])])
     _xy, xy_pointer = _doubles(np.concatenate(arrays) if arrays else np.zeros((0, 2)))
     _is_hole, hole_pointer = _ints(np.r_[np.zeros(len(polygons)), np.ones(len(holes))])
@@ -3007,7 +3052,7 @@ def quadtree_layer_grids(
         )
     )
     try:
-        return [_grid_from_handle(handle) for handle in handles]
+        return [_rotated(api, handle, x_origin, y_origin, angle) for handle in handles]
     finally:
         for handle in handles:
             api.mgu_grid_free(handle)

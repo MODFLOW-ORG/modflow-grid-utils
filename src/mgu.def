@@ -117,6 +117,7 @@ EXPORTS
   mgu_grid_set_around_vertex
   mgu_grid_set_sources
   mgu_grid_set_attributes
+  mgu_grid_rotate
   mgu_grid_structured
   mgu_grid_structured_domain
   mgu_graded_spacing

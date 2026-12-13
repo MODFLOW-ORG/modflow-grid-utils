@@ -340,6 +340,7 @@ SIGNATURES = {
         ],
     ),
     "grid_set_attributes": (INT, [GRID_POINTER, INT, INT, DOUBLE_ARRAY]),
+    "grid_rotate": (INT, [GRID_POINTER, DOUBLE, DOUBLE, DOUBLE]),
     "grid_structured": (
         INT,
         [

@@ -394,6 +394,29 @@ graded_grid = mgu.structured_grid(
     )[::-1],
 )
 
+# rows and columns turned 25 degrees clockwise (ANGROT -25), so the columns
+# run along the stream's general course, from the northeast corner toward
+# the south; the rectangles cover the square turned into the grid's frame,
+# and those centered in it are kept
+TURNED_ANGLE = -25.0
+turned_cos, turned_sin = (
+    np.cos(np.radians(TURNED_ANGLE)),
+    np.sin(np.radians(TURNED_ANGLE)),
+)
+square_in_frame = np.array(BOUNDARY) @ np.array(
+    [[turned_cos, -turned_sin], [turned_sin, turned_cos]]
+)
+low, high = square_in_frame.min(axis=0), square_in_frame.max(axis=0)
+turned_columns, turned_rows = np.ceil((high - low) / STRUCTURED_SPACING).astype(int)
+turned_grid = mgu.structured_grid(
+    [STRUCTURED_SPACING] * turned_columns,
+    [STRUCTURED_SPACING] * turned_rows,
+    x_origin=turned_cos * low[0] - turned_sin * low[1],
+    y_origin=turned_sin * low[0] + turned_cos * low[1],
+    angle=TURNED_ANGLE,
+    domain=BOUNDARY,
+)
+
 # the square's rectangles split as a quadtree: to level 3 at the well and
 # level 2 along the stream and the fault, neighbors at most a level apart
 quadtree_columns = round(SIDE / QUADTREE_SIDE)
