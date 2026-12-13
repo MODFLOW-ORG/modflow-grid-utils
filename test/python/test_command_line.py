@@ -1536,8 +1536,16 @@ def test_rotated(tmp_path):
     # ANGLDEGX is from the submodels' x axis: model 2 is east of model 1
     exchange = Path(f"{output}.1-2.gwfgwf").read_text()
     lines = exchange.split("BEGIN EXCHANGEDATA")[1].split("END")[0].splitlines()
-    angles = {float(line.split()[-1]) for line in lines if line.strip()}
-    assert angles == {0.0}
+    angles = {line.split()[-1] for line in lines if line.strip()}
+    assert angles == {"0"}
+    # at an angle off the axes, model 2 south of model 1
+    parts.write_text("1 1 1 1 1\n" * 2 + "2 2 2 2 2\n" * 2)
+    status, _, _ = run("dis", *rows, "--angle", "-25", "-P", str(parts), output)
+    assert status == 0
+    exchange = Path(f"{output}.1-2.gwfgwf").read_text()
+    lines = exchange.split("BEGIN EXCHANGEDATA")[1].split("END")[0].splitlines()
+    angles = {line.split()[-1] for line in lines if line.strip()}
+    assert angles == {"270"}
     # graded from a domain with no origin given, turned about (0, 0)
     status, _, _ = run(
         "dis",

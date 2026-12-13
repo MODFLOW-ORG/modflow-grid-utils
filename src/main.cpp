@@ -2338,7 +2338,8 @@ void write_submodels(const std::string & output_base, const MguGrid * grid,
                 if (angle < 0.0) angle += 360.0;
                 // the faces are along the rows and columns
                 if (std::abs(angle - std::round(angle)) < 1e-9) angle = std::round(angle);
-                if (angle == 360.0) angle = 0.0;
+                // 0 for 360 and -0
+                if (angle == 360.0 || angle == 0.0) angle = 0.0;
             }
             // each cell's layer, and its row and column in its submodel
             const auto dis_cellids = [&](const std::vector<int> & cells, int n, int model)
