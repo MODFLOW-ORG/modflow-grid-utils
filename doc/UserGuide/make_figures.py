@@ -2703,7 +2703,7 @@ WORKFLOW_MESH = (
     ("Generate a mesh", "mgu.generate", "generate"),
     ("Refine the mesh", "mgu.refine, mgu.refine_by_field", "refine"),
     ("Improve the mesh", "mgu.improve", "improve"),
-    ("Grid of the mesh", "mgu.voronoi, mgu.triangle_grid, mgu.hybrid_grid", "disv -g"),
+    ("Grid of the mesh", "mgu.voronoi_grid, mgu.triangle_grid, mgu.hybrid_grid", "disv -g"),
 )
 WORKFLOW_LAST = (
     (
