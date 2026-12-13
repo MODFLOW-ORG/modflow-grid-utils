@@ -1,0 +1,2 @@
+section = "fixes"
+description = "A quadtree line feature that runs along a cell's side now refines the cells on both sides, and one that passes through a cell's corner the four cells there, as GRIDGEN does; before, a stream or fault drawn on a grid line refined no cells, and one through a corner only the two it crossed. A point or a line's vertex within rounding of a cell's side, such as 0.1 * 7 for a side at 0.7, is taken to be on it. Grids from such features have more cells than before."
