@@ -111,7 +111,7 @@ std::pair<std::vector<int>, std::vector<char>> voronoi_parts(const Grid & grid, 
     std::vector<char> around(mesh.vertices.size(), 0);
     std::vector<int> vertices;
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
-        if (grid.around_vertex[cell])
+        if (grid.vertex_cells[cell])
         {
             around[grid.sources[cell]] = 1;
             vertices.push_back(grid.sources[cell]);
@@ -173,7 +173,7 @@ bool simple_with_center_inside(const Grid & grid, std::size_t cell)
             }
             if (ab_c * ab_d <= 0.0 && cd_a * cd_b <= 0.0) return false;
         }
-    if (grid.around_vertex[cell]) return true;
+    if (grid.vertex_cells[cell]) return true;
     const Point & center = grid.centers[cell];
     int crossings = 0;
     for (std::size_t i = 0; i < n; i++)
@@ -571,7 +571,7 @@ TEST(Grid, HybridCellsCoverTheMeshAndCenterOnTheFeatures)
     const auto features = feature_vertices(mesh, {3}, 0.5);
     ASSERT_FALSE(features.empty());
     const Grid grid = hybrid_grid(mesh, features, TriangleCenter::CENTROID);
-    ASSERT_EQ(grid.around_vertex.size(), grid.cells.size());
+    ASSERT_EQ(grid.vertex_cells.size(), grid.cells.size());
     double area = 0.0;
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
     {
@@ -584,7 +584,7 @@ TEST(Grid, HybridCellsCoverTheMeshAndCenterOnTheFeatures)
     EXPECT_NO_THROW(connect_cells(grid));
     std::map<int, std::size_t> around;
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
-        if (grid.around_vertex[cell]) around[grid.sources[cell]] = cell;
+        if (grid.vertex_cells[cell]) around[grid.sources[cell]] = cell;
     for (const int vertex : features)
     {
         ASSERT_TRUE(around.count(vertex)) << "vertex " << vertex;
@@ -643,7 +643,7 @@ TEST(Grid, HybridOfAllOrNoVerticesIsTheVoronoiOrTriangleGrid)
     for (std::size_t cell = 0; cell < none.cells.size(); cell++)
     {
         EXPECT_EQ(none.sources[cell], triangles.sources[cell]);
-        EXPECT_EQ(none.around_vertex[cell], 0);
+        EXPECT_EQ(none.vertex_cells[cell], 0);
         EXPECT_NEAR(none.centers[cell].x, triangles.centers[cell].x, TOLERANCE);
         EXPECT_NEAR(none.centers[cell].y, triangles.centers[cell].y, TOLERANCE);
     }
@@ -660,7 +660,7 @@ TEST(Grid, HybridNeedsGhostNodesOnlyWhereItsZonesMeet)
     // a cell from a triangle with a Voronoi cell's vertex is between the zones
     std::vector<char> between(grid.cells.size(), 0);
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
-        between[cell] = !grid.around_vertex[cell] && touched[grid.sources[cell]];
+        between[cell] = !grid.vertex_cells[cell] && touched[grid.sources[cell]];
     const Connections connections = connect_cells(grid);
     int inside = 0;
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)

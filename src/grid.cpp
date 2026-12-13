@@ -462,7 +462,7 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
         grid.cells.push_back(std::move(cell));
         grid.centers.push_back(v[here]);
         grid.sources.push_back(here);
-        grid.around_vertex.push_back(1);
+        grid.vertex_cells.push_back(1);
         if (grid.attribute_count > 0)
         {
             // the attributes of the side with the most of the cell
@@ -509,7 +509,7 @@ Grid cells_of(const Mesh & mesh, std::vector<char> around, TriangleCenter center
         std::reverse(part.begin(), part.end());
         grid.cells.push_back(std::move(part));
         grid.sources.push_back(static_cast<int>(triangle));
-        grid.around_vertex.push_back(0);
+        grid.vertex_cells.push_back(0);
         if (grid.attribute_count > 0) add_attributes(mesh, triangle, grid.attributes);
     }
     if (hybrid)
@@ -675,7 +675,7 @@ Grid triangle_grid(const Mesh & mesh, TriangleCenter center)
                                            (v[t[0]].y + v[t[1]].y + v[t[2]].y) / 3.0}
                                    : circumcenter(v[t[0]], v[t[1]], v[t[2]]));
         grid.sources.push_back(static_cast<int>(triangle));
-        grid.around_vertex.push_back(0);
+        grid.vertex_cells.push_back(0);
         if (grid.attribute_count > 0) add_attributes(mesh, triangle, grid.attributes);
     }
     return grid;
@@ -705,9 +705,9 @@ void check_grid(const Grid & grid)
     for (std::size_t cell = 0; cell < grid.centers.size(); cell++)
         if (!std::isfinite(grid.centers[cell].x) || !std::isfinite(grid.centers[cell].y))
             throw Error(message("the center of cell ", cell, " is not finite"));
-    if (!grid.around_vertex.empty() && grid.around_vertex.size() != grid.cells.size())
+    if (!grid.vertex_cells.empty() && grid.vertex_cells.size() != grid.cells.size())
         throw Error(message("the grid has ", grid.cells.size(), " cells but ",
-                            grid.around_vertex.size(), " values of around_vertex"));
+                            grid.vertex_cells.size(), " values of vertex_cells"));
 }
 
 } // namespace mgu

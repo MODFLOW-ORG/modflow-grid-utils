@@ -103,10 +103,10 @@ def test_example():
     # cells cover the valley as the Voronoi grid's do
     hybrid = valley["hybrid"]
     mesh = valley["delaunay_improved"]
-    centered = set(hybrid.sources[hybrid.around_vertex].tolist())
+    centered = set(hybrid.sources[hybrid.vertex_cells].tolist())
     assert set(valley["features"].tolist()) <= centered
     np.testing.assert_allclose(cell_area(hybrid).sum(), cell_area(grid).sum())
-    assert 0 < hybrid.around_vertex.sum() < len(mesh.vertices)
+    assert 0 < hybrid.vertex_cells.sum() < len(mesh.vertices)
     # its ghost nodes in the valley's layers interpolate every connection
     found = valley["hybrid_ghost_nodes"]
     assert len(found.weights) > 0 and found.left_out == 0
@@ -212,7 +212,7 @@ def test_well_flow(tmp_path):
             np.abs(error[outside]).max(),
         )
         if name == "hybrid":
-            assert grid.around_vertex[well]
+            assert grid.vertex_cells[well]
     offset, near, far = errors["triangles"]
     hybrid_offset, hybrid_near, hybrid_far = errors["hybrid"]
     assert offset > 1.0

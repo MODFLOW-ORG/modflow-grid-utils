@@ -150,7 +150,7 @@ class Model:
         return mgu.improve(self.refined, maximum_angle=90.0)
 
     def make_voronoi(self):
-        return mgu.voronoi(self.mesh)
+        return mgu.voronoi_grid(self.mesh)
 
     def make_triangles(self):
         return mgu.triangle_grid(self.improved, "centroid")
@@ -161,10 +161,10 @@ class Model:
         )
 
     def make_layers(self):
-        return mgu.layer_grid(self.triangles, LAYER_TOP, LAYER_BOTTOMS)
+        return mgu.grid_layers(self.triangles, LAYER_TOP, LAYER_BOTTOMS)
 
     def make_voronoi_layers(self):
-        return mgu.layer_grid(self.voronoi, LAYER_TOP, LAYER_BOTTOMS)
+        return mgu.grid_layers(self.voronoi, LAYER_TOP, LAYER_BOTTOMS)
 
     def make_split_levels(self):
         # split once near the wells
@@ -329,7 +329,7 @@ STEPS = {
         ),
     ),
     "improve": (("refined",), lambda m: mgu.improve(m.refined, maximum_angle=90.0)),
-    "voronoi grid": (("mesh",), lambda m: mgu.voronoi(m.mesh)),
+    "voronoi grid": (("mesh",), lambda m: mgu.voronoi_grid(m.mesh)),
     "triangle grid": (
         ("improved",),
         lambda m: mgu.triangle_grid(m.improved, "centroid"),
@@ -366,11 +366,11 @@ STEPS = {
             domain=m.boundary,
         ),
     ),
-    "connections": (("triangles",), lambda m: mgu.connect_cells(m.triangles)),
+    "connections": (("triangles",), lambda m: mgu.cell_connections(m.triangles)),
     "quality": (("triangles",), lambda m: mgu.grid_quality(m.triangles)),
     "layers": (
         ("triangles",),
-        lambda m: mgu.layer_grid(m.triangles, LAYER_TOP, LAYER_BOTTOMS),
+        lambda m: mgu.grid_layers(m.triangles, LAYER_TOP, LAYER_BOTTOMS),
     ),
     "ghost nodes": (("layers",), lambda m: m.layers.ghost_nodes()),
     "disu": (("layers",), lambda m: m.layers.disu_arguments()),

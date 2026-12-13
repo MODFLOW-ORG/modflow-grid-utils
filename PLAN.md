@@ -169,7 +169,7 @@ faster, #110).
   centroid, so each pair of cells shares one straight face. Cutting at the
   circumcenter with one such vertex made two faces at an angle, which
   MODFLOW 6 DISV, building its own connections from shared corners, did not
-  take as connect_cells() does: GNC then missed a uniform flow by 6e-3 in
+  take as cell_connections() does: GNC then missed a uniform flow by 6e-3 in
   DISV, and did not converge in DISU. An obtuse triangle's circumcenter is
   outside it, so the vertices of an obtuse triangle with two of the given
   vertices, and of those between an obtuse triangle with three and its

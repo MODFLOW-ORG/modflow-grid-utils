@@ -53,7 +53,7 @@ for ax, (title, holes) in zip(axes, HOLES.items(), strict=True):
         mesh = mgu.generate(
             geometry, maximum_area=200.0, minimum_angle=30.0, conforming_delaunay=True
         )
-    grid = mgu.voronoi(mesh)
+    grid = mgu.voronoi_grid(mesh)
     print(f"{title}: {len(grid.cells)} cells")
     for warning in caught:
         print(f"    warning: {warning.message}")

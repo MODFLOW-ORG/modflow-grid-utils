@@ -416,6 +416,13 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   for hydrologists. `README.md` changes only with what the project is.
   Pull request text states what changed and what it means for a user, in
   as few sentences as possible.
+- **Names:** a C API function is `mgu_<object>_<what>`, naming what it
+  returns or does, in nouns where it returns something
+  (`mgu_grid_cells_at_points`, `mgu_mesh_voronoi_grid`), with Triangle's
+  terms for Triangle's ideas (input segments, regions, holes). Its Python
+  name uses the same words without `mgu_`, leading with the verb where it
+  makes something (`split_grid` for `mgu_grid_split`). Before 1.0 a rename
+  keeps no alias; list it in the release note.
 - **API documentation:** the references are generated, so keep their
   sources current in the pull request that changes the code. A new or
   changed C API function gets its comment in `src/mgu.h`, under the

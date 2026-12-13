@@ -371,19 +371,19 @@ def test_fixed_vertices(library):
         assert fixed_of(library, mesh) == [4, 1]
         status = library.mgu_mesh_fixed_vertices(mesh, 1, fixed)
         assert status == INVALID_ARGUMENT
-        # the given segments, none until set
+        # the input segments, none until set
         count = ctypes.c_int(-1)
-        assert library.mgu_mesh_given_segment_count(mesh, ctypes.byref(count)) == OK
+        assert library.mgu_mesh_input_segment_count(mesh, ctypes.byref(count)) == OK
         assert count.value == 0
         ends = (ctypes.c_int * 4)(0, 4, 4, 2)
-        assert library.mgu_mesh_set_given_segments(mesh, 2, ends) == OK
+        assert library.mgu_mesh_set_input_segments(mesh, 2, ends) == OK
         read = (ctypes.c_int * 4)()
-        assert library.mgu_mesh_given_segments(mesh, 2, read) == OK
+        assert library.mgu_mesh_input_segments(mesh, 2, read) == OK
         assert list(read) == [0, 4, 4, 2]
-        status = library.mgu_mesh_set_given_segments(mesh, 1, (ctypes.c_int * 2)(0, 9))
+        status = library.mgu_mesh_set_input_segments(mesh, 1, (ctypes.c_int * 2)(0, 9))
         assert status == ERROR
-        assert b"given segment end 9" in library.mgu_last_error()
-        assert library.mgu_mesh_given_segments(mesh, 1, read) == (INVALID_ARGUMENT)
+        assert b"input segment end 9" in library.mgu_last_error()
+        assert library.mgu_mesh_input_segments(mesh, 1, read) == (INVALID_ARGUMENT)
     finally:
         library.mgu_mesh_free(mesh)
 
@@ -469,7 +469,7 @@ def test_grid(library):
     try:
         assert status == OK
         for build in (
-            lambda grid: library.mgu_mesh_voronoi(mesh, grid),
+            lambda grid: library.mgu_mesh_voronoi_grid(mesh, grid),
             lambda grid: library.mgu_mesh_triangle_grid(mesh, 1, grid),
         ):
             grid = not_null(GRID_POINTER)
@@ -526,7 +526,7 @@ def test_grid(library):
         # the Voronoi grid has a cell per vertex, the triangle grid one per
         # triangle
         grid = GRID_POINTER()
-        assert library.mgu_mesh_voronoi(mesh, ctypes.byref(grid)) == OK
+        assert library.mgu_mesh_voronoi_grid(mesh, ctypes.byref(grid)) == OK
         counts = [ctypes.c_int() for _ in range(3)]
         library.mgu_grid_counts(grid, *[ctypes.byref(c) for c in counts])
         library.mgu_grid_free(grid)
@@ -536,9 +536,9 @@ def test_grid(library):
         assert status == INVALID_ARGUMENT
         assert not grid
         assert b"the center is 2" in library.mgu_last_error()
-        assert library.mgu_mesh_voronoi(mesh, None) == INVALID_ARGUMENT
+        assert library.mgu_mesh_voronoi_grid(mesh, None) == INVALID_ARGUMENT
         grid = not_null(GRID_POINTER)
-        status = library.mgu_mesh_voronoi(None, ctypes.byref(grid))
+        status = library.mgu_mesh_voronoi_grid(None, ctypes.byref(grid))
         assert status == INVALID_ARGUMENT
         assert not grid
     finally:
@@ -560,7 +560,9 @@ def test_grid_create(library):
         # a line beyond the square warns, until the next call
         outside = (ctypes.c_double * 4)(2, 0.5, 3, 0.5)
         result = not_null(CELL_LENGTHS_POINTER)
-        status = library.mgu_grid_line_cells(grid, 2, outside, ctypes.byref(result))
+        status = library.mgu_grid_cells_along_line(
+            grid, 2, outside, ctypes.byref(result)
+        )
         assert status == OK
         library.mgu_cell_lengths_free(result)
         assert library.mgu_warning_count() == 1
@@ -578,7 +580,7 @@ def test_grid_create(library):
         assert library.mgu_warning_count() == 0
         line = (ctypes.c_double * 4)(0, 0.5, 1, 0.5)
         result = not_null(CELL_LENGTHS_POINTER)
-        status = library.mgu_grid_line_cells(grid, 2, line, ctypes.byref(result))
+        status = library.mgu_grid_cells_along_line(grid, 2, line, ctypes.byref(result))
         assert status == OK
         try:
             count = ctypes.c_int(-1)
@@ -602,13 +604,13 @@ def test_grid_create(library):
         finally:
             library.mgu_cell_lengths_free(result)
         result = not_null(CELL_LENGTHS_POINTER)
-        status = library.mgu_grid_line_cells(grid, 1, line, ctypes.byref(result))
+        status = library.mgu_grid_cells_along_line(grid, 1, line, ctypes.byref(result))
         assert status == ERROR
         assert not result
         assert b"the line has 1 points" in library.mgu_last_error()
         # up the face at x = 0.5, in both cells, the left first, shared
         face = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
-        status = library.mgu_grid_line_cells_sides(
+        status = library.mgu_grid_cells_along_line_both_sides(
             grid, 2, face, 1, ctypes.byref(result)
         )
         assert status == OK
@@ -620,36 +622,38 @@ def test_grid_create(library):
             assert library.mgu_cell_lengths(result, 2, cells, starts, lengths) == OK
             assert list(cells) == [0, 1]
             assert list(lengths) == pytest.approx([1.0, 1.0])
-            assert library.mgu_cell_lengths_shared(result, 2, shared) == OK
+            assert library.mgu_cell_lengths_on_shared_faces(result, 2, shared) == OK
             assert list(shared) == [1, 1]
             for arguments in (
                 (result, 3, shared),
                 (result, 2, None),
                 (None, 2, shared),
             ):
-                status = library.mgu_cell_lengths_shared(*arguments)
+                status = library.mgu_cell_lengths_on_shared_faces(*arguments)
                 assert status == INVALID_ARGUMENT
         finally:
             library.mgu_cell_lengths_free(result)
         # without the option, in the left cell only, not shared
-        status = library.mgu_grid_line_cells_sides(
+        status = library.mgu_grid_cells_along_line_both_sides(
             grid, 2, face, 0, ctypes.byref(result)
         )
         assert status == OK
         try:
             shared = (ctypes.c_int * 1)(7)
-            assert library.mgu_cell_lengths_shared(result, 1, shared) == OK
+            assert library.mgu_cell_lengths_on_shared_faces(result, 1, shared) == OK
             assert list(shared) == [0]
         finally:
             library.mgu_cell_lengths_free(result)
         # null pointers are invalid, and the result is null after a failure
         for status in (
-            library.mgu_grid_line_cells_sides(None, 2, face, 1, ctypes.byref(result)),
-            library.mgu_grid_line_cells_sides(grid, 2, face, 1, None),
-            library.mgu_grid_segment_cells_sides(
+            library.mgu_grid_cells_along_line_both_sides(
+                None, 2, face, 1, ctypes.byref(result)
+            ),
+            library.mgu_grid_cells_along_line_both_sides(grid, 2, face, 1, None),
+            library.mgu_grid_cells_on_segments_both_sides(
                 grid, None, 1, 1, ctypes.byref(result)
             ),
-            library.mgu_grid_segment_cells_sides(
+            library.mgu_grid_cells_on_segments_both_sides(
                 None, None, 1, 1, ctypes.byref(result)
             ),
         ):
@@ -681,7 +685,7 @@ def connect(library, centers):
     assert status == OK
     try:
         result = not_null(CONNECTIONS_POINTER)
-        status = library.mgu_grid_connections(grid, ctypes.byref(result))
+        status = library.mgu_grid_cell_connections(grid, ctypes.byref(result))
         return status, result
     finally:
         library.mgu_grid_free(grid)
@@ -835,10 +839,10 @@ def test_connections(library):
     assert not result
     assert b"the center of cell 0 is not on its side" in (library.mgu_last_error())
     result = not_null(CONNECTIONS_POINTER)
-    status = library.mgu_grid_connections(None, ctypes.byref(result))
+    status = library.mgu_grid_cell_connections(None, ctypes.byref(result))
     assert status == INVALID_ARGUMENT
     assert not result
-    assert library.mgu_grid_connections(None, None) == INVALID_ARGUMENT
+    assert library.mgu_grid_cell_connections(None, None) == INVALID_ARGUMENT
 
 
 def two_cells(library, center_xy=(0.25, 0.5, 0.75, 0.5)):
@@ -1092,7 +1096,7 @@ def test_split_layers(library):
         assert status == ERROR
         assert b"is not a Voronoi grid" in library.mgu_last_error()
         around = (ctypes.c_int * 2)(1, 1)
-        assert library.mgu_grid_set_around_vertex(grid, 2, around) == OK
+        assert library.mgu_grid_set_vertex_cells(grid, 2, around) == OK
         status = library.mgu_voronoi_layers(
             2, grids, 2, top, 4, voronoi_bottoms, None, 0.0, ctypes.byref(layers)
         )
@@ -1103,7 +1107,7 @@ def test_split_layers(library):
             assert list(cells) == [-1, -1, -1, -1]
         finally:
             library.mgu_layer_grids_free(layers)
-        status = library.mgu_grid_set_around_vertex(grid, 2, (ctypes.c_int * 2)(1, 2))
+        status = library.mgu_grid_set_vertex_cells(grid, 2, (ctypes.c_int * 2)(1, 2))
         assert status == INVALID_ARGUMENT
         # a created grid's cells have no source until set
         sources = (ctypes.c_int * 2)()
@@ -1418,17 +1422,17 @@ def test_layer_cells(library):
                 0.25, 0.5, 7, 0.75, 0.5, 2, 0.25, 0.5, 5, 0.25, 0.5, 11, 2, 0.5, 2
             )
             cells = (ctypes.c_int * 5)()
-            status = library.mgu_layers_point_cells(layers, 5, xyz, cells)
+            status = library.mgu_layers_cells_at_points(layers, 5, xyz, cells)
             assert status == OK
             assert list(cells) == [0, 3, 0, -1, -1]
             for arguments in ((None, 5, xyz, cells), (layers, -1, xyz, cells)):
-                status = library.mgu_layers_point_cells(*arguments)
+                status = library.mgu_layers_cells_at_points(*arguments)
                 assert status == INVALID_ARGUMENT
 
             # down through the first cell, then across into the second
             line = (ctypes.c_double * 9)(0.25, 0.5, 12, 0.25, 0.5, 4, 0.75, 0.5, 4)
             result = not_null(CELL_LENGTHS_POINTER)
-            status = library.mgu_layers_line_cells(
+            status = library.mgu_layers_cells_along_line(
                 layers, 3, line, ctypes.byref(result)
             )
             assert status == OK
@@ -1452,10 +1456,12 @@ def test_layer_cells(library):
                 ((layers, 3, None), INVALID_ARGUMENT),
             ):
                 result = not_null(CELL_LENGTHS_POINTER)
-                status = library.mgu_layers_line_cells(*arguments, ctypes.byref(result))
+                status = library.mgu_layers_cells_along_line(
+                    *arguments, ctypes.byref(result)
+                )
                 assert status == expected
                 assert not result
-            status = library.mgu_layers_line_cells(layers, 3, line, None)
+            status = library.mgu_layers_cells_along_line(layers, 3, line, None)
             assert status == INVALID_ARGUMENT
         finally:
             library.mgu_layers_free(layers)
@@ -1495,12 +1501,12 @@ def test_hybrid_grid(library):
             # the middle's cell and a part of each triangle
             assert counts[1].value == 5
             around = (ctypes.c_int * 5)()
-            assert library.mgu_grid_around_vertex(grid, 5, around) == OK
+            assert library.mgu_grid_vertex_cells(grid, 5, around) == OK
             assert list(around) == [1, 0, 0, 0, 0]
             sources = (ctypes.c_int * 5)()
             assert library.mgu_grid_sources(grid, 5, sources) == OK
             assert list(sources) == [4, 0, 1, 2, 3]
-            status = library.mgu_grid_around_vertex(grid, 4, around)
+            status = library.mgu_grid_vertex_cells(grid, 4, around)
             assert status == INVALID_ARGUMENT
         finally:
             library.mgu_grid_free(grid)
@@ -1588,15 +1594,19 @@ def test_vertex_values(library):
             # the plane 1 + 2x + 3y
             values = (ctypes.c_double * 4)(1, 3, 6, 4)
             result = (ctypes.c_double * 2)()
-            status = library.mgu_grid_vertex_values(grid, mesh, 4, values, 2, result)
+            status = library.mgu_grid_values_at_centers(
+                grid, mesh, 4, values, 2, result
+            )
             assert status == OK
             centroids = [(2 / 3, 1 / 3), (1 / 3, 2 / 3)]
             assert list(result) == pytest.approx(
                 [1 + 2 * x + 3 * y for x, y in centroids]
             )
-            status = library.mgu_grid_vertex_values(grid, mesh, 3, values, 2, result)
+            status = library.mgu_grid_values_at_centers(
+                grid, mesh, 3, values, 2, result
+            )
             assert status == INVALID_ARGUMENT
-            status = library.mgu_grid_vertex_values(grid, mesh, 4, values, 2, None)
+            status = library.mgu_grid_values_at_centers(grid, mesh, 4, values, 2, None)
             assert status == INVALID_ARGUMENT
         finally:
             library.mgu_grid_free(grid)
@@ -1749,7 +1759,7 @@ def test_basin_geometries(library):
     # the divide derived from the edge the squares share
     for spacing, expected in ((2.0, OK), (0.0, ERROR)):
         handles = (GEOMETRY_POINTER * 2)()
-        status = library.mgu_basin_geometries_shared(
+        status = library.mgu_basin_geometries_shared_edges(
             2, offsets, points, markers, spacing, handles
         )
         try:
@@ -1758,7 +1768,7 @@ def test_basin_geometries(library):
         finally:
             for handle in handles:
                 library.mgu_geometry_free(handle)
-    status = library.mgu_basin_geometries_shared(
+    status = library.mgu_basin_geometries_shared_edges(
         2, None, points, markers, 2.0, (GEOMETRY_POINTER * 2)()
     )
     assert status == INVALID_ARGUMENT
@@ -1848,7 +1858,9 @@ def test_checked_values(library, tmp_path):
         assert status == OK
         try:
             result = CELL_LENGTHS_POINTER()
-            status = library.mgu_grid_segment_cells(grid, mesh, 0, ctypes.byref(result))
+            status = library.mgu_grid_cells_on_segments(
+                grid, mesh, 0, ctypes.byref(result)
+            )
             assert status == OK
             library.mgu_cell_lengths_free(result)
         finally:

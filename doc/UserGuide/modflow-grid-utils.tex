@@ -658,7 +658,7 @@ Three layers of the triangles of fig.~\ref{fig:gallery}\textit{A} are split arou
 
 \subsection*{Revised Elevations}
 
-The elevations of a model often change after its grid is built, as a land surface or a geologic model is revised or a calibration adjusts layer thicknesses. Changing TOP and BOT in a model's DISU input leaves the vertical distances (CL12) at their old values, so the vertical conductance between layers no longer matches the new thicknesses. Where a cell becomes thinner or thicker than the minimum thickness, the nodes and their connections also stay as they were, without warning, so a cell that has pinched out is still active, and a cell that has thickened is still a pass-through cell. \texttt{with\_elevations} rebuilds the layers of the same grid from a new top and new bottoms, with the IDOMAIN and minimum thickness given to \texttt{mgu.layer\_grid}; changes made to IDOMAIN after the layers were built are not carried over. A cell that the new elevations make thinner than the minimum becomes a pass-through cell, and a cell that they make thick enough is active again. The DISV and DISU input follows the new elevations. Raising the clay's base by \clayraise~m, as a revision of the valley's geologic model might, leaves \revisedpassthrough\ cells of the clay passing flow between the aquifers, rather than \passthroughcells, and the DISU grid with \revisednodes\ nodes (\excerptlines{revised} of valley.py):
+The elevations of a model often change after its grid is built, as a land surface or a geologic model is revised or a calibration adjusts layer thicknesses. Changing TOP and BOT in a model's DISU input leaves the vertical distances (CL12) at their old values, so the vertical conductance between layers no longer matches the new thicknesses. Where a cell becomes thinner or thicker than the minimum thickness, the nodes and their connections also stay as they were, without warning, so a cell that has pinched out is still active, and a cell that has thickened is still a pass-through cell. \texttt{with\_elevations} rebuilds the layers of the same grid from a new top and new bottoms, with the IDOMAIN and minimum thickness given to \texttt{mgu.grid\_layers}; changes made to IDOMAIN after the layers were built are not carried over. A cell that the new elevations make thinner than the minimum becomes a pass-through cell, and a cell that they make thick enough is active again. The DISV and DISU input follows the new elevations. Raising the clay's base by \clayraise~m, as a revision of the valley's geologic model might, leaves \revisedpassthrough\ cells of the clay passing flow between the aquifers, rather than \passthroughcells, and the DISU grid with \revisednodes\ nodes (\excerptlines{revised} of valley.py):
 
 \excerpt{revised}{valley.py}
 
@@ -814,25 +814,25 @@ The DISV and DISU input, and the ghost nodes, are given in the form FloPy's pack
     Count angles over a limit & \texttt{mgu.count\_angles\_over} & \texttt{mgu\_mesh\_count\_angles\_over} & \texttt{refine -A} \\
     Improve a mesh & \texttt{mgu.improve} & \texttt{mgu\_mesh\_improve} & \texttt{improve} \\
     Check a mesh & --- & --- & \texttt{check} \\
-    Voronoi grid & \texttt{mgu.voronoi} & \texttt{mgu\_mesh\_voronoi} & \texttt{disv} \\
+    Voronoi grid & \texttt{mgu.voronoi\_grid} & \texttt{mgu\_mesh\_voronoi\_grid} & \texttt{disv} \\
     Triangle grid & \texttt{mgu.triangle\_grid} & \texttt{mgu\_mesh\_triangle\_grid} & \texttt{disv -g} \\
     Hybrid grid & \texttt{mgu.hybrid\_grid} & \texttt{mgu\_mesh\_hybrid\_grid} & \texttt{disv -g hybrid} \\
     Vertices near features & \texttt{mgu.feature\_vertices} & \texttt{mgu\_mesh\_feature\_vertices} & \texttt{disv -V}, \texttt{-d} \\
     Merged grids & \texttt{mgu.merge\_grids} & \texttt{mgu\_grids\_merge} & --- \\
     Triangles split & \texttt{mgu.split\_grid} & \texttt{mgu\_grid\_split} & --- \\
-    Cells along a line & \texttt{mgu.cells\_along\_line} & \texttt{mgu\_grid\_line\_cells} & \texttt{cells -l} \\
-    Cells on marked segments & \texttt{mgu.cells\_on\_segments} & \texttt{mgu\_grid\_segment\_cells} & \texttt{cells -m} \\
-    Cells at points & \texttt{mgu.cells\_at\_points} & \texttt{mgu\_grid\_point\_cells} & \texttt{cells -p} \\
-    Values at cell centers & \texttt{mgu.values\_at\_centers} & \texttt{mgu\_grid\_vertex\_values} & \texttt{disv -t}, \texttt{-b} \\
-    Layers & \texttt{mgu.layer\_grid} & \texttt{mgu\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
+    Cells along a line & \texttt{mgu.cells\_along\_line} & \texttt{mgu\_grid\_cells\_along\_line} & \texttt{cells -l} \\
+    Cells on marked segments & \texttt{mgu.cells\_on\_segments} & \texttt{mgu\_grid\_cells\_on\_segments} & \texttt{cells -m} \\
+    Cells at points & \texttt{mgu.cells\_at\_points} & \texttt{mgu\_grid\_cells\_at\_points} & \texttt{cells -p} \\
+    Values at cell centers & \texttt{mgu.values\_at\_centers} & \texttt{mgu\_grid\_values\_at\_centers} & \texttt{disv -t}, \texttt{-b} \\
+    Layers & \texttt{mgu.grid\_layers} & \texttt{mgu\_grid\_layers} & \texttt{disv}, \texttt{disu} \\
     Quadtrees of each layer & \texttt{mgu.quadtree\_layer\_grids} & \texttt{mgu\_grid\_quadtree\_layers} & \texttt{disu -{}-quadtree-layers} \\
     Layers of split triangles & \texttt{mgu.split\_layers} & \texttt{mgu\_grid\_split\_layers} & \texttt{disu -s} \\
     Layers of Voronoi grids & \texttt{mgu.voronoi\_layers} & \texttt{mgu\_voronoi\_layers} & \texttt{disu -L} \\
     Layers of other grids & \texttt{mgu.stacked\_layers} & \texttt{mgu\_stacked\_layers} & --- \\
     Layers with new elevations & \texttt{layers.with\_elevations} & \texttt{mgu\_layers\_with\_elevations} & --- \\
-    Cells in layers along a line & \texttt{layers.cells\_along\_line} & \texttt{mgu\_layers\_line\_cells} & \texttt{layer-cells -l} \\
-    Cells in layers at points & \texttt{layers.cells\_at\_points} & \texttt{mgu\_layers\_point\_cells} & \texttt{layer-cells -p} \\
-    Connections & \texttt{mgu.connect\_cells} & \texttt{mgu\_grid\_connections} & --- \\
+    Cells in layers along a line & \texttt{layers.cells\_along\_line} & \texttt{mgu\_layers\_cells\_along\_line} & \texttt{layer-cells -l} \\
+    Cells in layers at points & \texttt{layers.cells\_at\_points} & \texttt{mgu\_layers\_cells\_at\_points} & \texttt{layer-cells -p} \\
+    Connections & \texttt{mgu.cell\_connections} & \texttt{mgu\_grid\_cell\_connections} & --- \\
     Grid quality & \texttt{mgu.grid\_quality} & \texttt{mgu\_grid\_quality} & \texttt{quality} \\
     Ghost nodes & \texttt{layers.ghost\_nodes} & \texttt{mgu\_layers\_ghost\_nodes} & \texttt{disv -n}, \texttt{disu -n} \\
     Write a DISV file & \texttt{mgu.write\_disv} & \texttt{mgu\_grid\_write\_disv} & \texttt{disv} \\

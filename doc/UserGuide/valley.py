@@ -159,7 +159,7 @@ delaunay_refined = mgu.refine(
     maximum_angle=MAXIMUM_ANGLE,
     conforming_delaunay=True,
 )
-grid = mgu.voronoi(delaunay_refined)
+grid = mgu.voronoi_grid(delaunay_refined)
 # the grid in the form FloPy's DISV package takes
 disv_vertices = grid.disv_vertices()
 disv_cell2d = grid.disv_cell2d()
@@ -169,12 +169,12 @@ disv_cell2d = grid.disv_cell2d()
 smoothed = mgu.improve(
     delaunay_refined, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0
 )
-smoothed_grid = mgu.voronoi(smoothed)
+smoothed_grid = mgu.voronoi_grid(smoothed)
 
 # the connections between the grid's cells, for DISU: for each face two cells
 # share, the distance from each center to the face, the face's width, and
 # the direction of its normal
-connections = mgu.connect_cells(grid)
+connections = mgu.cell_connections(grid)
 
 # a hybrid grid of the conforming Delaunay mesh improved toward right
 # triangles: Voronoi cells for the vertices of the streams and the wells'
@@ -307,7 +307,7 @@ face_mesh = mgu.generate(
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-face_grid = mgu.voronoi(face_mesh)
+face_grid = mgu.voronoi_grid(face_mesh)
 # the HFB's cell pairs: the connected cells on either side of the fault
 hfb_pairs = mgu.barrier_pairs(face_grid, FAULT).cells
 lake_cells = np.flatnonzero(inside_polygon(face_grid.centers, LAKE))
@@ -362,7 +362,7 @@ land_surface, clay_base, aquifer_base = surfaces(delaunay_refined.vertices)
 top = mgu.values_at_centers(grid, delaunay_refined, land_surface)
 clay_bottom = mgu.values_at_centers(grid, delaunay_refined, clay_base)
 bottom = mgu.values_at_centers(grid, delaunay_refined, aquifer_base)
-layers = mgu.layer_grid(
+layers = mgu.grid_layers(
     grid,
     top,
     [UPPER_BOTTOM, clay_bottom, bottom],
@@ -388,7 +388,7 @@ screens = [
 # the ghost nodes that correct the flow across their faces, as the rows of
 # FloPy's ModflowGwfgnc
 triangles = mgu.triangle_grid(delaunay_refined, "centroid")
-triangle_layers = mgu.layer_grid(
+triangle_layers = mgu.grid_layers(
     triangles,
     mgu.values_at_centers(triangles, delaunay_refined, land_surface),
     [
@@ -404,7 +404,7 @@ gncdata = ghost_nodes.gncdata()
 # the same layers of the hybrid grid, and the ghost nodes of its triangles
 # and of the cells between them and the Voronoi cells
 land, clay, base = surfaces(delaunay_improved.vertices)
-hybrid_layers = mgu.layer_grid(
+hybrid_layers = mgu.grid_layers(
     hybrid,
     mgu.values_at_centers(hybrid, delaunay_improved, land),
     [
@@ -422,7 +422,7 @@ hybrid_gncdata = hybrid_ghost_nodes.gncdata()
 face_land, face_clay, face_base = surfaces(face_mesh.vertices)
 face_idomain = np.ones((3, len(face_grid.cells)), dtype=int)
 face_idomain[0, lake_cells] = 0
-face_layers = mgu.layer_grid(
+face_layers = mgu.grid_layers(
     face_grid,
     mgu.values_at_centers(face_grid, face_mesh, face_land),
     [
@@ -437,7 +437,7 @@ face_layers = mgu.layer_grid(
 # each with the width of its faces on the shore and the distance from its
 # center to them; the shore is counterclockwise, so the lake's cell of each
 # pair is on the left
-face_connections = mgu.connect_cells(face_grid)
+face_connections = mgu.cell_connections(face_grid)
 shore_faces = {}
 for lake_cell, cell in mgu.barrier_pairs(face_grid, [*LAKE, LAKE[0]]).cells:
     k = (

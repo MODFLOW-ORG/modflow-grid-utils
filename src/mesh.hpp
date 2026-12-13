@@ -49,7 +49,7 @@ struct Mesh
     std::vector<int> fixed_vertices;
     // the segments as given, each from the vertex it was digitized from to the
     // one it runs to, before Triangle split them; empty if not known
-    std::vector<std::array<int, 2>> given_segments;
+    std::vector<std::array<int, 2>> input_segments;
 };
 
 // A triangulateio for Triangle's output, or its Voronoi output, whose arrays

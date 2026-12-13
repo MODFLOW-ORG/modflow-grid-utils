@@ -58,7 +58,7 @@ triangle_layers = mgu.split_layers(
 # Voronoi cells cannot be split and stay Voronoi cells, so the lower layers
 # use the Voronoi grid of a mesh with a ring of small triangles at the well.
 
-coarse, fine = mgu.voronoi(mesh_of(False)), mgu.voronoi(mesh_of(True))
+coarse, fine = mgu.voronoi_grid(mesh_of(False)), mgu.voronoi_grid(mesh_of(True))
 voronoi_layers = mgu.voronoi_layers([coarse, fine, fine], TOP, BOTTOMS)
 
 # %%

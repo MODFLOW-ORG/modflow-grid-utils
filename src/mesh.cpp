@@ -251,10 +251,10 @@ void check_sizes(const Mesh & mesh)
         if (vertex < 0 || static_cast<std::size_t>(vertex) >= mesh.vertices.size())
             throw Error(message("fixed vertex ", vertex, " is not a vertex of the mesh, which has ",
                                 mesh.vertices.size()));
-    for (const auto & segment : mesh.given_segments)
+    for (const auto & segment : mesh.input_segments)
         for (const int end : segment)
             if (end < 0 || static_cast<std::size_t>(end) >= mesh.vertices.size())
-                throw Error(message("given segment end ", end,
+                throw Error(message("input segment end ", end,
                                     " is not a vertex of the mesh, which has ",
                                     mesh.vertices.size()));
 }

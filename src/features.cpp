@@ -534,7 +534,7 @@ namespace
 {
 
 // The segments with a marker, joined end to end into chains of vertices,
-// each run the way most of the given segments on it were digitized, or else
+// each run the way most of the input segments on it were digitized, or else
 // the way most of its consecutive vertex numbers rise, from an end, or from
 // its lowest vertex if closed, in the order of the chains' lowest vertices.
 std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
@@ -614,7 +614,7 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                                             { return other_end(a, start) < other_end(b, start); });
         auto [vertices, taken] = walk(start, first);
         for (const int segment : taken) used[segment] = true;
-        // the way the given segments on the chain run along it, each from the
+        // the way the input segments on the chain run along it, each from the
         // vertex it was digitized from, so neither the vertices' numbers nor
         // Triangle's added vertices count
         int rises = 0;
@@ -633,7 +633,7 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                        std::abs(ux * wy - uy * wx) <=
                            ON_LINE_FRACTION * std::hypot(ux, uy) * std::hypot(wx, wy);
             };
-            // the step from an end of a given segment along the chain, which
+            // the step from an end of an input segment along the chain, which
             // a crossing Triangle split the chain at may have left alone on it
             const std::size_t last = vertices.size() - 1;
             auto vote = [&](int end, int other, int forward)
@@ -651,15 +651,15 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                     return false;
                 return true;
             };
-            for (const auto & [from, to] : mesh.given_segments)
+            for (const auto & [from, to] : mesh.input_segments)
                 if (!vote(from, to, 1)) vote(to, from, -1);
             // a chain with no given end, between two crossings, runs the way
-            // the given segment that holds its first step was digitized
+            // the input segment that holds its first step was digitized
             if (rises == 0 && vertices.size() > 1)
             {
                 const Point & u = mesh.vertices[vertices[0]];
                 const Point & w = mesh.vertices[vertices[1]];
-                for (const auto & [from, to] : mesh.given_segments)
+                for (const auto & [from, to] : mesh.input_segments)
                 {
                     const Point & a = mesh.vertices[from];
                     const Point & b = mesh.vertices[to];

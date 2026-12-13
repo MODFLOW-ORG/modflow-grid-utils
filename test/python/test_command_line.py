@@ -1197,7 +1197,7 @@ def test_split_metis_together(tmp_path):
 
     node = np.loadtxt(f"{base}.node", skiprows=1, comments="#", ndmin=2)
     ele = np.loadtxt(f"{base}.ele", skiprows=1, comments="#", dtype=int, ndmin=2)
-    grid = mgu.voronoi(mgu.Mesh(node[:, 1:3], ele[:, 1:4] - 1))
+    grid = mgu.voronoi_grid(mgu.Mesh(node[:, 1:3], ele[:, 1:4] - 1))
     pairs = mgu.barrier_pairs(grid, [(1.53, 0.05), (1.53, 0.95)]).cells
     assert len(pairs)
     assert all(model_of[a] == model_of[b] for a, b in pairs)

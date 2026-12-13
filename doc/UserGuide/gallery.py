@@ -116,13 +116,13 @@ def delaunay(geometry):
 
 # Voronoi grid, the stream and well on cell centers
 mesh = delaunay(square_geometry())
-voronoi_grid = mgu.voronoi(mesh)
+voronoi_grid = mgu.voronoi_grid(mesh)
 
 # smoothed toward a centroidal Voronoi grid (Lloyd's algorithm)
 smoothed = mgu.improve(
     mesh, smoothing="voronoi", iterations=LLOYD_SWEEPS, tolerance=0.0
 )
-smoothed_grid = mgu.voronoi(smoothed)
+smoothed_grid = mgu.voronoi_grid(smoothed)
 
 # triangles of the mesh improved toward right angles, centered on centroids
 improved = mgu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
@@ -151,7 +151,7 @@ face_mesh = mgu.generate(
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-face_grid = mgu.voronoi(face_mesh)
+face_grid = mgu.voronoi_grid(face_mesh)
 
 
 # the basins meshed separately and joined: each divide densified from the
@@ -260,7 +260,7 @@ def join_basins(divides):
 
 divides = [densify(*divide) for divide in DIVIDES]
 basin_meshes, joined, settled, rounds = join_basins(divides)
-joined_grid = mgu.voronoi(joined)
+joined_grid = mgu.voronoi_grid(joined)
 
 # the basins joined with the divides on cell faces: each basin's geometry
 # from the basins, which share the divides' points, with the divides the
@@ -285,11 +285,11 @@ for geometry, add in zip(face_basins, FACE_BASIN_FEATURES, strict=True):
         )
     )
 face_joined = mgu.join(face_basin_meshes)
-face_joined_grid = mgu.voronoi(face_joined)
+face_joined_grid = mgu.voronoi_grid(face_joined)
 
 # finer cells around the well, in a ring of smaller triangles
 ring_mesh = delaunay(square_geometry(ring=True))
-ring_grid = mgu.voronoi(ring_mesh)
+ring_grid = mgu.voronoi_grid(ring_mesh)
 
 # three layers of the triangles of A, the lower two split around the well,
 # where the head changes fastest: the second once and the third twice near
@@ -326,7 +326,7 @@ field_mesh = mgu.refine_by_field(
     minimum_angle=MINIMUM_ANGLE,
     conforming_delaunay=True,
 )
-field_grid = mgu.voronoi(field_mesh)
+field_grid = mgu.voronoi_grid(field_mesh)
 
 # the square as structured rectangles, with a hole around the well that the
 # triangles of a finer mesh fill, centered on their centroids, merged into
@@ -498,7 +498,7 @@ boundary_mesh = mgu.generate(
     minimum_angle=MINIMUM_ANGLE,
 )
 moved_mesh = mgu.move_to_boundary(boundary_mesh)
-boundary_grid = mgu.voronoi(moved_mesh)
+boundary_grid = mgu.voronoi_grid(moved_mesh)
 
 # holes in the square, as a model area with a quarry or an island cut out:
 # two separate holes, two that overlap, one that crosses the boundary, and
@@ -550,7 +550,7 @@ def hole_grid(geometry):
             minimum_angle=MINIMUM_ANGLE,
             conforming_delaunay=True,
         )
-    return mgu.voronoi(hole_mesh), hole_mesh, [str(w.message) for w in caught]
+    return mgu.voronoi_grid(hole_mesh), hole_mesh, [str(w.message) for w in caught]
 
 
 hole_grids = {name: hole_grid(geometry) for name, geometry in hole_geometries.items()}

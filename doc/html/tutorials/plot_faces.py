@@ -27,7 +27,7 @@ geometry.add_points([WELL])
 mesh = mgu.generate(
     geometry, maximum_area=200.0, minimum_angle=30.0, conforming_delaunay=True
 )
-grid = mgu.voronoi(mesh)
+grid = mgu.voronoi_grid(mesh)
 
 # %%
 # The pairs of cells across the fault are the rows of the HFB package.

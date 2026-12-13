@@ -568,7 +568,7 @@ TEST(Features, ALineMostlyOfTriangleAddedVerticesKeepsItsDirection)
     options.conforming_delaunay = true;
     const Mesh mesh = generate_mesh(geometry, options);
     // the polygon's four sides and the river's three
-    EXPECT_EQ(mesh.given_segments.size(), 7u);
+    EXPECT_EQ(mesh.input_segments.size(), 7u);
     const Grid grid = triangle_grid(mesh, TriangleCenter::CENTROID);
     const auto cells = cells_on_segments(grid, mesh, 5);
     ASSERT_FALSE(cells.empty());

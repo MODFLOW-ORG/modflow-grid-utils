@@ -1260,7 +1260,7 @@ GridHandle build_grid(const MguMesh * mesh, const GridOptions & options)
 {
     MguGrid * built = nullptr;
     if (options.name == "voronoi")
-        check_status(mgu_mesh_voronoi(mesh, &built));
+        check_status(mgu_mesh_voronoi_grid(mesh, &built));
     else if (options.hybrid())
     {
         int vertex_count = 0, triangle_count = 0;
@@ -1303,7 +1303,7 @@ struct GridData
     mgu::GridCells cells;
     std::vector<int> sources;
     // 1 for a cell around a vertex, 0 for one from a triangle
-    std::vector<int> around_vertex;
+    std::vector<int> vertex_cells;
     int attribute_count = 0;
     std::vector<double> attributes;
     // for a grid of rectangles, the columns of the rectangles it is cut from
@@ -1324,8 +1324,8 @@ GridData grid_data(const MguGrid * grid)
     GridData data;
     data.sources.resize(static_cast<std::size_t>(cell_count));
     check_status(mgu_grid_sources(grid, cell_count, data.sources.data()));
-    data.around_vertex.resize(static_cast<std::size_t>(cell_count));
-    check_status(mgu_grid_around_vertex(grid, cell_count, data.around_vertex.data()));
+    data.vertex_cells.resize(static_cast<std::size_t>(cell_count));
+    check_status(mgu_grid_vertex_cells(grid, cell_count, data.vertex_cells.data()));
     check_status(mgu_grid_attribute_count(grid, &data.attribute_count));
     data.attributes.resize(static_cast<std::size_t>(cell_count) * data.attribute_count);
     check_status(mgu_grid_attributes(grid, static_cast<int>(data.attributes.size()),
@@ -1375,7 +1375,7 @@ void write_cells(const std::string & output_base, const std::string & grid_name,
     for (std::size_t cell = 0; cell < cell_count; cell++)
     {
         file << cell + 1 << " ";
-        if (hybrid) file << data.around_vertex[cell] << " ";
+        if (hybrid) file << data.vertex_cells[cell] << " ";
         file << data.sources[cell] + first_number;
         for (int attribute = 0; attribute < data.attribute_count; attribute++)
             file << " " << data.attributes[cell * data.attribute_count + attribute];
@@ -1491,8 +1491,8 @@ std::vector<double> cell_values(const std::string & text, const MguGrid * grid,
                                       cell_count, " cells and the mesh ", vertex_count,
                                       " vertices"));
     std::vector<double> at_centers(static_cast<std::size_t>(cell_count));
-    check_status(mgu_grid_vertex_values(grid, mesh, vertex_count, values.data(), cell_count,
-                                        at_centers.data()));
+    check_status(mgu_grid_values_at_centers(grid, mesh, vertex_count, values.data(), cell_count,
+                                            at_centers.data()));
     return at_centers;
 }
 
@@ -2560,7 +2560,7 @@ int quality_command(const std::vector<std::string> & arguments)
     const GridHandle grid =
         std::move(choose_grid(base, vertices, grid_options, rectangle_options).grid);
     MguConnections * built = nullptr;
-    check_status(mgu_grid_connections(grid.get(), &built));
+    check_status(mgu_grid_cell_connections(grid.get(), &built));
     std::unique_ptr<MguConnections, void (*)(MguConnections *)> connections(built,
                                                                             mgu_connections_free);
     int cell_count = 0, connection_count = 0;
@@ -2669,7 +2669,7 @@ void write_layer_grids_disu(const std::string & output_base, const MguGrid * gri
         }
         MguGrid * layer_grid = nullptr;
         if (voronoi)
-            check_status(mgu_mesh_voronoi(layer_meshes[layer].get(), &layer_grid));
+            check_status(mgu_mesh_voronoi_grid(layer_meshes[layer].get(), &layer_grid));
         else
             check_status(mgu_grid_split(
                 grid, cell_count, levels.data() + static_cast<std::size_t>(layer) * cell_count,
@@ -3657,8 +3657,8 @@ std::vector<double> shapefile_xyz(const std::string & name, int kind, std::vecto
     const std::size_t feature_count = data.kinds.size();
     std::vector<int> has_z(feature_count);
     std::vector<double> z(data.xy.size() / 2);
-    check_status(mgu_features_z(features.get(), static_cast<int>(feature_count), has_z.data(),
-                                static_cast<int>(z.size()), z.data()));
+    check_status(mgu_features_elevations(features.get(), static_cast<int>(feature_count),
+                                         has_z.data(), static_cast<int>(z.size()), z.data()));
     std::vector<double> xyz;
     for (std::size_t i = 0; i < feature_count; i++)
     {
@@ -3864,8 +3864,8 @@ int cells_command(const std::vector<std::string> & arguments)
         else
             xy = read_line(points_name);
         std::vector<int> cells(xy.size() / 2);
-        check_status(mgu_grid_point_cells(grid.get(), static_cast<int>(cells.size()), xy.data(),
-                                          cells.data()));
+        check_status(mgu_grid_cells_at_points(grid.get(), static_cast<int>(cells.size()), xy.data(),
+                                              cells.data()));
         // cells from 1, and 0 for a point outside the grid
         std::cout << "# point and cell of " << points_name << "\n";
         for (std::size_t point = 0; point < cells.size(); point++)
@@ -3883,7 +3883,7 @@ int cells_command(const std::vector<std::string> & arguments)
         check_status(
             mgu_cell_lengths(result.get(), count, cells.data(), starts.data(), lengths.data()));
         std::vector<int> shared(cells.size());
-        check_status(mgu_cell_lengths_shared(result.get(), count, shared.data()));
+        check_status(mgu_cell_lengths_on_shared_faces(result.get(), count, shared.data()));
         std::cout << (both_sides ? "# cell, start, length, and shared"
                                  : "# cell, start, and length")
                   << " along " << along << "\n";
@@ -3897,8 +3897,8 @@ int cells_command(const std::vector<std::string> & arguments)
     MguCellLengths * found = nullptr;
     if (has_marker)
     {
-        check_status(
-            mgu_grid_segment_cells_sides(grid.get(), mesh.get(), marker, both_sides, &found));
+        check_status(mgu_grid_cells_on_segments_both_sides(grid.get(), mesh.get(), marker,
+                                                           both_sides, &found));
         print(found, "the segments with marker " + std::to_string(marker));
     }
     else if (is_shapefile(line_name))
@@ -3911,7 +3911,7 @@ int cells_command(const std::vector<std::string> & arguments)
         {
             if (data.kinds[i] != MGU_LINE) continue;
             line++;
-            check_status(mgu_grid_line_cells_sides(
+            check_status(mgu_grid_cells_along_line_both_sides(
                 grid.get(), data.offsets[i + 1] - data.offsets[i],
                 data.xy.data() + 2 * data.offsets[i], both_sides, &found));
             print(found, mgu::message(line_name, " line ", line, ", from row ", data.rows[i]));
@@ -3921,8 +3921,8 @@ int cells_command(const std::vector<std::string> & arguments)
     else
     {
         const std::vector<double> xy = read_line(line_name);
-        check_status(mgu_grid_line_cells_sides(grid.get(), static_cast<int>(xy.size() / 2),
-                                               xy.data(), both_sides, &found));
+        check_status(mgu_grid_cells_along_line_both_sides(
+            grid.get(), static_cast<int>(xy.size() / 2), xy.data(), both_sides, &found));
         print(found, line_name);
     }
     return EXIT_OK;
@@ -3997,8 +3997,8 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     if (!points_name.empty())
     {
         std::vector<int> found(xyz.size() / 3);
-        check_status(mgu_layers_point_cells(built.layers.get(), static_cast<int>(found.size()),
-                                            xyz.data(), found.data()));
+        check_status(mgu_layers_cells_at_points(built.layers.get(), static_cast<int>(found.size()),
+                                                xyz.data(), found.data()));
         std::cout << "# point, layer, cell, and node of " << name << "\n";
         for (std::size_t point = 0; point < found.size(); point++)
             std::cout << point + 1 << " " << describe(found[point]) << "\n";
@@ -4007,8 +4007,9 @@ int layer_cells_command(const std::vector<std::string> & arguments)
     for (std::size_t line = 0; line + 1 < starts.size(); line++)
     {
         MguCellLengths * result = nullptr;
-        check_status(mgu_layers_line_cells(built.layers.get(), starts[line + 1] - starts[line],
-                                           xyz.data() + 3 * starts[line], &result));
+        check_status(mgu_layers_cells_along_line(built.layers.get(),
+                                                 starts[line + 1] - starts[line],
+                                                 xyz.data() + 3 * starts[line], &result));
         const std::unique_ptr<MguCellLengths, CellLengthsFree> found(result);
         int count = 0;
         check_status(mgu_cell_lengths_count(found.get(), &count));

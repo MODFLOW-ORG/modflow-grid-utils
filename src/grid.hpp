@@ -22,7 +22,7 @@ struct Grid
     // the mesh vertex or triangle of each cell
     std::vector<int> sources;
     // 1 for a cell around a mesh vertex, 0 for one from a triangle, or empty
-    std::vector<int> around_vertex;
+    std::vector<int> vertex_cells;
     // number of attributes of each cell, from the mesh's triangles
     int attribute_count = 0;
     // attribute_count values for each cell in turn

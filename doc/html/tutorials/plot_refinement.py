@@ -47,7 +47,7 @@ def mesh_of(geometry):
 # A ring around the well
 # ----------------------
 
-ring = mgu.voronoi(mesh_of(square(ring=True)))
+ring = mgu.voronoi_grid(mesh_of(square(ring=True)))
 
 # %%
 # Refined by the drawdown
@@ -59,7 +59,7 @@ ring = mgu.voronoi(mesh_of(square(ring=True)))
 
 mesh = mesh_of(square(ring=False))
 drawdown = np.log(np.hypot(*(mesh.vertices - WELL).T) + 1.0)
-refined = mgu.voronoi(
+refined = mgu.voronoi_grid(
     mgu.refine_by_field(
         mesh,
         drawdown,

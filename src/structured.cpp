@@ -1508,8 +1508,7 @@ Grid merge_grids(const std::vector<Grid> & grids, double tolerance)
             merged.cells.push_back(std::move(sides));
             merged.centers.push_back(grid.centers[cell]);
             merged.sources.push_back(source);
-            merged.around_vertex.push_back(grid.around_vertex.empty() ? 0
-                                                                      : grid.around_vertex[cell]);
+            merged.vertex_cells.push_back(grid.vertex_cells.empty() ? 0 : grid.vertex_cells[cell]);
             if (merged.attribute_count > 0)
                 for (int k = 0; k < merged.attribute_count; k++)
                     merged.attributes.push_back(

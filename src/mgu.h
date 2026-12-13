@@ -47,7 +47,7 @@ typedef struct MguMesh MguMesh;
 typedef struct MguGeometry MguGeometry;
 
 /* A grid of polygonal cells for MODFLOW 6 DISV, built from a mesh with
-   mgu_mesh_voronoi() or mgu_mesh_triangle_grid(); free
+   mgu_mesh_voronoi_grid() or mgu_mesh_triangle_grid(); free
    it with mgu_grid_free(). */
 typedef struct MguGrid MguGrid;
 
@@ -295,9 +295,9 @@ int mgu_basin_geometries(int basin_count, const int * basin_offsets, const doubl
 /* The geometry of each basin as mgu_basin_geometries() gives it,
    with the divides the runs of edges two basins share, each from a junction
    or the outer boundary to the next, with vertex pairs spacing apart. */
-int mgu_basin_geometries_shared(int basin_count, const int * basin_offsets, const double * basin_xy,
-                                const int * basin_markers, double spacing,
-                                MguGeometry ** geometries);
+int mgu_basin_geometries_shared_edges(int basin_count, const int * basin_offsets,
+                                      const double * basin_xy, const int * basin_markers,
+                                      double spacing, MguGeometry ** geometries);
 
 /* == Features from GIS files == */
 
@@ -333,7 +333,7 @@ int mgu_features_count(const MguFeatures * features, int * feature_count, int * 
    (MGU_POLYGON, MGU_HOLE_POLYGON, MGU_LINE,
    or MGU_POINT), the row of the shape it came from, and its
    marker, spacing, attribute, and area limit. Points and lines can be given
-   to the mapping functions, such as mgu_grid_line_cells(). */
+   to the mapping functions, such as mgu_grid_cells_along_line(). */
 int mgu_features(const MguFeatures * features, int feature_count, int * kinds, int * rows,
                  int * offsets, int point_count, double * point_xy, int * markers,
                  double * spacings, double * attributes, double * area_limits);
@@ -341,10 +341,10 @@ int mgu_features(const MguFeatures * features, int feature_count, int * kinds, i
 /* For each feature, whether its shape has elevations (has_z, 1 or 0), and
    the elevation of each point, 0 for a feature without them; the counts and
    order are those of mgu_features(). Points and lines with
-   elevations can be given to mgu_layers_point_cells() and
-   mgu_layers_line_cells(). */
-int mgu_features_z(const MguFeatures * features, int feature_count, int * has_z, int point_count,
-                   double * point_z);
+   elevations can be given to mgu_layers_cells_at_points() and
+   mgu_layers_cells_along_line(). */
+int mgu_features_elevations(const MguFeatures * features, int feature_count, int * has_z,
+                            int point_count, double * point_z);
 
 /* Add features to geometry: polygons, hole polygons, and lines with their
    spacing and marker, and points as vertices (MGU_VERTICES),
@@ -418,14 +418,14 @@ int mgu_mesh_fixed_vertices(const MguMesh * mesh, int fixed_count, int * fixed_v
    as mgu_mesh_generate() records them before Triangle splits
    them; a chain of marked segments runs the way most of these on it do. A
    created mesh has none, and its vertex numbers decide. */
-int mgu_mesh_set_given_segments(MguMesh * mesh, int segment_count, const int * ends);
+int mgu_mesh_set_input_segments(MguMesh * mesh, int segment_count, const int * ends);
 
-/* The number of the mesh's given segments. */
-int mgu_mesh_given_segment_count(const MguMesh * mesh, int * segment_count);
+/* The number of the mesh's input segments. */
+int mgu_mesh_input_segment_count(const MguMesh * mesh, int * segment_count);
 
-/* The mesh's given segments, two vertices each; segment_count must be the
+/* The mesh's input segments, two vertices each; segment_count must be the
    mesh's. */
-int mgu_mesh_given_segments(const MguMesh * mesh, int segment_count, int * ends);
+int mgu_mesh_input_segments(const MguMesh * mesh, int segment_count, int * ends);
 
 /* Join mesh_count meshes into one, a vertex of one within merge_distance of
    a vertex of another becoming one vertex; a seam's segment is kept once.
@@ -506,7 +506,7 @@ int mgu_mesh_feature_vertices(const MguMesh * mesh, int marker_count, const int 
    takes the attributes of the side with most of its area. The mesh must be
    conforming Delaunay (Triangle's D switch), so each circumcenter is in the
    mesh. *grid is NULL after a failure. */
-int mgu_mesh_voronoi(const MguMesh * mesh, MguGrid ** grid);
+int mgu_mesh_voronoi_grid(const MguMesh * mesh, MguGrid ** grid);
 
 /* Centers for mgu_mesh_triangle_grid(): each triangle's centroid,
    or its circumcenter, which joins neighbors perpendicular to their shared
@@ -518,7 +518,7 @@ int mgu_mesh_voronoi(const MguMesh * mesh, MguGrid ** grid);
    *grid is NULL after a failure. */
 int mgu_mesh_triangle_grid(const MguMesh * mesh, int center, MguGrid ** grid);
 
-/* A grid with the Voronoi cells, as mgu_mesh_voronoi() makes
+/* A grid with the Voronoi cells, as mgu_mesh_voronoi_grid() makes
    them, of vertex_count vertices of the mesh, such as those of rivers and
    wells, and the triangles as cells elsewhere, centered as for
    mgu_mesh_triangle_grid(). A triangle with some of the
@@ -530,7 +530,7 @@ int mgu_mesh_triangle_grid(const MguMesh * mesh, int center, MguGrid ** grid);
    obtuse triangle's circumcenter is outside it, so the vertices of an
    obtuse triangle with two of them, and of the triangles between an obtuse
    triangle with all of them and its circumcenter, get Voronoi cells too
-   (mgu_grid_around_vertex() tells which). The mesh must be
+   (mgu_grid_vertex_cells() tells which). The mesh must be
    conforming Delaunay. *grid is NULL after a failure. */
 int mgu_mesh_hybrid_grid(const MguMesh * mesh, int vertex_count, const int * vertices, int center,
                          MguGrid ** grid);
@@ -557,12 +557,12 @@ int mgu_grid_cells(const MguGrid * grid, int cell_count, int * corner_offsets, i
 int mgu_grid_centers(const MguGrid * grid, int cell_count, double * center_xy);
 
 /* The mesh vertex (Voronoi grid) or triangle (triangle grid) of each cell;
-   a hybrid grid has both, as mgu_grid_around_vertex() tells. */
+   a hybrid grid has both, as mgu_grid_vertex_cells() tells. */
 int mgu_grid_sources(const MguGrid * grid, int cell_count, int * sources);
 
 /* Whether each cell is around a mesh vertex (1), whose number its source is,
    or from a triangle (0); 0 for a grid made from arrays. */
-int mgu_grid_around_vertex(const MguGrid * grid, int cell_count, int * around_vertex);
+int mgu_grid_vertex_cells(const MguGrid * grid, int cell_count, int * vertex_cells);
 
 /* The number of attributes of each cell, as of the mesh's triangles. */
 int mgu_grid_attribute_count(const MguGrid * grid, int * attribute_count);
@@ -660,9 +660,9 @@ int mgu_grids_merge(int grid_count, const MguGrid * const * grids, double tolera
                     MguGrid ** merged);
 
 /* Set whether each cell is around a mesh vertex, 1, as a Voronoi grid's
-   cells are, or from a triangle, 0, as mgu_grid_around_vertex()
+   cells are, or from a triangle, 0, as mgu_grid_vertex_cells()
    gives them; values are 0 or 1. */
-int mgu_grid_set_around_vertex(MguGrid * grid, int cell_count, const int * around_vertex);
+int mgu_grid_set_vertex_cells(MguGrid * grid, int cell_count, const int * vertex_cells);
 
 /* Set the mesh vertex or triangle of each cell, as
    mgu_grid_sources() gives them, or -1 for none; a grid made by
@@ -719,36 +719,37 @@ int mgu_grid_write_disv(const MguGrid * grid, const char * path, int layer_count
    left, or on its right where none is on the left, and parts outside the grid
    are left out, with a warning if no part is left. *cell_lengths is NULL after
    a failure. */
-int mgu_grid_line_cells(const MguGrid * grid, int point_count, const double * point_xy,
-                        MguCellLengths ** cell_lengths);
+int mgu_grid_cells_along_line(const MguGrid * grid, int point_count, const double * point_xy,
+                              MguCellLengths ** cell_lengths);
 
 /* The cells on the mesh's segments with a marker, such as a boundary for GHB
    or CHD, each once, in order of where they first meet the segments, with the
    length of segment in each; a segment along a face two cells share is in only
    one of them; an error if no segment has the marker. *cell_lengths is NULL
    after a failure. */
-int mgu_grid_segment_cells(const MguGrid * grid, const MguMesh * mesh, int marker,
-                           MguCellLengths ** cell_lengths);
+int mgu_grid_cells_on_segments(const MguGrid * grid, const MguMesh * mesh, int marker,
+                               MguCellLengths ** cell_lengths);
 
-/* As mgu_grid_line_cells(), but where both_sides is nonzero a part
+/* As mgu_grid_cells_along_line(), but where both_sides is nonzero a part
    along a face two cells share is in both, the left first, each with the
    part's length and marked shared, so a RIV, DRN, or GHB can be given to both
    cells. */
-int mgu_grid_line_cells_sides(const MguGrid * grid, int point_count, const double * point_xy,
-                              int both_sides, MguCellLengths ** cell_lengths);
+int mgu_grid_cells_along_line_both_sides(const MguGrid * grid, int point_count,
+                                         const double * point_xy, int both_sides,
+                                         MguCellLengths ** cell_lengths);
 
-/* As mgu_grid_segment_cells(), but where both_sides is nonzero a
+/* As mgu_grid_cells_on_segments(), but where both_sides is nonzero a
    segment along a face two cells share is in both, marked shared; a cell
    then appears once for its shared length and once for the rest. */
-int mgu_grid_segment_cells_sides(const MguGrid * grid, const MguMesh * mesh, int marker,
-                                 int both_sides, MguCellLengths ** cell_lengths);
+int mgu_grid_cells_on_segments_both_sides(const MguGrid * grid, const MguMesh * mesh, int marker,
+                                          int both_sides, MguCellLengths ** cell_lengths);
 
 /* The cell containing each of point_count points, such as WEL or MAW wells, or
    -1 outside the grid, with a warning; a point on a face or corner is in the
    cell there with the closest center, the lowest-numbered on a tie. cells has
    point_count values. */
-int mgu_grid_point_cells(const MguGrid * grid, int point_count, const double * point_xy,
-                         int * cells);
+int mgu_grid_cells_at_points(const MguGrid * grid, int point_count, const double * point_xy,
+                             int * cells);
 
 /* The pairs of connected cells on opposite sides of a line of point_count
    points of x and y, such as a fault for HFB: those whose connection, the
@@ -788,7 +789,7 @@ int mgu_cell_lengths(const MguCellLengths * cell_lengths, int count, int * cells
 
 /* Whether each part runs along a face shared with another cell's part, 1 or
    0; count must be the number of cell lengths. */
-int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int * shared);
+int mgu_cell_lengths_on_shared_faces(const MguCellLengths * cell_lengths, int count, int * shared);
 
 /* == Connections, grid quality, and values at cells == */
 
@@ -799,7 +800,7 @@ int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int 
    two cells overlap, or a center is on a face, within 1e-9 of its width, or
    beyond it, as an obtuse triangle's circumcenter is.
    *connections is NULL after a failure. */
-int mgu_grid_connections(const MguGrid * grid, MguConnections ** connections);
+int mgu_grid_cell_connections(const MguGrid * grid, MguConnections ** connections);
 
 /* Free connections; NULL is ignored. */
 void mgu_connections_free(MguConnections * connections);
@@ -827,7 +828,7 @@ int mgu_connections(const MguConnections * connections, int cell_count, int * of
    line crosses the face over the distance between the centers, or infinity
    where the face is not between them; and the number of faces that line
    crosses beyond an end. An error as for
-   mgu_grid_connections(), except for a center on a face or
+   mgu_grid_cell_connections(), except for a center on a face or
    beyond it. */
 int mgu_grid_quality(const MguGrid * grid, int cell_count, double * smallest_angles, double * areas,
                      int connection_count, double * area_ratios, double * nonorthogonal_angles,
@@ -837,8 +838,8 @@ int mgu_grid_quality(const MguGrid * grid, int cell_count, double * smallest_ang
    the mesh's vertices over the triangle that holds it; a center on a vertex,
    as in a Voronoi grid, gets the vertex's value. An error if a center is
    outside the mesh. */
-int mgu_grid_vertex_values(const MguGrid * grid, const MguMesh * mesh, int vertex_count,
-                           const double * vertex_values, int cell_count, double * cell_values);
+int mgu_grid_values_at_centers(const MguGrid * grid, const MguMesh * mesh, int vertex_count,
+                               const double * vertex_values, int cell_count, double * cell_values);
 
 /* == Layers == */
 
@@ -888,7 +889,7 @@ int mgu_layers_bottoms(const MguLayers * layers, int value_count, double * botto
 /* The number of DISU nodes, one for each active cell, and of DISU
    connections (NJA), each node's connection to itself included. The first
    DISU call connects the grid's cells, an error if they cannot be connected
-   (mgu_grid_connections()), so DISV needs no connections. */
+   (mgu_grid_cell_connections()), so DISV needs no connections. */
 int mgu_layers_disu_count(const MguLayers * layers, int * node_count, int * connection_count);
 
 /* For each DISU node, numbered layer by layer: its cell in the layers
@@ -907,19 +908,19 @@ int mgu_layers_cell_nodes(const MguLayers * layers, int value_count, int * nodes
    the closest center, the lowest-numbered on a tie, and one on a bottom in the
    layer above it; a layer without thickness holds it only where no layer with
    thickness does. cells has point_count values. */
-int mgu_layers_point_cells(const MguLayers * layers, int point_count, const double * point_xyz,
-                           int * cells);
+int mgu_layers_cells_at_points(const MguLayers * layers, int point_count, const double * point_xyz,
+                               int * cells);
 
 /* The cells in the layers (layer * cell_count + cell) along a line of
    point_count points of x, y, and z, in order, with where each part starts
    along the line and its length, both in three dimensions. The line crosses
    into the next layer at a bottom, and a vertical part on a face or corner
    is in the cell there with the closest center; otherwise as
-   mgu_grid_line_cells(). Parts outside the grid, above the top,
+   mgu_grid_cells_along_line(). Parts outside the grid, above the top,
    or below the last bottom are left out. *cell_lengths is NULL after a
    failure. */
-int mgu_layers_line_cells(const MguLayers * layers, int point_count, const double * point_xyz,
-                          MguCellLengths ** cell_lengths);
+int mgu_layers_cells_along_line(const MguLayers * layers, int point_count, const double * point_xyz,
+                                MguCellLengths ** cell_lengths);
 
 /* The pairs of active cells in the layers (layer * cell_count + cell) that a
    line of point_count points of x and y separates, layer by layer; otherwise

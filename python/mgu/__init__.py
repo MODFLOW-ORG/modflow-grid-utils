@@ -59,23 +59,23 @@ __all__ = [
     "Submodels",
     "barrier_pairs",
     "basin_geometries",
+    "cell_connections",
     "cell_polygons",
     "cells_along_line",
     "cells_at_points",
     "cells_on_segments",
     "centroid_offsets",
-    "connect_cells",
     "count_angles_over",
     "feature_vertices",
     "field_area_limits",
     "generate",
     "graded_spacing",
+    "grid_layers",
     "grid_quality",
     "has_metis",
     "hybrid_grid",
     "improve",
     "join",
-    "layer_grid",
     "merge_grids",
     "move_to_boundary",
     "quadtree_grid",
@@ -93,7 +93,7 @@ __all__ = [
     "triangle_grid",
     "values_at_centers",
     "version",
-    "voronoi",
+    "voronoi_grid",
     "voronoi_layers",
     "write_disv",
     "write_geojson",
@@ -181,7 +181,7 @@ class Mesh:
     # the segments as given, shape (count, 2), each from the vertex it was
     # digitized from, before Triangle split them; generate() sets them, and
     # a chain of marked segments runs their way
-    given_segments: np.ndarray = None
+    input_segments: np.ndarray = None
 
     def triangle_areas(self):
         """The area of each triangle."""
@@ -239,9 +239,9 @@ def _mesh_from_handle(handle):
     fixed, fixed_pointer = _ints(np.zeros(fixed_count.value))
     _check(api.mgu_mesh_fixed_vertices(handle, fixed_count, fixed_pointer))
     given_count = ctypes.c_int()
-    _check(api.mgu_mesh_given_segment_count(handle, ctypes.byref(given_count)))
+    _check(api.mgu_mesh_input_segment_count(handle, ctypes.byref(given_count)))
     given, given_pointer = _ints(np.zeros((given_count.value, 2)))
-    _check(api.mgu_mesh_given_segments(handle, given_count, given_pointer))
+    _check(api.mgu_mesh_input_segments(handle, given_count, given_pointer))
     return Mesh(
         vertices,
         triangles,
@@ -250,7 +250,7 @@ def _mesh_from_handle(handle):
         segments,
         markers,
         fixed_vertices=fixed,
-        given_segments=given,
+        input_segments=given,
     )
 
 
@@ -369,11 +369,11 @@ def _to_handle(mesh):
         if fixed is not None:
             fixed, pointer = _ints(fixed)
             _check(api.mgu_mesh_set_fixed_vertices(handle, len(fixed), pointer))
-        if mesh.given_segments is not None and len(mesh.given_segments):
+        if mesh.input_segments is not None and len(mesh.input_segments):
             given, pointer = _ints(
-                _rows(mesh.given_segments, 2, "given_segments", np.intc)
+                _rows(mesh.input_segments, 2, "input_segments", np.intc)
             )
-            _check(api.mgu_mesh_set_given_segments(handle, len(given), pointer))
+            _check(api.mgu_mesh_set_input_segments(handle, len(given), pointer))
     except BaseException:
         api.mgu_mesh_free(handle)
         raise
@@ -578,7 +578,7 @@ def basin_geometries(basins, divides, spacing, markers=None):
     markers, marker_pointer = _ints(markers)
     handles = (GEOMETRY_POINTER * max(len(basin_rows), 1))()
     if divides is None:
-        status = api.mgu_basin_geometries_shared(
+        status = api.mgu_basin_geometries_shared_edges(
             len(basin_rows),
             basin_offset_pointer,
             basin_point_pointer,
@@ -914,7 +914,7 @@ class Grid:
     attributes: np.ndarray
     # whether each cell is around a mesh vertex, whose number its source is,
     # rather than from a triangle; a hybrid grid has both
-    around_vertex: np.ndarray = None
+    vertex_cells: np.ndarray = None
 
     def select(self, cells):
         """The grid of only some of the cells, given by index or as a mask,
@@ -932,7 +932,7 @@ class Grid:
             self.centers[keep],
             self.sources[keep],
             self.attributes[keep],
-            None if self.around_vertex is None else self.around_vertex[keep],
+            None if self.vertex_cells is None else self.vertex_cells[keep],
         )
 
     def disv_vertices(self):
@@ -983,7 +983,7 @@ def _grid_from_handle(handle):
     )
     _check(api.mgu_grid_attributes(handle, attributes.size, attribute_pointer))
     around, around_pointer = _ints(np.zeros(cell_count.value))
-    _check(api.mgu_grid_around_vertex(handle, cell_count, around_pointer))
+    _check(api.mgu_grid_vertex_cells(handle, cell_count, around_pointer))
     return Grid(
         vertices,
         Cells(offsets, corners),
@@ -1009,10 +1009,10 @@ def _grid(mesh, build):
         api.mgu_grid_free(grid)
 
 
-def voronoi(mesh):
+def voronoi_grid(mesh):
     """The Voronoi grid of a conforming Delaunay mesh: a cell around each
     vertex, centered on it."""
-    return _grid(mesh, _api().mgu_mesh_voronoi)
+    return _grid(mesh, _api().mgu_mesh_voronoi_grid)
 
 
 def _center(center):
@@ -1043,7 +1043,7 @@ def hybrid_grid(mesh, vertices, center="centroid"):
     connections need ghost nodes, and, with circumcenters, are the only ones
     that do. The vertices of an obtuse triangle with two of them, and of
     those between an obtuse triangle with all of them and its circumcenter,
-    get Voronoi cells too; around_vertex tells which cells are Voronoi
+    get Voronoi cells too; vertex_cells tells which cells are Voronoi
     cells."""
     value = _center(center)
     chosen, chosen_pointer = _ints(_integers(np.ravel(vertices), "vertices"))
@@ -1118,11 +1118,11 @@ def _grid_handle(grid, with_attributes=False):
             _check_length(sources, len(offsets) - 1, "sources", "cells")
             sources, source_pointer = _ints(sources)
             _check(_api().mgu_grid_set_sources(handle, len(sources), source_pointer))
-        around = getattr(grid, "around_vertex", None)
+        around = getattr(grid, "vertex_cells", None)
         if around is not None and len(around):
             around, around_pointer = _ints(around)
             _check(
-                _api().mgu_grid_set_around_vertex(handle, len(around), around_pointer)
+                _api().mgu_grid_set_vertex_cells(handle, len(around), around_pointer)
             )
         attributes = getattr(grid, "attributes", None) if with_attributes else None
         if (
@@ -1173,7 +1173,7 @@ def _cell_lengths(build):
                 handle, count, cell_pointer, start_pointer, length_pointer
             )
         )
-        _check(api.mgu_cell_lengths_shared(handle, count, shared_pointer))
+        _check(api.mgu_cell_lengths_on_shared_faces(handle, count, shared_pointer))
         return CellLengths(cells, starts, lengths, shared.astype(bool))
     finally:
         api.mgu_cell_lengths_free(handle)
@@ -1190,7 +1190,7 @@ def cells_along_line(grid, line, both_sides=False):
     handle = _grid_handle(grid)
     try:
         return _cell_lengths(
-            lambda result: api.mgu_grid_line_cells_sides(
+            lambda result: api.mgu_grid_cells_along_line_both_sides(
                 handle, len(points), point_pointer, int(bool(both_sides)), result
             )
         )
@@ -1211,7 +1211,7 @@ def cells_on_segments(grid, mesh, marker, both_sides=False):
         mesh_handle = _to_handle(mesh)
         try:
             return _cell_lengths(
-                lambda result: api.mgu_grid_segment_cells_sides(
+                lambda result: api.mgu_grid_cells_on_segments_both_sides(
                     grid_handle, mesh_handle, marker, int(bool(both_sides)), result
                 )
             )
@@ -1230,7 +1230,9 @@ def cells_at_points(grid, points):
     api = _api()
     handle = _grid_handle(grid)
     try:
-        _check(api.mgu_grid_point_cells(handle, len(xy), point_pointer, cell_pointer))
+        _check(
+            api.mgu_grid_cells_at_points(handle, len(xy), point_pointer, cell_pointer)
+        )
     finally:
         api.mgu_grid_free(handle)
     return cells
@@ -1355,7 +1357,7 @@ class Connections:
     angles: np.ndarray
 
 
-def connect_cells(grid):
+def cell_connections(grid):
     """The connections of a grid's cells to the cells they share a face with,
     at two common corners;
     an error if a center is on a face or beyond it, as an obtuse triangle's
@@ -1364,7 +1366,7 @@ def connect_cells(grid):
     grid_handle = _grid_handle(grid)
     try:
         handle = CONNECTIONS_POINTER()
-        _check(api.mgu_grid_connections(grid_handle, ctypes.byref(handle)))
+        _check(api.mgu_grid_cell_connections(grid_handle, ctypes.byref(handle)))
     finally:
         api.mgu_grid_free(grid_handle)
     try:
@@ -1441,9 +1443,9 @@ def grid_quality(grid):
     for each connection the ratio of its cells' areas and how far the line
     joining their centers is from perpendicular to the face and from
     bisecting it, and the number of faces that line misses; an error as for
-    connect_cells."""
+    cell_connections."""
     api = _api()
-    connections = connect_cells(grid)
+    connections = cell_connections(grid)
     cell_count = len(connections.offsets) - 1
     count = len(connections.cells)
     smallest_angles, smallest_angle_pointer = _doubles(np.zeros(cell_count))
@@ -1529,7 +1531,7 @@ def values_at_centers(grid, mesh, vertex_values):
         mesh_handle = _to_handle(mesh)
         try:
             _check(
-                api.mgu_grid_vertex_values(
+                api.mgu_grid_values_at_centers(
                     grid_handle,
                     mesh_handle,
                     len(values),
@@ -1831,8 +1833,8 @@ class Layers:
 
     def with_elevations(self, top, botm):
         """Layers of the same grid with a new top and botm, given as for
-        layer_grid() with as many layers, from the idomain and minimum
-        thickness given to layer_grid().
+        grid_layers() with as many layers, from the idomain and minimum
+        thickness given to grid_layers().
 
         A cell the new elevations make thinner than the minimum thickness
         becomes pass-through, and one they make thick enough is active again;
@@ -1843,7 +1845,7 @@ class Layers:
                 f"botm must have {len(self.given_idomain)} layers, as the layers "
                 f"do, not {layer_count}"
             )
-        return layer_grid(
+        return grid_layers(
             self.grid, top, botm, self.given_idomain, self.minimum_thickness
         )
 
@@ -1962,7 +1964,7 @@ class Layers:
             cells = self.disu.cells[nodes]
         counts = np.bincount(cells, minlength=cell_count)
         if rings:
-            connections = connect_cells(self.grid)
+            connections = cell_connections(self.grid)
             first = np.repeat(np.arange(cell_count), np.diff(connections.offsets))
             for _ in range(rings):
                 grown = counts.copy()
@@ -2024,7 +2026,7 @@ class Layers:
                     api.mgu_grid_free(grid)
                 submodels.cells.append(cells)
                 submodels.models.append(
-                    layer_grid(
+                    grid_layers(
                         sub_grid,
                         self.top[cells],
                         self.botm[:, cells],
@@ -2113,7 +2115,7 @@ class Layers:
         handle = self._handle()
         try:
             _check(
-                api.mgu_layers_point_cells(
+                api.mgu_layers_cells_at_points(
                     handle, len(xyz), point_pointer, found_pointer
                 )
             )
@@ -2132,7 +2134,7 @@ class Layers:
         handle = self._handle()
         try:
             found = _cell_lengths(
-                lambda result: api.mgu_layers_line_cells(
+                lambda result: api.mgu_layers_cells_along_line(
                     handle, len(points), point_pointer, result
                 )
             )
@@ -2329,7 +2331,9 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
             )
         )
         _check(
-            api.mgu_features_z(handle, n, has_z_pointer, point_count.value, z_pointer)
+            api.mgu_features_elevations(
+                handle, n, has_z_pointer, point_count.value, z_pointer
+            )
         )
     finally:
         api.mgu_features_free(handle)
@@ -2350,7 +2354,7 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
 
 
 def _layer_count(botm):
-    """The number of layers botm gives, as layer_grid() takes it."""
+    """The number of layers botm gives, as grid_layers() takes it."""
     scalar = not isinstance(botm, (list, tuple)) and np.ndim(botm) == 0
     return 1 if scalar else len(botm)
 
@@ -2457,7 +2461,7 @@ def _read_disu(api, handle, prefix):
     )
 
 
-def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
+def grid_layers(grid, top, botm, idomain=None, minimum_thickness=0.0):
     """Layers of a grid, from the top of its cells and the bottom of each
     layer, as DISV takes them: top is a number or a value for each cell, and
     botm has, for each layer, a number or a value for each cell, from which
@@ -2471,7 +2475,7 @@ def layer_grid(grid, top, botm, idomain=None, minimum_thickness=0.0):
     it; otherwise an active cell that is not thicker than 0 raises Error,
     naming its cell and layer, as does a cell that is not active, above the
     last layer, whose bottom is above its top, and a grid whose cells
-    connect_cells() cannot connect, such as a triangle grid centered on the
+    cell_connections() cannot connect, such as a triangle grid centered on the
     circumcenters of obtuse triangles."""
     cell_count = len(grid.cells)
     layer_count = _layer_count(botm)
@@ -2742,12 +2746,12 @@ def split_layers(grid, levels, top, botm, idomain=None, minimum_thickness=0.0):
     vertical pass-through) have, for each layer, a number or a value for each
     cell of its grid. A cell's top is the mean of the bottoms above it, by
     area, and an active cell thinner than minimum_thickness, if positive,
-    becomes a pass-through cell, as in layer_grid(); a cell connects through
+    becomes a pass-through cell, as in grid_layers(); a cell connects through
     pass-through cells to the active cells beyond, through the area they all
     share. The layers are for DISU only, since their grids differ. Raises
     ValueError if the counts do not match, or a cell is not a triangle, is
     around a vertex, or is not centered on its centroid, and as split_grid()
-    and layer_grid() do."""
+    and grid_layers() do."""
     levels = np.atleast_2d(_integers(levels, "levels")).astype(np.intc)
     cell_count = levels.shape[1]
     if cell_count != len(grid.cells):
