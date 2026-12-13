@@ -1,2 +1,0 @@
-section = "fixes"
-description = "`mgu dis --angle` split into submodels writes each exchange's ANGLDEGX from the submodels' rows and columns, as MODFLOW 6 measures it; it was from the map's x axis, off by ANGROT, which gave the wrong exchange conductance where K22 differs from K11 and affected XT3D and specific discharge at the exchange."
