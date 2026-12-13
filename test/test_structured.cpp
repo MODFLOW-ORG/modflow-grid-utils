@@ -423,6 +423,14 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
                                 {{QuadtreeFeature::POINT, {at(0.1 * 7, 0.55)}, 1}}, {}, false, 0.0)
                       .cells.size(),
                   106u);
+        // just past the grid's east and south edges, on them, in one cell
+        const Point east{std::nextafter(origin + 1.0, INFINITY), origin + 0.55};
+        const Point south{origin + 0.55, std::nextafter(origin, -INFINITY)};
+        for (const Point & edge : {east, south})
+            EXPECT_EQ(quadtree_grid(tenths, tenths, origin, origin,
+                                    {{QuadtreeFeature::POINT, {edge}, 1}}, {}, false, 0.0)
+                          .cells.size(),
+                      103u);
     }
     // a polygon splits the cells it shares area with
     const Grid pond = quadtree_grid(

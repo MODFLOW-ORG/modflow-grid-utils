@@ -1098,17 +1098,20 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
                         const auto first =
                             down ? std::lower_bound(edges.begin(), edges.end(), v, std::greater<>())
                                  : std::lower_bound(edges.begin(), edges.end(), v);
-                        for (std::int64_t i = (first - edges.begin()) - 1;
+                        // the rectangles on either side of the nearest edge,
+                        // the last one too for a value just past the last edge
+                        for (std::int64_t i = (first - edges.begin()) - 2;
                              i <= first - edges.begin(); i++)
                         {
                             if (i < 0 || i + 1 >= static_cast<std::int64_t>(edges.size())) continue;
                             const double scale = std::ldexp(1.0, feature.level);
                             const double fraction = std::abs(v - edges[i]) / widths[i] * scale;
+                            if (!(fraction <= scale + 0.5)) continue;
                             const double side = at(i, std::llround(fraction), feature.level);
                             const double tolerance = SHARED_PART * widths[i] / scale +
                                                      8.0 * std::numeric_limits<double>::epsilon() *
                                                          std::max(std::abs(v), std::abs(side));
-                            if (fraction <= scale + 0.5 && std::abs(v - side) <= tolerance)
+                            if (std::abs(v - side) <= tolerance)
                             {
                                 v = side;
                                 return;
