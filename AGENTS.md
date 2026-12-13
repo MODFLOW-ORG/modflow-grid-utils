@@ -179,6 +179,10 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
 - `scripts/clang_format.py` — runs clang-format on the tracked C and C++
   files but the vendored shapelib, for `pixi run check-format` and
   `fix-format`.
+- `scripts/gridgen_reference.py` — writes `test/python/gridgen_cells.json`,
+  the cells GRIDGEN (named by the `GRIDGEN` environment variable) gives for
+  the cases of `test/python/test_gridgen.py`, through FloPy; run by hand,
+  not in CI, when a case is added.
 - `scripts/check_wheel.py` — checks that a wheel holds only the package's
   files and metadata, that its library links only the system libraries
   (read with readelf, otool, or dumpbin), and, on macOS, that it runs on
@@ -490,6 +494,7 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   - programs run other than git, Meson, Ninja, the compilers, clang-format,
     ruff, codespell, the utilities themselves, pytest, pixi tasks, Python
     for `scripts/clang_format.py`, `scripts/benchmark.py`,
+    `scripts/gridgen_reference.py` and the GRIDGEN it runs,
     `doc/UserGuide/make_figures.py`, and
     `doc/UserGuide/valley_files.py`, bash for `scripts/build_docs.sh`,
     latexmk and the TeX programs it runs, updmap-user, conda (only to

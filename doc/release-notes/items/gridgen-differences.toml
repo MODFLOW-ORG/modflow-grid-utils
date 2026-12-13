@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The README and the user guide list where quadtree grids differ from GRIDGEN 1.1.00's: lines that end exactly on a cell's side or corner, model boundaries, and smoothing levels; points, polygons, and other lines give GRIDGEN's cells in its order, which a test checks against cells GRIDGEN wrote."
