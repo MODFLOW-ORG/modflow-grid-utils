@@ -59,6 +59,8 @@ program grid_example
       centers(2) /= 120.0d0) then
     write (*, '(a, i0, a, 2g12.5)') 'unexpected: ', cell_count, &
       ' cells, the first at', centers(1), centers(2)
+    deallocate (centers)
+    call mgu_grid_free(grid)
     stop 1
   end if
   do cell = 1, cell_count

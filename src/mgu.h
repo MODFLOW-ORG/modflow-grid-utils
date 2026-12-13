@@ -78,6 +78,8 @@ typedef struct MguSubmodels MguSubmodels;
    with mgu_features_free(). */
 typedef struct MguFeatures MguFeatures;
 
+/* == Feature kinds == */
+
 /* the kind of a feature */
 #define MGU_POLYGON 0
 #define MGU_HOLE_POLYGON 1
@@ -350,10 +352,12 @@ int mgu_features_z(const MguFeatures * features, int feature_count, int * has_z,
    holes (MGU_HOLES). */
 int mgu_geometry_add_features(MguGeometry * geometry, const MguFeatures * features, int points);
 
+/* == Generating, refining, joining, and improving meshes == */
+
+/* options of mgu_mesh_generate(): every triangle Delaunay, as a Voronoi
+   grid needs, and no point added on the boundary */
 #define MGU_CONFORMING_DELAUNAY 1
 #define MGU_NO_BOUNDARY_POINTS 2
-
-/* == Generating, refining, joining, and improving meshes == */
 
 /* Mesh the geometry. Triangles are at most maximum_area in area and have no
    angle under minimum_angle degrees (at most 34), each with no limit if 0;
