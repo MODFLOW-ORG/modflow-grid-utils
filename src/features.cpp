@@ -633,7 +633,7 @@ std::vector<std::vector<int>> chains_of(const Mesh & mesh, int marker)
                        std::abs(ux * wy - uy * wx) <=
                            ON_LINE_FRACTION * std::hypot(ux, uy) * std::hypot(wx, wy);
             };
-            // the step from an end of a input segment along the chain, which
+            // the step from an end of an input segment along the chain, which
             // a crossing Triangle split the chain at may have left alone on it
             const std::size_t last = vertices.size() - 1;
             auto vote = [&](int end, int other, int forward)

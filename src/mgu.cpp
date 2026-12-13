@@ -1375,7 +1375,7 @@ int mgu_grid_vertex_cells(const MguGrid * grid, int cell_count, int * vertex_cel
         {
             check_pointer(grid, "grid");
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
-            if (cell_count > 0) check_pointer(vertex_cells, "around-vertex");
+            if (cell_count > 0) check_pointer(vertex_cells, "vertex cell");
             const auto & around = grid->grid.vertex_cells;
             if (around.empty())
                 std::fill(vertex_cells, vertex_cells + cell_count, 0);
@@ -2846,12 +2846,11 @@ int mgu_grid_set_vertex_cells(MguGrid * grid, int cell_count, const int * vertex
         {
             check_pointer(grid, "grid");
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
-            if (cell_count > 0) check_pointer(vertex_cells, "around-vertex value");
+            if (cell_count > 0) check_pointer(vertex_cells, "vertex cell value");
             std::vector<int> values(vertex_cells, vertex_cells + cell_count);
             for (int cell = 0; cell < cell_count; cell++)
                 if (values[cell] != 0 && values[cell] != 1)
-                    throw ArgumentError(mgu::message("cell ", cell,
-                                                     " has an around-vertex value of ",
+                    throw ArgumentError(mgu::message("cell ", cell, " has a vertex cell value of ",
                                                      values[cell], ", not 0 or 1"));
             grid->grid.vertex_cells = std::move(values);
         });
