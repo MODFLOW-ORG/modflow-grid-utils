@@ -428,12 +428,7 @@ class Geometry:
 
     def add_face_line(self, points, spacing):
         """Add an open line that the faces of a Voronoi grid of the mesh follow,
-        such as a fault for HFB, from vertex pairs mirrored across it about
-        spacing apart; it is not a segment, and meshing fails, saying where, if
-        it leaves the faces. Points are dropped, with a warning, where a
-        segment is too short for its corners. An end on the model boundary
-        meets it at a right angle, turning with a warning if it comes at a slant,
-        and its faces run to the edge."""
+        such as a fault for HFB, from vertex pairs about spacing apart."""
         points = np.array(_rows(points, 2, "points", np.float64))
         self._features.append(
             ("geometry_add_face_line", "points", points, float(spacing))
@@ -549,16 +544,11 @@ class Geometry:
 
 def basin_geometries(basins, divides, spacing, markers=None):
     """The geometry of each basin, to mesh with generate(...,
-    boundary_points=False) and join so the divides lie on the faces of a
-    Voronoi grid.
+    boundary_points=False) and join so the divides lie on Voronoi faces.
 
-    The basins are polygons that cover one domain without holes and share their
-    common edges point for point; the divides are open lines along the edges
-    two basins share, at least two spacings apart from each other, with vertex
-    pairs spacing apart, or, if None, the runs of
-    edges two basins share, each from a junction or the outer boundary to the
-    next. Each geometry can take more features, such as points or face lines
-    away from the divides."""
+    The basins must share their common edges point for point, and the divides,
+    lines along the edges two basins share, must be two spacings apart; with
+    divides None, each run of shared edges is a divide."""
     api = _api()
     basin_rows = [np.array(_rows(b, 2, "basin", np.float64)) for b in basins]
     if markers is None:
@@ -624,12 +614,8 @@ def generate(
     boundary_points=True,
 ):
     """Mesh the geometry; a limit of 0 is no limit, and without
-    boundary_points no point is added on the boundary, which must then be
-    split as finely as the triangles need. Warns of each line, hole
-    polygon, ring, and point outside the polygons or inside a hole,
-    which the mesh leaves out, of hole polygons that cross the boundary or
-    each other or lie inside one another, and of face lines and polygons
-    simplified."""
+    boundary_points no point is added on the boundary. Warns of each feature
+    the mesh leaves out."""
     api = _api()
     geometry_handle = geometry._handle()
     mesh_handle = MESH_POINTER()
@@ -697,11 +683,8 @@ def refine(
 
 def field_area_limits(mesh, values, change, minimum_area=0.0):
     """The area limit of each triangle that keeps the change of a field, such
-    as heads from a model run, given at each vertex and linear across each
-    triangle, to at most change: the area of an equilateral triangle across
-    which the field changes by change, no smaller than minimum_area, and no
-    larger than the mesh's own limit; a flat triangle keeps its own, 0 for
-    none."""
+    as heads, given at each vertex, to at most change across a triangle, no
+    smaller than minimum_area."""
     values, value_pointer = _doubles(np.asarray(values, dtype=np.float64).reshape(-1))
     api = _api()
     handle = _to_handle(mesh)
@@ -799,12 +782,9 @@ def improve(
     damping=0.2,
 ):
     """Improve a mesh by moving the vertices that are not fixed and flipping
-    edges; smoothing is "laplacian", "centroidal", or "voronoi" (Lloyd's
-    algorithm, which stops when the mean centroid offset of the vertices
-    that move is at most the tolerance, each vertex moving damping of the way
-    to its centroid in a sweep, 1 for the full step), a minimum angle of 0 keeps the
-    mesh's smallest angle from decreasing, and fix_neighbors also fixes the
-    neighbors of fixed vertices, such as wells."""
+    edges; smoothing is "laplacian", "centroidal", or "voronoi", damping is
+    used only by "voronoi", a minimum angle of 0 keeps the mesh's smallest
+    angle, and fix_neighbors also fixes the neighbors of fixed vertices."""
     choices = {"laplacian": 0, "centroidal": 1, "voronoi": 2}
     if smoothing not in choices:
         raise ValueError(
@@ -836,12 +816,9 @@ def move_to_boundary(mesh):
 
 
 def join(meshes, merge_distance=0.0):
-    """Join meshes into one, a vertex of one within merge_distance of a vertex
-    of another becoming one vertex; the meshes must have the same vertices on
-    each seam, and the joined mesh must be Delaunay. A boundary vertex within
-    merge_distance of another boundary edge, as across a narrow channel, is
-    taken as a seam; two vertices of one mesh that would merge, or meshes
-    that overlap along an edge, raise Error."""
+    """Join meshes into one, merging vertices within merge_distance; the
+    meshes must have the same vertices on each seam. Raises Error if two
+    vertices of one mesh would merge or the meshes overlap."""
     api = _api()
     handles = []
     try:
@@ -1034,17 +1011,10 @@ def triangle_grid(mesh, center="centroid"):
 
 
 def hybrid_grid(mesh, vertices, center="centroid"):
-    """A grid of a conforming Delaunay mesh with the Voronoi cells of the
-    vertices, such as those of feature_vertices(), and the triangles as cells
-    elsewhere, centered on their "centroid" or "circumcenter". A triangle with
-    some of the vertices but not all is one cell, the part their cells leave,
-    centered on its centroid: one vertex's cell takes the corner up to its
-    edges' midpoints, and two vertices' cells meet at the circumcenter. Its
-    connections need ghost nodes, and, with circumcenters, are the only ones
-    that do. The vertices of an obtuse triangle with two of them, and of
-    those between an obtuse triangle with all of them and its circumcenter,
-    get Voronoi cells too; vertex_cells tells which cells are Voronoi
-    cells."""
+    """A grid of a conforming Delaunay mesh with Voronoi cells around the
+    vertices, such as those of feature_vertices(), and triangles as cells
+    elsewhere, centered on their "centroid" or "circumcenter"; vertex_cells
+    tells which cells are Voronoi cells."""
     value = _center(center)
     chosen, chosen_pointer = _ints(_integers(np.ravel(vertices), "vertices"))
     return _grid(
@@ -1311,17 +1281,10 @@ def cell_polygons(grid, polygons):
 
 def barrier_pairs(grid, line):
     """The pairs of connected cells on opposite sides of a line of (x, y)
-    points, such as a fault for HFB: those whose connection, the segment
-    between their centers, crosses it an odd number of times, each once, in
-    order along the line, the cell on the line's left, where it crosses
-    nearest that cell, first; an open line's end on the grid's edge, at a
-    corner both cells share that their connection passes through, as in a
-    Voronoi grid, separates them. A line that ends on its first
-    point is closed.
-    An error if the line runs along a connection or through the center of a
-    cell with a connection it meets, as a line through the cells' centers in
-    a Voronoi grid does, or the grid's cells cannot be connected; a warning
-    if it meets no cell."""
+    points, such as a fault for HFB, in order along the line, the cell on its
+    left first; a line that ends on its first point is closed. Raises Error if
+    the line runs along a connection or through a cell's center; warns if it
+    meets no cell."""
     points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
     api = _api()
     handle = _grid_handle(grid)
@@ -1692,10 +1655,9 @@ class GhostNodes:
     left_out: int
 
     def gncdata(self, discretization="disv", one_based=False):
-        """The gncdata of FloPy's ModflowGwfgnc, with numalphaj=2: for each
-        ghost node, the cellids of its cell, the cell connected to it, and
-        its two contributing cells, (layer, cell) for "disv" or (node,) for
-        "disu", then the two weights."""
+        """The gncdata of FloPy's ModflowGwfgnc for the exchange, with
+        numalphaj=2, a row for each connection in the order of exchangedata(); a
+        connection without a ghost node has zero cellids and weights."""
         cellids = _cellids(
             self.layers.ravel(),
             self.cells.ravel(),
@@ -1742,11 +1704,8 @@ class Exchange:
 
     def exchangedata(self, discretization="disv", one_based=False, angrot=0.0):
         """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
-        ["ANGLDEGX"]: for each connection, the cellid of its cell in each
-        submodel, (layer, cell) for "disv" or (node,) for "disu", IHC (1,
-        horizontal), CL1, CL2, HWVA, and ANGLDEGX, from the grid's x axis,
-        or with angrot, along the rows of DIS submodels of a grid turned that
-        much, in [0, 360)."""
+        ["ANGLDEGX"]: each connection's cellids, IHC, CL1, CL2, HWVA, and
+        ANGLDEGX, measured along the rows of a grid turned angrot degrees."""
         first = _cellids(
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
@@ -1763,12 +1722,8 @@ class Exchange:
 
     def gncdata(self, discretization="disv", one_based=False):
         """The gncdata of FloPy's ModflowGwfgnc for the exchange, with
-        numalphaj=2: a row for each connection, in the order of
-        exchangedata(), as MODFLOW 6 requires, with the cellids of its cell
-        in the first submodel, where the ghost node is, and in the second,
-        then of its two contributing cells in the first submodel, and their
-        weights; a connection without a ghost node has contributing cellids
-        of zero in MODFLOW's numbering and weights of 0."""
+        numalphaj=2, a row for each connection in the order of exchangedata(); a
+        connection without a ghost node has zero cellids and weights."""
         first = _cellids(
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
@@ -1833,12 +1788,8 @@ class Layers:
 
     def with_elevations(self, top, botm):
         """Layers of the same grid with a new top and botm, given as for
-        grid_layers() with as many layers, from the idomain and minimum
-        thickness given to grid_layers().
-
-        A cell the new elevations make thinner than the minimum thickness
-        becomes pass-through, and one they make thick enough is active again;
-        the DISV and DISU data follow the new elevations."""
+        grid_layers(), and the idomain and minimum thickness given to
+        grid_layers()."""
         layer_count = _layer_count(botm)
         if layer_count != len(self.given_idomain):
             raise ValueError(
@@ -1850,17 +1801,12 @@ class Layers:
         )
 
     def balanced_submodels(self, count, together=None, weights=None):
-        """The submodel of each cell, numbered from 0, that splits the layers
-        into count submodels of about the same number of active cells,
-        cutting few connections, by METIS, for split(). Each group of cells
-        in together, a lake's cells for example, is kept in one submodel, as is
-        each pair of a CellPairs, an HFB fault's barrier_pairs(grid, line);
-        weights, an integer of at least 1 for each cell, make a connection
-        costlier to cut the larger its cells' weights, to keep boundaries out
-        of an area. Raises Error if
-        the library was built without METIS (has_metis()), a group holds
-        more active cells than one submodel, or the weights sum past METIS's
-        integer range."""
+        """The submodel of each cell, numbered from 0, splitting the layers into
+        count submodels of about the same number of active cells by METIS. Each
+        of groups, such as a lake's cells or a CellPairs, is kept in one
+        submodel, and weights, at least 1 for each cell, keep cuts away from
+        heavy cells. Raises Error if the library was built without METIS or a
+        group is too large for one submodel."""
         found = np.zeros(len(self.grid.cells), dtype=np.intc)
         groups = []
         for group in [] if together is None else together:
@@ -1915,13 +1861,11 @@ class Layers:
         return found
 
     def convergence_weights(self, path, discretization="disv", largest=100, rings=2):
-        """Weights for balanced_submodels(), one for each cell, from the IMS
-        CSV_INNER_OUTPUT or CSV_OUTER_OUTPUT file of a run of these layers as
-        one model, written as discretization, disv or disu: from 1 up to
-        largest for the cells most often with the largest head change, and
-        for the cells within rings connections of them. Raises ValueError if
-        the file holds no iteration, is from more than one model, or names a
-        node not in the layers."""
+        """Weights for balanced_submodels(), one for each cell, from 1 up to
+        largest, from an IMS CSV_INNER_OUTPUT or CSV_OUTER_OUTPUT file of a run of
+        these layers as one model. Raises ValueError if the file holds no
+        iteration, is from more than one model, or names a node not in the
+        layers."""
         if discretization not in ("disv", "disu"):
             raise ValueError(
                 f"discretization must be disv or disu, not {discretization!r}"
@@ -1975,17 +1919,10 @@ class Layers:
         return (1 + np.rint((largest - 1) * counts / counts.max())).astype(np.intc)
 
     def split(self, models):
-        """The layers split into the submodels of a MODFLOW 6 simulation,
-        given the submodel of each cell of the grid, numbered from 0; a cell
-        is in its submodel in every layer. Each submodel's layers have their
-        own grid, and each pair of submodels with active cells in the same
-        layer that share a face has an Exchange for FloPy's ModflowGwfgwf.
-        Raises Error if a submodel number is negative or not below the cell
-        count, or a submodel has no cells.
-
-        The submodels keep the grid's coordinates, so each takes the whole
-        model's XORIGIN, YORIGIN, and ANGROT, if any. The split is for
-        MODFLOW 6; MODFLOW-USG has no multi-model simulations."""
+        """The layers split into the submodels of a MODFLOW 6 simulation, given
+        the submodel of each cell, numbered from 0, with an Exchange for each pair
+        that share a face. Raises Error if a number is negative or not below the
+        cell count, or a submodel has no cells."""
         values, value_pointer = _ints(_integers(np.ravel(models), "models"))
         api = _api()
         handle = self._handle()
@@ -2145,9 +2082,11 @@ class Layers:
         )
 
     def barrier_pairs(self, line):
-        """The pairs of active cells in the layers that a line of (x, y)
-        points separates, such as a fault for HFB, layer by layer and in
-        order along the line in each; otherwise as barrier_pairs()."""
+        """The pairs of connected cells on opposite sides of a line of (x, y)
+        points, such as a fault for HFB, in order along the line, the cell on its
+        left first; a line that ends on its first point is closed. Raises Error if
+        the line runs along a connection or through a cell's center; warns if it
+        meets no cell."""
         points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
         api = _api()
         handle = self._handle()
@@ -2165,15 +2104,9 @@ class Layers:
         return LayerCellPairs(layers, cells, nodes, starts)
 
     def ghost_nodes(self):
-        """The ghost nodes of the horizontal connections between active cells
-        whose centers are not on a line normal to their face, as in a
-        triangle grid on centroids, one for each: in one of its cells, on the
-        line through the other cell's center normal to the face, as far from
-        the face as its own cell's center, its head interpolated linearly
-        from its cell's and those of two active cells sharing a corner with
-        it, or extrapolated, with no weight below -0.5, where none hold it. A
-        Voronoi grid has none. MODFLOW 6's implicit GNC needs BICGSTAB in
-        IMS."""
+        """The ghost nodes of the horizontal connections between active cells whose
+        centers are not on a line normal to their face. MODFLOW 6's implicit GNC
+        needs BICGSTAB in IMS."""
         found, weights, left_out = _read_ghost_nodes(self._handle(), "layers")
         layers, cells, nodes = (a.reshape(-1, 4) for a in self._layer_cells(found))
         return GhostNodes(layers, cells, nodes, weights, left_out)
@@ -2276,13 +2209,11 @@ def _layer_values(values, layer_count, cell_count, name, dtype):
 
 
 def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
-    """A list of a Feature for each part of the shapes of a shapefile, read by
-    the library, without geopandas, as read_features() reads them.
+    """A list of a Feature for each part of the shapes of a shapefile.
 
-    Each value is a number or the name of the .dbf field that holds it; a
-    marker must be a whole number. The coordinates are taken as given, and
-    must be projected in feet or meters; a .prj file that gives a geographic
-    coordinate system raises Error, and one in another projected unit warns."""
+    Each value is a number or the name of the .dbf field that holds it.
+    Coordinates must be projected in feet or meters; a .prj with geographic
+    coordinates raises Error."""
     arguments = []
     for value, whole in (
         (marker, True),
@@ -2462,21 +2393,13 @@ def _read_disu(api, handle, prefix):
 
 
 def grid_layers(grid, top, botm, idomain=None, minimum_thickness=0.0):
-    """Layers of a grid, from the top of its cells and the bottom of each
-    layer, as DISV takes them: top is a number or a value for each cell, and
-    botm has, for each layer, a number or a value for each cell, from which
-    the layer count is taken, so a one-dimensional array is a number for each
-    layer and one layer's values for each cell are [values]; idomain, if
-    given, is a number or is given for each layer as botm is.
+    """Layers of a grid from top, a number or a value for each cell, and botm,
+    a number or a value for each cell for each layer; idomain, if given, is as
+    botm.
 
-    A cell's top is the bottom of the cell above it, as in MODFLOW. An active
-    cell thinner than minimum_thickness, if it is positive, becomes a
-    pass-through cell (idomain -1), and a bottom above its top moves up to
-    it; otherwise an active cell that is not thicker than 0 raises Error,
-    naming its cell and layer, as does a cell that is not active, above the
-    last layer, whose bottom is above its top, and a grid whose cells
-    cell_connections() cannot connect, such as a triangle grid centered on the
-    circumcenters of obtuse triangles."""
+    An active cell thinner than minimum_thickness, if positive, becomes
+    pass-through (idomain -1). Raises Error if an active cell is not thicker
+    than 0 or the grid's cells cannot be connected."""
     cell_count = len(grid.cells)
     layer_count = _layer_count(botm)
     if layer_count == 0:
@@ -2548,13 +2471,10 @@ def grid_layers(grid, top, botm, idomain=None, minimum_thickness=0.0):
 
 
 def split_grid(grid, levels):
-    """The grid with each cell's triangle split levels[cell] times, into four
-    at its edges' midpoints each time, so every part lies inside one cell of
-    a grid split fewer times; a cell beside a split one takes the midpoints
-    on its sides as corners, and a part is centered on its centroid. An
-    error if a level is negative or over 16, the grid would have over 1e7
-    cells, or a cell with a level above 0 is not a triangle. levels is a
-    number for every cell or one for each."""
+    """The grid with each triangle split into four levels[cell] times; levels is
+    a number or one for each cell. Raises Error if a level is negative or over
+    16, the grid would have over 1e7 cells, or a split cell is not a
+    triangle."""
     levels = _integers(levels, "levels")
     if levels.ndim == 0:
         levels = np.full(len(grid.cells), levels)
@@ -2598,12 +2518,8 @@ class LayerGrids:
     _handle: object
 
     def ghost_nodes(self):
-        """The ghost nodes of each layer's horizontal connections, as
-        Layers.ghost_nodes() finds them, and of each vertical connection
-        between active cells whose centers are apart: in the larger cell,
-        below or above the smaller cell's center, its head interpolated from
-        the larger cell's and two active cells sharing a corner with it in its
-        layer."""
+        """The ghost nodes of each layer's horizontal connections and of the
+        vertical connections between active cells whose centers are apart."""
         found, weights, left_out = _read_ghost_nodes(self._handle(), "layer_grids")
         offsets = np.cumsum([0] + [len(grid.cells) for grid in self.grids])
         layers = (np.searchsorted(offsets, found, side="right") - 1).astype(np.intc)
@@ -2738,20 +2654,12 @@ def _layer_grids(grids, top, botm, idomain, make_handle):
 
 
 def split_layers(grid, levels, top, botm, idomain=None, minimum_thickness=0.0):
-    """Layers whose grids split a grid's triangles, triangles over
-    triangles: levels has, for each layer, a level for each cell of the grid,
-    as split_grid() takes, so each layer's grid is split_grid(grid,
-    levels[layer]). top is a number or a value for each cell of the first
-    layer's grid; botm and idomain (> 0 active, 0 not in the model, < 0
-    vertical pass-through) have, for each layer, a number or a value for each
-    cell of its grid. A cell's top is the mean of the bottoms above it, by
-    area, and an active cell thinner than minimum_thickness, if positive,
-    becomes a pass-through cell, as in grid_layers(); a cell connects through
-    pass-through cells to the active cells beyond, through the area they all
-    share. The layers are for DISU only, since their grids differ. Raises
-    ValueError if the counts do not match, or a cell is not a triangle, is
-    around a vertex, or is not centered on its centroid, and as split_grid()
-    and grid_layers() do."""
+    """Layers whose grids are split_grid(grid, levels[layer]), for DISU only.
+    top is for the first layer's cells, and botm and idomain for each layer's
+    cells, each a number or a value for each cell; minimum_thickness is as for
+    grid_layers(). Raises ValueError if a count does not match or a cell is
+    not a centroid-centered triangle, and as split_grid() and grid_layers()
+    do."""
     levels = np.atleast_2d(_integers(levels, "levels")).astype(np.intc)
     cell_count = levels.shape[1]
     if cell_count != len(grid.cells):
@@ -2807,12 +2715,9 @@ def _voronoi_layers_handle(grids, top, botm, idomain, minimum_thickness, voronoi
 
 
 def voronoi_layers(grids, top, botm, idomain=None, minimum_thickness=0.0):
-    """Layers of Voronoi grids of the same model area, Voronoi over Voronoi,
-    grids[layer] the grid of each layer, such as the Voronoi grids of a mesh
-    refined near a well in the lower layers; a cell connects to the cells
-    above and below whose polygons share area with it, through that area.
-    top, botm, idomain, and minimum_thickness are as split_layers() takes
-    them, and the layers are for DISU only."""
+    """Layers of Voronoi grids of the same model area, grids[layer] the grid
+    of each layer, for DISU only; top, botm, idomain, and minimum_thickness
+    are as for split_layers()."""
     grids = list(grids)
     return _layer_grids(
         grids,
@@ -2884,18 +2789,12 @@ def structured_grid(
     holes=(),
     angle=0.0,
 ):
-    """The grid of the rectangles of DIS column spacing (delr, along x) and
-    row spacing (delc, along y), its lower left corner at the origin, cells
-    numbered row by row from the top, as MODFLOW numbers them; parts is 1
-    for each rectangle as a cell, or 2 or 4 for its triangles, split by the
-    diagonal from its upper left corner or around its center. A cell's
-    source is its rectangle. With domain, a polygon of x and y or a list of
-    them, and holes, a list of polygons, only the rectangles whose center is
-    inside a polygon and not in a hole are cells, or with clip, those with
-    over that fraction of their area so, cut to it. With angle, the rows and
-    columns are turned that many degrees counterclockwise about the origin,
-    as MODFLOW 6's ANGROT turns them; domain and holes are in the same
-    coordinates as the grid's vertices."""
+    """The grid of the rectangles of DIS column spacing (delr) and row spacing
+    (delc), its lower left corner at the origin, numbered row by row from the
+    top; parts is 1, 2, or 4 cells for each rectangle. With domain and holes,
+    polygons of x and y, only rectangles centered in the domain are kept, or,
+    with clip, those with over that fraction of their area in it, cut to it.
+    angle turns the grid counterclockwise about the origin, as ANGROT does."""
     _turn(angle)  # a ValueError if it is not finite
     delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
     delc = np.atleast_1d(np.asarray(delc, dtype=np.float64))
@@ -2981,14 +2880,11 @@ def quadtree_grid(
     clip=None,
     angle=0.0,
 ):
-    """The quadtree grid of the rectangles of DIS column and row spacing, as
-    structured_grid gives them, each split into four, level by level, where
-    each feature is, to its level, cells sharing a face at most one level
-    apart. Each feature is (kind, points, level), kind "point", "line", or
-    "polygon"; domain, holes, and clip are as for structured_grid. A cell's
-    source is its rectangle and its attribute its level. With angle, the
-    rectangles are turned as structured_grid turns them, and the features
-    are in the same coordinates as the grid's vertices."""
+    """The quadtree grid of the rectangles of DIS column and row spacing,
+    split into four to each feature's level, cells sharing a face at most one
+    level apart. Each feature is (kind, points, level), kind "point", "line",
+    or "polygon"; domain, holes, clip, and angle are as for structured_grid.
+    Each cell's attribute is its level."""
     return quadtree_layer_grids(
         delr, delc, x_origin, y_origin, [features], domain, holes, clip, angle
     )[0]
@@ -3095,12 +2991,10 @@ def quadtree_layer_grids(
 
 
 def graded_spacing(start, end, features, smallest, growth, largest):
-    """DIS column or row spacing from start to end: the smallest width over
-    each feature, a coordinate for a point, centered in a cell unless it
-    shares a span with another feature or an end, or a low
-    and high pair for a line's span, growing by at most growth (over 1)
-    away from them up to largest, where the room between them allows. For
-    DELC, give y and reverse the spacing, since DELC runs from the top."""
+    """DIS column or row spacing from start to end, smallest over each feature,
+    a coordinate for a point or a (low, high) pair for a span, and growing by
+    at most growth (over 1) up to largest away from them. For DELC, give y and
+    reverse the spacing."""
     lows, highs = [], []
     for feature in features:
         values = np.atleast_1d(np.asarray(feature, dtype=np.float64))
@@ -3136,12 +3030,9 @@ def graded_spacing(start, end, features, smallest, growth, largest):
 
 
 def merge_grids(grids, tolerance=0.0):
-    """One grid of the cells of several, keeping their centers, such as a
-    structured grid with a finer grid placed in a hole in it: vertices within
-    tolerance of each other are one, and a vertex on another cell's side
-    becomes a corner of that cell, so the cells share faces. A cell's source
-    is its index in the grids' cells one grid after another; attributes are
-    kept only if every grid has as many."""
+    """One grid of the cells of several, merging vertices within tolerance so
+    the cells share faces; a cell's source is its index in the grids' cells,
+    one grid after another."""
     grids = list(grids)
     api = _api()
     handles = []

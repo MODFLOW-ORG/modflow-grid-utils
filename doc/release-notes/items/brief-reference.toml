@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The C API and Python reference entries are brief: what each function does, what its arguments must be, and how it fails. The explanation is in the user guide."
