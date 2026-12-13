@@ -899,9 +899,16 @@ def test_rotated_grids():
             (exchange,) = layers.split(np.array(parts)).exchanges
             rows = exchange.exchangedata(angrot=angle)
             assert {row[-1] for row in rows} == {along}
-            assert {row[-1] for row in exchange.exchangedata()} != {along}
-    with pytest.raises(ValueError, match="angrot must be finite"):
-        exchange.exchangedata(angrot=float("nan"))
+            default = [row[-1] for row in exchange.exchangedata()]
+            assert default == list(exchange.angldegx) and set(default) != {along}
+    # rounded to whole degrees, with 360 and -0 as 0
+    angles = mgu._along_rows([270.0000000000001, 30.0, 0.0, 120.5], 30.0)
+    np.testing.assert_array_equal(angles, [240.0, 0.0, 330.0, 90.5])
+    assert not np.signbit(angles).any()
+    assert mgu._along_rows([359.9999999999999], -0.0000000000001)[0] == 0.0
+    for angrot in (float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="angrot must be finite"):
+            exchange.exchangedata(angrot=angrot)
     # a quarter turn is exact
     grid = mgu.structured_grid([1.0, 2.0], [1.0], **origin, angle=90)
     assert set(map(tuple, grid.vertices)) == {

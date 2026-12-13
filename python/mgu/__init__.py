@@ -1572,6 +1572,8 @@ def _along_rows(angles, angrot):
     angrot = float(angrot)
     if not np.isfinite(angrot):
         raise ValueError(f"angrot must be finite, not {angrot}")
+    if angrot == 0.0:
+        return angles
     angles = np.mod(np.asarray(angles, dtype=float) - angrot, 360.0)
     # the faces of rows and columns are at whole degrees
     whole = np.round(angles)
@@ -1740,9 +1742,9 @@ class Exchange:
         """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
         ["ANGLDEGX"]: for each connection, the cellid of its cell in each
         submodel, (layer, cell) for "disv" or (node,) for "disu", IHC (1,
-        horizontal), CL1, CL2, HWVA, and ANGLDEGX, from the x axis of the
-        grid's coordinates, or with angrot, the ANGROT of DIS submodels of a
-        grid turned that much, along their rows."""
+        horizontal), CL1, CL2, HWVA, and ANGLDEGX, from the grid's x axis,
+        or with angrot, along the rows of DIS submodels of a grid turned that
+        much, in [0, 360)."""
         first = _cellids(
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
