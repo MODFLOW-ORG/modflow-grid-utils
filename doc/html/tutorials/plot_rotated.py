@@ -107,19 +107,19 @@ print(f"{len(graded.cells)} active cells")
 # ``mgu.quadtree_grid(..., angle=ANGROT)``.
 
 
-def inactive_cells(widths, heights, grid):
-    """The cells of the whole grid that are not active in grid."""
+def inactive_cells(delr, delc, grid):
+    """The cells of the whole grid, rows from the north, not active in grid."""
     whole = mgu.structured_grid(
-        widths, heights, x_origin=xorigin, y_origin=yorigin, angle=ANGROT
+        delr, delc, x_origin=xorigin, y_origin=yorigin, angle=ANGROT
     )
     centers = {tuple(np.round(grid.vertices[c].mean(axis=0), 6)) for c in grid.cells}
     cells = [whole.vertices[c] for c in whole.cells]
     return [c for c in cells if tuple(np.round(c.mean(axis=0), 6)) not in centers]
 
 
-def outline(widths, heights):
-    """The corners of the whole grid, turned into place about XORIGIN, YORIGIN."""
-    width, height = sum(widths), sum(heights)
+def outline(delr, delc):
+    """The corners of the whole grid, turned about XORIGIN, YORIGIN."""
+    width, height = sum(delr), sum(delc)
     corners = np.array([(0, 0), (width, 0), (width, height), (0, height), (0, 0)])
     return corners @ to_frame.T + (xorigin, yorigin)
 
