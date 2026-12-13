@@ -260,22 +260,21 @@ int mgu_geometry_add_ring(MguGeometry * geometry, double x, double y, double rad
    mgu_basin_geometries(). */
 int mgu_geometry_add_geometry(MguGeometry * geometry, const MguGeometry * other);
 
-/* The geometry of each basin, to mesh with MGU_NO_BOUNDARY_POINTS
-   and join so the divides lie on the faces of a Voronoi grid. Basin i is the
-   polygon of points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy,
-   with basin_markers[i]; divide j is the open line of points divide_offsets[j]
-   up to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex
-   pairs. The basins cover one polygon without holes and share their common
-   edges point for point, and the divides run along the edges two basins share
-   at least two spacings from each other, or it is an error. The cells along
-   a divide are built in the lowest-numbered basin beside it. The outer
-   boundary has points only at the
-   smallest divide spacing, so the basins are meshed with a maximum area and
-   minimum angle triangles of that spacing can meet; finer triangles leave
-   those along the boundary larger than the maximum area and those beside
-   them with smaller angles. geometries has basin_count handles, each freed
-   with mgu_geometry_free(); geometries[0..basin_count) are NULL
-   after a failure. */
+/* The geometry of each basin, to mesh with MGU_NO_BOUNDARY_POINTS and join so
+   the divides lie on the faces of a Voronoi grid. Basin i is the polygon of
+   points basin_offsets[i] up to basin_offsets[i + 1] of basin_xy, with
+   basin_markers[i]; divide j is the open line of points divide_offsets[j] up
+   to divide_offsets[j + 1] of divide_xy, with the spacing of its vertex pairs.
+   The basins cover one polygon without holes and share their common edges
+   point for point, and the divides run along the edges two basins share at
+   least two spacings from each other, or it is an error. The cells along a
+   divide are built in the lowest-numbered basin beside it. The outer boundary
+   has points only at the smallest divide spacing, so the basins are meshed
+   with a maximum area and minimum angle triangles of that spacing can meet;
+   finer triangles leave those along the boundary larger than the maximum area
+   and those beside them with smaller angles. geometries has basin_count
+   handles, each freed with mgu_geometry_free(); geometries[0..basin_count) are
+   NULL after a failure. */
 int mgu_basin_geometries(int basin_count, const int * basin_offsets, const double * basin_xy,
                          const int * basin_markers, int divide_count, const int * divide_offsets,
                          const double * divide_xy, const double * divide_spacings,
@@ -376,14 +375,13 @@ int mgu_mesh_field_area_limits(const MguMesh * mesh, int vertex_count, const dou
                                double change, double minimum_area, int triangle_count,
                                double * area_limits);
 
-/* Refine a mesh by its area limits, maximum_area, minimum_angle (at most
-   34), and maximum_angle (over 60 and under 180), each none if 0, keeping
-   its boundary and segments, which must be edges of triangles that do not
-   overlap; its area limits are used but not kept, and segments of marker 0 on the
-   boundary get marker 1. At most maximum_angle_splits
-   triangles are flagged for the maximum angle. conforming_delaunay is 0 or
-   MGU_CONFORMING_DELAUNAY; another value is an error. *refined
-   is NULL after a failure. */
+/* Refine a mesh by its area limits, maximum_area, minimum_angle (at most 34),
+   and maximum_angle (over 60 and under 180), each none if 0, keeping its
+   boundary and segments, which must be edges of triangles that do not overlap;
+   its area limits are used but not kept, and segments of marker 0 on the
+   boundary get marker 1. At most maximum_angle_splits triangles are flagged
+   for the maximum angle. conforming_delaunay is 0 or MGU_CONFORMING_DELAUNAY;
+   another value is an error. *refined is NULL after a failure. */
 int mgu_mesh_refine(const MguMesh * mesh, double maximum_area, double minimum_angle,
                     double maximum_angle, int maximum_angle_splits, int conforming_delaunay,
                     MguMesh ** refined);
@@ -620,13 +618,13 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
                              const double * xy, const int * holes, int clip,
                              double minimum_fraction, MguGrid ** grids);
 
-/* The spacing of DIS columns or rows from start to end, graded from the smallest
-   width over each of feature_count features, from lows[i] to highs[i] (a
-   point where they are equal), growing by at most growth (over 1) away from
+/* The spacing of DIS columns or rows from start to end, graded from the
+   smallest width over each of feature_count features, from lows[i] to highs[i]
+   (a point where they are equal), growing by at most growth (over 1) away from
    them up to largest where the room between them allows; where it does not,
-   neighbors may differ by more than growth, and a width may fall just
-   outside smallest or largest. *width_count is the number of widths, and widths, if not NULL, gets
-   them, given room for capacity. */
+   neighbors may differ by more than growth, and a width may fall just outside
+   smallest or largest. *width_count is the number of widths, and widths, if
+   not NULL, gets them, given room for capacity. */
 int mgu_graded_spacing(double start, double end, int feature_count, const double * lows,
                        const double * highs, double smallest, double growth, double largest,
                        int capacity, double * widths, int * width_count);
