@@ -1,0 +1,2 @@
+section = "documentation"
+description = "The C API page explains how the API works (handles, statuses, and reading arrays by their counts), groups the functions by task, and shows a C and a Fortran program that build a grid, which the tests run."

@@ -23,6 +23,8 @@ extern "C"
 {
 #endif
 
+/* == Status codes == */
+
 /* status codes */
 #define MGU_OK 0
 /* the input is not valid, or Triangle could not mesh it */
@@ -32,6 +34,8 @@ extern "C"
 #define MGU_OUT_OF_MEMORY 3
 /* an error in modflow-grid-utils itself */
 #define MGU_INTERNAL_ERROR 4
+
+/* == Handles == */
 
 /* A mesh; create it with mgu_mesh_create() and free it with
    mgu_mesh_free(). */
@@ -85,6 +89,8 @@ typedef struct MguFeatures MguFeatures;
 #define MGU_REGIONS 1
 #define MGU_HOLES 2
 
+/* == Errors, versions, and threads == */
+
 /* The reason for the thread's last status other than MGU_OK, or an empty
    string after a function that returns a status succeeded; valid until the
    thread's next such call. */
@@ -127,6 +133,8 @@ const char * mgu_license(void);
 /* Triangle's copyright notice and terms of use, which a program that
    contains the library must make available to its users. */
 const char * mgu_triangle_copyright(void);
+
+/* == Meshes == */
 
 /* Create a mesh from vertex_count vertices (x and y of each in turn) and
    triangle_count triangles (three corners of each in turn,
@@ -196,6 +204,8 @@ int mgu_mesh_segment_count(const MguMesh * mesh, int * segment_count);
 /* The mesh's segments, two ends of each in turn, and the marker of each, if
    markers is not NULL. */
 int mgu_mesh_segments(const MguMesh * mesh, int segment_count, int * ends, int * markers);
+
+/* == Geometry to mesh == */
 
 /* Create empty geometry; *geometry is NULL after a failure. */
 int mgu_geometry_create(MguGeometry ** geometry);
@@ -287,6 +297,8 @@ int mgu_basin_geometries_shared(int basin_count, const int * basin_offsets, cons
                                 const int * basin_markers, double spacing,
                                 MguGeometry ** geometries);
 
+/* == Features from GIS files == */
+
 /* Read the features of a shapefile (.shp, .shx, and .dbf), named with or
    without .shp: a feature for each part of its points, lines, and polygons,
    in their multi-part and Z and M forms, and multipatch rings, in the order
@@ -340,6 +352,8 @@ int mgu_geometry_add_features(MguGeometry * geometry, const MguFeatures * featur
 
 #define MGU_CONFORMING_DELAUNAY 1
 #define MGU_NO_BOUNDARY_POINTS 2
+
+/* == Generating, refining, joining, and improving meshes == */
 
 /* Mesh the geometry. Triangles are at most maximum_area in area and have no
    angle under minimum_angle degrees (at most 34), each with no limit if 0;
@@ -471,6 +485,8 @@ int mgu_mesh_move_to_boundary(const MguMesh * mesh, MguMesh ** moved);
    with no vertex inside. The mesh should be conforming Delaunay. */
 int mgu_mesh_centroid_offsets(const MguMesh * mesh, double * mean, double * largest);
 
+/* == Grids of a mesh == */
+
 /* The Voronoi grid of a mesh: a cell around each vertex, centered on it, with
    corners at the circumcenters of the vertex's triangles, closed on the
    boundary by the midpoints of its edges, and by its vertices where it
@@ -515,6 +531,8 @@ int mgu_mesh_hybrid_grid(const MguMesh * mesh, int vertex_count, const int * ver
 int mgu_mesh_feature_vertices(const MguMesh * mesh, int marker_count, const int * markers,
                               double distance, int vertex_count, int * is_feature);
 
+/* == Grids == */
+
 /* Free a grid; NULL is ignored. */
 void mgu_grid_free(MguGrid * grid);
 
@@ -548,6 +566,8 @@ int mgu_grid_attribute_count(const MguGrid * grid, int * attribute_count);
 /* The cells' attributes, attribute_count of each in turn; value_count is the
    attribute count times the cell count. */
 int mgu_grid_attributes(const MguGrid * grid, int value_count, double * attributes);
+
+/* == Making grids: rows and columns, quadtrees, and merged grids == */
 
 /* A grid from its vertices, x and y of each in turn, its cells' corners
    (those of cell i are corners[corner_offsets[i]] up to
@@ -656,6 +676,8 @@ int mgu_grid_set_attributes(MguGrid * grid, int attribute_count, int value_count
    and YORIGIN. */
 int mgu_grid_rotate(MguGrid * grid, double x_origin, double y_origin, double angle);
 
+/* == Writing grids == */
+
 /* Write a grid's cells to a GeoJSON file of polygons, for a GIS, each with
    its cell number from 1, its center, its attributes, and value_count named
    values, names[k] taking values[k * cell_count + cell], none named cell,
@@ -684,6 +706,8 @@ int mgu_write_vtk(const char * path, int vertex_count, const double * vertex_xy,
    as it was. */
 int mgu_grid_write_disv(const MguGrid * grid, const char * path, int layer_count,
                         const double * top, const double * bottoms, const int * idomain);
+
+/* == Cells of wells, streams, and barriers == */
 
 /* The cells along a line of point_count points, such as a river for SFR
    reaches or RIV, in order, with the length of line in each; a cell the line
@@ -762,6 +786,8 @@ int mgu_cell_lengths(const MguCellLengths * cell_lengths, int count, int * cells
    0; count must be the number of cell lengths. */
 int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int * shared);
 
+/* == Connections and grid quality == */
+
 /* The connections of a grid's cells to the cells they share a face with;
    cells that share a face share its two corners, so a corner of one cell
    inside another's side is not a face, and the edges two cells share are
@@ -809,6 +835,8 @@ int mgu_grid_quality(const MguGrid * grid, int cell_count, double * smallest_ang
    outside the mesh. */
 int mgu_grid_vertex_values(const MguGrid * grid, const MguMesh * mesh, int vertex_count,
                            const double * vertex_values, int cell_count, double * cell_values);
+
+/* == Layers == */
 
 /* Layers of a grid, each with the grid's cells, from the top of each cell
    and the bottom of each cell in each layer, and idomain (> 0 active, 0 not
@@ -929,6 +957,8 @@ int mgu_layers_ghost_node_count(const MguLayers * layers, int * ghost_node_count
 int mgu_layers_ghost_nodes(const MguLayers * layers, int ghost_node_count, int * cells,
                            double * weights);
 
+/* == Submodels for a parallel run == */
+
 /* 1 if the library was built with METIS, for
    mgu_layers_balanced_submodels(), or 0. */
 int mgu_has_metis(void);
@@ -1008,6 +1038,8 @@ int mgu_submodels_exchange(const MguSubmodels * submodels, int exchange, int cou
    need one but have none. */
 int mgu_submodels_exchange_ghost_nodes(const MguSubmodels * submodels, int exchange, int count,
                                        int * cells, double * weights, int * left_out);
+
+/* == Layers with their own grids == */
 
 /* A grid's cells with each triangle split levels[cell] times, into four
    at its edges' midpoints each time, so every part lies inside one cell of
