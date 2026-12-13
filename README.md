@@ -303,8 +303,11 @@ submodels give the whole model's heads. In Python, the layers' `split()`
 gives each submodel's layers and cells, and each exchange's `exchangedata()`
 gives the rows of FloPy's GWF-GWF package. The submodels keep the whole
 grid's coordinates, so each takes the whole model's XORIGIN, YORIGIN, and
-ANGROT, if any. The split is for MODFLOW 6, whose multi-model simulations
-MODFLOW-USG does not have. With XT3D, MODFLOW 6's interface model gives the
+ANGROT, if any. The exchanges' ANGLDEGX is from the x axis of the grid's
+coordinates; MODFLOW 6 measures it along the rows of DIS submodels, so for a
+turned grid subtract ANGROT, which `mgu dis` does in the files it writes.
+The split is for MODFLOW 6, whose multi-model simulations MODFLOW-USG does
+not have. With XT3D, MODFLOW 6's interface model gives the
 whole model's heads across an exchange only where cell thickness does not
 vary along it (6.9.0.dev0). Each exchange connection has a ghost node where
 its centers are not on the face's normal, from

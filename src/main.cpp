@@ -2331,6 +2331,16 @@ void write_submodels(const std::string & output_base, const MguGrid * grid,
         const int n1 = model_cell_counts[first], n2 = model_cell_counts[second];
         if (dis)
         {
+            // ANGLDEGX from the submodels' x axis, which ANGROT turns
+            for (double & angle : file.angles)
+            {
+                angle = std::fmod(angle - layout->angle, 360.0);
+                if (angle < 0.0) angle += 360.0;
+                // the faces are along the rows and columns
+                if (std::abs(angle - std::round(angle)) < 1e-9) angle = std::round(angle);
+                // 0 for 360 and -0
+                if (angle == 360.0 || angle == 0.0) angle = 0.0;
+            }
             // each cell's layer, and its row and column in its submodel
             const auto dis_cellids = [&](const std::vector<int> & cells, int n, int model)
             {
