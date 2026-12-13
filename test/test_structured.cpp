@@ -390,8 +390,9 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
         for (int i = connections.offsets[cell]; i < connections.offsets[cell + 1]; i++)
             EXPECT_LE(std::abs(grid.attributes[cell] - grid.attributes[connections.cells[i]]), 1.0);
     // as GRIDGEN: a line along a side splits the cells on both sides, one
-    // through a corner the four cells there, and one ending on a corner only
-    // the cell it runs into
+    // through a corner the four cells there, and one starting at a corner or
+    // ending on a side only the cells it runs into; a polyline bending at a
+    // corner is two segments ending there
     const auto line_cells = [&](const Point & a, const Point & b)
     {
         return quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {a, b}, 1}}, {},
@@ -402,6 +403,27 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
     EXPECT_EQ(line_cells({0.5, 0.5}, {1.5, 1.5}), 20u);
     EXPECT_EQ(line_cells({1.0, 1.0}, {1.5, 1.6}), 11u);
     EXPECT_EQ(line_cells({0.2, 0.5}, {1.0, 0.5}), 11u);
+    EXPECT_EQ(quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0,
+                            {{QuadtreeFeature::LINE, {{0.5, 0.5}, {1.0, 1.0}, {1.5, 1.5}}, 1}}, {},
+                            false, 0.0)
+                  .cells.size(),
+              14u);
+    // a line or a point off a side by rounding is on it, with coordinates
+    // near the origin or far from it
+    const std::vector<double> tenths(10, 0.1);
+    for (const double origin : {0.0, 5e6})
+    {
+        const auto at = [&](double x, double y) { return Point{origin + x, origin + y}; };
+        EXPECT_EQ(quadtree_grid(tenths, tenths, origin, origin,
+                                {{QuadtreeFeature::LINE, {at(0.1 * 7, 0.0), at(0.1 * 7, 1.0)}, 1}},
+                                {}, false, 0.0)
+                      .cells.size(),
+                  160u);
+        EXPECT_EQ(quadtree_grid(tenths, tenths, origin, origin,
+                                {{QuadtreeFeature::POINT, {at(0.1 * 7, 0.55)}, 1}}, {}, false, 0.0)
+                      .cells.size(),
+                  106u);
+    }
     // a polygon splits the cells it shares area with
     const Grid pond = quadtree_grid(
         widths, {1.0, 1.0}, 0.0, 0.0,

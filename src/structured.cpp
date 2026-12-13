@@ -1083,8 +1083,41 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
     // split the cells where each feature is to its level, descending from
     // the rectangles its box overlaps
     for (int layer = 0; layer < layer_count; layer++)
-        for (const QuadtreeFeature & feature : layer_features[layer])
+        for (const QuadtreeFeature & given : layer_features[layer])
         {
+            // a point or a line's vertex within rounding of a cell's side at
+            // the feature's level is put on it, so it is on that side exactly
+            QuadtreeFeature feature = given;
+            if (feature.kind != QuadtreeFeature::POLYGON)
+                for (Point & p : feature.points)
+                {
+                    const auto snap = [&](double & v, const std::vector<double> & edges,
+                                          const std::vector<double> & widths, bool down,
+                                          const auto & at)
+                    {
+                        const auto first =
+                            down ? std::lower_bound(edges.begin(), edges.end(), v, std::greater<>())
+                                 : std::lower_bound(edges.begin(), edges.end(), v);
+                        for (std::int64_t i = (first - edges.begin()) - 1;
+                             i <= first - edges.begin(); i++)
+                        {
+                            if (i < 0 || i + 1 >= static_cast<std::int64_t>(edges.size())) continue;
+                            const double scale = std::ldexp(1.0, feature.level);
+                            const double fraction = std::abs(v - edges[i]) / widths[i] * scale;
+                            const double side = at(i, std::llround(fraction), feature.level);
+                            const double tolerance = SHARED_PART * widths[i] / scale +
+                                                     8.0 * std::numeric_limits<double>::epsilon() *
+                                                         std::max(std::abs(v), std::abs(side));
+                            if (fraction <= scale + 0.5 && std::abs(v - side) <= tolerance)
+                            {
+                                v = side;
+                                return;
+                            }
+                        }
+                    };
+                    snap(p.x, xs, delr, false, x_at);
+                    snap(p.y, ys, delc, true, y_at);
+                }
             double west = INFINITY, east = -INFINITY, south = INFINITY, north = -INFINITY;
             for (const Point & p : feature.points)
             {
@@ -1124,12 +1157,19 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
                             (p < 0.0 ? t0 : t1) =
                                 p < 0.0 ? std::max(t0, q / p) : std::min(t1, q / p);
                         }
-                        if (!inside || t1 < t0) continue;
+                        // a segment through a corner may clip to a point by
+                        // rounding on either side of it
+                        if (!inside || t1 < t0 - 8.0 * std::numeric_limits<double>::epsilon())
+                            continue;
+                        t1 = std::max(t0, t1);
                         // as GRIDGEN: a part longer than a sliver of the cell,
                         // inside it or along a side, or the segment passing
                         // through a corner, but not only touching at its end
                         const double length = std::hypot(dx, dy);
-                        const double sliver = SHARED_PART * std::hypot(lr.x - ul.x, ul.y - lr.y);
+                        const double sliver = SHARED_PART * std::hypot(lr.x - ul.x, ul.y - lr.y) +
+                                              8.0 * std::numeric_limits<double>::epsilon() *
+                                                  std::max({std::abs(ul.x), std::abs(lr.x),
+                                                            std::abs(ul.y), std::abs(lr.y)});
                         if ((t1 - t0) * length > sliver) return true;
                         const double t = 0.5 * (t0 + t1);
                         const double x = a.x + t * dx, y = a.y + t * dy;
