@@ -1,9 +1,13 @@
 """Write GRIDGEN's quadtree cells for the cases test_gridgen.py compares.
 
-Runs GRIDGEN (the program named by the GRIDGEN environment variable, 1.1.00
-or later) through FloPy's Gridgen on each case of CASES and writes each
-grid's cells, as rectangles in GRIDGEN's order, to
-test/python/gridgen_cells.json. Needs flopy, pyshp, and geopandas.
+Runs GRIDGEN 1.1.00 (the program the GRIDGEN environment variable names)
+through FloPy's Gridgen on each case of CASES and DOMAIN_CASES and writes
+each grid's active cells, as rectangles in GRIDGEN's order, to
+test/python/gridgen_cells.json. Run from the repository with the module
+importable and FloPy's shapefile packages, for example:
+
+    GRIDGEN=/path/to/gridgen PYTHONPATH=python pixi exec -s python=3.13 \
+        -s flopy -s pyshp -s geopandas -s pytest -- python scripts/gridgen_reference.py
 """
 
 import json
@@ -18,7 +22,7 @@ from flopy.utils.gridgen import Gridgen
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY / "test" / "python"))
-from test_gridgen import CASES  # noqa: E402
+from test_gridgen import CASES, DOMAIN_CASES  # noqa: E402
 
 
 def gridgen_cells(case, workspace):
@@ -33,6 +37,9 @@ def gridgen_cells(case, workspace):
     gridgen = Gridgen(
         model.modelgrid, model_ws=workspace, exe_name=os.environ["GRIDGEN"]
     )
+    if case.get("domain"):
+        domain = [tuple(point) for point in case["domain"]]
+        gridgen.add_active_domain([[[*domain, domain[0]]]], [0])
     for kind, points, level in case["features"]:
         points = [tuple(point) for point in points]
         if kind == "polygon":
@@ -53,8 +60,10 @@ def gridgen_cells(case, workspace):
 
 
 def main():
+    if "GRIDGEN" not in os.environ:
+        sys.exit("set GRIDGEN to the GRIDGEN program")
     reference = {}
-    for name, case in CASES.items():
+    for name, case in {**CASES, **DOMAIN_CASES}.items():
         with tempfile.TemporaryDirectory() as workspace:
             reference[name] = gridgen_cells(case, workspace)
         print(f"{name}: {len(reference[name])} cells")

@@ -1,20 +1,17 @@
 """
-Tests that quadtree grids match GRIDGEN's.
+Tests quadtree grids against GRIDGEN's.
 
-The cells GRIDGEN 1.1.00 gives for each case, as rectangles in its order,
-are in gridgen_cells.json, written by scripts/gridgen_reference.py; each
-case's quadtree_grid must have the same cells in the same order. The cases
-leave out a line ending exactly on a cell's side or corner, where GRIDGEN
-sometimes also refines a cell the line only touches at that end, and
-domains, which GRIDGEN and modflow-grid-utils treat differently (README).
+The active cells GRIDGEN 1.1.00 gives for each case, as rectangles in its
+order, are in gridgen_cells.json, written by scripts/gridgen_reference.py.
+The cases leave out lines ending exactly on a cell's side or corner where
+GRIDGEN's result depends on rounding; those it gets the same way are in.
 
 Cases:
-  - test_matches_gridgen : points, polygons, and lines, crossing cells,
-                           along their sides, through their corners,
-                           starting at a corner, ending on a side, and
-                           bending at a corner, at levels 1 to 4 on
-                           uniform and uneven spacing, give GRIDGEN's cells
-                           in its order.
+  - test_matches_gridgen : points, polygons, and lines at levels 1 to 4,
+                           with no domain, give GRIDGEN's cells in its order.
+  - test_domain_differs  : with a domain, GRIDGEN also keeps the cells it
+                           touches along a side, and a point just outside
+                           it splits a cell inside, which it does not here.
 """
 
 import json
@@ -105,6 +102,22 @@ CASES = {
 }
 
 
+DOMAIN_CASES = {
+    "domain: square": {
+        "delr": [10.0] * 8,
+        "delc": [10.0] * 8,
+        "features": [("point", [(75.0, 75.0)], 3)],
+        "domain": [(0.0, 0.0), (50.0, 0.0), (50.0, 50.0), (0.0, 50.0)],
+    },
+    "domain: point outside a triangle": {
+        "delr": [10.0] * 8,
+        "delc": [10.0] * 8,
+        "features": [("point", [(45.0, 38.0)], 3)],
+        "domain": [(0.0, 0.0), (80.0, 0.0), (0.0, 80.0)],
+    },
+}
+
+
 def rectangles(grid):
     """Each cell's west, south, east, and north sides."""
     vertices = np.asarray(grid.vertices)
@@ -117,3 +130,26 @@ def test_matches_gridgen(name):
     case = CASES[name]
     grid = mgu.quadtree_grid(case["delr"], case["delc"], features=case["features"])
     np.testing.assert_allclose(rectangles(grid), reference[name], atol=1e-9)
+
+
+def test_domain_differs():
+    reference = json.loads((Path(__file__).parent / "gridgen_cells.json").read_text())
+    cells = {}
+    for name, case in DOMAIN_CASES.items():
+        grid = mgu.quadtree_grid(
+            case["delr"], case["delc"], features=case["features"], domain=case["domain"]
+        )
+        cells[name] = (
+            {tuple(c) for c in np.round(rectangles(grid), 9)},
+            {tuple(c) for c in np.round(reference[name], 9)},
+        )
+    # the 25 squares inside here; GRIDGEN adds the 10 that touch it along
+    # its north and east sides, not the one at its corner
+    ours, theirs = cells["domain: square"]
+    assert len(ours) == 25 and ours < theirs
+    assert all(c[1] == 50.0 or c[0] == 50.0 for c in theirs - ours)
+    assert len(theirs - ours) == 10
+    # GRIDGEN splits a square inside the triangle, toward the point outside
+    ours, theirs = cells["domain: point outside a triangle"]
+    assert (30.0, 30.0, 40.0, 40.0) in ours
+    assert (30.0, 30.0, 35.0, 35.0) in theirs

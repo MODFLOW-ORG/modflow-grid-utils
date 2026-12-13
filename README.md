@@ -580,32 +580,31 @@ mgu dis --delr 60x50 --delc 40x50 --x-origin 500000 --y-origin 4100000 \
     --angle 30 --domain basin.shp -t land.txt -b -50 basin
 ```
 
-With `--quadtree-points`, `--quadtree-lines`, or `--quadtree-polygons`,
-`disv` and `disu` split each rectangle into four, level by level, where a
-point is, a line runs (through it, along a side, or through a corner, not
-only touching it at the line's end), or a polygon shares area, to
-the `--quadtree-level` given before the file, and keep cells that share a
-face at most one level apart, splitting the coarser, deepest first, as
-GRIDGEN does (differences below); cells are numbered by rectangle, row by row, then NW, NE, SW,
-and SE within it, and each cell's level follows its row and column in
-`<output>.cells`. The cells of different levels need ghost nodes (`-n`).
-`--domain`, `--hole`, and `--clip` leave out or cut the cells as for rows
-and columns, before the cells are balanced, so cells outside the model are
-not split; a cell in the model split into parts all centered outside it
-keeps those the domain's sides run through. The holes of a polygon that refines the grid are not left
-unsplit; the default level is 1. `mgu_grid_quadtree()`, `quadtree_grid()` in Python,
-builds the same grid, each cell's attribute its level. With
-`--quadtree-layers <first>-<last>` before quadtree files, `disu` refines
-only those layers, each layer its own quadtree, as GRIDGEN does: a cell is
-kept a level from the cells above and below as well as beside it, and
-connects to the cells above and below that share area with it, through
-that area, with vertical ghost nodes (`-n`). A range lasts until the next
-(`all` for every layer); the cells `--domain` or `--hole` crosses are split
-alike in every layer, so the layers cover the same area; and each layer's
-cells go to `<output>.<layer>.cells`.
-`mgu_grid_quadtree_layers()`, `quadtree_layer_grids()` in
-Python, builds the layers' grids, and `mgu_stacked_layers()`,
-`stacked_layers()`, their DISU layers, as for Voronoi layers.
+With `--quadtree-points`, `--quadtree-lines`, or `--quadtree-polygons`, `disv`
+and `disu` split each rectangle into four, level by level, where a point is, a
+line runs (through it, along a side, or through a corner, not only touching it
+at the line's end), or a polygon shares area, to the `--quadtree-level` given
+before the file, and keep cells that share a face at most one level apart,
+splitting the coarser, deepest first, as GRIDGEN does (differences below);
+cells are numbered by rectangle, row by row, then NW, NE, SW, and SE within
+it, and each cell's level follows its row and column in `<output>.cells`. The
+cells of different levels need ghost nodes (`-n`). `--domain`, `--hole`, and
+`--clip` leave out or cut the cells as for rows and columns, before the cells
+are balanced, so cells outside the model are not split; a cell in the model
+split into parts all centered outside it keeps those the domain's sides run
+through. The holes of a polygon that refines the grid are not left unsplit;
+the default level is 1. `mgu_grid_quadtree()`, `quadtree_grid()` in Python,
+builds the same grid, each cell's attribute its level. With `--quadtree-layers
+<first>-<last>` before quadtree files, `disu` refines only those layers, each
+layer its own quadtree, as GRIDGEN does: a cell is kept a level from the cells
+above and below as well as beside it, and connects to the cells above and
+below that share area with it, through that area, with vertical ghost nodes
+(`-n`). A range lasts until the next (`all` for every layer); the cells
+`--domain` or `--hole` crosses are split alike in every layer, so the layers
+cover the same area; and each layer's cells go to `<output>.<layer>.cells`.
+`mgu_grid_quadtree_layers()`, `quadtree_layer_grids()` in Python, builds the
+layers' grids, and `mgu_stacked_layers()`, `stacked_layers()`, their DISU
+layers, as for Voronoi layers.
 
 ```shell
 mgu disv --delr 100x50 --delc 80x50 --quadtree-level 4 \
@@ -613,36 +612,34 @@ mgu disv --delr 100x50 --delc 80x50 --quadtree-level 4 \
     --domain basin.shp -n -t land.txt -b -50 basin
 ```
 
-Compared with GRIDGEN 1.1.00 (Lien and others, 2015), the quadtree has the
-same cells in the same order for points, polygons, and lines, with neighbors
-balanced the same way (a level apart across faces and between layers, not
-diagonally); `test/python/test_gridgen.py` checks this against GRIDGEN's
-cells. It differs where:
+Compared with GRIDGEN 1.1.00 (MODFLOW-ORG/gridgen; its report,
+[Open-File Report 2014-1109](https://doi.org/10.3133/ofr20141109),
+describes version 1.0), the quadtree has the same cells in the same order
+for points, polygons, and lines on one layer; `test/python/test_gridgen.py`
+checks this, and the differences below, against cells GRIDGEN wrote. As in
+GRIDGEN's code, neighbors are balanced a level apart across faces and
+between layers, not diagonally. The grids differ in three ways:
 
-- a line ends exactly on a cell's side or corner: GRIDGEN sometimes also
-  refines a cell the line only touches at that end, depending on rounding;
-  modflow-grid-utils never does. The GRIDGEN report says a cell that
-  "touches" a line is refined; GRIDGEN 1.0.02 refines every such cell, and
-  1.1.00's code leaves out those touched only at the line's end, as here.
-- a domain is given: GRIDGEN keeps the cells the domain reaches, those it
-  only touches along a side too (`INCLUDE_BOUNDARY`, the default), and
-  refines and balances the cells outside it before leaving them out, so a
-  feature outside the model can split cells inside it. modflow-grid-utils
-  keeps the cells centered inside, or cuts them to it with `--clip`, and a
-  feature outside the model splits nothing.
-- tolerances: a line or polygon refines a cell when it runs or shares area
-  beyond a fraction of the cell (1e-9), where GRIDGEN's line test uses a
-  fixed tolerance (1e-10); coordinates within rounding of a cell's side are
-  put on it.
-- smoothing: cells are always kept within one level of their neighbors;
-  GRIDGEN can allow more levels, or none.
-- rotation: both turn the grid; modflow-grid-utils takes MODFLOW 6's
-  ANGROT convention (`--angle`).
-- input and output: features come from shapefiles, GeoDataFrames, or lists
-  of points, not GRIDGEN's definition files, and the grid is written as
-  MODFLOW 6 DIS, DISV, and DISU and MODFLOW-USG DISU files. GRIDGEN's
-  intersection outputs are replaced by `cells` and `layer-cells`, which find
-  the cells features pass through.
+- a line that ends exactly on a cell's side or corner: GRIDGEN sometimes
+  also refines a cell the line only touches at that end, depending on
+  rounding; modflow-grid-utils does not. (The report says a cell that
+  "touches" a line is refined, and GRIDGEN 1.0.02 refines every such cell;
+  1.1.00's code leaves out those touched only at the line's end.)
+- a domain: GRIDGEN keeps the cells the domain reaches, those it only
+  touches along a side too, and splits cells inside it toward a feature
+  just outside it. modflow-grid-utils keeps the cells centered inside, or
+  cuts them to it with `--clip`, and a feature outside splits nothing.
+- smoothing: cells are always kept within one level of their neighbors,
+  where GRIDGEN's SMOOTHING options can allow larger differences or turn
+  smoothing off.
+
+Otherwise: a line or polygon refines a cell when it runs or shares area
+beyond 1e-9 of the cell, where GRIDGEN's line test uses a fixed 1e-10
+(`SMALLNUMBER` in its source), and coordinates within rounding of a cell's
+side are put on it; both turn the rows and columns, here with MODFLOW 6's
+ANGROT (`--angle`); features come from shapefiles, GeoDataFrames, or lists
+of points, not GRIDGEN's definition files; and GRIDGEN's intersection
+outputs are replaced by `cells` and `layer-cells`.
 
 `pixi run get-mf6` downloads MODFLOW 6 into the pixi environment,
 `pixi run get-mf6-nightly` its latest nightly build, which CI runs the
