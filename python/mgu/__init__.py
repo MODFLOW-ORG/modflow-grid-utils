@@ -1567,6 +1567,18 @@ class Disu:
     angldegx: np.ndarray
 
 
+def _along_rows(angles, angrot):
+    """Angles in degrees less angrot, in [0, 360), as mgu dis writes them."""
+    angrot = float(angrot)
+    if not np.isfinite(angrot):
+        raise ValueError(f"angrot must be finite, not {angrot}")
+    angles = np.mod(np.asarray(angles, dtype=float) - angrot, 360.0)
+    # the faces of rows and columns are at whole degrees
+    whole = np.round(angles)
+    angles = np.where(np.abs(angles - whole) < 1e-9, whole, angles)
+    return np.where(angles >= 360.0, 0.0, angles) + 0.0
+
+
 def _cellids(layers, cells, nodes, discretization, one_based):
     """The cellid of each cell for DISV, (layer, cell), or DISU, (node,), or
     None for one without."""
@@ -1724,23 +1736,24 @@ class Exchange:
     ghost_weights: np.ndarray
     ghost_left_out: int
 
-    def exchangedata(self, discretization="disv", one_based=False):
+    def exchangedata(self, discretization="disv", one_based=False, angrot=0.0):
         """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
         ["ANGLDEGX"]: for each connection, the cellid of its cell in each
         submodel, (layer, cell) for "disv" or (node,) for "disu", IHC (1,
         horizontal), CL1, CL2, HWVA, and ANGLDEGX, from the x axis of the
-        grid's coordinates (DIS submodels of a turned grid measure it along
-        the rows, ANGROT less)."""
+        grid's coordinates, or with angrot, the ANGROT of DIS submodels of a
+        grid turned that much, along their rows."""
         first = _cellids(
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
         second = _cellids(
             self.layers, self.cells2, self.nodes2, discretization, one_based
         )
+        angles = _along_rows(self.angldegx, angrot)
         return [
             (a, b, 1, float(c1), float(c2), float(w), float(angle))
             for a, b, c1, c2, w, angle in zip(
-                first, second, self.cl1, self.cl2, self.hwva, self.angldegx, strict=True
+                first, second, self.cl1, self.cl2, self.hwva, angles, strict=True
             )
         ]
 

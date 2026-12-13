@@ -131,7 +131,8 @@ Cases:
                          are the grids unturned, turned about the origin,
                          exactly for 90 degrees; an angle that is not finite
                          raises ValueError, and no angle leaves the domain
-                         as given.
+                         as given; exchangedata(angrot=) gives the angles
+                         along the rows of turned DIS submodels.
   - test_structured_and_merged : a structured grid's rectangles and triangles
                          tile it, numbered from the top row; a domain keeps
                          the rectangles centered in it, or cut to it, a
@@ -889,6 +890,18 @@ def test_rotated_grids():
         np.testing.assert_allclose(
             grid.vertices, turned(flat.vertices, angle), atol=1e-9
         )
+    # exchange angles along the rows of turned DIS submodels: model 1 west
+    # of model 2, and model 1 north of model 2
+    for parts, along in (([0, 0, 1, 1] * 4, 0.0), ([0] * 8 + [1] * 8, 270.0)):
+        for angle in (90.0, -25.0):
+            grid = mgu.structured_grid([1.0] * 4, [1.0] * 4, **origin, angle=angle)
+            layers = mgu.layer_grid(grid, 1.0, [0.0])
+            (exchange,) = layers.split(np.array(parts)).exchanges
+            rows = exchange.exchangedata(angrot=angle)
+            assert {row[-1] for row in rows} == {along}
+            assert {row[-1] for row in exchange.exchangedata()} != {along}
+    with pytest.raises(ValueError, match="angrot must be finite"):
+        exchange.exchangedata(angrot=float("nan"))
     # a quarter turn is exact
     grid = mgu.structured_grid([1.0, 2.0], [1.0], **origin, angle=90)
     assert set(map(tuple, grid.vertices)) == {
