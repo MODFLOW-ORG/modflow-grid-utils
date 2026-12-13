@@ -33,7 +33,7 @@ mesh = mgu.generate(geometry, maximum_area=MAXIMUM_AREA, minimum_angle=MINIMUM_A
 mesh = mgu.refine(mesh, minimum_angle=MINIMUM_ANGLE, maximum_angle=REFINE_ANGLE)
 mesh = mgu.improve(mesh, maximum_angle=IMPROVE_ANGLE)
 grid = mgu.triangle_grid(mesh, "centroid")
-layers = mgu.layer_grid(grid, THICKNESS, [0.0])
+layers = mgu.grid_layers(grid, THICKNESS, [0.0])
 ghost_nodes = layers.ghost_nodes()
 
 # the triangles with a side on the west or east end, held at the head of a

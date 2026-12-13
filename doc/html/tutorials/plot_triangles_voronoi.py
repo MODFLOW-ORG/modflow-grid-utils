@@ -60,7 +60,7 @@ mesh = mgu.refine(
 # The Voronoi grid has a cell around each mesh point. The triangle grid uses
 # the mesh improved toward right angles, each cell centered on its centroid.
 
-voronoi = mgu.voronoi(mesh)
+voronoi = mgu.voronoi_grid(mesh)
 triangles = mgu.triangle_grid(mgu.improve(mesh, maximum_angle=90.0), "centroid")
 print(f"Voronoi: {len(voronoi.cells)} cells; triangles: {len(triangles.cells)} cells")
 

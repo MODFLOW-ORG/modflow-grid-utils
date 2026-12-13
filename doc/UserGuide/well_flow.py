@@ -86,7 +86,7 @@ def run(workspace, grid, grid_mesh=None, correction="ghost nodes", runs=1):
     mesh, the ring's if not given, run with the correction of the flow
     between cells, "ghost nodes" (if it needs any), "xt3d", or "none"; also
     the fewest seconds of its runs and its inner iterations, if runs > 1."""
-    layers = mgu.layer_grid(grid, THICKNESS, [0.0])
+    layers = mgu.grid_layers(grid, THICKNESS, [0.0])
     distance = np.hypot(*grid.centers.T)
     # the cells on the edge, held at the Thiem head at their centers
     edge = mgu.cells_on_segments(grid, grid_mesh or mesh, EDGE_MARKER).cells
@@ -169,7 +169,7 @@ def refine_by_heads(workspace):
     """The coarse mesh's Voronoi grid run, its mesh refined where the heads
     change by more than HEAD_CHANGE across a triangle, and a mesh refined
     everywhere to about as many triangles, for comparison."""
-    coarse_grid = mgu.voronoi(coarse)
+    coarse_grid = mgu.voronoi_grid(coarse)
     heads = run(workspace / "coarse", coarse_grid, coarse)[0]
     # a Voronoi grid's cells are its mesh's vertices, so these are the heads
     # at the vertices
@@ -225,7 +225,7 @@ def correction_costs(workspace):
         maximum_angle=IMPROVE_ANGLE,
     )
     fine_grids = {
-        "voronoi": mgu.voronoi(fine),
+        "voronoi": mgu.voronoi_grid(fine),
         "triangles": mgu.triangle_grid(fine, "centroid"),
     }
     costs = {}

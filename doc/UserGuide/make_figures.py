@@ -185,9 +185,13 @@ EXCERPTS = {
     "refine": ("valley.py", "refined = mgu.refine(", "refined = mgu.refine("),
     "improve": ("valley.py", "improved = mgu.improve(", "improved = mgu.improve("),
     "delaunay": ("valley.py", "delaunay_mesh = mgu.generate(", "delaunay_refined ="),
-    "voronoi": ("valley.py", "grid = mgu.voronoi(", "disv_cell2d ="),
+    "voronoi": ("valley.py", "grid = mgu.voronoi_grid(", "disv_cell2d ="),
     "lloyd": ("valley.py", "smoothed = mgu.improve(", "smoothed_grid ="),
-    "connections": ("valley.py", "connections = mgu.connect_cells(", "connections ="),
+    "connections": (
+        "valley.py",
+        "connections = mgu.cell_connections(",
+        "connections =",
+    ),
     "splitlayers": ("gallery.py", "distance = np.hypot(", "voronoi_ghost_nodes ="),
     "quadtreelayers": (
         "gallery.py",
@@ -229,7 +233,7 @@ EXCERPTS = {
     "vmrun": ("valley_model.py", "def run(", "def run("),
     "vmrefine": ("valley_model.py", "def refine_by_heads(", "def refine_by_heads("),
     "vssplit": ("valley_split.py", "def far_weights(", "def splits("),
-    "basins": ("basins.py", "def join_basins(", "grid = mgu.voronoi("),
+    "basins": ("basins.py", "def join_basins(", "grid = mgu.voronoi_grid("),
     "basinfaces": (
         "gallery.py",
         "basin_rings = rings(",
@@ -723,7 +727,7 @@ def lloyd_figure(windows):
             mesh_n = mgu.improve(
                 delaunay_refined, smoothing="voronoi", iterations=n, tolerance=0.0
             )
-            grid_n = mgu.voronoi(mesh_n)
+            grid_n = mgu.voronoi_grid(mesh_n)
             ax = axd[letter]
             shading = PolyCollection(
                 [grid_n.vertices[cell] for cell in grid_n.cells],
@@ -962,7 +966,7 @@ def boundary_end_figure():
         mesh = mgu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
     message = next(str(w.message) for w in caught if "turns" in str(w.message))
     distance = float(message.rsplit("up to ", 1)[1].split()[0])
-    grid = mgu.voronoi(mesh)
+    grid = mgu.voronoi_grid(mesh)
     pairs = mgu.barrier_pairs(grid, SLANTED_FAULT).cells
     # the valley's end, from the face grid
     end = np.array(FAULT[0], dtype=float)
@@ -1059,8 +1063,8 @@ def boundary_nodes_figure():
         fixed_vertices=np.zeros(0, dtype=np.int32),
     )
     moved = mgu.move_to_boundary(mesh)
-    grid = mgu.voronoi(moved)
-    connections = mgu.connect_cells(grid)
+    grid = mgu.voronoi_grid(moved)
+    connections = mgu.cell_connections(grid)
     quality = mgu.grid_quality(grid)
     shifted = np.flatnonzero(np.abs(moved.vertices - mesh.vertices).sum(axis=1) > 0.0)
     centers = circumcenters(mesh)
@@ -1240,7 +1244,7 @@ def junction_figure():
                 geometry.add_face_line(line, JUNCTION_SPACING)
                 lines.append(line)
             mesh = mgu.generate(geometry, maximum_area=6.0, conforming_delaunay=True)
-            grid = mgu.voronoi(mesh)
+            grid = mgu.voronoi_grid(mesh)
             # the zone of each cell, by the lines its center lies between
             bearing = np.degrees(np.arctan2(*(grid.centers - middle).T[::-1])) % 360.0
             zone = np.searchsorted(np.sort(np.array(angles) % 360.0), bearing) % len(
@@ -1551,7 +1555,7 @@ def merged_figure():
     grid = gallery.merged_grid
     rectangles = int(np.count_nonzero(~gallery.in_patch))
     is_triangle = grid.sources >= rectangles
-    layers = mgu.layer_grid(grid, 1.0, [0.0])
+    layers = mgu.grid_layers(grid, 1.0, [0.0])
     ghost_nodes = layers.ghost_nodes()
     with styles.USGSMap():
         fig, ax = plt.subplots(figsize=(4.0, 4.2), layout="constrained")
@@ -1633,7 +1637,7 @@ def squares_figure():
     cut_kept = np.isin(np.arange(len(inside)), valley.cut_squares.sources)
     cut_misplaced = inside[~cut_kept].sum()
     is_cut = cut_areas < square * (1.0 - 1e-9)
-    ghost_nodes = mgu.layer_grid(valley.cut_squares, 1.0, [0.0]).ghost_nodes()
+    ghost_nodes = mgu.grid_layers(valley.cut_squares, 1.0, [0.0]).ghost_nodes()
     with styles.USGSMap():
         fig, axes = plt.subplots(1, 2, figsize=(6.5, 5.6), layout="constrained")
         whole = np.zeros(len(valley.kept_squares.cells), dtype=bool)
@@ -1749,7 +1753,7 @@ def quadtree_figure():
     levels = grid.attributes[:, 0].astype(int)
     shades = ["#f7fbff", "#c6dbef", "#6baed6", "#2171b5"]
     boundary = np.array(valley.BOUNDARY, dtype=float)
-    ghost_nodes = mgu.layer_grid(grid, 1.0, [0.0]).ghost_nodes()
+    ghost_nodes = mgu.grid_layers(grid, 1.0, [0.0]).ghost_nodes()
     with styles.USGSMap():
         fig, ax = plt.subplots(figsize=(4.6, 6.4), layout="constrained")
         ax.add_collection(
@@ -1905,7 +1909,7 @@ def simplify_figure():
         mesh = mgu.generate(geometry, maximum_area=20.0, conforming_delaunay=True)
     message = next(str(w.message) for w in caught if "simplified" in str(w.message))
     distance = float(message.rsplit("up to ", 1)[1].split()[0])
-    grid = mgu.voronoi(mesh)
+    grid = mgu.voronoi_grid(mesh)
     # the points kept are corners of the cells, on the faces
     kept = np.array(
         [np.hypot(*(grid.vertices - point).T).min() < 1e-6 for point in JOGGED_FAULT]
@@ -1977,9 +1981,9 @@ def hybrid_kinds(grid, mesh):
     """0 for each Voronoi cell of a hybrid grid, 1 for each cell between the
     Voronoi cells and the triangles, and 2 for each triangle."""
     around = np.zeros(len(mesh.vertices), dtype=bool)
-    around[grid.sources[grid.around_vertex]] = True
+    around[grid.sources[grid.vertex_cells]] = True
     touched = around[mesh.triangles].any(axis=1)
-    return np.where(grid.around_vertex, 0, np.where(touched[grid.sources], 1, 2))
+    return np.where(grid.vertex_cells, 0, np.where(touched[grid.sources], 1, 2))
 
 
 def hybrid_figure(grid, mesh, windows):
@@ -2304,12 +2308,12 @@ def connections_figure(grid, triangles):
             ("A", triangles, "Triangle grid, centered on centroids"),
             ("B", grid, "Voronoi grid"),
         ):
-            g_connections = connections if g is grid else mgu.connect_cells(g)
+            g_connections = connections if g is grid else mgu.cell_connections(g)
             # the triangle whose centroid is nearest the Voronoi cell's center,
             # one of its corners
             cell = int(np.argmin(np.hypot(*(g.centers - center).T)))
             # the ghost nodes of the triangles, in one layer
-            ghosts = None if g is grid else mgu.layer_grid(g, 1.0, [0.0]).ghost_nodes()
+            ghosts = None if g is grid else mgu.grid_layers(g, 1.0, [0.0]).ghost_nodes()
             # the triangle centered in its panel, so its neighbors and their
             # ghost nodes show
             panel = window if g is grid else (*g.centers[cell], window[2])
@@ -2709,7 +2713,7 @@ WORKFLOW_LAST = (
     ),
     (
         "4. Add layers",
-        "mgu.layer_grid, mgu.quadtree_layer_grids",
+        "mgu.grid_layers, mgu.quadtree_layer_grids",
         "disv, disu",
     ),
     (
@@ -3410,7 +3414,7 @@ def split_figure(results):
     grid, pairs, lake, found, heads = results
     weights = valley_split.far_weights(grid)
     far = weights > 1
-    connections = mgu.connect_cells(grid)
+    connections = mgu.cell_connections(grid)
     first = np.repeat(np.arange(len(grid.cells)), np.diff(connections.offsets))
     second = connections.cells
     errors = {
@@ -3898,10 +3902,10 @@ def main():
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
         field_runs = {
             name: (
-                mgu.voronoi(field_mesh),
+                mgu.voronoi_grid(field_mesh),
                 well_flow.run(
                     Path(workspace) / f"field {name}",
-                    mgu.voronoi(field_mesh),
+                    mgu.voronoi_grid(field_mesh),
                     field_mesh,
                 ),
             )

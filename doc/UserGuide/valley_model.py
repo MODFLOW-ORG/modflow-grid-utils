@@ -42,9 +42,9 @@ def build(mesh):
     """The Voronoi grid of a conforming Delaunay mesh of the valley and its
     three layers, with the cells of the streams, the lake, and the wells'
     screens."""
-    grid = mgu.voronoi(mesh)
+    grid = mgu.voronoi_grid(mesh)
     land, clay, base = valley.surfaces(mesh.vertices)
-    layers = mgu.layer_grid(
+    layers = mgu.grid_layers(
         grid,
         mgu.values_at_centers(grid, mesh, land),
         [

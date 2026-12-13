@@ -112,7 +112,7 @@ def build_grid(kind, geometry_name):
         conforming_delaunay=True,
     )
     if kind == "voronoi":
-        return mesh, mgu.voronoi(mesh)
+        return mesh, mgu.voronoi_grid(mesh)
     mesh = mgu.refine(mesh, minimum_angle=28, maximum_angle=100)
     mesh = mgu.improve(mesh, maximum_angle=90)
     return mesh, mgu.triangle_grid(mesh, "centroid")
@@ -449,7 +449,7 @@ def voronoi_case_layers(pinched=False):
 
     coarse, fine = layer_mesh(False), layer_mesh(True)
     meshes = [coarse, fine, fine, coarse]
-    grids = [mgu.voronoi(mesh) for mesh in meshes]
+    grids = [mgu.voronoi_grid(mesh) for mesh in meshes]
     bottoms = case_bottoms(
         grids, (lambda c: np.ones(len(c), bool)) if pinched else None
     )
@@ -681,7 +681,7 @@ def run_case(case, workspace):
         return run_split(case, workspace)
     if case.kind == "merged":
         grid = merged_case_grid()
-        layers = mgu.layer_grid(grid, 1.0, [0.0])
+        layers = mgu.grid_layers(grid, 1.0, [0.0])
         result = run_mf6(
             workspace, layers, side_cells(grid), case.discretization, case.correction
         )
@@ -689,7 +689,7 @@ def run_case(case, workspace):
         return result
     geometry = "" if case.geometry == "plain" else case.geometry
     mesh, grid = build_grid(case.kind, geometry)
-    layers = mgu.layer_grid(grid, 1.0, [0.0])
+    layers = mgu.grid_layers(grid, 1.0, [0.0])
     fixed = boundary_cells(grid, mesh)
     if case.program == "mf6":
         result = run_mf6(workspace, layers, fixed, case.discretization, case.correction)

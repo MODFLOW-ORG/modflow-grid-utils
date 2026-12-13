@@ -86,4 +86,4 @@ def join_basins(divide):
 
 
 meshes, joined, settled, rounds = join_basins(divide)
-grid = mgu.voronoi(joined)
+grid = mgu.voronoi_grid(joined)

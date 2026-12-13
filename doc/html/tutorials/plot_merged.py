@@ -41,7 +41,7 @@ mesh = mgu.generate(
 grid = mgu.merge_grids(
     [rectangles.select(~in_patch), mgu.triangle_grid(mesh, "centroid")]
 )
-layers = mgu.layer_grid(grid, 30.0, [0.0])
+layers = mgu.grid_layers(grid, 30.0, [0.0])
 ghost_nodes = layers.ghost_nodes()
 print(f"{len(grid.cells)} cells, {len(ghost_nodes.gncdata())} ghost nodes")
 

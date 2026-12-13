@@ -566,11 +566,11 @@ def test_c_api_features(library, tmp_path):
         assert list(limits) == [9, 9]
         has_z = (ctypes.c_int * 2)(9, 9)
         z = (ctypes.c_double * 2)(9, 9)
-        assert library.mgu_features_z(features, 2, has_z, 2, z) == ok
+        assert library.mgu_features_elevations(features, 2, has_z, 2, z) == ok
         assert list(has_z) == [0, 0]
         assert list(z) == [0, 0]
-        assert library.mgu_features_z(features, 2, has_z, 3, z) == invalid
-        assert library.mgu_features_z(features, 2, None, 2, z) == invalid
+        assert library.mgu_features_elevations(features, 2, has_z, 3, z) == invalid
+        assert library.mgu_features_elevations(features, 2, None, 2, z) == invalid
         assert library.mgu_features(features, 3, *arguments) == invalid
         assert (
             library.mgu_features(features, 2, *arguments[:2], None, *arguments[3:])
@@ -612,7 +612,7 @@ def test_c_api_features(library, tmp_path):
     try:
         has_z = (ctypes.c_int * 2)()
         z = (ctypes.c_double * 2)()
-        assert library.mgu_features_z(features, 2, has_z, 2, z) == ok
+        assert library.mgu_features_elevations(features, 2, has_z, 2, z) == ok
         assert list(has_z) == [1, 1]
         assert list(z) == [3, 6]
     finally:

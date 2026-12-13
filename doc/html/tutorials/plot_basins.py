@@ -82,7 +82,7 @@ meshes = [
     )
     for geometry in geometries
 ]
-grid = mgu.voronoi(mgu.join(meshes))
+grid = mgu.voronoi_grid(mgu.join(meshes))
 print(f"{len(grid.cells)} cells")
 
 # %%

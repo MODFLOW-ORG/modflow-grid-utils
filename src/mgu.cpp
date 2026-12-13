@@ -705,9 +705,9 @@ int mgu_basin_geometries(int basin_count, const int * basin_offsets, const doubl
         });
 }
 
-int mgu_basin_geometries_shared(int basin_count, const int * basin_offsets, const double * basin_xy,
-                                const int * basin_markers, double spacing,
-                                MguGeometry ** geometries)
+int mgu_basin_geometries_shared_edges(int basin_count, const int * basin_offsets,
+                                      const double * basin_xy, const int * basin_markers,
+                                      double spacing, MguGeometry ** geometries)
 {
     return call(
         [&]
@@ -835,8 +835,8 @@ int mgu_features(const MguFeatures * features, int feature_count, int * kinds, i
         });
 }
 
-int mgu_features_z(const MguFeatures * features, int feature_count, int * has_z, int point_count,
-                   double * point_z)
+int mgu_features_elevations(const MguFeatures * features, int feature_count, int * has_z,
+                            int point_count, double * point_z)
 {
     return call(
         [&]
@@ -1049,41 +1049,41 @@ int mgu_mesh_set_fixed_vertices(MguMesh * mesh, int fixed_count, const int * fix
         });
 }
 
-int mgu_mesh_set_given_segments(MguMesh * mesh, int segment_count, const int * ends)
+int mgu_mesh_set_input_segments(MguMesh * mesh, int segment_count, const int * ends)
 {
     return call(
         [&]
         {
             check_pointer(mesh, "mesh");
-            check_count(segment_count, "given segment");
-            if (segment_count > 0) check_pointer(ends, "given segment end");
+            check_count(segment_count, "input segment");
+            if (segment_count > 0) check_pointer(ends, "input segment end");
             mgu::Mesh checked = mesh->mesh;
-            checked.given_segments = take_tuples<2>(segment_count, ends);
+            checked.input_segments = take_tuples<2>(segment_count, ends);
             mgu::check_sizes(checked);
             mesh->mesh = std::move(checked);
         });
 }
 
-int mgu_mesh_given_segment_count(const MguMesh * mesh, int * segment_count)
+int mgu_mesh_input_segment_count(const MguMesh * mesh, int * segment_count)
 {
     return call(
         [&]
         {
             check_pointer(mesh, "mesh");
-            check_pointer(segment_count, "given segment count");
-            *segment_count = static_cast<int>(mesh->mesh.given_segments.size());
+            check_pointer(segment_count, "input segment count");
+            *segment_count = static_cast<int>(mesh->mesh.input_segments.size());
         });
 }
 
-int mgu_mesh_given_segments(const MguMesh * mesh, int segment_count, int * ends)
+int mgu_mesh_input_segments(const MguMesh * mesh, int segment_count, int * ends)
 {
     return call(
         [&]
         {
             check_pointer(mesh, "mesh");
-            check_matches(segment_count, mesh->mesh.given_segments.size(), "given segment");
-            if (segment_count > 0) check_pointer(ends, "given segment end");
-            put_tuples(mesh->mesh.given_segments, ends);
+            check_matches(segment_count, mesh->mesh.input_segments.size(), "input segment");
+            if (segment_count > 0) check_pointer(ends, "input segment end");
+            put_tuples(mesh->mesh.input_segments, ends);
         });
 }
 
@@ -1199,7 +1199,7 @@ int mgu_mesh_centroid_offsets(const MguMesh * mesh, double * mean, double * larg
         });
 }
 
-int mgu_mesh_voronoi(const MguMesh * mesh, MguGrid ** grid)
+int mgu_mesh_voronoi_grid(const MguMesh * mesh, MguGrid ** grid)
 {
     return call(
         [&]
@@ -1368,19 +1368,19 @@ int mgu_grid_sources(const MguGrid * grid, int cell_count, int * sources)
         });
 }
 
-int mgu_grid_around_vertex(const MguGrid * grid, int cell_count, int * around_vertex)
+int mgu_grid_vertex_cells(const MguGrid * grid, int cell_count, int * vertex_cells)
 {
     return call(
         [&]
         {
             check_pointer(grid, "grid");
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
-            if (cell_count > 0) check_pointer(around_vertex, "around-vertex");
-            const auto & around = grid->grid.around_vertex;
+            if (cell_count > 0) check_pointer(vertex_cells, "around-vertex");
+            const auto & around = grid->grid.vertex_cells;
             if (around.empty())
-                std::fill(around_vertex, around_vertex + cell_count, 0);
+                std::fill(vertex_cells, vertex_cells + cell_count, 0);
             else
-                std::copy(around.begin(), around.end(), around_vertex);
+                std::copy(around.begin(), around.end(), vertex_cells);
         });
 }
 
@@ -1627,8 +1627,8 @@ MguCellLengths * store(std::vector<mgu::CellLength> cell_lengths)
 
 } // namespace
 
-int mgu_grid_line_cells(const MguGrid * grid, int point_count, const double * point_xy,
-                        MguCellLengths ** cell_lengths)
+int mgu_grid_cells_along_line(const MguGrid * grid, int point_count, const double * point_xy,
+                              MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -1641,8 +1641,8 @@ int mgu_grid_line_cells(const MguGrid * grid, int point_count, const double * po
         });
 }
 
-int mgu_grid_segment_cells(const MguGrid * grid, const MguMesh * mesh, int marker,
-                           MguCellLengths ** cell_lengths)
+int mgu_grid_cells_on_segments(const MguGrid * grid, const MguMesh * mesh, int marker,
+                               MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -1655,8 +1655,9 @@ int mgu_grid_segment_cells(const MguGrid * grid, const MguMesh * mesh, int marke
         });
 }
 
-int mgu_grid_line_cells_sides(const MguGrid * grid, int point_count, const double * point_xy,
-                              int both_sides, MguCellLengths ** cell_lengths)
+int mgu_grid_cells_along_line_both_sides(const MguGrid * grid, int point_count,
+                                         const double * point_xy, int both_sides,
+                                         MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -1669,8 +1670,8 @@ int mgu_grid_line_cells_sides(const MguGrid * grid, int point_count, const doubl
         });
 }
 
-int mgu_grid_segment_cells_sides(const MguGrid * grid, const MguMesh * mesh, int marker,
-                                 int both_sides, MguCellLengths ** cell_lengths)
+int mgu_grid_cells_on_segments_both_sides(const MguGrid * grid, const MguMesh * mesh, int marker,
+                                          int both_sides, MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -1779,7 +1780,7 @@ int mgu_cell_lengths(const MguCellLengths * cell_lengths, int count, int * cells
         });
 }
 
-int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int * shared)
+int mgu_cell_lengths_on_shared_faces(const MguCellLengths * cell_lengths, int count, int * shared)
 {
     return call(
         [&]
@@ -1792,8 +1793,8 @@ int mgu_cell_lengths_shared(const MguCellLengths * cell_lengths, int count, int 
         });
 }
 
-int mgu_grid_point_cells(const MguGrid * grid, int point_count, const double * point_xy,
-                         int * cells)
+int mgu_grid_cells_at_points(const MguGrid * grid, int point_count, const double * point_xy,
+                             int * cells)
 {
     return call(
         [&]
@@ -1806,7 +1807,7 @@ int mgu_grid_point_cells(const MguGrid * grid, int point_count, const double * p
         });
 }
 
-int mgu_grid_connections(const MguGrid * grid, MguConnections ** connections)
+int mgu_grid_cell_connections(const MguGrid * grid, MguConnections ** connections)
 {
     return call(
         [&]
@@ -1901,8 +1902,8 @@ int mgu_grid_quality(const MguGrid * grid, int cell_count, double * smallest_ang
         });
 }
 
-int mgu_grid_vertex_values(const MguGrid * grid, const MguMesh * mesh, int vertex_count,
-                           const double * vertex_values, int cell_count, double * cell_values)
+int mgu_grid_values_at_centers(const MguGrid * grid, const MguMesh * mesh, int vertex_count,
+                               const double * vertex_values, int cell_count, double * cell_values)
 {
     return call(
         [&]
@@ -2164,8 +2165,8 @@ int mgu_layers_cell_nodes(const MguLayers * layers, int value_count, int * nodes
         });
 }
 
-int mgu_layers_point_cells(const MguLayers * layers, int point_count, const double * point_xyz,
-                           int * cells)
+int mgu_layers_cells_at_points(const MguLayers * layers, int point_count, const double * point_xyz,
+                               int * cells)
 {
     return call(
         [&]
@@ -2178,8 +2179,8 @@ int mgu_layers_point_cells(const MguLayers * layers, int point_count, const doub
         });
 }
 
-int mgu_layers_line_cells(const MguLayers * layers, int point_count, const double * point_xyz,
-                          MguCellLengths ** cell_lengths)
+int mgu_layers_cells_along_line(const MguLayers * layers, int point_count, const double * point_xyz,
+                                MguCellLengths ** cell_lengths)
 {
     return call(
         [&]
@@ -2838,21 +2839,21 @@ int mgu_grid_rotate(MguGrid * grid, double x_origin, double y_origin, double ang
         });
 }
 
-int mgu_grid_set_around_vertex(MguGrid * grid, int cell_count, const int * around_vertex)
+int mgu_grid_set_vertex_cells(MguGrid * grid, int cell_count, const int * vertex_cells)
 {
     return call(
         [&]
         {
             check_pointer(grid, "grid");
             check_matches(cell_count, grid->grid.cells.size(), "cell", "grid");
-            if (cell_count > 0) check_pointer(around_vertex, "around-vertex value");
-            std::vector<int> values(around_vertex, around_vertex + cell_count);
+            if (cell_count > 0) check_pointer(vertex_cells, "around-vertex value");
+            std::vector<int> values(vertex_cells, vertex_cells + cell_count);
             for (int cell = 0; cell < cell_count; cell++)
                 if (values[cell] != 0 && values[cell] != 1)
                     throw ArgumentError(mgu::message("cell ", cell,
                                                      " has an around-vertex value of ",
                                                      values[cell], ", not 0 or 1"));
-            grid->grid.around_vertex = std::move(values);
+            grid->grid.vertex_cells = std::move(values);
         });
 }
 

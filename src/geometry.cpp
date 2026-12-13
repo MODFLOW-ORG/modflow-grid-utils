@@ -343,9 +343,9 @@ void keep_triangles(Mesh & mesh, const std::vector<bool> & keep)
         if (!mesh.vertex_markers.empty())
             kept.vertex_markers.push_back(mesh.vertex_markers[vertex]);
     }
-    for (const auto & segment : mesh.given_segments)
+    for (const auto & segment : mesh.input_segments)
         if (new_vertex[segment[0]] >= 0 && new_vertex[segment[1]] >= 0)
-            kept.given_segments.push_back({new_vertex[segment[0]], new_vertex[segment[1]]});
+            kept.input_segments.push_back({new_vertex[segment[0]], new_vertex[segment[1]]});
     // the number of kept triangles on each edge, by its new vertices
     std::map<std::pair<int, int>, int> edges;
     for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
@@ -1644,9 +1644,9 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
     run_triangle(switches, input, output);
     Mesh mesh = from_triangulateio(output.get());
     // Triangle numbers the given vertices first, in their order, so the
-    // given segments keep their ends' numbers and their direction
+    // input segments keep their ends' numbers and their direction
     for (int segment = 0; segment < input.numberofsegments; segment++)
-        mesh.given_segments.push_back(
+        mesh.input_segments.push_back(
             {input.segmentlist[2 * segment], input.segmentlist[2 * segment + 1]});
     std::sort(fixed.begin(), fixed.end());
     fixed.erase(std::unique(fixed.begin(), fixed.end()), fixed.end());
@@ -1734,11 +1734,11 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         if (!options.boundary_points) plain += "Y";
         TriangleOutput second;
         run_triangle(plain, again, second);
-        const auto given = mesh.given_segments;
+        const auto given = mesh.input_segments;
         mesh = from_triangulateio(second.get());
         for (const auto & segment : given)
             if (renumbered[segment[0]] >= 0 && renumbered[segment[1]] >= 0)
-                mesh.given_segments.push_back({renumbered[segment[0]], renumbered[segment[1]]});
+                mesh.input_segments.push_back({renumbered[segment[0]], renumbered[segment[1]]});
         std::vector<int> moved;
         for (const int vertex : fixed) moved.push_back(renumbered[vertex]);
         mesh.fixed_vertices = moved;

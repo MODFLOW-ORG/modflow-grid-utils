@@ -41,7 +41,7 @@ Grid sub_grid(const Grid & grid, const std::vector<int> & cells)
         sub.cells.push_back(std::move(corners));
         sub.centers.push_back(grid.centers[cell]);
         if (!grid.sources.empty()) sub.sources.push_back(grid.sources[cell]);
-        if (!grid.around_vertex.empty()) sub.around_vertex.push_back(grid.around_vertex[cell]);
+        if (!grid.vertex_cells.empty()) sub.vertex_cells.push_back(grid.vertex_cells[cell]);
         for (std::size_t i = 0; i < count; i++)
             sub.attributes.push_back(grid.attributes[cell * count + i]);
     }

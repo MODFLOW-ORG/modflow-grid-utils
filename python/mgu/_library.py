@@ -127,9 +127,9 @@ SIGNATURES = {
     "mesh_set_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_fixed_vertex_count": (INT, [MESH_POINTER, INT_ARRAY]),
     "mesh_fixed_vertices": (INT, [MESH_POINTER, INT, INT_ARRAY]),
-    "mesh_set_given_segments": (INT, [MESH_POINTER, INT, INT_ARRAY]),
-    "mesh_given_segment_count": (INT, [MESH_POINTER, INT_ARRAY]),
-    "mesh_given_segments": (INT, [MESH_POINTER, INT, INT_ARRAY]),
+    "mesh_set_input_segments": (INT, [MESH_POINTER, INT, INT_ARRAY]),
+    "mesh_input_segment_count": (INT, [MESH_POINTER, INT_ARRAY]),
+    "mesh_input_segments": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_join": (
         INT,
         [INT, ctypes.POINTER(MESH_POINTER), DOUBLE, ctypes.POINTER(MESH_POINTER)],
@@ -149,7 +149,7 @@ SIGNATURES = {
     ),
     "mesh_centroid_offsets": (INT, [MESH_POINTER, DOUBLE_ARRAY, DOUBLE_ARRAY]),
     "mesh_move_to_boundary": (INT, [MESH_POINTER, ctypes.POINTER(MESH_POINTER)]),
-    "mesh_voronoi": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
+    "mesh_voronoi_grid": (INT, [MESH_POINTER, ctypes.POINTER(GRID_POINTER)]),
     "mesh_triangle_grid": (INT, [MESH_POINTER, INT, ctypes.POINTER(GRID_POINTER)]),
     "mesh_hybrid_grid": (
         INT,
@@ -165,7 +165,7 @@ SIGNATURES = {
     "grid_cells": (INT, [GRID_POINTER, INT, INT_ARRAY, INT, INT_ARRAY]),
     "grid_centers": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY]),
     "grid_sources": (INT, [GRID_POINTER, INT, INT_ARRAY]),
-    "grid_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
+    "grid_vertex_cells": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_attribute_count": (INT, [GRID_POINTER, INT_ARRAY]),
     "grid_attributes": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY]),
     "grid_write_disv": (
@@ -185,23 +185,23 @@ SIGNATURES = {
             ctypes.POINTER(GRID_POINTER),
         ],
     ),
-    "grid_line_cells": (
+    "grid_cells_along_line": (
         INT,
         [GRID_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
-    "grid_segment_cells": (
+    "grid_cells_on_segments": (
         INT,
         [GRID_POINTER, MESH_POINTER, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
-    "grid_line_cells_sides": (
+    "grid_cells_along_line_both_sides": (
         INT,
         [GRID_POINTER, INT, DOUBLE_ARRAY, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
-    "grid_segment_cells_sides": (
+    "grid_cells_on_segments_both_sides": (
         INT,
         [GRID_POINTER, MESH_POINTER, INT, INT, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
-    "grid_point_cells": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
+    "grid_cells_at_points": (INT, [GRID_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
     "grid_barrier_pairs": (
         INT,
         [GRID_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_PAIRS_POINTER)],
@@ -222,8 +222,8 @@ SIGNATURES = {
         INT,
         [CELL_LENGTHS_POINTER, INT, INT_ARRAY, DOUBLE_ARRAY, DOUBLE_ARRAY],
     ),
-    "cell_lengths_shared": (INT, [CELL_LENGTHS_POINTER, INT, INT_ARRAY]),
-    "grid_connections": (
+    "cell_lengths_on_shared_faces": (INT, [CELL_LENGTHS_POINTER, INT, INT_ARRAY]),
+    "grid_cell_connections": (
         INT,
         [GRID_POINTER, ctypes.POINTER(CONNECTIONS_POINTER)],
     ),
@@ -256,7 +256,7 @@ SIGNATURES = {
             INT_ARRAY,
         ],
     ),
-    "grid_vertex_values": (
+    "grid_values_at_centers": (
         INT,
         [GRID_POINTER, MESH_POINTER, INT, DOUBLE_ARRAY, INT, DOUBLE_ARRAY],
     ),
@@ -308,7 +308,7 @@ SIGNATURES = {
     ),
     "layers_cell_nodes": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
     "layers_ghost_node_count": (INT, [LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
-    "grid_set_around_vertex": (INT, [GRID_POINTER, INT, INT_ARRAY]),
+    "grid_set_vertex_cells": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_set_sources": (INT, [GRID_POINTER, INT, INT_ARRAY]),
     "grid_write_geojson": (
         INT,
@@ -571,8 +571,8 @@ SIGNATURES = {
         INT,
         [SUBMODELS_POINTER, INT, INT] + [INT_ARRAY] * 4 + [DOUBLE_ARRAY] * 4,
     ),
-    "layers_point_cells": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
-    "layers_line_cells": (
+    "layers_cells_at_points": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY, INT_ARRAY]),
+    "layers_cells_along_line": (
         INT,
         [LAYERS_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_LENGTHS_POINTER)],
     ),
@@ -604,7 +604,7 @@ SIGNATURES = {
             ctypes.POINTER(GEOMETRY_POINTER),
         ],
     ),
-    "basin_geometries_shared": (
+    "basin_geometries_shared_edges": (
         INT,
         [
             INT,
@@ -648,7 +648,7 @@ SIGNATURES = {
             DOUBLE_ARRAY,
         ],
     ),
-    "features_z": (
+    "features_elevations": (
         INT,
         [FEATURES_POINTER, INT, INT_ARRAY, INT, DOUBLE_ARRAY],
     ),

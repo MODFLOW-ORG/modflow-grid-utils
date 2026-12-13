@@ -41,7 +41,7 @@ def mark(ax, scale):
         geometry, maximum_area=0.02, minimum_angle=30.0, conforming_delaunay=True
     )
     for grid, face, edge, width in (
-        (mgu.voronoi(mesh), PALE, TEAL, 1.0),
+        (mgu.voronoi_grid(mesh), PALE, TEAL, 1.0),
         (mgu.triangle_grid(mesh, "centroid"), "none", NAVY, 0.8),
     ):
         ax.add_collection(

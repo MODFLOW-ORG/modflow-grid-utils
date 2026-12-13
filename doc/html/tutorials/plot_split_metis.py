@@ -47,8 +47,8 @@ geometry.add_points([WELL])
 mesh = mgu.generate(
     geometry, maximum_area=200.0, minimum_angle=30.0, conforming_delaunay=True
 )
-grid = mgu.voronoi(mesh)
-layers = mgu.layer_grid(grid, TOP, BOTTOMS)
+grid = mgu.voronoi_grid(mesh)
+layers = mgu.grid_layers(grid, TOP, BOTTOMS)
 river_cells = np.flatnonzero(
     np.isin(grid.sources, mgu.feature_vertices(mesh, [STREAM_MARKER]))
 )

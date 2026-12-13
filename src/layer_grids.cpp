@@ -176,8 +176,8 @@ SplitGrid split_grid(const Grid & base, const std::vector<int> & levels)
             grid.centers.push_back({(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0});
         }
         grid.sources.push_back(base.sources.empty() ? -1 : base.sources[part.base]);
-        if (!base.around_vertex.empty())
-            grid.around_vertex.push_back(part.level == 0 ? base.around_vertex[part.base] : 0);
+        if (!base.vertex_cells.empty())
+            grid.vertex_cells.push_back(part.level == 0 ? base.vertex_cells[part.base] : 0);
         for (int k = 0; k < attribute_count; k++)
             grid.attributes.push_back(
                 base.attributes[static_cast<std::size_t>(part.base) * attribute_count + k]);
@@ -669,7 +669,7 @@ LayerGrids split_layers(const Grid & base, const std::vector<std::vector<int>> &
     for (std::size_t cell = 0; cell < base.cells.size(); cell++)
     {
         const auto & corners = base.cells[cell];
-        if (corners.size() != 3 || (!base.around_vertex.empty() && base.around_vertex[cell] != 0))
+        if (corners.size() != 3 || (!base.vertex_cells.empty() && base.vertex_cells[cell] != 0))
             throw Error(message("cell ", cell,
                                 " is not a triangle, but layers split from a "
                                 "grid are triangles over triangles"));
@@ -699,8 +699,8 @@ LayerGrids voronoi_layers(const std::vector<Grid> & grids, const std::vector<dou
     for (std::size_t layer = 0; layer < grids.size(); layer++)
     {
         const Grid & grid = grids[layer];
-        const bool voronoi = grid.around_vertex.size() == grid.cells.size() &&
-                             std::all_of(grid.around_vertex.begin(), grid.around_vertex.end(),
+        const bool voronoi = grid.vertex_cells.size() == grid.cells.size() &&
+                             std::all_of(grid.vertex_cells.begin(), grid.vertex_cells.end(),
                                          [](int around) { return around == 1; });
         if (!voronoi)
             throw Error(message("the grid of layer ", layer,
