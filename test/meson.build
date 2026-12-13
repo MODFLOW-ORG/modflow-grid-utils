@@ -31,6 +31,16 @@ test(
   ),
 )
 
+# the C API from several threads at once
+test(
+  'c_api_threads',
+  executable(
+    'test_c_api_threads',
+    'test_c_api_threads.cpp',
+    dependencies: [api_dep, gtest_dep],
+  ),
+)
+
 # the C API through ctypes, and the program; not under the sanitizers, whose
 # runtime must be loaded before Python starts
 python = import('python').find_installation(modules: ['pytest'])

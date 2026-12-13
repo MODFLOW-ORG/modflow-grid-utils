@@ -60,9 +60,16 @@ std::string switch_number(double value)
     return result;
 }
 
+std::unique_lock<std::recursive_mutex> lock_triangle()
+{
+    static std::recursive_mutex triangle;
+    return std::unique_lock(triangle);
+}
+
 void run_triangle(const std::string & switches, triangulateio & input, TriangleOutput & output,
                   TriangleOutput * voronoi)
 {
+    const auto lock = lock_triangle();
     const std::string quiet_switches = switches + "Q";
     // the reason is returned in the exception instead
     triangle_set_print(0);

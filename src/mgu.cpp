@@ -113,7 +113,7 @@ namespace
 // the longest reason kept, with room for the null
 constexpr std::size_t LAST_ERROR_SIZE = 1024;
 // a fixed array, so that keeping a reason cannot fail
-char last_error[LAST_ERROR_SIZE] = "";
+thread_local char last_error[LAST_ERROR_SIZE] = "";
 
 // An argument that is not valid, such as a null pointer.
 class ArgumentError : public std::runtime_error

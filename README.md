@@ -374,7 +374,9 @@ layered keeps them and its attributes. `mgu_grid_write_disv()`,
 file from the library, without building FloPy's arrays; each number has the
 fewest digits that read back to its value. The API also returns the versions
 of modflow-grid-utils and Triangle, the license, and Triangle's copyright
-notice. Calls must not run concurrently, since Triangle keeps global state.
+notice. Calls may run on several threads at once; each thread reads its own
+error and warnings, and Triangle, which keeps global state, meshes for one
+call at a time.
 
 `mgu_grid_structured()`, `structured_grid()` in Python, gives the
 rectangles of DIS column spacing (delr) and row spacing (delc), the lower left
