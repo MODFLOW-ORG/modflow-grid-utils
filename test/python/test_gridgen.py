@@ -9,9 +9,8 @@ GRIDGEN's result depends on rounding; those it gets the same way are in.
 Cases:
   - test_matches_gridgen : points, polygons, and lines at levels 1 to 4,
                            with no domain, give GRIDGEN's cells in its order.
-  - test_domain_differs  : with a domain, GRIDGEN also keeps the cells it
-                           touches along a side, and a point just outside
-                           it splits a cell inside, which it does not here.
+  - test_differences     : GRIDGEN refines a cell a line only touches at its
+                           end, and keeps and splits more cells by a domain.
 """
 
 import json
@@ -102,7 +101,8 @@ CASES = {
 }
 
 
-DOMAIN_CASES = {
+DIFFERENT_CASES = {
+    "line from corner to corner": line([(10.0, 10.0), (30.0, 30.0)]),
     "domain: square": {
         "delr": [10.0] * 8,
         "delc": [10.0] * 8,
@@ -132,17 +132,26 @@ def test_matches_gridgen(name):
     np.testing.assert_allclose(rectangles(grid), reference[name], atol=1e-9)
 
 
-def test_domain_differs():
+def test_differences():
     reference = json.loads((Path(__file__).parent / "gridgen_cells.json").read_text())
     cells = {}
-    for name, case in DOMAIN_CASES.items():
+    for name, case in DIFFERENT_CASES.items():
         grid = mgu.quadtree_grid(
-            case["delr"], case["delc"], features=case["features"], domain=case["domain"]
+            case["delr"],
+            case["delc"],
+            features=case["features"],
+            domain=case.get("domain"),
         )
         cells[name] = (
             {tuple(c) for c in np.round(rectangles(grid), 9)},
             {tuple(c) for c in np.round(reference[name], 9)},
         )
+    # the line refines the squares it crosses and the four at (20, 20) it
+    # passes through; GRIDGEN also splits squares it only touches at an end
+    ours, theirs = cells["line from corner to corner"]
+    assert len(ours) == 28 and len(theirs) == 34
+    # the squares below (10, 10) and above (30, 30), touched at the ends only
+    assert ours - theirs == {(10.0, 0.0, 20.0, 10.0), (20.0, 30.0, 30.0, 40.0)}
     # the 25 squares inside here; GRIDGEN adds the 10 that touch it along
     # its north and east sides, not the one at its corner
     ours, theirs = cells["domain: square"]

@@ -1,2 +1,2 @@
 section = "documentation"
-description = "The README and the user guide list where quadtree grids differ from GRIDGEN 1.1.00's: lines that end exactly on a cell's side or corner, domains, and smoothing. A test checks those differences and the cells of points, polygons, and lines against cells GRIDGEN wrote."
+description = "The README and the user guide list where quadtree grids differ from GRIDGEN 1.1.00's: lines that end exactly on a cell's side or corner, domains, and smoothing. A test checks the cells of points, polygons, and lines, and the first two differences, against cells GRIDGEN wrote."
