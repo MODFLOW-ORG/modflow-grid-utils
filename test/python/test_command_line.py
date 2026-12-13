@@ -129,7 +129,8 @@ Cases:
                          ten submodels' file names padded to two digits.
   - test_rotated       : dis --angle writes ANGROT with the same IDOMAIN as
                          the grid unturned, its submodels' origins and a
-                         graded grid's origin turned into place; disv
+                         graded grid's origin turned into place, and
+                         exchange angles from the submodels' axes; disv
                          --angle writes the quadtree's vertices turned, with
                          no ANGROT.
   - test_quadtree      : disv and disu with --quadtree-points and
@@ -1532,6 +1533,11 @@ def test_rotated(tmp_path):
         "XORIGIN 100\n  YORIGIN 202\n  ANGROT 90\n"
         in Path(f"{output}.2.dis").read_text()
     )
+    # ANGLDEGX is from the submodels' x axis: model 2 is east of model 1
+    exchange = Path(f"{output}.1-2.gwfgwf").read_text()
+    lines = exchange.split("BEGIN EXCHANGEDATA")[1].split("END")[0].splitlines()
+    angles = {float(line.split()[-1]) for line in lines if line.strip()}
+    assert angles == {0.0}
     # graded from a domain with no origin given, turned about (0, 0)
     status, _, _ = run(
         "dis",
