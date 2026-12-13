@@ -396,7 +396,7 @@ graded_grid = mgu.structured_grid(
 
 # rows and columns turned 25 degrees clockwise (ANGROT -25) to align with
 # the predominant direction of flow, taken as the stream's general course
-# from the northeast corner toward the south; the rectangles cover the
+# from the northeast toward the south; the rectangles cover the
 # square turned into the grid's frame, and those centered in it are kept
 # (IDOMAIN 1 in DIS)
 TURNED_ANGLE = -25.0

@@ -199,22 +199,22 @@ Write a grid of rows and columns, with its layers, to <output>.dis for
 MODFLOW 6; <base> only names the output. The column and row spacing is
 --delr and --delc, each <n>x<w> or a file, or are graded from features:
 --smallest over each point of --refine-points, on a cell's center unless
-it shares a span with a feature or an end, and
-across each line or polygon of --refine-lines, each a file of x and y or a
-shapefile, given as often as needed, growing by at most --growth (over 1,
-default 1.2; a warning above 1.5) away from them up to --largest, where the
-room between features allows; features with too little room between them
-for two grown cells share one span of the smallest width. Graded spacing
-cover --x-length and --y-length from the origin, or the box of --domain,
-whose lower left corner is the origin unless --x-origin and --y-origin are
-given. With --angle, the rows and columns turn that many degrees
-counterclockwise about the origin, or (0, 0) for graded spacing with no
-origin given, written as ANGROT; the features, --domain, and --hole stay
-in map coordinates.
-With --domain, a file of x and y or a shapefile of polygons, whose
-holes, and those of --hole, are not in the model, a cell whose center is
-not in the model has IDOMAIN 0 in every layer. The layers' options are those
-of disv; a file of values has one for each cell, row by row from the top.
+it shares a span with a feature or an end, and across each line or polygon
+of --refine-lines, each a file of x and y or a shapefile, given as often
+as needed, growing by at most --growth (over 1, default 1.2; a warning
+above 1.5) away from them up to --largest, where the room between features
+allows; features with too little room between them for two grown cells
+share one span of the smallest width. Graded spacing cover --x-length and
+--y-length from the origin, or the box of --domain, whose lower left
+corner is the origin unless --x-origin and --y-origin are given. With
+--angle, the rows and columns turn that many degrees counterclockwise
+about the origin, or (0, 0) for graded spacing with no origin given,
+written as ANGROT; the features, --domain, and --hole stay in map
+coordinates. With --domain, a file of x and y or a shapefile of polygons,
+whose holes, and those of --hole, are not in the model, a cell whose
+center is not in the model has IDOMAIN 0 in every layer. The layers'
+options are those of disv; a file of values has one for each cell, row by
+row from the top.
 
 With -P or -M, the layers are split into submodels as disv splits them,
 each written to <output>.<m>.dis over the rows and columns its cells span,
