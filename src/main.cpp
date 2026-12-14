@@ -481,7 +481,7 @@ Options:
                           every cell across a face whose elevations
                           overlap its own (IHC 2), for XT3D in a
                           vertically offset grid; not with -n, -s, -L,
-                          --quadtree-layers, -P, or -M
+                          or --quadtree-layers
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -J, --geojson           write the grid's cells to <output>.geojson, for a
                           GIS, or each layer's to <output>.<layer>.geojson
@@ -2339,6 +2339,9 @@ void write_submodels(const std::string & output_base, const MguGrid * grid,
                                             cells2.data(), nodes1.data(), nodes2.data(),
                                             file.distances1.data(), file.distances2.data(),
                                             file.widths.data(), file.angles.data()));
+        file.directions.resize(size);
+        check_status(mgu_submodels_exchange_directions(submodels.get(), exchange, count,
+                                                       file.directions.data()));
         const int n1 = model_cell_counts[first], n2 = model_cell_counts[second];
         if (dis)
         {
@@ -2891,11 +2894,10 @@ int disu_command(const std::vector<std::string> & arguments)
     if (connectivity != "layered" && connectivity != "full")
         throw UsageError(
             mgu::message("disu: the connectivity must be layered or full, not ", connectivity));
-    if (connectivity == "full" &&
-        (ghost_nodes || !split.empty() || !layer_mesh_bases.empty() ||
-         rectangle_options.by_layer() || !partition.empty() || balance.count > 0))
+    if (connectivity == "full" && (ghost_nodes || !split.empty() || !layer_mesh_bases.empty() ||
+                                   rectangle_options.by_layer()))
         throw UsageError("disu: --connectivity full is for layers of one grid, not with -n, -s, "
-                         "-L, --quadtree-layers, -P, or -M");
+                         "-L, or --quadtree-layers");
     if (!split.empty() && !layer_mesh_bases.empty())
         throw UsageError("disu: give -s or -L, not both");
     if (!partition.empty() && balance.count > 0) throw UsageError("disu: give -P or -M, not both");

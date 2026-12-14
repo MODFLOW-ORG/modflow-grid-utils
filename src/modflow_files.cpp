@@ -477,7 +477,8 @@ void write_exchange(std::ostream & output, const ExchangeFile & exchange)
     const std::size_t count = exchange.widths.size();
     if (size < 1 || size > 3 || exchange.cellids1.size() != size * count ||
         exchange.cellids2.size() != size * count || exchange.distances1.size() != count ||
-        exchange.distances2.size() != count || exchange.angles.size() != count)
+        exchange.distances2.size() != count || exchange.angles.size() != count ||
+        (!exchange.directions.empty() && exchange.directions.size() != count))
         throw Error("the exchange's cellids and connections do not match");
     if (count == 0) throw Error("the exchange has no connections");
     check_finite(exchange.distances1, "CL1");
@@ -494,9 +495,9 @@ void write_exchange(std::ostream & output, const ExchangeFile & exchange)
         output << " ";
         for (std::size_t k = 0; k < size; k++) output << " " << exchange.cellids1[size * i + k] + 1;
         for (std::size_t k = 0; k < size; k++) output << " " << exchange.cellids2[size * i + k] + 1;
-        // IHC 1, horizontal
-        output << " 1 " << exact(exchange.distances1[i]) << " " << exact(exchange.distances2[i])
-               << " " << exact(exchange.widths[i]) << " " << exact(exchange.angles[i]) << "\n";
+        output << " " << (exchange.directions.empty() ? 1 : exchange.directions[i]) << " "
+               << exact(exchange.distances1[i]) << " " << exact(exchange.distances2[i]) << " "
+               << exact(exchange.widths[i]) << " " << exact(exchange.angles[i]) << "\n";
     }
     output << "END EXCHANGEDATA\n";
     if (!output) throw Error("the exchange file could not be written");

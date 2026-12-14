@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -77,6 +78,7 @@ Layers sub_layers(const Layers & layers, const std::vector<int> & cells)
     sub.layer_count = layers.layer_count;
     sub.cell_count = static_cast<int>(cells.size());
     sub.minimum_thickness = layers.minimum_thickness;
+    sub.full_connectivity = layers.full_connectivity;
     for (const int cell : cells) sub.top.push_back(layers.top[cell]);
     for (int layer = 0; layer < layers.layer_count; layer++)
         for (const int cell : cells)
@@ -157,51 +159,67 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
     for (std::size_t cell = 0; cell < cell_count; cell++)
         std::erase_if(usable[cell],
                       [&](int other) { return model_of_cell[other] != model_of_cell[cell]; });
+    auto top_of = [&](std::size_t i)
+    { return i < cell_count ? layers.top[i] : layers.bottoms[i - cell_count]; };
     std::map<std::pair<int, int>, Exchange> exchanges;
     for (int layer = 0; layer < layers.layer_count; layer++)
         for (std::size_t cell = 0; cell < cell_count; cell++)
             for (int i = connections.offsets[cell]; i < connections.offsets[cell + 1]; i++)
-            {
-                const int other = connections.cells[i];
-                const int first = model_of_cell[cell], second = model_of_cell[other];
-                if (first >= second) continue;
-                const std::size_t at = static_cast<std::size_t>(layer) * cell_count;
-                if (layers.idomain[at + cell] <= 0 || layers.idomain[at + other] <= 0) continue;
-                // the face as the other cell sees it, for its distance
-                const auto begin = connections.cells.begin() + connections.offsets[other];
-                const auto end = connections.cells.begin() + connections.offsets[other + 1];
-                const auto back = std::lower_bound(begin, end, static_cast<int>(cell));
-                auto & exchange = exchanges[{first, second}];
-                exchange.first = first;
-                exchange.second = second;
-                const int cell1 = layer * result.models[first].layers.cell_count + local[cell];
-                const int cell2 = layer * result.models[second].layers.cell_count + local[other];
-                exchange.cells1.push_back(cell1);
-                exchange.cells2.push_back(cell2);
-                exchange.nodes1.push_back(node_of[first][cell1]);
-                exchange.nodes2.push_back(node_of[second][cell2]);
-                exchange.distances1.push_back(connections.distances[i]);
-                exchange.distances2.push_back(
-                    connections.distances[connections.offsets[other] + (back - begin)]);
-                exchange.widths.push_back(connections.widths[i]);
-                exchange.angles.push_back(connections.angles[i]);
-                const auto ghost = connection_ghost_node(
-                    grid, connections, static_cast<int>(cell), i, usable[cell],
-                    [&](int around) { return layers.idomain[at + around] > 0; });
-                std::array<int, 2> ghost_cells{-1, -1};
-                std::array<double, 2> ghost_weights{0.0, 0.0};
-                if (ghost && ghost->contributors[0] >= 0)
+                for (int layer2 = 0; layer2 < layers.layer_count; layer2++)
                 {
-                    const int count1 = result.models[first].layers.cell_count;
-                    for (int k = 0; k < 2; k++)
-                        ghost_cells[k] = layer * count1 + local[ghost->contributors[k]];
-                    ghost_weights = ghost->weights;
+                    const int other = connections.cells[i];
+                    const int first = model_of_cell[cell], second = model_of_cell[other];
+                    if (first >= second) continue;
+                    if (!layers.full_connectivity && layer2 != layer) continue;
+                    const std::size_t at = static_cast<std::size_t>(layer) * cell_count;
+                    const std::size_t at2 = static_cast<std::size_t>(layer2) * cell_count;
+                    if (layers.idomain[at + cell] <= 0 || layers.idomain[at2 + other] <= 0)
+                        continue;
+                    // as layer_disu() connects them
+                    if (layers.full_connectivity &&
+                        std::min(top_of(at + cell), top_of(at2 + other)) <=
+                            std::max(layers.bottoms[at + cell], layers.bottoms[at2 + other]))
+                        continue;
+                    // the face as the other cell sees it, for its distance
+                    const auto begin = connections.cells.begin() + connections.offsets[other];
+                    const auto end = connections.cells.begin() + connections.offsets[other + 1];
+                    const auto back = std::lower_bound(begin, end, static_cast<int>(cell));
+                    auto & exchange = exchanges[{first, second}];
+                    exchange.first = first;
+                    exchange.second = second;
+                    const int cell1 = layer * result.models[first].layers.cell_count + local[cell];
+                    const int cell2 =
+                        layer2 * result.models[second].layers.cell_count + local[other];
+                    exchange.cells1.push_back(cell1);
+                    exchange.cells2.push_back(cell2);
+                    exchange.nodes1.push_back(node_of[first][cell1]);
+                    exchange.nodes2.push_back(node_of[second][cell2]);
+                    exchange.directions.push_back(layers.full_connectivity ? 2 : 1);
+                    exchange.distances1.push_back(connections.distances[i]);
+                    exchange.distances2.push_back(
+                        connections.distances[connections.offsets[other] + (back - begin)]);
+                    exchange.widths.push_back(connections.widths[i]);
+                    exchange.angles.push_back(connections.angles[i]);
+                    // full connectivity has no ghost nodes
+                    std::optional<GhostNode> ghost;
+                    if (!layers.full_connectivity)
+                        ghost = connection_ghost_node(grid, connections, static_cast<int>(cell), i,
+                                                      usable[cell], [&](int around)
+                                                      { return layers.idomain[at + around] > 0; });
+                    std::array<int, 2> ghost_cells{-1, -1};
+                    std::array<double, 2> ghost_weights{0.0, 0.0};
+                    if (ghost && ghost->contributors[0] >= 0)
+                    {
+                        const int count1 = result.models[first].layers.cell_count;
+                        for (int k = 0; k < 2; k++)
+                            ghost_cells[k] = layer * count1 + local[ghost->contributors[k]];
+                        ghost_weights = ghost->weights;
+                    }
+                    else if (ghost)
+                        exchange.ghost_left_out++;
+                    exchange.ghost_cells.push_back(ghost_cells);
+                    exchange.ghost_weights.push_back(ghost_weights);
                 }
-                else if (ghost)
-                    exchange.ghost_left_out++;
-                exchange.ghost_cells.push_back(ghost_cells);
-                exchange.ghost_weights.push_back(ghost_weights);
-            }
     for (auto & [pair, exchange] : exchanges) result.exchanges.push_back(std::move(exchange));
     return result;
 }

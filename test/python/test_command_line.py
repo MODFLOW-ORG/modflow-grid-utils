@@ -83,7 +83,8 @@ Cases:
                          node, a .nodes file of each node's layer and cell,
                          and a MODFLOW-USG DISU file.
   - test_disu_full_connectivity : --connectivity full writes IHC 2, and IVC 2
-                         and the overlap area for MODFLOW-USG; misuse exits 2.
+                         and the overlap area for MODFLOW-USG, and -P exchanges
+                         the staggered connections; misuse exits 2.
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.
@@ -1204,12 +1205,24 @@ def test_disu_full_connectivity(tmp_path):
     status, _, errors = run("disu", *options, "--connectivity", "offset", base)
     assert status == 2
     assert "the connectivity must be layered or full, not offset" in errors
-    for other in (["-n"], ["-M", "2"], ["-P", "parts.txt"]):
-        status, _, errors = run(
-            "disu", *options, "--connectivity", "full", *other, base
-        )
-        assert status == 2
-        assert "--connectivity full is for layers of one grid" in errors
+    status, _, errors = run("disu", *options, "--connectivity", "full", "-n", base)
+    assert status == 2
+    assert "--connectivity full is for layers of one grid" in errors
+    # submodels exchange the staggered connections across their faces
+    parts = tmp_path / "parts.txt"
+    parts.write_text("1 2 2\n")
+    status, _, errors = run(
+        "disu", *options, "--connectivity", "full", "-P", str(parts), base
+    )
+    assert status == 0, errors
+    rows = Path(f"{base}.1-2.gwfgwf").read_text().split("BEGIN EXCHANGEDATA\n")[1]
+    assert rows.splitlines()[:3] == [
+        "  1 1 2 0.5 0.5 1 0",
+        "  2 1 2 0.5 0.5 1 0",
+        "  2 3 2 0.5 0.5 1 0",
+    ]
+    status, _, errors = run("disu", *options, "--connectivity", "full", "-M", "2", base)
+    assert status == 0, errors
 
 
 def test_disu_errors(tmp_path):

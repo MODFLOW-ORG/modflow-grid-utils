@@ -85,6 +85,8 @@ Cases:
                          head along a dipping aquifer and layered does not.
   - test_full_connectivity_barrier_runs : an HFB of full connectivity's barrier
                          pairs stops all flow across a fault; layered pairs do not.
+  - test_full_connectivity_split_runs : two submodels with full connectivity
+                         and XT3D give the linear head along a dipping aquifer.
   - test_full_connectivity_usg_runs : MODFLOW-USG matches MODFLOW 6 with
                          LAYTYP 4 and not with LAYTYP 0 (skipped without mfusg).
 """
@@ -1458,6 +1460,64 @@ def test_full_connectivity_barrier_runs(tmp_path):
     layered = mgu.grid_layers(grid, model_top, bottoms).barrier_pairs(fault)
     run_dipping(tmp_path / "layered", full, 1.0, True, barrier=layered)
     assert np.abs(flows_across(tmp_path / "layered", full, 4)).max() > 0.01
+
+
+def test_full_connectivity_split_runs(tmp_path):
+    model_top, bottoms = dipping_bottoms()
+    grid = mgu.structured_grid([1.0] * 11, [1.0], 0.0, 0.0)
+    full = mgu.grid_layers(grid, model_top, bottoms, connectivity="full")
+    submodels = full.split([0] * 5 + [1] * 6)
+    exchange = submodels.exchanges[0]
+    assert set(exchange.ihc) == {2}
+    assert (exchange.layers != exchange.layers2).any()
+    simulation = flopy.mf6.MFSimulation(sim_ws=tmp_path, exe_name="mf6")
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(
+        simulation,
+        linear_acceleration="bicgstab",
+        inner_dvclose=1e-11,
+        outer_dvclose=1e-11,
+    )
+    expected = []
+    for number, layers in enumerate(submodels.models):
+        model = flopy.mf6.ModflowGwf(simulation, modelname=f"part{number}")
+        flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
+        flopy.mf6.ModflowGwfnpf(
+            model, k=1.0, xt3doptions=True, angle1=0.0, angle2=0.0, angle3=0.0
+        )
+        disu = layers.disu
+        x = layers.grid.centers[disu.cells, 0]
+        z = 0.5 * (disu.top + disu.bot)
+        head = 100.0 - x * np.cos(DIP) - z * np.sin(DIP)
+        whole = submodels.cells[number][disu.cells]
+        edge = (disu.layers == 0) | (disu.layers == 8) | (whole == 0) | (whole == 10)
+        flopy.mf6.ModflowGwfic(model, strt=head)
+        flopy.mf6.ModflowGwfchd(
+            model,
+            stress_period_data=[[(int(n),), head[n]] for n in np.flatnonzero(edge)],
+        )
+        flopy.mf6.ModflowGwfoc(
+            model, head_filerecord=f"part{number}.hds", saverecord=[("HEAD", "ALL")]
+        )
+        expected.append(head)
+    flopy.mf6.ModflowGwfgwf(
+        simulation,
+        exgtype="GWF6-GWF6",
+        exgmnamea="part0",
+        exgmnameb="part1",
+        nexg=len(exchange.cl1),
+        auxiliary=["ANGLDEGX"],
+        xt3d=True,
+        exchangedata=exchange.exchangedata("disu"),
+    )
+    simulation.write_simulation(silent=True)
+    success, _ = simulation.run_simulation(silent=True)
+    assert success
+    # uniform conductivity, so the head of uniform flow along the dip is
+    # linear everywhere, as in the undivided model
+    for number, head in enumerate(expected):
+        simulated = simulation.get_model(f"part{number}").output.head().get_data()
+        np.testing.assert_allclose(simulated.ravel(), head, atol=1e-6)
 
 
 def test_full_connectivity_usg_runs(tmp_path):

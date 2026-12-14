@@ -745,7 +745,7 @@ int mgu_layers_with_elevations(const MguLayers * layers, int cell_count, const d
 /* Set how the DISU nodes connect horizontally, MGU_LAYERED (the default)
    or MGU_FULL, whose connections are vertically staggered (IHC 2), for
    XT3D in a vertically offset grid. Layers with full connectivity have no
-   ghost nodes or submodels. */
+   ghost nodes. */
 int mgu_layers_set_connectivity(MguLayers * layers, int connectivity);
 
 /* The layers' connectivity, MGU_LAYERED or MGU_FULL. */
@@ -856,7 +856,7 @@ int mgu_grid_cell_polygons(const MguGrid * grid, int polygon_count, const int * 
 void mgu_submodels_free(MguSubmodels * submodels);
 
 /* The number of submodels, and of exchanges, one for each pair of
-   submodels with active cells in the same layer that share a face. */
+   submodels with connected active cells. */
 int mgu_submodels_count(const MguSubmodels * submodels, int * model_count, int * exchange_count);
 
 /* A submodel's layers, with its own grid, numbered from 0; free them with
@@ -889,6 +889,11 @@ int mgu_submodels_exchange(const MguSubmodels * submodels, int exchange, int cou
    needed but not found. */
 int mgu_submodels_exchange_ghost_nodes(const MguSubmodels * submodels, int exchange, int count,
                                        int * cells, double * weights, int * left_out);
+
+/* An exchange's IHC, one for each connection: 1, horizontal, or with full
+   connectivity 2, vertically staggered. */
+int mgu_submodels_exchange_directions(const MguSubmodels * submodels, int exchange, int count,
+                                      int * directions);
 
 /* == Layers with their own grids == */
 
