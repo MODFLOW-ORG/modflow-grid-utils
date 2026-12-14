@@ -1985,8 +1985,7 @@ const mgu::Disu & layers_disu(const MguLayers * layers)
     return *layers->disu;
 }
 
-// Throw Error if the layers have full connectivity, which what is named
-// does not support.
+// Throw Error if the layers have full connectivity.
 void check_layered(const MguLayers * layers, const char * what)
 {
     if (layers->layers.full_connectivity)
@@ -2293,6 +2292,7 @@ int mgu_layers_balanced_submodels(const MguLayers * layers, int model_count, int
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
+            check_layered(layers, "submodels");
             const auto found =
                 mgu::balanced_submodels(layers_connections(layers), layers->layers, model_count);
             std::copy(found.begin(), found.end(), models);
@@ -2310,6 +2310,7 @@ int mgu_layers_balanced_submodels_grouped(const MguLayers * layers, int model_co
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
+            check_layered(layers, "submodels");
             if (group_count < 0)
                 throw mgu::Error(mgu::message("the group count is ", group_count,
                                               ", but it must not be negative"));

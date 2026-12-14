@@ -170,7 +170,8 @@ Cases:
                          IHC 2, symmetrically and in order of node, and the
                          dipping aquifer of Provost et al. (2025) has 516
                          connections; new elevations keep it; ghost nodes,
-                         barrier pairs, and submodels raise Error, and
+                         barrier pairs, and submodels, split or balanced,
+                         raise Error, and
                          another connectivity raises ValueError.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
@@ -1337,6 +1338,8 @@ def test_full_connectivity():
         full.barrier_pairs([(1.0, -1.0), (1.0, 2.0)])
     with pytest.raises(mgu.Error, match="submodels are not available"):
         full.split([0, 0, 1])
+    with pytest.raises(mgu.Error, match="submodels are not available"):
+        full.balanced_submodels(2)
     with pytest.raises(ValueError, match='connectivity must be "layered" or "full"'):
         dipping_strip("staggered")
 
