@@ -789,9 +789,9 @@ int mgu_layers_cells_along_line(const MguLayers * layers, int point_count, const
                                 MguCellLengths ** cell_lengths);
 
 /* The pairs of active cells in the layers (layer * cell_count + cell) that a
-   line of point_count points of x and y separates, layer by layer, or with full
-   connectivity every pair across a separated face whose elevations
-   overlap; otherwise as mgu_grid_barrier_pairs(). *cell_pairs is NULL after a
+   line of point_count points of x and y separates, layer by layer; with full
+   connectivity, each pair across a separated face whose elevations
+   overlap. Otherwise as mgu_grid_barrier_pairs(). *cell_pairs is NULL after a
    failure. */
 int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const double * point_xy,
                              MguCellPairs ** cell_pairs);

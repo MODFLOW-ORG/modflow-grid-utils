@@ -1377,6 +1377,7 @@ def test_full_connectivity():
     }
     # and a barrier between them pairs only those connected cells
     pairs = skipped.barrier_pairs([(2.0, -1.0), (2.0, 2.0)])
+    assert len(pairs.nodes) == 2
     assert {tuple(p) for p in pairs.nodes.tolist()} == {
         (n, m)
         for n in nodes[:, 1]
