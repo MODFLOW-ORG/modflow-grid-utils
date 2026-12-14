@@ -3272,7 +3272,8 @@ def dipping_flow_figure(results):
         "dipconfiningk": f"{dipping_flow.CONFINING_K:g}",
     }
     for connectivity, built in dipping_flow.layers.items():
-        count = (built.disu.iac - 1).sum()
+        # each connection is listed from both of its cells
+        count = (built.disu.iac - 1).sum() // 2
         values[f"dip{connectivity}connections"] = f"{count:,}"
     for (connectivity, xt3d), (_, aquifer, _, _), error in zip(
         DIPPING_CASES, results, errors, strict=True

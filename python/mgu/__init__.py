@@ -1791,8 +1791,8 @@ class Layers:
 
     def with_elevations(self, top, botm):
         """Layers of the same grid with a new top and botm, given as for
-        grid_layers(), and the idomain and minimum thickness given to
-        grid_layers()."""
+        grid_layers(), and the idomain, minimum thickness, and connectivity
+        given to grid_layers()."""
         layer_count = _layer_count(botm)
         if layer_count != len(self.given_idomain):
             raise ValueError(
@@ -2166,7 +2166,8 @@ class Layers:
         return handle
 
     def disv_arguments(self):
-        """The arguments of flopy's ModflowGwfdisv for the layers."""
+        """The arguments of flopy's ModflowGwfdisv for the layers; DISV
+        has layered connectivity only."""
         layer_count, cell_count = self.botm.shape
         return {
             "nlay": layer_count,

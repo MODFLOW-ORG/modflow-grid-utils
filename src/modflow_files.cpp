@@ -370,8 +370,8 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
         if (layer_nodes[layer] == 0)
             throw Error(message("layer ", layer, " has no active cells, which MODFLOW-USG needs"));
     const std::vector<int> iac = connection_counts(disu);
-    // FAHL is a face's area: MODFLOW-USG gets the width of a horizontal one
-    // from the mean thickness and of a staggered one (IHC 2) from the smaller
+    // FAHL is a face's area: a horizontal face's width times the mean
+    // thickness of its nodes, and a staggered one's (IHC 2) times their overlap
     std::vector<double> face_areas(connection_count);
     for (std::size_t node = 0; node < node_count; node++)
         for (int c = disu.offsets[node]; c < disu.offsets[node + 1]; c++)

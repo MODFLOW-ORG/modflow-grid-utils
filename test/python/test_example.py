@@ -48,7 +48,8 @@ Cases:
                    without mf6).
   - test_dipping_flow : in the dipping aquifer, layered connectivity misses
                    the heads of flow along the dip by over 0.4 m with either
-                   formulation, and full connectivity with XT3D by less
+                   formulation, full connectivity with the standard
+                   formulation by less than half that, and with XT3D by less
                    than 0.05 m (skipped without mf6).
   - test_valley_model : the water table of the valley's model is below the
                    land surface away from the lake; its mesh refined by its
@@ -213,6 +214,7 @@ def test_dipping_flow(tmp_path):
             errors[connectivity, xt3d] = np.abs(head - expected)[aquifer].max()
     assert errors["layered", False] > 0.4
     assert errors["layered", True] > 0.4
+    assert errors["full", False] < errors["layered", False] / 2
     assert errors["full", True] < 0.05
 
 

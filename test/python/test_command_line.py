@@ -88,7 +88,7 @@ Cases:
                          elevations overlap; its MODFLOW-USG file has IVSD 1,
                          IVC 2 for those, and each one's face area, the width
                          times the overlap; another connectivity, or full
-                         with -n, exits 2.
+                         with -n, -M, or -P, exits 2.
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.
@@ -1209,9 +1209,12 @@ def test_disu_full_connectivity(tmp_path):
     status, _, errors = run("disu", *options, "--connectivity", "offset", base)
     assert status == 2
     assert "the connectivity must be layered or full, not offset" in errors
-    status, _, errors = run("disu", *options, "--connectivity", "full", "-n", base)
-    assert status == 2
-    assert "--connectivity full is for layers of one grid" in errors
+    for other in (["-n"], ["-M", "2"], ["-P", "parts.txt"]):
+        status, _, errors = run(
+            "disu", *options, "--connectivity", "full", *other, base
+        )
+        assert status == 2
+        assert "--connectivity full is for layers of one grid" in errors
 
 
 def test_disu_errors(tmp_path):

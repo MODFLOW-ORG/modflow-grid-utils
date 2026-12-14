@@ -6,11 +6,11 @@ Where model layers follow a dipping aquifer, each column's cells are offset
 vertically from the next column's, and the face of a cell overlaps cells of
 other layers in the column beside it. With the usual layered connections, a
 cell connects only to the cell in its own layer, so water cannot move
-between layers where the aquifer steps up, and the flow along the dip is
-simulated as nearly horizontal. Full connectivity connects each cell to
-every cell across a face whose elevations overlap its own, and with the
-XT3D formulation of MODFLOW 6 gives the flow along the dip (Provost and
-others, 2025).
+between layers where the aquifer steps up. Provost and others (2025) show
+that the simulated flow along the dip is then too nearly horizontal, and
+that full connectivity, which connects each cell to every cell across a face
+whose elevations overlap its own, with the XT3D formulation of MODFLOW 6
+gives the flow along the dip.
 
 The model is their base case: a cross section of 11 columns, 1 m wide, with
 an aquifer of three layers dipping 30 degrees between three layers of much
