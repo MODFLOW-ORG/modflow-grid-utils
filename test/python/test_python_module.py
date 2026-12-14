@@ -164,17 +164,8 @@ Cases:
                          and the arguments for FloPy hold the arrays;
                          crossing bottoms raise Error and bad shapes
                          ValueError.
-  - test_full_connectivity : a strip of three columns dipping half a layer
-                         each connects, with full connectivity, to every
-                         cell across a face whose elevations overlap, with
-                         IHC 2, symmetrically and in order of node, and the
-                         dipping aquifer of Provost et al. (2025) has 258
-                         connections; cells that only touch, inactive cells,
-                         and pass-through cells are not connected across a
-                         face; new elevations keep it; ghost nodes,
-                         barrier pairs, and submodels, split or balanced,
-                         raise Error, and
-                         another connectivity raises ValueError.
+  - test_full_connectivity : full connectivity joins overlapping cells across
+                         faces with IHC 2, skipping others; misuse is an error.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
                          a thinned cell passes through and the first

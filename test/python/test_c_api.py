@@ -66,11 +66,8 @@ Cases:
   - test_write_file_errors : a target that is a directory is an error, not
                          an internal one; a partial file that cannot be
                          opened is an error and is left in place.
-  - test_full_connectivity : two layers of two cells whose bottoms differ
-                         by a meter connect, with MGU_FULL, the overlapping
-                         cells across the face with IHC 2, and new
-                         elevations keep it; ghost nodes are then an error,
-                         and another connectivity an invalid value.
+  - test_full_connectivity : MGU_FULL joins overlapping cells with IHC 2 and
+                         makes ghost nodes an error; another value is an error.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a

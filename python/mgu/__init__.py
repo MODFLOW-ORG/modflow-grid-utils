@@ -2167,7 +2167,8 @@ class Layers:
 
     def disv_arguments(self):
         """The arguments of flopy's ModflowGwfdisv for the layers; DISV
-        has layered connectivity only."""
+        connects layers only as layered connectivity does, whatever the
+        layers' connectivity."""
         layer_count, cell_count = self.botm.shape
         return {
             "nlay": layer_count,

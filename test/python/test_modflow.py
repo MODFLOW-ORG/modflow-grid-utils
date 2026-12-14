@@ -81,16 +81,10 @@ Cases:
   - test_submodel_files_run : the files disv and disu write with -P for
                          those submodels, of the command line's mesh, run in
                          place of FloPy's and give the exact head.
-  - test_full_connectivity_runs : with XT3D, uniform conductivity, and an
-                         aquifer of three layers dipping 30 degrees, full
-                         connectivity gives the linear head of flow along
-                         the dip and layered connectivity does not; XT3D
-                         without ANGLE2 and ANGLE3 gives the standard
-                         formulation's heads.
-  - test_full_connectivity_usg_runs : the MODFLOW-USG file of that aquifer,
-                         with less permeable layers around it, in layers of
-                         LAYTYP 4, gives MODFLOW 6's heads (skipped without
-                         mfusg).
+  - test_full_connectivity_runs : with XT3D, full connectivity gives the linear
+                         head along a dipping aquifer and layered does not.
+  - test_full_connectivity_usg_runs : MODFLOW-USG matches MODFLOW 6 with
+                         LAYTYP 4 and not with LAYTYP 0 (skipped without mfusg).
 """
 
 import itertools
@@ -1437,54 +1431,57 @@ def test_full_connectivity_usg_runs(tmp_path):
     base = str(tmp_path / "dip")
     run_program("disu", *options, "-f", "usg", "--connectivity", "full", base)
     in_layer = [d.layers == layer for layer in range(9)]
-    workspace = tmp_path / "mfusg"
-    model = flopy.mfusg.MfUsg(
-        modelname="dip", model_ws=workspace, exe_name="mfusg", structured=False
-    )
-    # replaced by the disu command's file; FloPy needs it for the other
-    # packages
-    flopy.mfusg.MfUsgDisU(
-        model,
-        nodes=len(d.cells),
-        nlay=9,
-        njag=len(d.ja),
-        nodelay=[int(nodes.sum()) for nodes in in_layer],
-        top=[d.top[nodes] for nodes in in_layer],
-        bot=[d.bot[nodes] for nodes in in_layer],
-        area=[d.area[nodes] for nodes in in_layer],
-        iac=d.iac,
-        ja=d.ja,
-        cl12=d.cl12,
-        fahl=d.hwva,
-    )
-    ibound = np.where(edge, -1, 1)
-    flopy.mfusg.MfUsgBas(
-        model,
-        ibound=[ibound[nodes] for nodes in in_layer],
-        strt=[expected[nodes] for nodes in in_layer],
-        structured=False,
-    )
-    # MODFLOW-USG takes a staggered face's area through the overlap only in
-    # layers of LAYTYP 4
-    flopy.mfusg.MfUsgLpf(
-        model,
-        laytyp=4,
-        hk=[conductivity[nodes] for nodes in in_layer],
-        vka=[conductivity[nodes] for nodes in in_layer],
-    )
-    flopy.mfusg.MfUsgSms(
-        model,
-        hclose=1e-10,
-        hiclose=1e-11,
-        mxiter=50,
-        iter1=2000,
-        linmeth=2,
-        rclosepcgu=1e-11,
-    )
-    flopy.modflow.ModflowOc(model, stress_period_data={(0, 0): ["save head"]})
-    model.write_input()
-    shutil.copy(f"{base}.disu", workspace / "dip.disu")
-    success, _ = model.run_model(silent=True)
-    assert success
-    usg = np.concatenate(flopy.utils.HeadUFile(workspace / "dip.hds").get_data())
-    np.testing.assert_allclose(usg, heads, atol=1e-4)
+    differences = {}
+    for laytyp in (0, 4):
+        workspace = tmp_path / f"mfusg{laytyp}"
+        model = flopy.mfusg.MfUsg(
+            modelname="dip", model_ws=workspace, exe_name="mfusg", structured=False
+        )
+        # replaced by the disu command's file; FloPy needs it for the other
+        # packages
+        flopy.mfusg.MfUsgDisU(
+            model,
+            nodes=len(d.cells),
+            nlay=9,
+            njag=len(d.ja),
+            nodelay=[int(nodes.sum()) for nodes in in_layer],
+            top=[d.top[nodes] for nodes in in_layer],
+            bot=[d.bot[nodes] for nodes in in_layer],
+            area=[d.area[nodes] for nodes in in_layer],
+            iac=d.iac,
+            ja=d.ja,
+            cl12=d.cl12,
+            fahl=d.hwva,
+        )
+        ibound = np.where(edge, -1, 1)
+        flopy.mfusg.MfUsgBas(
+            model,
+            ibound=[ibound[nodes] for nodes in in_layer],
+            strt=[expected[nodes] for nodes in in_layer],
+            structured=False,
+        )
+        flopy.mfusg.MfUsgLpf(
+            model,
+            laytyp=laytyp,
+            hk=[conductivity[nodes] for nodes in in_layer],
+            vka=[conductivity[nodes] for nodes in in_layer],
+        )
+        flopy.mfusg.MfUsgSms(
+            model,
+            hclose=1e-10,
+            hiclose=1e-11,
+            mxiter=50,
+            iter1=2000,
+            linmeth=2,
+            rclosepcgu=1e-11,
+        )
+        flopy.modflow.ModflowOc(model, stress_period_data={(0, 0): ["save head"]})
+        model.write_input()
+        shutil.copy(f"{base}.disu", workspace / "dip.disu")
+        success, _ = model.run_model(silent=True)
+        assert success
+        usg = np.concatenate(flopy.utils.HeadUFile(workspace / "dip.hds").get_data())
+        differences[laytyp] = np.abs(usg - heads).max()
+    # MODFLOW-USG takes the overlap only in layers of LAYTYP 4
+    assert differences[4] < 1e-4
+    assert differences[0] > 0.05

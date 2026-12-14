@@ -82,13 +82,8 @@ Cases:
                          node for each active cell, each row starting with the
                          node, a .nodes file of each node's layer and cell,
                          and a MODFLOW-USG DISU file.
-  - test_disu_full_connectivity : --connectivity full writes IHC 2 for each
-                         horizontal connection of a strip of three columns
-                         dipping half a layer each, to every cell whose
-                         elevations overlap; its MODFLOW-USG file has IVSD 1,
-                         IVC 2 for those, and each one's face area, the width
-                         times the overlap; another connectivity, or full
-                         with -n, -M, or -P, exits 2.
+  - test_disu_full_connectivity : --connectivity full writes IHC 2, and IVC 2
+                         and the overlap area for MODFLOW-USG; misuse exits 2.
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.

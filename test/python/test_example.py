@@ -46,11 +46,8 @@ Cases:
                    Voronoi cell and misses them by less than a quarter of
                    that inside the ring and half beyond it (skipped
                    without mf6).
-  - test_dipping_flow : in the dipping aquifer, layered connectivity misses
-                   the heads of flow along the dip by over 0.4 m with either
-                   formulation, full connectivity with the standard
-                   formulation by less than half that, and with XT3D by less
-                   than 0.05 m (skipped without mf6).
+  - test_dipping_flow : full connectivity reduces the dipping aquifer's head
+                   errors, below 0.05 m with XT3D (skipped without mf6).
   - test_valley_model : the water table of the valley's model is below the
                    land surface away from the lake; its mesh refined by its
                    heads and land surface has more cells, each field limits
