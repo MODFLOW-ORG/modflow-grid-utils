@@ -2091,7 +2091,9 @@ class Layers:
 
     def barrier_pairs(self, line):
         """The pairs of active cells in the layers that a line of (x, y)
-        points separates, layer by layer; otherwise as barrier_pairs()."""
+        points separates, layer by layer, or with full connectivity every
+        pair across a separated face whose elevations overlap; otherwise as
+        barrier_pairs()."""
         points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
         api = _api()
         handle = self._handle()
@@ -2422,8 +2424,8 @@ def grid_layers(
     An active cell thinner than minimum_thickness, if positive, becomes
     pass-through (idomain -1). connectivity "full" connects each DISU node to
     every cell across a face whose elevations overlap its own (IHC 2), for
-    XT3D in a vertically offset grid; such layers have no ghost nodes,
-    barrier pairs, or submodels. Raises Error if an active cell is not
+    XT3D in a vertically offset grid; such layers have no ghost nodes or
+    submodels. Raises Error if an active cell is not
     thicker than 0 or the grid's cells cannot be connected."""
     if connectivity not in _CONNECTIVITY:
         raise ValueError(

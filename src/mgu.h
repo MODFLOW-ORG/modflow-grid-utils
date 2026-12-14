@@ -745,7 +745,7 @@ int mgu_layers_with_elevations(const MguLayers * layers, int cell_count, const d
 /* Set how the DISU nodes connect horizontally, MGU_LAYERED (the default)
    or MGU_FULL, whose connections are vertically staggered (IHC 2), for
    XT3D in a vertically offset grid. Layers with full connectivity have no
-   ghost nodes, barrier pairs, or submodels. */
+   ghost nodes or submodels. */
 int mgu_layers_set_connectivity(MguLayers * layers, int connectivity);
 
 /* The layers' connectivity, MGU_LAYERED or MGU_FULL. */
@@ -789,8 +789,9 @@ int mgu_layers_cells_along_line(const MguLayers * layers, int point_count, const
                                 MguCellLengths ** cell_lengths);
 
 /* The pairs of active cells in the layers (layer * cell_count + cell) that a
-   line of point_count points of x and y separates, layer by layer; otherwise
-   as mgu_grid_barrier_pairs(). *cell_pairs is NULL after a
+   line of point_count points of x and y separates, layer by layer, or with full
+   connectivity every pair across a separated face whose elevations
+   overlap; otherwise as mgu_grid_barrier_pairs(). *cell_pairs is NULL after a
    failure. */
 int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const double * point_xy,
                              MguCellPairs ** cell_pairs);
