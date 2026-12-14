@@ -1404,7 +1404,8 @@ def test_full_connectivity():
     layered_exchange = layered.split([0, 1, 1]).exchanges[0]
     assert set(layered_exchange.ihc) == {1}
     assert (layered_exchange.layers == layered_exchange.layers2).all()
-    assert set(full.balanced_submodels(2)) == {0, 1}
+    if mgu.has_metis():
+        assert set(full.balanced_submodels(2)) == {0, 1}
     with pytest.raises(ValueError, match='connectivity must be "layered" or "full"'):
         dipping_strip("staggered")
 
