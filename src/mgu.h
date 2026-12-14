@@ -355,7 +355,8 @@ int mgu_mesh_field_area_limits(const MguMesh * mesh, int vertex_count, const dou
 
 /* Refine a mesh by its area limits, maximum_area, minimum_angle (at most
    34), and maximum_angle (over 60 and under 180), 0 for no limit, keeping
-   its boundary and segments; at most maximum_angle_splits triangles are
+   its boundary and segments, which must be edges of triangles that do not
+   overlap; at most maximum_angle_splits triangles are
    split for the maximum angle. conforming_delaunay is 0 or
    MGU_CONFORMING_DELAUNAY. *refined is NULL after a failure. */
 int mgu_mesh_refine(const MguMesh * mesh, double maximum_area, double minimum_angle,
@@ -407,7 +408,8 @@ int mgu_mesh_join(int mesh_count, const MguMesh * const * meshes, double merge_d
    maximum_angle (over 60 and under 180; 0 for none). smoothing is
    MGU_LAPLACIAN, MGU_CENTROIDAL, or MGU_VORONOI, plus MGU_FIX_NEIGHBORS;
    damping (over 0, up to 1) is used only by MGU_VORONOI. Sweeps stop after
-   iterations or when moves fall below tolerance. *improved is NULL after a
+   iterations or when moves fall below tolerance. The triangles must not
+   overlap. *improved is NULL after a
    failure. */
 int mgu_mesh_improve(const MguMesh * mesh, int smoothing, double maximum_angle,
                      double minimum_angle, int iterations, double tolerance, double damping,
