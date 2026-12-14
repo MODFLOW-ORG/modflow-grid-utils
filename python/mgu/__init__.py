@@ -1525,7 +1525,7 @@ class Disu:
     area: np.ndarray
     iac: np.ndarray
     ja: np.ndarray
-    # 0 vertical, 1 horizontal
+    # 0 vertical, 1 horizontal, 2 vertically staggered horizontal
     ihc: np.ndarray
     # 0 for a node's connection to itself
     cl12: np.ndarray
@@ -1786,6 +1786,8 @@ class Layers:
     # cells were made pass-through
     given_idomain: np.ndarray
     minimum_thickness: float
+    # "layered" or "full", how the DISU nodes connect horizontally
+    connectivity: str = "layered"
 
     def with_elevations(self, top, botm):
         """Layers of the same grid with a new top and botm, given as for
@@ -1798,7 +1800,12 @@ class Layers:
                 f"do, not {layer_count}"
             )
         return grid_layers(
-            self.grid, top, botm, self.given_idomain, self.minimum_thickness
+            self.grid,
+            top,
+            botm,
+            self.given_idomain,
+            self.minimum_thickness,
+            self.connectivity,
         )
 
     def balanced_submodels(self, count, together=None, weights=None):
@@ -2147,6 +2154,15 @@ class Layers:
             )
         finally:
             api.mgu_grid_free(grid_handle)
+        try:
+            _check(
+                api.mgu_layers_set_connectivity(
+                    handle, _CONNECTIVITY[self.connectivity]
+                )
+            )
+        except BaseException:
+            api.mgu_layers_free(handle)
+            raise
         return handle
 
     def disv_arguments(self):
@@ -2390,14 +2406,27 @@ def _read_disu(api, handle, prefix):
     )
 
 
-def grid_layers(grid, top, botm, idomain=None, minimum_thickness=0.0):
+# the C API's MGU_LAYERED and MGU_FULL
+_CONNECTIVITY = {"layered": 0, "full": 1}
+
+
+def grid_layers(
+    grid, top, botm, idomain=None, minimum_thickness=0.0, connectivity="layered"
+):
     """Layers of a grid from top, a number or a value for each cell, and botm,
     a number or a value for each cell for each layer; idomain, if given, is as
     botm.
 
     An active cell thinner than minimum_thickness, if positive, becomes
-    pass-through (idomain -1). Raises Error if an active cell is not thicker
-    than 0 or the grid's cells cannot be connected."""
+    pass-through (idomain -1). connectivity "full" connects each DISU node to
+    every cell across a face whose elevations overlap its own (IHC 2), for
+    XT3D in a vertically offset grid; such layers have no ghost nodes,
+    barrier pairs, or submodels. Raises Error if an active cell is not
+    thicker than 0 or the grid's cells cannot be connected."""
+    if connectivity not in _CONNECTIVITY:
+        raise ValueError(
+            f'connectivity must be "layered" or "full", not {connectivity!r}'
+        )
     cell_count = len(grid.cells)
     layer_count = _layer_count(botm)
     if layer_count == 0:
@@ -2441,6 +2470,7 @@ def grid_layers(grid, top, botm, idomain=None, minimum_thickness=0.0):
     finally:
         api.mgu_grid_free(grid_handle)
     try:
+        _check(api.mgu_layers_set_connectivity(handle, _CONNECTIVITY[connectivity]))
         result, result_pointer = _ints(np.zeros((layer_count, cell_count)))
         _check(api.mgu_layers_idomain(handle, result.size, result_pointer))
         bottoms, bottom_pointer = _doubles(np.zeros((layer_count, cell_count)))
@@ -2465,6 +2495,7 @@ def grid_layers(grid, top, botm, idomain=None, minimum_thickness=0.0):
         disu,
         given.reshape(layer_count, cell_count),
         float(minimum_thickness),
+        connectivity,
     )
 
 

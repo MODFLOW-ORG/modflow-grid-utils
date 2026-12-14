@@ -105,6 +105,8 @@ _mgu_features_count
 _mgu_features
 _mgu_geometry_add_features
 _mgu_layers_idomain
+_mgu_layers_set_connectivity
+_mgu_layers_connectivity
 _mgu_layers_bottoms
 _mgu_layers_disu_count
 _mgu_layers_disu_nodes

@@ -1985,9 +1985,18 @@ const mgu::Disu & layers_disu(const MguLayers * layers)
     return *layers->disu;
 }
 
+// Throw Error if the layers have full connectivity, which what is named
+// does not support.
+void check_layered(const MguLayers * layers, const char * what)
+{
+    if (layers->layers.full_connectivity)
+        throw mgu::Error(mgu::message(what, " are not available with full connectivity"));
+}
+
 // The ghost nodes of layers, found on the first call.
 const mgu::GhostNodes & layers_ghost_nodes(const MguLayers * layers)
 {
+    check_layered(layers, "ghost nodes");
     if (!layers->ghost_nodes)
         layers->ghost_nodes =
             mgu::layer_ghost_nodes(layers->grid, layers_connections(layers), layers->layers);
@@ -2101,6 +2110,31 @@ int mgu_layers_with_elevations(const MguLayers * layers, int cell_count, const d
         });
 }
 
+int mgu_layers_set_connectivity(MguLayers * layers, int connectivity)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            if (connectivity != MGU_LAYERED && connectivity != MGU_FULL)
+                throw mgu::Error(
+                    mgu::message("connectivity ", connectivity, " is not MGU_LAYERED or MGU_FULL"));
+            layers->layers.full_connectivity = connectivity == MGU_FULL;
+            layers->disu.reset();
+        });
+}
+
+int mgu_layers_connectivity(const MguLayers * layers, int * connectivity)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_pointer(connectivity, "connectivity");
+            *connectivity = layers->layers.full_connectivity ? MGU_FULL : MGU_LAYERED;
+        });
+}
+
 int mgu_layers_idomain(const MguLayers * layers, int value_count, int * idomain)
 {
     return call(
@@ -2202,6 +2236,7 @@ int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const do
             check_pointer(cell_pairs, "cell pairs");
             *cell_pairs = nullptr;
             check_pointer(layers, "layers");
+            check_layered(layers, "barrier pairs");
             const auto line = copy_points(point_count, point_xy);
             *cell_pairs = store_pairs(mgu::layer_barrier_pairs(
                 layers->grid, layers_connections(layers), layers->layers, line));
@@ -2313,6 +2348,7 @@ int mgu_layers_split(const MguLayers * layers, int cell_count, const int * model
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
+            check_layered(layers, "submodels");
             auto stored = std::make_unique<MguSubmodels>();
             stored->submodels =
                 mgu::split_layers(layers->grid, layers_connections(layers), layers->layers,

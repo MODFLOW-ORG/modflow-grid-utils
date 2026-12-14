@@ -477,6 +477,11 @@ Options:
                           a grid of rectangles or a quadtree, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
                           MODFLOW-USG and MODFLOW-USG-Transport
+  --connectivity <c>      layered (default) or full: connect each node to
+                          every cell across a face whose elevations
+                          overlap its own (IHC 2), for XT3D in a
+                          vertically offset grid; not with -n, -s, -L,
+                          --quadtree-layers, -P, or -M
   -n, --ghost-nodes       write the ghost nodes to <output>.gnc
   -J, --geojson           write the grid's cells to <output>.geojson, for a
                           GIS, or each layer's to <output>.<layer>.geojson
@@ -2830,6 +2835,7 @@ int disu_command(const std::vector<std::string> & arguments)
     std::vector<std::string> layer_mesh_bases;
     bool ghost_nodes = false;
     bool geojson = false, vtk = false;
+    std::string connectivity = "layered";
     std::string partition;
     Balance balance;
     std::vector<std::string> bases;
@@ -2850,6 +2856,8 @@ int disu_command(const std::vector<std::string> & arguments)
             format = options.value();
         else if (options.is_flag("-n", "--ghost-nodes"))
             ghost_nodes = true;
+        else if (options.is("--connectivity", "--connectivity"))
+            connectivity = options.value();
         else if (options.is("-s", "--split"))
             split.push_back(options.value());
         else if (options.is("-L", "--layer-mesh"))
@@ -2880,6 +2888,14 @@ int disu_command(const std::vector<std::string> & arguments)
     if (format != "mf6" && format != "usg")
         throw UsageError(mgu::message("disu: the format must be mf6 or usg, not ", format));
     layer_options.check("disu");
+    if (connectivity != "layered" && connectivity != "full")
+        throw UsageError(
+            mgu::message("disu: the connectivity must be layered or full, not ", connectivity));
+    if (connectivity == "full" &&
+        (ghost_nodes || !split.empty() || !layer_mesh_bases.empty() ||
+         rectangle_options.by_layer() || !partition.empty() || balance.count > 0))
+        throw UsageError("disu: --connectivity full is for layers of one grid, not with -n, -s, "
+                         "-L, --quadtree-layers, -P, or -M");
     if (!split.empty() && !layer_mesh_bases.empty())
         throw UsageError("disu: give -s or -L, not both");
     if (!partition.empty() && balance.count > 0) throw UsageError("disu: give -P or -M, not both");
@@ -2965,6 +2981,8 @@ int disu_command(const std::vector<std::string> & arguments)
     const int cell_count = static_cast<int>(data.sources.size());
     const BuiltLayers built =
         build_layers(layer_options, grid.get(), mesh.get(), cell_count, rectangles);
+    if (connectivity == "full")
+        check_status(mgu_layers_set_connectivity(built.layers.get(), MGU_FULL));
     if (!partition.empty() || balance.count > 0)
     {
         write_submodels(output_base, grid.get(), built, cell_count, partition, balance, format,

@@ -371,7 +371,8 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
             throw Error(message("layer ", layer, " has no active cells, which MODFLOW-USG needs"));
     const std::vector<int> iac = connection_counts(disu);
     // FAHL is a face's area; MODFLOW-USG divides a horizontal one by the
-    // mean thickness of its two nodes
+    // mean thickness of its two nodes, or a staggered one (IHC 2) by the
+    // smaller, so a staggered face's area is its width times the overlap
     std::vector<double> face_areas(connection_count);
     for (std::size_t node = 0; node < node_count; node++)
         for (int c = disu.offsets[node]; c < disu.offsets[node + 1]; c++)
@@ -379,8 +380,11 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
             const int other = disu.nodes[c];
             const double mean_thickness =
                 0.5 * (disu.top[node] - disu.bottom[node] + disu.top[other] - disu.bottom[other]);
-            face_areas[c] =
-                disu.directions[c] == 1 ? disu.widths[c] * mean_thickness : disu.widths[c];
+            const double overlap = std::min(disu.top[node], disu.top[other]) -
+                                   std::max(disu.bottom[node], disu.bottom[other]);
+            face_areas[c] = disu.directions[c] == 1   ? disu.widths[c] * mean_thickness
+                            : disu.directions[c] == 2 ? disu.widths[c] * overlap
+                                                      : disu.widths[c];
         }
 
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a

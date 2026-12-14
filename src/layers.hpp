@@ -29,6 +29,10 @@ struct Layers
     // cells were made pass-through
     std::vector<int> given_idomain;
     double minimum_thickness = 0.0;
+    // connect each cell to every active cell across a face whose elevations
+    // overlap its own, as vertically staggered connections, not only to the
+    // cell in its layer
+    bool full_connectivity = false;
 };
 
 // DISU data of layers: a node for each active cell, numbered layer by layer.
@@ -45,7 +49,7 @@ struct Disu
     std::vector<int> offsets;
     // JA
     std::vector<int> nodes;
-    // IHC: 0 vertical, 1 horizontal
+    // IHC: 0 vertical, 1 horizontal, 2 vertically staggered horizontal
     std::vector<int> directions;
     // CL12, HWVA, and ANGLDEGX; 0 for a node's connection to itself
     std::vector<double> distances;
@@ -74,7 +78,9 @@ Layers layers_with_elevations(const Grid & grid, const Layers & layers,
 // to the active cells beside it in its layer and to the active cells above
 // and below it, through any pass-through cells between, as MODFLOW 6
 // connects DISV cells; a vertical connection's CL12 is half of each node's
-// thickness and its HWVA the cell's area.
+// thickness and its HWVA the cell's area. With full connectivity, a node
+// connects across each face to every active cell whose elevations overlap
+// its own, with IHC 2.
 Disu layer_disu(const Grid & grid, const Connections & connections, const Layers & layers);
 
 // The value at each cell's center, interpolated linearly from values at the
