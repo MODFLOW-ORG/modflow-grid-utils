@@ -165,12 +165,14 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
     for (int layer = 0; layer < layers.layer_count; layer++)
         for (std::size_t cell = 0; cell < cell_count; cell++)
             for (int i = connections.offsets[cell]; i < connections.offsets[cell + 1]; i++)
-                for (int layer2 = 0; layer2 < layers.layer_count; layer2++)
+                // the other cell's layers: its own, or with full connectivity
+                // any whose elevations overlap
+                for (int layer2 = layers.full_connectivity ? 0 : layer;
+                     layer2 < (layers.full_connectivity ? layers.layer_count : layer + 1); layer2++)
                 {
                     const int other = connections.cells[i];
                     const int first = model_of_cell[cell], second = model_of_cell[other];
                     if (first >= second) continue;
-                    if (!layers.full_connectivity && layer2 != layer) continue;
                     const std::size_t at = static_cast<std::size_t>(layer) * cell_count;
                     const std::size_t at2 = static_cast<std::size_t>(layer2) * cell_count;
                     if (layers.idomain[at + cell] <= 0 || layers.idomain[at2 + other] <= 0)

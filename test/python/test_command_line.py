@@ -1223,6 +1223,8 @@ def test_disu_full_connectivity(tmp_path):
     ]
     status, _, errors = run("disu", *options, "--connectivity", "full", "-M", "2", base)
     assert status == 0, errors
+    rows = Path(f"{base}.1-2.gwfgwf").read_text().split("BEGIN EXCHANGEDATA\n")[1]
+    assert all(row.split()[2] == "2" for row in rows.splitlines()[:-1])
 
 
 def test_disu_errors(tmp_path):

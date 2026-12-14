@@ -1401,6 +1401,12 @@ def test_full_connectivity():
     assert exchange.layers.tolist() == [0, 1, 1]
     assert exchange.layers2.tolist() == [0, 0, 1]
     assert (exchange.ghost_cells == -1).all() and exchange.ghost_left_out == 0
+    # an inactive and a pass-through cell beside the boundary are not
+    # exchanged, as they are not connected
+    skipped_exchange = skipped.split([0, 0, 1]).exchanges[0]
+    assert set(
+        zip(skipped_exchange.layers.tolist(), skipped_exchange.layers2.tolist())
+    ) == {(2, 1), (2, 2)}
     layered_exchange = layered.split([0, 1, 1]).exchanges[0]
     assert set(layered_exchange.ihc) == {1}
     assert (layered_exchange.layers == layered_exchange.layers2).all()
