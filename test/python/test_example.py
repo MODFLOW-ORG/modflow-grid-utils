@@ -1,7 +1,7 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
-basins.py, gallery.py, uniform_flow.py, well_flow.py, valley_model.py, and
-valley_split.py.
+basins.py, gallery.py, uniform_flow.py, well_flow.py, dipping_flow.py,
+valley_model.py, and valley_split.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -46,6 +46,8 @@ Cases:
                    Voronoi cell and misses them by less than a quarter of
                    that inside the ring and half beyond it (skipped
                    without mf6).
+  - test_dipping_flow : full connectivity reduces the dipping aquifer's head
+                   errors, below 0.05 m with XT3D (skipped without mf6).
   - test_valley_model : the water table of the valley's model is below the
                    land surface away from the lake; its mesh refined by its
                    heads and land surface has more cells, each field limits
@@ -194,6 +196,23 @@ def test_uniform_flow(tmp_path):
             assert head_error > 1e-3
             assert discharge_error > 1e-2 * exact
             assert inflow_error > 0.1
+
+
+def test_dipping_flow(tmp_path):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    example = runpy.run_path(str(GUIDE / "dipping_flow.py"))
+    errors = {}
+    for connectivity in ("layered", "full"):
+        for xt3d in (False, True):
+            _, aquifer, expected, head = example["run"](
+                tmp_path / f"{connectivity}{int(xt3d)}", connectivity, xt3d
+            )
+            errors[connectivity, xt3d] = np.abs(head - expected)[aquifer].max()
+    assert errors["layered", False] > 0.4
+    assert errors["layered", True] > 0.4
+    assert errors["full", False] < errors["layered", False] / 2
+    assert errors["full", True] < 0.05
 
 
 def test_well_flow(tmp_path):

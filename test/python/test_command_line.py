@@ -82,6 +82,8 @@ Cases:
                          node for each active cell, each row starting with the
                          node, a .nodes file of each node's layer and cell,
                          and a MODFLOW-USG DISU file.
+  - test_disu_full_connectivity : --connectivity full writes IHC 2, and IVC 2
+                         and the overlap area for MODFLOW-USG; misuse exits 2.
   - test_disu_errors   : a file with the wrong number of values or a word, an
                          idomain that is not a whole number, and a MODFLOW-USG
                          layer with no active cells exit 1 with the reason.
@@ -1071,8 +1073,9 @@ def test_disu(tmp_path):
         assert usg["FAHL"][c] == pytest.approx(expected)
 
 
-def read_usg_arrays(name, layer_count, node_count, connection_count):
-    """The arrays of a MODFLOW-USG DISU file, each layer's arrays joined."""
+def read_usg_arrays(name, layer_count, node_count, connection_count, ivc=False):
+    """The arrays of a MODFLOW-USG DISU file, each layer's arrays joined, with
+    IVC if ivc."""
     words = " ".join(open(name).read().splitlines()[3:]).split()
     position = 0
 
@@ -1093,10 +1096,120 @@ def read_usg_arrays(name, layer_count, node_count, connection_count):
     for key in ("TOP", "BOT", "AREA"):
         arrays[key] = [v for count in arrays["NODELAY"] for v in array(count)]
     arrays["IAC"] = array(node_count)
-    for key in ("JA", "CL12", "FAHL"):
+    for key in ("JA", "IVC", "CL12", "FAHL") if ivc else ("JA", "CL12", "FAHL"):
         arrays[key] = array(connection_count)
     assert words[position:] == ["1", "1", "1", "SS"]
     return arrays
+
+
+def test_disu_full_connectivity(tmp_path):
+    (tmp_path / "top.txt").write_text("2\n1.5\n1\n")
+    (tmp_path / "middle.txt").write_text("1\n0.5\n0\n")
+    (tmp_path / "bottom.txt").write_text("0\n-0.5\n-1\n")
+    base = str(tmp_path / "strip")
+    options = ["--delr", "3x1", "--delc", "1x1", "-t", str(tmp_path / "top.txt")]
+    options += ["-b", str(tmp_path / "middle.txt"), "-b", str(tmp_path / "bottom.txt")]
+    status, output, _ = run("disu", *options, "--connectivity", "full", base)
+    assert status == 0
+    assert output.startswith(f"{base}.disu: 6 nodes and 24 connections")
+    arrays = read_arrays(f"{base}.disu")
+    # each node, then the others in increasing order: nodes 1 to 3 are the
+    # first layer, west to east
+    assert arrays["JA"] == [
+        1,
+        2,
+        4,
+        2,
+        1,
+        3,
+        4,
+        5,
+        3,
+        2,
+        5,
+        6,
+        4,
+        1,
+        2,
+        5,
+        5,
+        2,
+        3,
+        4,
+        6,
+        6,
+        3,
+        5,
+    ]
+    assert arrays["IHC"] == [
+        0,
+        2,
+        0,
+        0,
+        2,
+        2,
+        2,
+        0,
+        0,
+        2,
+        2,
+        0,
+        0,
+        0,
+        2,
+        2,
+        0,
+        0,
+        2,
+        2,
+        2,
+        0,
+        0,
+        2,
+    ]
+    status, _, _ = run("disu", *options, "--connectivity", "full", "-f", "usg", base)
+    assert status == 0
+    lines = open(f"{base}.disu").read().splitlines()
+    assert lines[1] == "6 2 24 1 1 0 0 0"
+    usg = read_usg_arrays(f"{base}.disu", 2, 6, 24, ivc=True)
+    assert usg["IVC"] == [
+        1,
+        2,
+        1,
+        1,
+        2,
+        2,
+        2,
+        1,
+        1,
+        2,
+        2,
+        1,
+        1,
+        1,
+        2,
+        2,
+        1,
+        1,
+        2,
+        2,
+        2,
+        1,
+        1,
+        2,
+    ]
+    # half a meter of overlap across each face of width 1
+    staggered = [f for f, v in zip(usg["FAHL"], usg["IVC"], strict=True) if v == 2]
+    assert staggered == pytest.approx([0.5] * len(staggered))
+    status, _, errors = run("disu", *options, "--connectivity", "offset", base)
+    assert status == 2
+    assert "the connectivity must be layered or full, not offset" in errors
+    for other in (["-n"], ["-M", "2"], ["-P", "parts.txt"]):
+        status, _, errors = run(
+            "disu", *options, "--connectivity", "full", *other, base
+        )
+        assert status == 2
+        assert "--connectivity full is for layers of one grid" in errors
 
 
 def test_disu_errors(tmp_path):

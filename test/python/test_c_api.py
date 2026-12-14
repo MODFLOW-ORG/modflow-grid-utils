@@ -66,6 +66,8 @@ Cases:
   - test_write_file_errors : a target that is a directory is an error, not
                          an internal one; a partial file that cannot be
                          opened is an error and is left in place.
+  - test_full_connectivity : MGU_FULL joins overlapping cells with IHC 2 and
+                         makes ghost nodes an error; another value is an error.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1218,6 +1220,58 @@ def test_write_file_errors(library, tmp_path):
         status = library.mgu_grid_write_geojson(grid, path, 0, None, 0, None)
         assert status == ERROR
         assert partial.is_dir()
+    finally:
+        library.mgu_grid_free(grid)
+
+
+def test_full_connectivity(library):
+    grid = two_cells(library)
+    try:
+        status, layers = make_layers(library, grid, (5, 4, 0, 0))
+        assert status == OK
+        try:
+            connectivity = ctypes.c_int(-1)
+            assert (
+                library.mgu_layers_connectivity(layers, ctypes.byref(connectivity))
+                == OK
+            )
+            assert connectivity.value == 0
+            assert disu(library, layers)["ihc"] == [0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1]
+            assert library.mgu_layers_set_connectivity(layers, 1) == OK
+            assert (
+                library.mgu_layers_connectivity(layers, ctypes.byref(connectivity))
+                == OK
+            )
+            assert connectivity.value == 1
+            d = disu(library, layers)
+            # the second layer's west cell overlaps the first layer's east
+            # cell from 4 to 5
+            assert d["offsets"] == [0, 3, 7, 11, 14]
+            assert d["ja"] == [0, 1, 2, 1, 0, 2, 3, 2, 0, 1, 3, 3, 1, 2]
+            assert d["ihc"] == [0, 2, 0, 0, 2, 2, 0, 0, 0, 2, 2, 0, 0, 2]
+            assert d["hwva"] == pytest.approx(
+                [0, 1, 0.5, 0, 1, 1, 0.5, 0, 0.5, 1, 1, 0, 0.5, 1]
+            )
+            top = (ctypes.c_double * 2)(10.0, 10.0)
+            bottoms = (ctypes.c_double * 4)(5, 4, 0, 0)
+            moved = not_null(LAYERS_POINTER)
+            status = library.mgu_layers_with_elevations(
+                layers, 2, top, 4, bottoms, ctypes.byref(moved)
+            )
+            assert status == OK
+            try:
+                assert disu(library, moved)["ihc"] == d["ihc"]
+            finally:
+                library.mgu_layers_free(moved)
+            count, left_out = ctypes.c_int(), ctypes.c_int()
+            status = library.mgu_layers_ghost_node_count(
+                layers, ctypes.byref(count), ctypes.byref(left_out)
+            )
+            assert status == ERROR
+            assert b"ghost nodes are not available" in library.mgu_last_error()
+            assert library.mgu_layers_set_connectivity(layers, 2) == ERROR
+        finally:
+            library.mgu_layers_free(layers)
     finally:
         library.mgu_grid_free(grid)
 

@@ -2,9 +2,11 @@
 
 #include "layers.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <type_traits>
 #include <vector>
 
 #include "error.hpp"
@@ -28,6 +30,28 @@ void check_finite(const std::vector<double> & values, const char * name)
     for (std::size_t i = 0; i < values.size(); i++)
         if (!std::isfinite(values[i]))
             throw Error(message("the ", name, " value ", i, " is not finite"));
+}
+
+// Sort the connections from start to the end of disu's by node.
+void sort_connections(Disu & disu, std::size_t start)
+{
+    const std::size_t end = disu.nodes.size();
+    std::vector<std::size_t> order(end - start);
+    for (std::size_t k = 0; k < order.size(); k++) order[k] = start + k;
+    std::sort(order.begin(), order.end(),
+              [&](std::size_t a, std::size_t b) { return disu.nodes[a] < disu.nodes[b]; });
+    auto reorder = [&](auto & values)
+    {
+        std::vector<typename std::decay_t<decltype(values)>::value_type> sorted;
+        sorted.reserve(order.size());
+        for (std::size_t k : order) sorted.push_back(values[k]);
+        std::copy(sorted.begin(), sorted.end(), values.begin() + start);
+    };
+    reorder(disu.nodes);
+    reorder(disu.directions);
+    reorder(disu.distances);
+    reorder(disu.widths);
+    reorder(disu.angles);
 }
 
 } // namespace
@@ -101,8 +125,10 @@ Layers layer_grid(const Grid & grid, int layer_count, const std::vector<double> 
 Layers layers_with_elevations(const Grid & grid, const Layers & layers,
                               const std::vector<double> & top, const std::vector<double> & bottoms)
 {
-    return layer_grid(grid, layers.layer_count, top, bottoms, layers.given_idomain,
-                      layers.minimum_thickness);
+    Layers result = layer_grid(grid, layers.layer_count, top, bottoms, layers.given_idomain,
+                               layers.minimum_thickness);
+    result.full_connectivity = layers.full_connectivity;
+    return result;
 }
 
 Disu layer_disu(const Grid & grid, const Connections & connections, const Layers & layers)
@@ -147,13 +173,16 @@ Disu layer_disu(const Grid & grid, const Connections & connections, const Layers
         return -1;
     };
 
+    auto top_of = [&](std::size_t i)
+    { return i < cell_count ? layers.top[i] : layers.bottoms[i - cell_count]; };
+
     disu.offsets.push_back(0);
     for (std::size_t node = 0; node < disu.cells.size(); node++)
     {
         const std::size_t i = disu.cells[node];
         const std::size_t cell = i % cell_count;
         const std::size_t layer = i / cell_count;
-        const double top = layer == 0 ? layers.top[cell] : layers.bottoms[i - cell_count];
+        const double top = top_of(i);
         const double half_thickness = 0.5 * (top - layers.bottoms[i]);
         disu.top.push_back(top);
         disu.bottom.push_back(layers.bottoms[i]);
@@ -171,15 +200,29 @@ Disu layer_disu(const Grid & grid, const Connections & connections, const Layers
         // above, beside, and below, in increasing order of node
         const int up = vertical(i, -1);
         if (up >= 0) add(up, 0, half_thickness, areas[cell], 0.0);
-        for (int c = connections.offsets[cell]; c < connections.offsets[cell + 1]; c++)
-        {
-            const int other = node_of[layer * cell_count + connections.cells[c]];
-            if (other >= 0)
-                add(other, 1, connections.distances[c], connections.widths[c],
-                    connections.angles[c]);
-        }
+        if (!layers.full_connectivity)
+            for (int c = connections.offsets[cell]; c < connections.offsets[cell + 1]; c++)
+            {
+                const int other = node_of[layer * cell_count + connections.cells[c]];
+                if (other >= 0)
+                    add(other, 1, connections.distances[c], connections.widths[c],
+                        connections.angles[c]);
+            }
+        else
+            for (int c = connections.offsets[cell]; c < connections.offsets[cell + 1]; c++)
+                for (int k = 0; k < layer_count; k++)
+                {
+                    const std::size_t j = k * cell_count + connections.cells[c];
+                    if (node_of[j] >= 0 &&
+                        std::min(top, top_of(j)) > std::max(layers.bottoms[i], layers.bottoms[j]))
+                        add(node_of[j], 2, connections.distances[c], connections.widths[c],
+                            connections.angles[c]);
+                }
         const int down = vertical(i, 1);
         if (down >= 0) add(down, 0, half_thickness, areas[cell], 0.0);
+        // cells across a face in other layers can come between those above
+        // and below
+        if (layers.full_connectivity) sort_connections(disu, disu.offsets.back() + 1);
         if (disu.nodes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
             throw Error("the layers have more connections than an int holds");
         disu.offsets.push_back(static_cast<int>(disu.nodes.size()));

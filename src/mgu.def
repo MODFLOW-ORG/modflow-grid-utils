@@ -106,6 +106,8 @@ EXPORTS
   mgu_features
   mgu_geometry_add_features
   mgu_layers_idomain
+  mgu_layers_set_connectivity
+  mgu_layers_connectivity
   mgu_layers_bottoms
   mgu_layers_disu_count
   mgu_layers_disu_nodes

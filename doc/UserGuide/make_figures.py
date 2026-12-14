@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import basins  # noqa: E402
+import dipping_flow  # noqa: E402
 import gallery  # noqa: E402
 import mgu  # noqa: E402
 import uniform_flow  # noqa: E402
@@ -227,6 +228,8 @@ EXCERPTS = {
     "ghostnodes": ("valley.py", "triangles = mgu.triangle_grid(", "gncdata ="),
     "uniformgrid": ("uniform_flow.py", "geometry = mgu.Geometry()", "ghost_nodes ="),
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
+    "dipgrid": ("dipping_flow.py", "rise = np.tan(", "layers = {"),
+    "diprun": ("dipping_flow.py", "def run(", "def run("),
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
     "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
@@ -3206,6 +3209,80 @@ def up(value, digits=1):
     return f"{np.ceil(value * scale) / scale:.{digits}f}"
 
 
+# the cases of dipping_flow.run(): the connectivity and whether XT3D is used
+DIPPING_CASES = [(c, x) for c in ("layered", "full") for x in (False, True)]
+
+
+def dipping_flow_figure(results):
+    """The cross section of the dipping aquifer in each case, its cells
+    shaded by the head error, and the values the text quotes of it."""
+    errors = [head - expected for _, _, expected, head in results]
+    limit = max(np.abs(e).max() for e in errors)
+    with styles.USGSPlot():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"], ["C", "D"]], figsize=(5.0, 5.8), layout="constrained"
+        )
+        for letter, (connectivity, xt3d), (disu, aquifer, _, _), error in zip(
+            "ABCD", DIPPING_CASES, results, errors, strict=True
+        ):
+            ax = axd[letter]
+            west = dipping_flow.grid.centers[disu.cells, 0] - 0.5
+            boxes = [
+                [(a, b), (a + 1, b), (a + 1, t), (a, t)]
+                for a, b, t in zip(west, disu.bot, disu.top, strict=True)
+            ]
+            shading = PolyCollection(
+                boxes, array=error, cmap="RdBu", edgecolors="0.6", linewidths=0.3
+            )
+            shading.set_clim(-limit, limit)
+            ax.add_collection(shading)
+            ax.add_collection(
+                PolyCollection(
+                    [b for b, a in zip(boxes, aquifer, strict=True) if a],
+                    facecolors="none",
+                    edgecolors="black",
+                    linewidths=0.8,
+                )
+            )
+            ax.set_xlim(0, dipping_flow.COLUMNS)
+            ax.set_ylim(0, dipping_flow.model_top)
+            ax.set_aspect("equal")
+            formulation = "XT3D" if xt3d else "standard"
+            styles.heading(
+                ax=ax,
+                letter=letter,
+                heading=f"{connectivity.capitalize()}, {formulation}",
+            )
+            if letter in "CD":
+                styles.xlabel(ax=ax, label="Distance, in meters")
+            if letter in "AC":
+                styles.ylabel(ax=ax, label="Elevation, in meters")
+        bar = fig.colorbar(
+            shading, ax=list(axd.values()), location="bottom", shrink=0.6, pad=0.02
+        )
+        bar.set_label("Simulated minus expected head, in meters")
+        handles = [Patch(facecolor="none", edgecolor="black", label="Aquifer cell")]
+        explanation(fig, handles)
+        save(fig, "dipping_flow.pdf")
+        plt.close(fig)
+    values = {
+        "dipangle": f"{dipping_flow.DIP:g}",
+        "dipcolumns": f"{dipping_flow.COLUMNS}",
+        "diprise": f"{dipping_flow.rise:.3f}",
+        "dipconfiningk": f"{dipping_flow.CONFINING_K:g}",
+    }
+    for connectivity, built in dipping_flow.layers.items():
+        # each connection is listed from both of its cells
+        count = (built.disu.iac - 1).sum() // 2
+        values[f"dip{connectivity}connections"] = f"{count:,}"
+    for (connectivity, xt3d), (_, aquifer, _, _), error in zip(
+        DIPPING_CASES, results, errors, strict=True
+    ):
+        name = f"dip{connectivity}{'xt' if xt3d else 'standard'}"
+        values[name] = up(np.abs(error[aquifer]).max(), 2)
+    return values
+
+
 def uniform_flow_values(results, direction_limit):
     """The values the text quotes of the aquifer of uniform flow."""
     interior = np.setdiff1d(np.arange(len(uniform_flow.grid.cells)), uniform_flow.ends)
@@ -3898,6 +3975,10 @@ def main():
             for name, grid in well_flow.grids.items()
         }
         costs = well_flow.correction_costs(Path(workspace) / "costs")
+        dipping = [
+            dipping_flow.run(Path(workspace) / f"dip {c} {x}", c, x)
+            for c, x in DIPPING_CASES
+        ]
         valley_runs = valley_model.refine_by_heads(Path(workspace) / "valley")
         split_results = valley_split.compare(Path(workspace) / "split")
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
@@ -4092,6 +4173,7 @@ def main():
         **uniform_flow_values(flow, direction_limit),
         **well_flow_values(wells, well_errors),
         **correction_cost_values(costs),
+        **dipping_flow_figure(dipping),
         "sectiony": f"{SECTION_Y:,.0f}",
         "mguversion": mgu.version()[0],
         "triangleversion": mgu.version()[1],

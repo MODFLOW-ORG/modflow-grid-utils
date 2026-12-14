@@ -721,6 +721,28 @@ The ghost nodes are found from the layers of the triangle grid:
 
 In layers with grids of their own (Layers With Their Own Grids), the center of a cell is not directly below the center of a cell above it that it overlaps, except where the two are centered on the same point, so the head difference between them misrepresents the vertical gradient wherever the head also varies horizontally. Ghost nodes correct this as they do for horizontal connections (Ghost-Node Correction): for each such vertical connection, a ghost node in the larger cell, directly above or below the other cell's center, takes its head from the larger cell's and two cells near it in its layer, or, where the larger cell's neighbors cannot give it, a ghost node in the other cell does so the other way. The triangles' layers have \trianglevertical\ vertical ghost nodes and \trianglehorizontal\ horizontal ones, and the Voronoi layers \voronoivertical\ vertical ones and none horizontal, \triangleleftout\ and \voronoileftout\ left out. Simulations of a flow whose head varies linearly in all three directions, in MODFLOW~6, MODFLOW-USG, and MODFLOW-USG-Transport \citep{panday2025usgtransport}, reproduce the exact heads on layers of either kind with the ghost nodes, and not without them.
 
+\subsection*{Layers That Follow Dipping Units}
+
+Where model layers follow a dipping aquifer, each column's cells are offset vertically from those of the next column, and the face of a cell overlaps cells of other layers in the column beside it. In DISV, and by default in DISU, a cell is connected horizontally only to the cell in its own layer, so water cannot move between layers where the aquifer steps up from one column to the next. \citet{provost2025dipping} show that the simulated flow along a steeply dipping aquifer is then too nearly horizontal and too large, whether or not XT3D is used, and that connecting each cell to every cell across a face whose elevations overlap its own, which they call full connectivity, nearly removes the error when XT3D is used. modflow-grid-utils gives DISU layers full connectivity with \texttt{connectivity="full"} in \texttt{mgu.grid\_layers}, or \texttt{-{}-connectivity full} with the \texttt{disu} command. MODFLOW~6 takes these connections as vertically staggered and calculates the flow across each one through the overlap of the two cells. XT3D accounts for the vertical offsets between cell centers only when the NPF Package is given ANGLE2 and ANGLE3; without them it gives the same flows as the standard formulation. MODFLOW-USG calculates the flow through the overlap only in layers of LAYTYP~4 in the LPF Package; in confined layers (LAYTYP~0) it uses the full thickness of each cell. Ghost nodes, HFB barrier pairs, and submodels are not available with full connectivity.
+
+\codelead
+The script dipping\_flow.py (appendix~\ref{appendix:listings}) builds the cross section of \citet{provost2025dipping}: \dipcolumns\ columns 1~m wide, with an aquifer of three layers of 1-m cells dipping \dipangle\ degrees, each column's \diprise~m higher than the last, between three layers above and three below with a hydraulic conductivity of \dipconfiningk~m/d:
+
+\excerpt{dipgrid}{dipping_flow.py}
+
+\noindent The cells share \diplayeredconnections\ connections with layered connectivity and \dipfullconnections\ with full connectivity. Heads on the model's edges are fixed at those of a uniform flow of 1~m/d along the dip, which are the expected heads everywhere (\excerptlines{diprun} of dipping\_flow.py):
+
+\excerpt{diprun}{dipping_flow.py}
+
+\noindent With layered connectivity the largest error in the aquifer's heads is \diplayeredstandard~m with the standard formulation and \diplayeredxt~m with XT3D (fig.~\ref{fig:dippingflow}). Full connectivity reduces it to \dipfullstandard~m with the standard formulation, and with XT3D to \dipfullxt~m. The heads of the less permeable cells above and below the aquifer still differ from the expected heads by tenths of a meter. The aquifer's top and bottom are stepped from one column to the next, and the expected head has a gradient across each step, so a little water leaks across the steps where none crosses a smooth dipping boundary; it carries almost none of the flow, but it is enough to shift the heads of cells that transmit so little. With the same hydraulic conductivity everywhere, the heads match the expected heads within \(10^{-7}\)~m. Each dipping unit needs at least two layers for full connectivity to help, since water that moves up into the next layer in one column must be able to return to the lower layer in the next \citep{provost2025dipping}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{dipping_flow.pdf}
+  \caption{Simulated minus expected head in a cross section of an aquifer dipping \dipangle\ degrees between less permeable layers, for a uniform flow of 1~m/d along the dip. \textit{A}, layered connectivity, standard formulation. \textit{B}, layered connectivity, XT3D. \textit{C}, full connectivity, standard formulation. \textit{D}, full connectivity, XT3D. The errors in the less permeable layers come from the steps of the aquifer's top and bottom}
+  \label{fig:dippingflow}
+\end{figure}
+
 \subsection*{Example: Uniform Flow Through Triangles}
 Uniform flow has an exact solution, so any difference in the simulated heads or flow directions comes from the grid and shows what the ghost-node correction changes. An aquifer \uflength~m long, \ufwidth~m wide, and \ufthickness~m thick has a hydraulic conductivity of \ufconductivity~meters per day (m/d). The aquifer is held at heads of \ufwesthead~m at its west end and \ufeasthead~m at its east end. The exact heads fall linearly from west to east, the flow is everywhere parallel to the x axis, and \ufexactinflow~cubic meters per day (m$^3$/d) enter at the west end. Its mesh, with triangles of no more than \ufarea~m$^2$, is refined to a maximum angle of \ufrefineangle\ degrees and improved toward \ufimproveangle\ degrees, and its \uftriangles\ triangles, centered on their centroids, are the cells of a MODFLOW~6 model; the triangles with a side on either end are held at the exact head at their centers. The script uniform\_flow.py (appendix~\ref{appendix:listings}) builds the grid and its ghost nodes:
 
@@ -977,7 +999,7 @@ Triangle generates triangular meshes in which no angle is smaller than a specifi
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py and well\_flow.py run the examples of uniform flow and of a pumping well in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py, well\_flow.py, and dipping\_flow.py run the examples of uniform flow, of a pumping well, and of a dipping aquifer in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
 
 \subsection*{valley.py}
 
@@ -1006,6 +1028,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{well\_flow.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{well_flow.py}
+
+\subsection*{dipping\_flow.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{dipping_flow.py}
 
 \subsection*{valley\_model.py}
 

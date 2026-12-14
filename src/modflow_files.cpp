@@ -370,8 +370,8 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
         if (layer_nodes[layer] == 0)
             throw Error(message("layer ", layer, " has no active cells, which MODFLOW-USG needs"));
     const std::vector<int> iac = connection_counts(disu);
-    // FAHL is a face's area; MODFLOW-USG divides a horizontal one by the
-    // mean thickness of its two nodes
+    // FAHL is a face's area: a horizontal face's width times the mean
+    // thickness of its nodes, and a staggered one's (IHC 2) times their overlap
     std::vector<double> face_areas(connection_count);
     for (std::size_t node = 0; node < node_count; node++)
         for (int c = disu.offsets[node]; c < disu.offsets[node + 1]; c++)
@@ -379,15 +379,22 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
             const int other = disu.nodes[c];
             const double mean_thickness =
                 0.5 * (disu.top[node] - disu.bottom[node] + disu.top[other] - disu.bottom[other]);
-            face_areas[c] =
-                disu.directions[c] == 1 ? disu.widths[c] * mean_thickness : disu.widths[c];
+            const double overlap = std::min(disu.top[node], disu.top[other]) -
+                                   std::max(disu.bottom[node], disu.bottom[other]);
+            face_areas[c] = disu.directions[c] == 1   ? disu.widths[c] * mean_thickness
+                            : disu.directions[c] == 2 ? disu.widths[c] * overlap
+                                                      : disu.widths[c];
         }
 
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a
-    // connection to a later layer is vertical
+    // connection to a later layer is vertical, so staggered connections
+    // need IVSD 1 and IVC
+    const bool staggered =
+        std::find(disu.directions.begin(), disu.directions.end(), 2) != disu.directions.end();
     output << "# MODFLOW-USG DISU written by modflow-grid-utils, " << layers_description(disu)
            << "\n"
-           << node_count << " " << disu.layer_count << " " << connection_count << " 0 1 0 0 0\n";
+           << node_count << " " << disu.layer_count << " " << connection_count << " "
+           << (staggered ? 1 : 0) << " 1 0 0 0\n";
     // LAYCBD: no confining beds
     for (int layer = 0; layer < disu.layer_count; layer++) output << (layer == 0 ? "" : " ") << 0;
     output << "\n";
@@ -404,6 +411,14 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
     }
     write_usg_values<int>(output, iac);
     write_usg_values<int>(output, disu.nodes, 1);
+    if (staggered)
+    {
+        // IVC: 1 vertical, 0 horizontal, 2 staggered
+        std::vector<int> ivc(connection_count);
+        for (std::size_t c = 0; c < connection_count; c++)
+            ivc[c] = disu.directions[c] == 0 ? 1 : disu.directions[c] == 1 ? 0 : 2;
+        write_usg_values<int>(output, ivc);
+    }
     write_usg_values<double>(output, disu.distances);
     write_usg_values<double>(output, face_areas);
     // PERLEN NSTP TSMULT Ss/tr

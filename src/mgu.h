@@ -736,6 +736,21 @@ void mgu_layers_free(MguLayers * layers);
 int mgu_layers_with_elevations(const MguLayers * layers, int cell_count, const double * top,
                                int value_count, const double * bottoms, MguLayers ** result);
 
+/* connectivity of mgu_layers_set_connectivity(): horizontal connections
+   only to the cell in the same layer, or to every cell across a face whose
+   elevations overlap */
+#define MGU_LAYERED 0
+#define MGU_FULL 1
+
+/* Set how the DISU nodes connect horizontally, MGU_LAYERED (the default)
+   or MGU_FULL, whose connections are vertically staggered (IHC 2), for
+   XT3D in a vertically offset grid. Layers with full connectivity have no
+   ghost nodes, barrier pairs, or submodels. */
+int mgu_layers_set_connectivity(MguLayers * layers, int connectivity);
+
+/* The layers' connectivity, MGU_LAYERED or MGU_FULL. */
+int mgu_layers_connectivity(const MguLayers * layers, int * connectivity);
+
 /* The idomain of each cell in each layer, with the pass-through cells the
    minimum thickness made; value_count must be the layer count times the
    cell count. */
@@ -782,7 +797,7 @@ int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const do
 
 /* The DISU connections of node n are offsets[n] up to offsets[n + 1]
    (offsets has node_count + 1 values), the first to n itself: the other
-   node (JA), IHC, CL12, HWVA, and ANGLDEGX. */
+   node (JA), IHC (2 with full connectivity), CL12, HWVA, and ANGLDEGX. */
 int mgu_layers_disu_connections(const MguLayers * layers, int node_count, int * offsets,
                                 int connection_count, int * nodes, int * directions,
                                 double * distances, double * widths, double * angles);

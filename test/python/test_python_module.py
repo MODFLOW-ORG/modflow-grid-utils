@@ -164,6 +164,8 @@ Cases:
                          and the arguments for FloPy hold the arrays;
                          crossing bottoms raise Error and bad shapes
                          ValueError.
+  - test_full_connectivity : full connectivity joins overlapping cells across
+                         faces with IHC 2, skipping others; misuse is an error.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
                          a thinned cell passes through and the first
@@ -1263,6 +1265,107 @@ def assert_layers_equal(a, b):
         np.testing.assert_array_equal(
             getattr(a.disu, name), getattr(b.disu, name), name
         )
+
+
+def dipping_strip(connectivity):
+    """Two layers of three columns whose elevations drop half a layer from
+    each column to the next."""
+    grid = mgu.structured_grid([1.0] * 3, [1.0], 0.0, 0.0)
+    top = np.array([2.0, 1.5, 1.0])
+    return mgu.grid_layers(grid, top, [top - 1.0, top - 2.0], connectivity=connectivity)
+
+
+def connections_of(disu):
+    """The other nodes and IHC of each node's connections, without itself."""
+    offsets = np.concatenate([[0], np.cumsum(disu.iac)])
+    return [
+        (
+            list(disu.ja[offsets[n] + 1 : offsets[n + 1]]),
+            list(disu.ihc[offsets[n] + 1 : offsets[n + 1]]),
+        )
+        for n in range(len(disu.iac))
+    ]
+
+
+def test_full_connectivity():
+    layered = dipping_strip("layered")
+    assert layered.connectivity == "layered"
+    assert connections_of(layered.disu)[1] == ([0, 2, 4], [1, 1, 0])
+    full = dipping_strip("full")
+    assert full.connectivity == "full"
+    # nodes 0 to 2 are the first layer and 3 to 5 the second, west to east
+    assert connections_of(full.disu) == [
+        ([1, 3], [2, 0]),
+        ([0, 2, 3, 4], [2, 2, 2, 0]),
+        ([1, 4, 5], [2, 2, 0]),
+        ([0, 1, 4], [0, 2, 2]),
+        ([1, 2, 3, 5], [0, 2, 2, 2]),
+        ([2, 4], [0, 2]),
+    ]
+    offsets = np.concatenate([[0], np.cumsum(full.disu.iac)])
+    for n in range(len(full.disu.iac)):
+        for c in range(offsets[n] + 1, offsets[n + 1]):
+            m = full.disu.ja[c]
+            back = offsets[m] + list(full.disu.ja[offsets[m] : offsets[m + 1]]).index(n)
+            assert full.disu.ihc[back] == full.disu.ihc[c]
+            assert full.disu.hwva[back] == pytest.approx(full.disu.hwva[c])
+            if full.disu.ihc[c] == 2:
+                assert full.disu.hwva[c] == pytest.approx(1.0)
+                assert full.disu.cl12[c] == pytest.approx(0.5)
+    # the base case of Provost et al. (2025): 11 columns, an aquifer of three
+    # layers dipping 30 degrees, with three layers above and below
+    rise = np.tan(np.radians(30.0))
+    aquifer_top = 6.0 + rise * (np.arange(11) + 0.5)
+    model_top = 9.0 + 10.0 * rise
+    bottoms = [model_top - (model_top - aquifer_top) * k / 3 for k in (1, 2, 3)]
+    bottoms += [aquifer_top - k for k in (1, 2, 3)]
+    bottoms += [(aquifer_top - 3.0) * (1 - k / 3) for k in (1, 2, 3)]
+    grid = mgu.structured_grid([1.0] * 11, [1.0], 0.0, 0.0)
+    for connectivity, count in (("layered", 178), ("full", 258)):
+        layers = mgu.grid_layers(grid, model_top, bottoms, connectivity=connectivity)
+        assert (layers.disu.iac - 1).sum() == 2 * count
+    moved = full.with_elevations(full.top, full.botm)
+    assert moved.connectivity == "full"
+    assert connections_of(moved.disu) == connections_of(full.disu)
+    # columns a whole layer apart only touch
+    grid = mgu.structured_grid([1.0] * 2, [1.0], 0.0, 0.0)
+    top = np.array([2.0, 1.0])
+    touching = mgu.grid_layers(grid, top, [top - 1.0, top - 2.0], connectivity="full")
+    assert connections_of(touching.disu) == [
+        ([2], [0]),
+        ([2, 3], [2, 0]),
+        ([0, 1], [0, 2]),
+        ([1], [0]),
+    ]
+    # an inactive cell and a pass-through cell are not connected across a
+    # face, and the cell below them has none above
+    grid = mgu.structured_grid([1.0] * 3, [1.0], 0.0, 0.0)
+    top = np.array([3.0, 2.5, 2.0])
+    skipped = mgu.grid_layers(
+        grid,
+        top,
+        [top - 1.0, top - 2.0, top - 3.0],
+        [[1, 0, 1], [1, -1, 1], [1, 1, 1]],
+        connectivity="full",
+    )
+    nodes = skipped.nodes
+    assert nodes[0, 1] == nodes[1, 1] == -1
+    middle = connections_of(skipped.disu)[nodes[2, 1]]
+    assert dict(zip(*middle, strict=True)) == {
+        nodes[2, 0]: 2,
+        nodes[1, 2]: 2,
+        nodes[2, 2]: 2,
+    }
+    with pytest.raises(mgu.Error, match="ghost nodes are not available"):
+        full.ghost_nodes()
+    with pytest.raises(mgu.Error, match="barrier pairs are not available"):
+        full.barrier_pairs([(1.0, -1.0), (1.0, 2.0)])
+    with pytest.raises(mgu.Error, match="submodels are not available"):
+        full.split([0, 0, 1])
+    with pytest.raises(mgu.Error, match="submodels are not available"):
+        full.balanced_submodels(2)
+    with pytest.raises(ValueError, match='connectivity must be "layered" or "full"'):
+        dipping_strip("staggered")
 
 
 def test_layers_with_elevations():

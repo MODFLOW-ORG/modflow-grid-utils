@@ -81,6 +81,10 @@ Cases:
   - test_submodel_files_run : the files disv and disu write with -P for
                          those submodels, of the command line's mesh, run in
                          place of FloPy's and give the exact head.
+  - test_full_connectivity_runs : with XT3D, full connectivity gives the linear
+                         head along a dipping aquifer and layered does not.
+  - test_full_connectivity_usg_runs : MODFLOW-USG matches MODFLOW 6 with
+                         LAYTYP 4 and not with LAYTYP 0 (skipped without mfusg).
 """
 
 import itertools
@@ -1331,3 +1335,153 @@ def test_submodel_files_run(tmp_path):
         files = str(tmp_path / f"split_{command}")
         run_program(command, *options, "-P", str(partition), "-o", files, base)
         run_split_triangles(tmp_path / command, submodels, command == "disu", files)
+
+
+DIP = np.radians(30.0)
+
+
+def dipping_bottoms():
+    """The model top and each layer's bottoms of the cross section of
+    Provost et al. (2025): 11 columns, an aquifer of three layers dipping 30
+    degrees, and three layers above and below."""
+    aquifer_top = 6.0 + np.tan(DIP) * (np.arange(11) + 0.5)
+    model_top = 9.0 + 10.0 * np.tan(DIP)
+    bottoms = [model_top - (model_top - aquifer_top) * k / 3 for k in (1, 2, 3)]
+    bottoms += [aquifer_top - k for k in (1, 2, 3)]
+    bottoms += [(aquifer_top - 3.0) * (1 - k / 3) for k in (1, 2, 3)]
+    return model_top, bottoms
+
+
+def run_dipping(workspace, layers, conductivity, xt3d=False, angles=True):
+    """The expected head of uniform flow along the dip, 100 m at the origin,
+    fixed on the edges, and the heads of MODFLOW 6."""
+    disu = layers.disu
+    x = layers.grid.centers[disu.cells, 0]
+    z = 0.5 * (disu.top + disu.bot)
+    expected = 100.0 - x * np.cos(DIP) - z * np.sin(DIP)
+    edge = (disu.layers == 0) | (disu.layers == 8)
+    edge |= (disu.cells == 0) | (disu.cells == 10)
+    simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(
+        simulation,
+        linear_acceleration="bicgstab",
+        inner_dvclose=1e-11,
+        outer_dvclose=1e-11,
+    )
+    model = flopy.mf6.ModflowGwf(simulation, modelname="dip")
+    flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
+    # XT3D takes the vertical offsets of the cell centers only with ANGLE2
+    # and ANGLE3
+    angle = 0.0 if angles else None
+    flopy.mf6.ModflowGwfnpf(
+        model,
+        k=conductivity,
+        xt3doptions=xt3d,
+        angle1=angle,
+        angle2=angle,
+        angle3=angle,
+    )
+    flopy.mf6.ModflowGwfic(model, strt=expected)
+    flopy.mf6.ModflowGwfchd(
+        model,
+        stress_period_data=[[(int(n),), expected[n]] for n in np.flatnonzero(edge)],
+    )
+    flopy.mf6.ModflowGwfoc(
+        model, head_filerecord="dip.hds", saverecord=[("HEAD", "ALL")]
+    )
+    simulation.write_simulation(silent=True)
+    success, _ = simulation.run_simulation(silent=True)
+    assert success
+    return expected, edge, model.output.head().get_data().ravel()
+
+
+def test_full_connectivity_runs(tmp_path):
+    model_top, bottoms = dipping_bottoms()
+    grid = mgu.structured_grid([1.0] * 11, [1.0], 0.0, 0.0)
+    errors = {}
+    for connectivity in ("layered", "full"):
+        layers = mgu.grid_layers(grid, model_top, bottoms, connectivity=connectivity)
+        expected, _, head = run_dipping(tmp_path / connectivity, layers, 1.0, True)
+        errors[connectivity] = np.abs(head - expected).max()
+    # uniform conductivity, so the head of uniform flow along the dip is
+    # linear everywhere
+    assert errors["full"] < 1e-6
+    assert errors["layered"] > 0.1
+    full = mgu.grid_layers(grid, model_top, bottoms, connectivity="full")
+    _, _, standard = run_dipping(tmp_path / "standard", full, 1.0)
+    _, _, unangled = run_dipping(tmp_path / "unangled", full, 1.0, True, False)
+    np.testing.assert_allclose(unangled, standard, atol=1e-8)
+
+
+def test_full_connectivity_usg_runs(tmp_path):
+    if shutil.which("mfusg") is None:
+        pytest.skip("mfusg is not installed")
+    model_top, bottoms = dipping_bottoms()
+    grid = mgu.structured_grid([1.0] * 11, [1.0], 0.0, 0.0)
+    layers = mgu.grid_layers(grid, model_top, bottoms, connectivity="full")
+    d = layers.disu
+    conductivity = np.where((d.layers >= 3) & (d.layers <= 5), 1.0, 0.01)
+    expected, edge, heads = run_dipping(tmp_path / "mf6", layers, conductivity)
+    np.savetxt(tmp_path / "top.txt", np.full(11, model_top))
+    options = ["--delr", "11x1", "--delc", "1x1", "-t", str(tmp_path / "top.txt")]
+    for k, bottom in enumerate(bottoms):
+        np.savetxt(tmp_path / f"bottom{k}.txt", bottom)
+        options += ["-b", str(tmp_path / f"bottom{k}.txt")]
+    base = str(tmp_path / "dip")
+    run_program("disu", *options, "-f", "usg", "--connectivity", "full", base)
+    in_layer = [d.layers == layer for layer in range(9)]
+    differences = {}
+    for laytyp in (0, 4):
+        workspace = tmp_path / f"mfusg{laytyp}"
+        model = flopy.mfusg.MfUsg(
+            modelname="dip", model_ws=workspace, exe_name="mfusg", structured=False
+        )
+        # replaced by the disu command's file; FloPy needs it for the other
+        # packages
+        flopy.mfusg.MfUsgDisU(
+            model,
+            nodes=len(d.cells),
+            nlay=9,
+            njag=len(d.ja),
+            nodelay=[int(nodes.sum()) for nodes in in_layer],
+            top=[d.top[nodes] for nodes in in_layer],
+            bot=[d.bot[nodes] for nodes in in_layer],
+            area=[d.area[nodes] for nodes in in_layer],
+            iac=d.iac,
+            ja=d.ja,
+            cl12=d.cl12,
+            fahl=d.hwva,
+        )
+        ibound = np.where(edge, -1, 1)
+        flopy.mfusg.MfUsgBas(
+            model,
+            ibound=[ibound[nodes] for nodes in in_layer],
+            strt=[expected[nodes] for nodes in in_layer],
+            structured=False,
+        )
+        flopy.mfusg.MfUsgLpf(
+            model,
+            laytyp=laytyp,
+            hk=[conductivity[nodes] for nodes in in_layer],
+            vka=[conductivity[nodes] for nodes in in_layer],
+        )
+        flopy.mfusg.MfUsgSms(
+            model,
+            hclose=1e-10,
+            hiclose=1e-11,
+            mxiter=50,
+            iter1=2000,
+            linmeth=2,
+            rclosepcgu=1e-11,
+        )
+        flopy.modflow.ModflowOc(model, stress_period_data={(0, 0): ["save head"]})
+        model.write_input()
+        shutil.copy(f"{base}.disu", workspace / "dip.disu")
+        success, _ = model.run_model(silent=True)
+        assert success
+        usg = np.concatenate(flopy.utils.HeadUFile(workspace / "dip.hds").get_data())
+        differences[laytyp] = np.abs(usg - heads).max()
+    # MODFLOW-USG takes the overlap only in layers of LAYTYP 4
+    assert differences[4] < 1e-4
+    assert differences[0] > 0.05
