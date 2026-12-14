@@ -111,7 +111,8 @@ std::vector<CellPair> barrier_pairs(const Grid & grid, const Connections & conne
                                     const std::vector<Point> & line);
 
 // The pairs of active cells in the layers (layer * cell_count + cell) that a
-// line separates, as barrier_pairs(), layer by layer. Throws Error as
+// line separates, as barrier_pairs(), layer by layer; with full connectivity,
+// every pair across a separated face whose elevations overlap. Throws Error as
 // barrier_pairs() does, or if the layers are not of the grid.
 std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections & connections,
                                           const Layers & layers, const std::vector<Point> & line);

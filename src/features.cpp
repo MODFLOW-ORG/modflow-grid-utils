@@ -1064,6 +1064,27 @@ std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections &
     check_layers(grid, layers);
     const auto pairs = barrier_pairs(grid, connections, line);
     std::vector<CellPair> found;
+    if (layers.full_connectivity)
+    {
+        // every active pair across the face whose elevations overlap, as
+        // layer_disu() connects them
+        const std::size_t cell_count = layers.cell_count;
+        auto top_of = [&](std::size_t i)
+        { return i < cell_count ? layers.top[i] : layers.bottoms[i - cell_count]; };
+        for (const CellPair & pair : pairs)
+            for (int a = 0; a < layers.layer_count; a++)
+                for (int b = 0; b < layers.layer_count; b++)
+                {
+                    const std::size_t left = a * cell_count + pair.left;
+                    const std::size_t right = b * cell_count + pair.right;
+                    if (layers.idomain[left] > 0 && layers.idomain[right] > 0 &&
+                        std::min(top_of(left), top_of(right)) >
+                            std::max(layers.bottoms[left], layers.bottoms[right]))
+                        found.push_back(
+                            {static_cast<int>(left), static_cast<int>(right), pair.start});
+                }
+        return found;
+    }
     for (int layer = 0; layer < layers.layer_count; layer++)
         for (const CellPair & pair : pairs)
         {

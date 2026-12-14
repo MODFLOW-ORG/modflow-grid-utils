@@ -83,6 +83,8 @@ Cases:
                          place of FloPy's and give the exact head.
   - test_full_connectivity_runs : with XT3D, full connectivity gives the linear
                          head along a dipping aquifer and layered does not.
+  - test_full_connectivity_barrier_runs : an HFB of full connectivity's barrier
+                         pairs stops all flow across a fault; layered pairs do not.
   - test_full_connectivity_usg_runs : MODFLOW-USG matches MODFLOW 6 with
                          LAYTYP 4 and not with LAYTYP 0 (skipped without mfusg).
 """
@@ -1352,9 +1354,10 @@ def dipping_bottoms():
     return model_top, bottoms
 
 
-def run_dipping(workspace, layers, conductivity, xt3d=False, angles=True):
+def run_dipping(workspace, layers, conductivity, xt3d=False, angles=True, barrier=None):
     """The expected head of uniform flow along the dip, 100 m at the origin,
-    fixed on the edges, and the heads of MODFLOW 6."""
+    fixed on the edges, and the heads of MODFLOW 6, with an HFB of the
+    barrier's pairs if given, that passes almost no water."""
     disu = layers.disu
     x = layers.grid.centers[disu.cells, 0]
     z = 0.5 * (disu.top + disu.bot)
@@ -1377,6 +1380,7 @@ def run_dipping(workspace, layers, conductivity, xt3d=False, angles=True):
     flopy.mf6.ModflowGwfnpf(
         model,
         k=conductivity,
+        save_flows=True,
         xt3doptions=xt3d,
         angle1=angle,
         angle2=angle,
@@ -1387,13 +1391,39 @@ def run_dipping(workspace, layers, conductivity, xt3d=False, angles=True):
         model,
         stress_period_data=[[(int(n),), expected[n]] for n in np.flatnonzero(edge)],
     )
+    if barrier is not None:
+        # XT3D takes a hydraulic characteristic of 0 as a factor of 0 on the
+        # correction, which leaves the connection open
+        records = barrier.hfbdata(1e-12, "disu")
+        flopy.mf6.ModflowGwfhfb(model, maxhfb=len(records), stress_period_data=records)
     flopy.mf6.ModflowGwfoc(
-        model, head_filerecord="dip.hds", saverecord=[("HEAD", "ALL")]
+        model,
+        head_filerecord="dip.hds",
+        budget_filerecord="dip.cbc",
+        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
     simulation.write_simulation(silent=True)
     success, _ = simulation.run_simulation(silent=True)
     assert success
     return expected, edge, model.output.head().get_data().ravel()
+
+
+def flows_across(workspace, layers, column):
+    """The flows of MODFLOW 6 from the nodes of a column to those of the
+    next, from the budget file in workspace."""
+    disu = layers.disu
+    flowja = (
+        flopy.utils.CellBudgetFile(workspace / "dip.cbc")
+        .get_data(text="FLOW-JA-FACE")[0]
+        .ravel()
+    )
+    offsets = np.concatenate([[0], np.cumsum(disu.iac)])
+    return [
+        flowja[c]
+        for n in np.flatnonzero(disu.cells == column)
+        for c in range(offsets[n] + 1, offsets[n + 1])
+        if disu.cells[disu.ja[c]] == column + 1
+    ]
 
 
 def test_full_connectivity_runs(tmp_path):
@@ -1412,6 +1442,22 @@ def test_full_connectivity_runs(tmp_path):
     _, _, standard = run_dipping(tmp_path / "standard", full, 1.0)
     _, _, unangled = run_dipping(tmp_path / "unangled", full, 1.0, True, False)
     np.testing.assert_allclose(unangled, standard, atol=1e-8)
+
+
+def test_full_connectivity_barrier_runs(tmp_path):
+    model_top, bottoms = dipping_bottoms()
+    grid = mgu.structured_grid([1.0] * 11, [1.0], 0.0, 0.0)
+    full = mgu.grid_layers(grid, model_top, bottoms, connectivity="full")
+    fault = [(5.0, -1.0), (5.0, 2.0)]
+    run_dipping(tmp_path / "open", full, 1.0, True)
+    assert np.abs(flows_across(tmp_path / "open", full, 4)).max() > 0.01
+    # the barrier pairs of full connectivity close every connection across
+    # the face; those of layered connectivity leave the staggered ones open
+    run_dipping(tmp_path / "full", full, 1.0, True, barrier=full.barrier_pairs(fault))
+    assert np.abs(flows_across(tmp_path / "full", full, 4)).max() < 1e-9
+    layered = mgu.grid_layers(grid, model_top, bottoms).barrier_pairs(fault)
+    run_dipping(tmp_path / "layered", full, 1.0, True, barrier=layered)
+    assert np.abs(flows_across(tmp_path / "layered", full, 4)).max() > 0.01
 
 
 def test_full_connectivity_usg_runs(tmp_path):

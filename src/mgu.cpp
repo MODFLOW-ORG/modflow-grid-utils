@@ -2235,7 +2235,6 @@ int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const do
             check_pointer(cell_pairs, "cell pairs");
             *cell_pairs = nullptr;
             check_pointer(layers, "layers");
-            check_layered(layers, "barrier pairs");
             const auto line = copy_points(point_count, point_xy);
             *cell_pairs = store_pairs(mgu::layer_barrier_pairs(
                 layers->grid, layers_connections(layers), layers->layers, line));

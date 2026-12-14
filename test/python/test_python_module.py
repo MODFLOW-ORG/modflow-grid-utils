@@ -165,7 +165,9 @@ Cases:
                          crossing bottoms raise Error and bad shapes
                          ValueError.
   - test_full_connectivity : full connectivity joins overlapping cells across
-                         faces with IHC 2, skipping others; misuse is an error.
+                         faces with IHC 2, skipping others, and a barrier
+                         covers each of them across its face; misuse is an
+                         error.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
                          a thinned cell passes through and the first
@@ -1324,6 +1326,24 @@ def test_full_connectivity():
     for connectivity, count in (("layered", 178), ("full", 258)):
         layers = mgu.grid_layers(grid, model_top, bottoms, connectivity=connectivity)
         assert (layers.disu.iac - 1).sum() == 2 * count
+    # a barrier between the first two columns covers each pair of cells
+    # connected across that face, and only those
+    pairs = full.barrier_pairs([(1.0, -1.0), (1.0, 2.0)])
+    assert pairs.nodes.tolist() == [[0, 1], [3, 1], [3, 4]]
+    assert pairs.layers.tolist() == [[0, 0], [1, 0], [1, 1]]
+    assert pairs.cells.tolist() == [[0, 1], [0, 1], [0, 1]]
+    assert pairs.starts == pytest.approx([1.5] * 3)
+    across = {
+        (n, m)
+        for n in (0, 3)
+        for m, ihc in zip(*connections_of(full.disu)[n], strict=True)
+        if ihc == 2 and m in (1, 4)
+    }
+    assert {tuple(p) for p in pairs.nodes.tolist()} == across
+    assert layered.barrier_pairs([(1.0, -1.0), (1.0, 2.0)]).nodes.tolist() == [
+        [0, 1],
+        [3, 4],
+    ]
     moved = full.with_elevations(full.top, full.botm)
     assert moved.connectivity == "full"
     assert connections_of(moved.disu) == connections_of(full.disu)
@@ -1356,10 +1376,18 @@ def test_full_connectivity():
         nodes[1, 2]: 2,
         nodes[2, 2]: 2,
     }
+    # and a barrier between them pairs only those connected cells
+    pairs = skipped.barrier_pairs([(2.0, -1.0), (2.0, 2.0)])
+    assert len(pairs.nodes) == 2
+    assert {tuple(p) for p in pairs.nodes.tolist()} == {
+        (n, m)
+        for n in nodes[:, 1]
+        if n >= 0
+        for m, ihc in zip(*connections_of(skipped.disu)[n], strict=True)
+        if ihc == 2 and m in nodes[:, 2]
+    }
     with pytest.raises(mgu.Error, match="ghost nodes are not available"):
         full.ghost_nodes()
-    with pytest.raises(mgu.Error, match="barrier pairs are not available"):
-        full.barrier_pairs([(1.0, -1.0), (1.0, 2.0)])
     with pytest.raises(mgu.Error, match="submodels are not available"):
         full.split([0, 0, 1])
     with pytest.raises(mgu.Error, match="submodels are not available"):
