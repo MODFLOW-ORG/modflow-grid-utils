@@ -1375,6 +1375,15 @@ def test_full_connectivity():
         nodes[1, 2]: 2,
         nodes[2, 2]: 2,
     }
+    # and a barrier between them pairs only those connected cells
+    pairs = skipped.barrier_pairs([(2.0, -1.0), (2.0, 2.0)])
+    assert {tuple(p) for p in pairs.nodes.tolist()} == {
+        (n, m)
+        for n in nodes[:, 1]
+        if n >= 0
+        for m, ihc in zip(*connections_of(skipped.disu)[n], strict=True)
+        if ihc == 2 and m in nodes[:, 2]
+    }
     with pytest.raises(mgu.Error, match="ghost nodes are not available"):
         full.ghost_nodes()
     with pytest.raises(mgu.Error, match="submodels are not available"):

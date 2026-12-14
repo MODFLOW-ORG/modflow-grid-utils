@@ -2091,9 +2091,9 @@ class Layers:
 
     def barrier_pairs(self, line):
         """The pairs of active cells in the layers that a line of (x, y)
-        points separates, layer by layer, or with full connectivity every
-        pair across a separated face whose elevations overlap; otherwise as
-        barrier_pairs()."""
+        points separates, layer by layer, or with full connectivity, face by
+        face, every pair across the face whose elevations overlap; otherwise
+        as barrier_pairs()."""
         points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
         api = _api()
         handle = self._handle()
