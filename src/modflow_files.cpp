@@ -388,10 +388,14 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
         }
 
     // NODES NLAY NJAG IVSD NPER ITMUNI LENUNI IDSYMRD; with IVSD 0, a
-    // connection to a later layer is vertical
+    // connection to a later layer is vertical, so staggered connections
+    // need IVSD 1 and IVC
+    const bool staggered =
+        std::find(disu.directions.begin(), disu.directions.end(), 2) != disu.directions.end();
     output << "# MODFLOW-USG DISU written by modflow-grid-utils, " << layers_description(disu)
            << "\n"
-           << node_count << " " << disu.layer_count << " " << connection_count << " 0 1 0 0 0\n";
+           << node_count << " " << disu.layer_count << " " << connection_count << " "
+           << (staggered ? 1 : 0) << " 1 0 0 0\n";
     // LAYCBD: no confining beds
     for (int layer = 0; layer < disu.layer_count; layer++) output << (layer == 0 ? "" : " ") << 0;
     output << "\n";
@@ -408,6 +412,14 @@ void write_usg_disu(std::ostream & output, const DisuFile & disu)
     }
     write_usg_values<int>(output, iac);
     write_usg_values<int>(output, disu.nodes, 1);
+    if (staggered)
+    {
+        // IVC: 1 vertical, 0 horizontal, 2 staggered
+        std::vector<int> ivc(connection_count);
+        for (std::size_t c = 0; c < connection_count; c++)
+            ivc[c] = disu.directions[c] == 0 ? 1 : disu.directions[c] == 1 ? 0 : 2;
+        write_usg_values<int>(output, ivc);
+    }
     write_usg_values<double>(output, disu.distances);
     write_usg_values<double>(output, face_areas);
     // PERLEN NSTP TSMULT Ss/tr

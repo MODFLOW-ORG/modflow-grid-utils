@@ -81,6 +81,10 @@ Cases:
   - test_submodel_files_run : the files disv and disu write with -P for
                          those submodels, of the command line's mesh, run in
                          place of FloPy's and give the exact head.
+  - test_full_connectivity_runs : with XT3D, uniform conductivity, and an
+                         aquifer of three layers dipping 30 degrees, full
+                         connectivity gives the linear head of flow along
+                         the dip and layered connectivity does not.
 """
 
 import itertools
@@ -1331,3 +1335,56 @@ def test_submodel_files_run(tmp_path):
         files = str(tmp_path / f"split_{command}")
         run_program(command, *options, "-P", str(partition), "-o", files, base)
         run_split_triangles(tmp_path / command, submodels, command == "disu", files)
+
+
+def test_full_connectivity_runs(tmp_path):
+    # the grid of Provost et al. (2025), with uniform conductivity, so the
+    # head of uniform flow along the dip is linear everywhere
+    dip = np.radians(30.0)
+    columns = np.arange(11)
+    aquifer_top = 6.0 + np.tan(dip) * (columns + 0.5)
+    model_top = 9.0 + 10.0 * np.tan(dip)
+    bottoms = [model_top - (model_top - aquifer_top) * k / 3 for k in (1, 2, 3)]
+    bottoms += [aquifer_top - k for k in (1, 2, 3)]
+    bottoms += [(aquifer_top - 3.0) * (1 - k / 3) for k in (1, 2, 3)]
+    grid = mgu.structured_grid([1.0] * 11, [1.0], 0.0, 0.0)
+    errors = {}
+    for connectivity in ("layered", "full"):
+        layers = mgu.grid_layers(grid, model_top, bottoms, connectivity=connectivity)
+        disu = layers.disu
+        x = grid.centers[disu.cells, 0]
+        z = 0.5 * (disu.top + disu.bot)
+        expected = -x * np.cos(dip) - z * np.sin(dip)
+        edge = (disu.layers == 0) | (disu.layers == 8)
+        edge |= (disu.cells == 0) | (disu.cells == 10)
+        workspace = tmp_path / connectivity
+        simulation = flopy.mf6.MFSimulation(sim_ws=workspace, exe_name="mf6")
+        flopy.mf6.ModflowTdis(simulation)
+        flopy.mf6.ModflowIms(
+            simulation,
+            linear_acceleration="bicgstab",
+            inner_dvclose=1e-10,
+            outer_dvclose=1e-10,
+        )
+        model = flopy.mf6.ModflowGwf(simulation, modelname="dip")
+        flopy.mf6.ModflowGwfdisu(model, **layers.disu_arguments())
+        # XT3D takes the vertical offsets of the cell centers only with
+        # ANGLE2 and ANGLE3
+        flopy.mf6.ModflowGwfnpf(
+            model, k=1.0, xt3doptions=True, angle1=0.0, angle2=0.0, angle3=0.0
+        )
+        flopy.mf6.ModflowGwfic(model, strt=expected)
+        flopy.mf6.ModflowGwfchd(
+            model,
+            stress_period_data=[[(int(n),), expected[n]] for n in np.flatnonzero(edge)],
+        )
+        flopy.mf6.ModflowGwfoc(
+            model, head_filerecord="dip.hds", saverecord=[("HEAD", "ALL")]
+        )
+        simulation.write_simulation(silent=True)
+        success, _ = simulation.run_simulation(silent=True)
+        assert success
+        head = model.output.head().get_data().ravel()
+        errors[connectivity] = np.abs(head - expected).max()
+    assert errors["full"] < 1e-6
+    assert errors["layered"] > 0.1
