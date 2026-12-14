@@ -1252,6 +1252,22 @@ def test_full_connectivity(library):
             assert d["hwva"] == pytest.approx(
                 [0, 1, 0.5, 0, 1, 1, 0.5, 0, 0.5, 1, 1, 0, 0.5, 1]
             )
+            # a barrier on the face pairs the cells connected across it
+            line = (ctypes.c_double * 4)(0.5, 0, 0.5, 1)
+            pairs = not_null(CELL_PAIRS_POINTER)
+            status = library.mgu_layers_barrier_pairs(
+                layers, 2, line, ctypes.byref(pairs)
+            )
+            assert status == OK
+            try:
+                left = (ctypes.c_int * 3)()
+                right = (ctypes.c_int * 3)()
+                starts = (ctypes.c_double * 3)()
+                assert library.mgu_cell_pairs(pairs, 3, left, right, starts) == OK
+                assert list(zip(left, right, strict=True)) == [(0, 1), (2, 1), (2, 3)]
+                assert list(starts) == pytest.approx([0.5] * 3)
+            finally:
+                library.mgu_cell_pairs_free(pairs)
             top = (ctypes.c_double * 2)(10.0, 10.0)
             bottoms = (ctypes.c_double * 4)(5, 4, 0, 0)
             moved = not_null(LAYERS_POINTER)

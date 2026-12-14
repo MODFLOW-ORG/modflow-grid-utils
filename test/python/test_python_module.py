@@ -1332,6 +1332,7 @@ def test_full_connectivity():
     assert pairs.nodes.tolist() == [[0, 1], [3, 1], [3, 4]]
     assert pairs.layers.tolist() == [[0, 0], [1, 0], [1, 1]]
     assert pairs.cells.tolist() == [[0, 1], [0, 1], [0, 1]]
+    assert pairs.starts == pytest.approx([1.5] * 3)
     across = {
         (n, m)
         for n in (0, 3)
