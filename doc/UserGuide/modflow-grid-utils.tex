@@ -734,12 +734,12 @@ The script dipping\_flow.py (appendix~\ref{appendix:listings}) builds the cross 
 
 \excerpt{diprun}{dipping_flow.py}
 
-\noindent With layered connectivity the largest error in the aquifer's heads is \diplayeredstandard~m with the standard formulation and \diplayeredxt~m with XT3D (fig.~\ref{fig:dippingflow}). Full connectivity reduces it to \dipfullstandard~m with the standard formulation, and with XT3D to \dipfullxt~m. Each dipping unit needs at least two layers for full connectivity to help, since water that moves up into the next layer in one column must be able to return to the lower layer in the next \citep{provost2025dipping}.
+\noindent With layered connectivity the largest error in the aquifer's heads is \diplayeredstandard~m with the standard formulation and \diplayeredxt~m with XT3D (fig.~\ref{fig:dippingflow}). Full connectivity reduces it to \dipfullstandard~m with the standard formulation, and with XT3D to \dipfullxt~m. The heads of the less permeable cells above and below the aquifer still differ from the expected heads by tenths of a meter. The aquifer's top and bottom are stepped from one column to the next, and the expected head has a gradient across each step, so a little water leaks across the steps where none crosses a smooth dipping boundary; it carries almost none of the flow, but it is enough to shift the heads of cells that transmit so little. With the same hydraulic conductivity everywhere, the heads match the expected heads within \(10^{-7}\)~m. Each dipping unit needs at least two layers for full connectivity to help, since water that moves up into the next layer in one column must be able to return to the lower layer in the next \citep{provost2025dipping}.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics{dipping_flow.pdf}
-  \caption{Simulated minus expected head in a cross section of an aquifer dipping \dipangle\ degrees between less permeable layers, for a uniform flow of 1~m/d along the dip. \textit{A}, layered connectivity, standard formulation. \textit{B}, layered connectivity, XT3D. \textit{C}, full connectivity, standard formulation. \textit{D}, full connectivity, XT3D}
+  \caption{Simulated minus expected head in a cross section of an aquifer dipping \dipangle\ degrees between less permeable layers, for a uniform flow of 1~m/d along the dip. \textit{A}, layered connectivity, standard formulation. \textit{B}, layered connectivity, XT3D. \textit{C}, full connectivity, standard formulation. \textit{D}, full connectivity, XT3D. The errors in the less permeable layers come from the steps of the aquifer's top and bottom}
   \label{fig:dippingflow}
 \end{figure}
 

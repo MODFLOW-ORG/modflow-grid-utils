@@ -108,7 +108,11 @@ def run(workspace, connectivity, xt3d):
 # layered connections the aquifer's heads are wrong by up to half a meter
 # whichever formulation is used. Full connectivity reduces the errors, and
 # with XT3D the heads in the aquifer are within about a centimeter of those
-# of the uniform flow along the dip.
+# of the uniform flow along the dip. The less permeable cells still differ by
+# tenths of a meter: the aquifer's top and bottom step from one column to the
+# next, and a little water leaks across the steps, which shifts the heads of
+# cells that transmit so little. With the same hydraulic conductivity
+# everywhere, full connectivity with XT3D gives the expected heads exactly.
 
 cases = [(c, x) for c in ("layered", "full") for x in (False, True)]
 with tempfile.TemporaryDirectory() as folder:
