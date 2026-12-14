@@ -297,7 +297,10 @@ int mgu_basin_geometries_shared_edges(int basin_count, const int * basin_offsets
    part of each shape. Each value is read from the .dbf field named, or is
    the number given if the name is NULL or "". Coordinates must be projected
    in feet or meters. An error if the file cannot be read, a field is
-   missing or not a number, or the .prj gives geographic coordinates.
+   missing, not a number, or empty in a row with a shape, a marker is not a
+   whole number, a multipatch has triangles, or the .prj gives geographic
+   coordinates; a warning if it gives a projected unit other than feet or
+   meters.
    *features is NULL after a failure. */
 int mgu_shapefile_read(const char * name, const char * marker_field, int marker,
                        const char * spacing_field, double spacing, const char * attribute_field,
@@ -508,7 +511,8 @@ int mgu_grid_structured(int column_count, const double * delr, int row_count, co
    each a hole where holes[i] is not 0 (none if holes is NULL): those
    centered in the domain, or, with clip not 0, those with over
    minimum_fraction of their area in it, cut to it. An error, when
-   clipping, if a rectangle is left in pieces. *grid is NULL after a
+   clipping, if a rectangle is left in pieces, two polygons cross it, or a
+   hole is inside it. *grid is NULL after a
    failure. */
 int mgu_grid_structured_domain(int column_count, const double * delr, int row_count,
                                const double * delc, double x_origin, double y_origin,
@@ -584,8 +588,8 @@ int mgu_grid_rotate(MguGrid * grid, double x_origin, double y_origin, double ang
 
 /* Write a grid's cells to a GeoJSON file of polygons, with their numbers
    from 1, centers, attributes, and value_count named values, names[k]
-   taking values[k * cell_count + cell]; a value that is not finite is
-   null. The path is UTF-8. */
+   taking values[k * cell_count + cell], none named cell, x, y, or
+   attribute1 to attribute; a value that is not finite is null. The path is UTF-8. */
 int mgu_grid_write_geojson(const MguGrid * grid, const char * path, int value_count,
                            const char * const * names, int values_size, const double * values);
 
@@ -788,7 +792,8 @@ int mgu_layers_ghost_node_count(const MguLayers * layers, int * ghost_node_count
 
 /* For each ghost node, four cells in the layers (layer * cell_count +
    cell): its cell, the connected cell, and two contributing cells; and the
-   contributing cells' two weights. */
+   contributing cells' two weights; cells has 4 values and weights 2 for
+   each ghost node. */
 int mgu_layers_ghost_nodes(const MguLayers * layers, int ghost_node_count, int * cells,
                            double * weights);
 

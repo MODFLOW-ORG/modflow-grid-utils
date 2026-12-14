@@ -185,7 +185,7 @@ The script valley\_gis.py (appendix~\ref{appendix:listings}) writes the valley's
 
 \excerpt{shapefile}{valley_gis.py}
 
-\noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. Each part of a shape is a feature; shapes with no points are skipped, and the rings of a multipatch, such as a building's outline, are read as polygons. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
+\noindent A shapefile's fields may hold integers, decimals, or numbers as text, and a field name is at most 10 characters long. Each part of a shape is a feature; shapes with no points are skipped, and the outer rings of a multipatch are read as polygons and its inner rings as hole polygons; a multipatch of triangles is an error. The library reads only shapefiles; a GeoPackage or GeoJSON file can be converted to one with ogr2ogr, or read with \texttt{read\_features}.
 
 \section{Grids of Rows and Columns}
 

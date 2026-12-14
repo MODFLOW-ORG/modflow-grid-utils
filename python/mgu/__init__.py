@@ -684,7 +684,8 @@ def refine(
 def field_area_limits(mesh, values, change, minimum_area=0.0):
     """The area limit of each triangle that keeps the change of a field, such
     as heads, given at each vertex, to at most change across a triangle, no
-    smaller than minimum_area."""
+    smaller than minimum_area. Raises Error if a value is not finite, change
+    is not over 0, or minimum_area is negative."""
     values, value_pointer = _doubles(np.asarray(values, dtype=np.float64).reshape(-1))
     api = _api()
     handle = _to_handle(mesh)
@@ -1655,9 +1656,9 @@ class GhostNodes:
     left_out: int
 
     def gncdata(self, discretization="disv", one_based=False):
-        """The gncdata of FloPy's ModflowGwfgnc for the exchange, with
-        numalphaj=2, a row for each connection in the order of exchangedata(); a
-        connection without a ghost node has zero cellids and weights."""
+        """The gncdata of FloPy's ModflowGwfgnc, with numalphaj=2: for each
+        ghost node, the cellids of its cell, the cell connected to it, and its
+        two contributing cells, then the two weights."""
         cellids = _cellids(
             self.layers.ravel(),
             self.cells.ravel(),
@@ -1803,7 +1804,7 @@ class Layers:
     def balanced_submodels(self, count, together=None, weights=None):
         """The submodel of each cell, numbered from 0, splitting the layers into
         count submodels of about the same number of active cells by METIS. Each
-        of groups, such as a lake's cells or a CellPairs, is kept in one
+        group in together, such as a lake's cells or a CellPairs, is kept in one
         submodel, and weights, at least 1 for each cell, keep cuts away from
         heavy cells. Raises Error if the library was built without METIS or a
         group is too large for one submodel."""
@@ -2082,11 +2083,8 @@ class Layers:
         )
 
     def barrier_pairs(self, line):
-        """The pairs of connected cells on opposite sides of a line of (x, y)
-        points, such as a fault for HFB, in order along the line, the cell on its
-        left first; a line that ends on its first point is closed. Raises Error if
-        the line runs along a connection or through a cell's center; warns if it
-        meets no cell."""
+        """The pairs of active cells in the layers that a line of (x, y)
+        points separates, layer by layer; otherwise as barrier_pairs()."""
         points, point_pointer = _doubles(_rows(line, 2, "line", np.float64))
         api = _api()
         handle = self._handle()
@@ -2212,8 +2210,8 @@ def read_shapefile(name, marker=0, spacing=0.0, attribute=0.0, area_limit=0.0):
     """A list of a Feature for each part of the shapes of a shapefile.
 
     Each value is a number or the name of the .dbf field that holds it.
-    Coordinates must be projected in feet or meters; a .prj with geographic
-    coordinates raises Error."""
+    A marker must be a whole number. Coordinates must be projected in feet or
+    meters; a .prj with geographic coordinates raises Error."""
     arguments = []
     for value, whole in (
         (marker, True),
@@ -3077,7 +3075,8 @@ def _named_values(values, count):
 
 def write_geojson(path, grid, values=None):
     """Write a grid's cells to a GeoJSON file of polygons, for a GIS, with
-    values, a mapping of names to a value for each cell."""
+    values, a mapping of names to a value for each cell, none named cell, x,
+    y, or attribute1 to attribute."""
     count, names, size, _flat, flat_pointer = _named_values(values, len(grid.cells))
     api = _api()
     handle = _grid_handle(grid, with_attributes=True)
