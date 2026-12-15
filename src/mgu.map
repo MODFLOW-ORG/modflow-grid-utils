@@ -100,6 +100,7 @@
     mgu_submodels_exchange_count;
     mgu_submodels_exchange;
     mgu_submodels_exchange_ghost_nodes;
+    mgu_submodels_exchange_directions;
     mgu_layers_with_elevations;
     mgu_shapefile_read;
     mgu_features_free;

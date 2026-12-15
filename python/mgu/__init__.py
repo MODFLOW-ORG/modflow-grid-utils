@@ -1676,11 +1676,13 @@ class GhostNodes:
 class Exchange:
     """The GWF-GWF exchange between two submodels, first < second: a
     connection for each face an active cell of one shares with an active
-    cell of the other in the same layer; indices are zero based."""
+    cell of the other in the same layer, or with full connectivity in any
+    layer whose elevations overlap; indices are zero based."""
 
     first: int
     second: int
-    # each connection's layer, and its cell and DISU node in each submodel
+    # each connection's layer in the first submodel, and its cell and DISU
+    # node in each submodel
     layers: np.ndarray
     cells1: np.ndarray
     cells2: np.ndarray
@@ -1702,6 +1704,10 @@ class Exchange:
     ghost_nodes: np.ndarray
     ghost_weights: np.ndarray
     ghost_left_out: int
+    # each connection's layer in the second submodel, and its IHC, 1
+    # horizontal or 2 vertically staggered
+    layers2: np.ndarray
+    ihc: np.ndarray
 
     def exchangedata(self, discretization="disv", one_based=False, angrot=0.0):
         """The exchangedata of FloPy's ModflowGwfgwf, with auxiliary
@@ -1711,13 +1717,20 @@ class Exchange:
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
         second = _cellids(
-            self.layers, self.cells2, self.nodes2, discretization, one_based
+            self.layers2, self.cells2, self.nodes2, discretization, one_based
         )
         angles = _along_rows(self.angldegx, angrot)
         return [
-            (a, b, 1, float(c1), float(c2), float(w), float(angle))
-            for a, b, c1, c2, w, angle in zip(
-                first, second, self.cl1, self.cl2, self.hwva, angles, strict=True
+            (a, b, int(ihc), float(c1), float(c2), float(w), float(angle))
+            for a, b, ihc, c1, c2, w, angle in zip(
+                first,
+                second,
+                self.ihc,
+                self.cl1,
+                self.cl2,
+                self.hwva,
+                angles,
+                strict=True,
             )
         ]
 
@@ -1729,7 +1742,7 @@ class Exchange:
             self.layers, self.cells1, self.nodes1, discretization, one_based
         )
         second = _cellids(
-            self.layers, self.cells2, self.nodes2, discretization, one_based
+            self.layers2, self.cells2, self.nodes2, discretization, one_based
         )
         # MODFLOW's dummy cellid of zeros, whatever the numbering
         dummy = -1 if not one_based else 0
@@ -1759,8 +1772,7 @@ class Submodels:
     # each submodel's layers, and the whole grid's cell of each of its cells
     models: list
     cells: list
-    # one for each pair of submodels with active cells in the same layer that
-    # share a face
+    # one for each pair of submodels with connected active cells
     exchanges: list
 
 
@@ -1977,6 +1989,7 @@ class Layers:
                         self.botm[:, cells],
                         self.given_idomain[:, cells],
                         self.minimum_thickness,
+                        self.connectivity,
                     )
                 )
             for exchange in range(exchange_count.value):
@@ -2005,6 +2018,12 @@ class Layers:
                     )
                 )
                 cells1, cells2, nodes1, nodes2 = (array for array, _ in ints)
+                ihc, ihc_pointer = _ints(np.zeros(n))
+                _check(
+                    api.mgu_submodels_exchange_directions(
+                        result, exchange, n, ihc_pointer
+                    )
+                )
                 cl1, cl2, hwva, angldegx = (array for array, _ in doubles)
                 count1 = len(submodels.cells[first.value])
                 count2 = len(submodels.cells[second.value])
@@ -2042,6 +2061,8 @@ class Layers:
                         ghost_nodes,
                         weights,
                         left_out.value,
+                        (cells2 // count2).astype(np.intc),
+                        ihc,
                     )
                 )
             return submodels
@@ -2424,9 +2445,9 @@ def grid_layers(
     An active cell thinner than minimum_thickness, if positive, becomes
     pass-through (idomain -1). connectivity "full" connects each DISU node to
     every cell across a face whose elevations overlap its own (IHC 2), for
-    XT3D in a vertically offset grid; such layers have no ghost nodes or
-    submodels. Raises Error if an active cell is not
-    thicker than 0 or the grid's cells cannot be connected."""
+    XT3D in a vertically offset grid; such layers have no ghost nodes.
+    Raises Error if an active cell is not thicker than 0 or the grid's cells
+    cannot be connected."""
     if connectivity not in _CONNECTIVITY:
         raise ValueError(
             f'connectivity must be "layered" or "full", not {connectivity!r}'

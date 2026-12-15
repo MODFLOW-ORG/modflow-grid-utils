@@ -2291,7 +2291,6 @@ int mgu_layers_balanced_submodels(const MguLayers * layers, int model_count, int
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
-            check_layered(layers, "submodels");
             const auto found =
                 mgu::balanced_submodels(layers_connections(layers), layers->layers, model_count);
             std::copy(found.begin(), found.end(), models);
@@ -2309,7 +2308,6 @@ int mgu_layers_balanced_submodels_grouped(const MguLayers * layers, int model_co
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
-            check_layered(layers, "submodels");
             if (group_count < 0)
                 throw mgu::Error(mgu::message("the group count is ", group_count,
                                               ", but it must not be negative"));
@@ -2348,7 +2346,6 @@ int mgu_layers_split(const MguLayers * layers, int cell_count, const int * model
             check_pointer(layers, "layers");
             check_matches(cell_count, layers->grid.cells.size(), "cell", "layers");
             if (cell_count > 0) check_pointer(models, "submodel");
-            check_layered(layers, "submodels");
             auto stored = std::make_unique<MguSubmodels>();
             stored->submodels =
                 mgu::split_layers(layers->grid, layers_connections(layers), layers->layers,
@@ -2496,6 +2493,19 @@ int mgu_submodels_exchange_ghost_nodes(const MguSubmodels * submodels, int excha
                     weights[2 * i + k] = e.ghost_weights[i][k];
                 }
             *left_out = e.ghost_left_out;
+        });
+}
+
+int mgu_submodels_exchange_directions(const MguSubmodels * submodels, int exchange, int count,
+                                      int * directions)
+{
+    return call(
+        [&]
+        {
+            const auto & e = exchange_of(submodels, exchange);
+            check_matches(count, e.directions.size(), "connection", "exchange");
+            if (count > 0) check_pointer(directions, "direction");
+            std::copy(e.directions.begin(), e.directions.end(), directions);
         });
 }
 

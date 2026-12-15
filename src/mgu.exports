@@ -98,6 +98,7 @@ _mgu_submodels_cells
 _mgu_submodels_exchange_count
 _mgu_submodels_exchange
 _mgu_submodels_exchange_ghost_nodes
+_mgu_submodels_exchange_directions
 _mgu_layers_with_elevations
 _mgu_shapefile_read
 _mgu_features_free

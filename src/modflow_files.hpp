@@ -108,6 +108,8 @@ struct ExchangeFile
     // the cellids of each connection's cell in each model
     std::vector<int> cellids1;
     std::vector<int> cellids2;
+    // each connection's IHC, or empty for 1, horizontal
+    std::vector<int> directions;
     // CL1, CL2, HWVA, and ANGLDEGX
     std::vector<double> distances1;
     std::vector<double> distances2;

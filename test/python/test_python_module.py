@@ -165,9 +165,9 @@ Cases:
                          crossing bottoms raise Error and bad shapes
                          ValueError.
   - test_full_connectivity : full connectivity joins overlapping cells across
-                         faces with IHC 2, skipping others, and a barrier
-                         covers each of them across its face; misuse is an
-                         error.
+                         faces with IHC 2, skipping others; a barrier covers
+                         each of them across its face, and submodels exchange
+                         them; misuse is an error.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
                          a thinned cell passes through and the first
@@ -1388,10 +1388,30 @@ def test_full_connectivity():
     }
     with pytest.raises(mgu.Error, match="ghost nodes are not available"):
         full.ghost_nodes()
-    with pytest.raises(mgu.Error, match="submodels are not available"):
-        full.split([0, 0, 1])
-    with pytest.raises(mgu.Error, match="submodels are not available"):
-        full.balanced_submodels(2)
+    # submodels exchange the staggered connections across their faces, as
+    # the undivided layers connect them
+    split = full.split([0, 1, 1])
+    assert split.models[1].connectivity == "full"
+    exchange = split.exchanges[0]
+    assert exchange.exchangedata("disu") == [
+        ((0,), (0,), 2, 0.5, 0.5, 1.0, 0.0),
+        ((1,), (0,), 2, 0.5, 0.5, 1.0, 0.0),
+        ((1,), (2,), 2, 0.5, 0.5, 1.0, 0.0),
+    ]
+    assert exchange.layers.tolist() == [0, 1, 1]
+    assert exchange.layers2.tolist() == [0, 0, 1]
+    assert (exchange.ghost_cells == -1).all() and exchange.ghost_left_out == 0
+    # an inactive and a pass-through cell beside the boundary are not
+    # exchanged, as they are not connected
+    skipped_exchange = skipped.split([0, 0, 1]).exchanges[0]
+    assert set(
+        zip(skipped_exchange.layers.tolist(), skipped_exchange.layers2.tolist())
+    ) == {(2, 1), (2, 2)}
+    layered_exchange = layered.split([0, 1, 1]).exchanges[0]
+    assert set(layered_exchange.ihc) == {1}
+    assert (layered_exchange.layers == layered_exchange.layers2).all()
+    if mgu.has_metis():
+        assert set(full.balanced_submodels(2)) == {0, 1}
     with pytest.raises(ValueError, match='connectivity must be "layered" or "full"'):
         dipping_strip("staggered")
 

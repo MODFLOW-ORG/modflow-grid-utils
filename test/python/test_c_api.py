@@ -2032,6 +2032,17 @@ def test_submodels(library):
                     submodels, 0, 2, ghosts, weights, None
                 )
                 assert status == INVALID_ARGUMENT
+                # horizontal connections in layered layers
+                directions = (ctypes.c_int * 2)(-1, -1)
+                status = library.mgu_submodels_exchange_directions(
+                    submodels, 0, 2, directions
+                )
+                assert status == OK
+                assert list(directions) == [1, 1]
+                status = library.mgu_submodels_exchange_directions(
+                    submodels, 0, 3, directions
+                )
+                assert status == INVALID_ARGUMENT
                 for model in (-1, 2):
                     part = not_null(LAYERS_POINTER)
                     status = library.mgu_submodels_layers(

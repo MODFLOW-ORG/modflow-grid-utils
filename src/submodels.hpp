@@ -29,7 +29,8 @@ struct Submodel
 
 // The GWF-GWF exchange between two submodels, first < second: a connection
 // for each face that an active cell of one shares with an active cell of
-// the other in the same layer.
+// the other in the same layer, or with full connectivity in any layer whose
+// elevations overlap.
 struct Exchange
 {
     int first = 0;
@@ -40,6 +41,8 @@ struct Exchange
     std::vector<int> cells2;
     std::vector<int> nodes1;
     std::vector<int> nodes2;
+    // IHC, 1 horizontal or 2 vertically staggered (full connectivity)
+    std::vector<int> directions;
     // CL1 and CL2, the distance from each cell's center to the face, HWVA,
     // the face's width, and ANGLDEGX, the direction of its normal out of the
     // first submodel's cell
@@ -61,8 +64,8 @@ struct Exchange
 struct Submodels
 {
     std::vector<Submodel> models;
-    // one for each pair of submodels with active cells in the same layer
-    // that share a face, in order of the pair
+    // one for each pair of submodels with connected active cells, in order
+    // of the pair
     std::vector<Exchange> exchanges;
 };
 
