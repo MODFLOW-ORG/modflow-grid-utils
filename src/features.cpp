@@ -9,6 +9,7 @@
 #include <map>
 #include <iomanip>
 #include <numbers>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <set>
@@ -1095,6 +1096,278 @@ std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections &
                 found.push_back({left, right, pair.start});
         }
     return found;
+}
+
+namespace
+{
+
+// a crossing closer to a center than this fraction of the connection's length
+// is at the center, and one within this fraction of a panel's edge is on it
+constexpr double FAULT_FRACTION = 1e-9;
+
+struct Vector3
+{
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+Vector3 minus(const Point3 & a, const Point3 & b)
+{
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+Vector3 cross3(const Vector3 & a, const Vector3 & b)
+{
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+double dot3(const Vector3 & a, const Vector3 & b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// a triangle of a fault panel, its normal toward the fault's left, and the
+// distance along the first trace at each corner
+struct FaultTriangle
+{
+    std::array<Point3, 3> corners;
+    std::array<double, 3> starts;
+    Vector3 normal;
+};
+
+// a trace without repeated plan points and the plan length to each point
+struct Trace
+{
+    std::vector<Point3> points;
+    std::vector<double> lengths;
+};
+
+Trace plan_trace(const std::vector<Point3> & points, std::size_t index)
+{
+    if (points.size() < 2)
+        throw Error(
+            message("trace ", index, " has ", points.size(), " points, but it needs at least 2"));
+    Trace trace{{points.front()}, {0.0}};
+    for (std::size_t i = 0; i < points.size(); i++)
+    {
+        if (!std::isfinite(points[i].x) || !std::isfinite(points[i].y) ||
+            !std::isfinite(points[i].z))
+            throw Error(message("point ", i, " of trace ", index, " is not finite"));
+        const double length =
+            std::hypot(points[i].x - trace.points.back().x, points[i].y - trace.points.back().y);
+        if (i > 0 && length == 0.0 && points[i].z != trace.points.back().z)
+            throw Error(message("point ", i, " of trace ", index,
+                                " is above or below the point before it"));
+        if (i > 0 && length > 0.0)
+        {
+            trace.lengths.push_back(trace.lengths.back() + length);
+            trace.points.push_back(points[i]);
+        }
+    }
+    if (trace.points.size() < 2) throw Error(message("trace ", index, " has no plan length"));
+    return trace;
+}
+
+// the point at a fraction of a trace's plan length
+Point3 trace_at(const Trace & trace, double fraction)
+{
+    const double along = fraction * trace.lengths.back();
+    std::size_t i = 1;
+    while (i < trace.lengths.size() - 1 && trace.lengths[i] < along) i++;
+    const double span = trace.lengths[i] - trace.lengths[i - 1];
+    const double t = std::clamp((along - trace.lengths[i - 1]) / span, 0.0, 1.0);
+    const Point3 & a = trace.points[i - 1];
+    const Point3 & b = trace.points[i];
+    return {a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)};
+}
+
+// whether segments ab and cd cross in plan view, each through the other
+bool plan_cross(const Point3 & a, const Point3 & b, const Point3 & c, const Point3 & d,
+                double tolerance)
+{
+    const double c_side = cross(b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y);
+    const double d_side = cross(b.x - a.x, b.y - a.y, d.x - a.x, d.y - a.y);
+    const double a_side = cross(d.x - c.x, d.y - c.y, a.x - c.x, a.y - c.y);
+    const double b_side = cross(d.x - c.x, d.y - c.y, b.x - c.x, b.y - c.y);
+    return ((c_side > tolerance && d_side < -tolerance) ||
+            (c_side < -tolerance && d_side > tolerance)) &&
+           ((a_side > tolerance && b_side < -tolerance) ||
+            (a_side < -tolerance && b_side > tolerance));
+}
+
+std::vector<FaultTriangle> fault_triangles(const std::vector<std::vector<Point3>> & given)
+{
+    if (given.size() < 2)
+        throw Error(message("the fault has ", given.size(), " traces, but it needs at least 2"));
+    std::vector<Trace> traces;
+    double scale = 0.0;
+    for (std::size_t k = 0; k < given.size(); k++)
+    {
+        traces.push_back(plan_trace(given[k], k));
+        for (const Point3 & point : traces.back().points)
+            scale = std::max({scale, std::abs(point.x), std::abs(point.y)});
+    }
+    // traces that cross in plan view, or a trace that crosses itself, fold the
+    // fault over itself
+    const double tolerance = COORDINATE_FRACTION * scale * scale;
+    for (std::size_t k = 0; k < traces.size(); k++)
+        for (std::size_t l = k; l < traces.size(); l++)
+            for (std::size_t i = 1; i < traces[k].points.size(); i++)
+                for (std::size_t j = l == k ? i + 2 : 1; j < traces[l].points.size(); j++)
+                    if (plan_cross(traces[k].points[i - 1], traces[k].points[i],
+                                   traces[l].points[j - 1], traces[l].points[j], tolerance))
+                        throw Error(l == k
+                                        ? message("trace ", k, " crosses itself in plan view")
+                                        : message("traces ", k, " and ", l, " cross in plan view"));
+    const double top_length = traces.front().lengths.back();
+    std::vector<FaultTriangle> triangles;
+    for (std::size_t k = 0; k + 1 < traces.size(); k++)
+    {
+        const Trace & upper = traces[k];
+        const Trace & lower = traces[k + 1];
+        // the fractions of length at the points of both traces
+        std::vector<double> fractions;
+        for (const double length : upper.lengths)
+            fractions.push_back(length / upper.lengths.back());
+        for (const double length : lower.lengths)
+            fractions.push_back(length / lower.lengths.back());
+        std::sort(fractions.begin(), fractions.end());
+        std::vector<double> breaks{0.0};
+        for (const double fraction : fractions)
+            if (fraction - breaks.back() > SAME_FRACTION) breaks.push_back(fraction);
+        breaks.back() = 1.0;
+        std::vector<Point3> tops;
+        std::vector<Point3> bottoms;
+        for (const double fraction : breaks)
+        {
+            tops.push_back(trace_at(upper, fraction));
+            bottoms.push_back(trace_at(lower, fraction));
+            if (!(bottoms.back().z < tops.back().z))
+                throw Error(message("trace ", k + 1, " is not below trace ", k, " at ",
+                                    std::round(fraction * 1000.0) / 10.0,
+                                    " percent of their lengths"));
+        }
+        // lines joining the traces that cross in plan view, or matched pieces
+        // of the traces that run in opposite directions, twist the panel over
+        // itself
+        for (std::size_t i = 0; i + 1 < breaks.size(); i++)
+            if (plan_cross(tops[i], bottoms[i], tops[i + 1], bottoms[i + 1], tolerance) ||
+                (tops[i + 1].x - tops[i].x) * (bottoms[i + 1].x - bottoms[i].x) +
+                        (tops[i + 1].y - tops[i].y) * (bottoms[i + 1].y - bottoms[i].y) <
+                    -tolerance)
+                throw Error(message("the panel between traces ", k, " and ", k + 1,
+                                    " twists; do the traces run the same way?"));
+        // where each break is along the first trace, the panels joined at
+        // equal fractions of length all the way down
+        auto start_of = [&](double fraction) { return fraction * top_length; };
+        for (std::size_t i = 0; i + 1 < breaks.size(); i++)
+        {
+            const double s0 = start_of(breaks[i]);
+            const double s1 = start_of(breaks[i + 1]);
+            // both triangles with their normal toward the fault's left
+            const std::array<std::pair<std::array<Point3, 3>, std::array<double, 3>>, 2> halves{{
+                {{tops[i], tops[i + 1], bottoms[i]}, {s0, s1, s0}},
+                {{bottoms[i + 1], bottoms[i], tops[i + 1]}, {s1, s0, s1}},
+            }};
+            for (const auto & [corners, starts] : halves)
+            {
+                const Vector3 normal =
+                    cross3(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
+                if (dot3(normal, normal) > 0.0) triangles.push_back({corners, starts, normal});
+            }
+        }
+    }
+    return triangles;
+}
+
+// where segment ab crosses a triangle, as a fraction of ab, and the distance
+// along the first trace there; nullopt if it does not
+std::optional<std::pair<double, double>> triangle_crossing(const FaultTriangle & triangle,
+                                                           const Point3 & a, const Point3 & b)
+{
+    const Vector3 direction = minus(b, a);
+    const Vector3 edge1 = minus(triangle.corners[1], triangle.corners[0]);
+    const Vector3 edge2 = minus(triangle.corners[2], triangle.corners[0]);
+    const Vector3 p = cross3(direction, edge2);
+    const double determinant = dot3(edge1, p);
+    if (std::abs(determinant) <= FAULT_FRACTION * std::sqrt(dot3(direction, direction)) *
+                                     std::sqrt(dot3(triangle.normal, triangle.normal)))
+        return std::nullopt;
+    const Vector3 offset = minus(a, triangle.corners[0]);
+    const double u = dot3(offset, p) / determinant;
+    const Vector3 q = cross3(offset, edge1);
+    const double v = dot3(direction, q) / determinant;
+    const double t = dot3(edge2, q) / determinant;
+    if (u < -FAULT_FRACTION || v < -FAULT_FRACTION || u + v > 1.0 + FAULT_FRACTION ||
+        t < -FAULT_FRACTION || t > 1.0 + FAULT_FRACTION)
+        return std::nullopt;
+    const double start =
+        (1.0 - u - v) * triangle.starts[0] + u * triangle.starts[1] + v * triangle.starts[2];
+    return std::make_pair(t, start);
+}
+
+} // namespace
+
+std::vector<CellPair> layer_fault_pairs(const Grid & grid, const Connections & connections,
+                                        const Layers & layers,
+                                        const std::vector<std::vector<Point3>> & traces)
+{
+    check_layers(grid, layers);
+    const auto triangles = fault_triangles(traces);
+    const Disu disu = layer_disu(grid, connections, layers);
+    const std::size_t node_count = disu.cells.size();
+    std::vector<Point3> centers(node_count);
+    for (std::size_t n = 0; n < node_count; n++)
+    {
+        const Point & center = grid.centers[disu.cells[n] % layers.cell_count];
+        centers[n] = {center.x, center.y, 0.5 * (disu.top[n] + disu.bottom[n])};
+    }
+    std::vector<CellPair> found;
+    std::vector<double> depths;
+    for (std::size_t n = 0; n < node_count; n++)
+        for (int i = disu.offsets[n] + 1; i < disu.offsets[n + 1]; i++)
+        {
+            const std::size_t m = static_cast<std::size_t>(disu.nodes[i]);
+            if (m < n) continue;
+            const Point3 & a = centers[n];
+            const Point3 & b = centers[m];
+            for (const FaultTriangle & triangle : triangles)
+            {
+                const auto crossing = triangle_crossing(triangle, a, b);
+                if (!crossing) continue;
+                const auto [t, start] = *crossing;
+                if (t < FAULT_FRACTION || t > 1.0 - FAULT_FRACTION)
+                {
+                    const int cell = disu.cells[t < 0.5 ? n : m];
+                    throw Error(message("the fault passes through the center of cell ",
+                                        cell % layers.cell_count, " in layer ",
+                                        cell / layers.cell_count));
+                }
+                // the cell b moves toward is on the left where the normal
+                // points along ab
+                const bool b_left = dot3(triangle.normal, minus(b, a)) > 0.0;
+                const int left = disu.cells[b_left ? m : n];
+                const int right = disu.cells[b_left ? n : m];
+                found.push_back({left, right, start});
+                depths.push_back(a.z + t * (b.z - a.z));
+                break;
+            }
+        }
+    // in order along the fault, and from the top down at each place along it
+    std::vector<std::size_t> order(found.size());
+    for (std::size_t i = 0; i < order.size(); i++) order[i] = i;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t x, std::size_t y)
+                     {
+                         if (found[x].start != found[y].start)
+                             return found[x].start < found[y].start;
+                         return depths[x] > depths[y];
+                     });
+    std::vector<CellPair> ordered;
+    for (const std::size_t i : order) ordered.push_back(found[i]);
+    if (ordered.empty()) warn("the fault separates no connected cells");
+    return ordered;
 }
 
 } // namespace mgu

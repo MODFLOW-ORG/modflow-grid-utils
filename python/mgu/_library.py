@@ -216,6 +216,16 @@ SIGNATURES = {
         INT,
         [LAYERS_POINTER, INT, DOUBLE_ARRAY, ctypes.POINTER(CELL_PAIRS_POINTER)],
     ),
+    "layers_fault_pairs": (
+        INT,
+        [
+            LAYERS_POINTER,
+            INT,
+            INT_ARRAY,
+            DOUBLE_ARRAY,
+            ctypes.POINTER(CELL_PAIRS_POINTER),
+        ],
+    ),
     "cell_lengths_free": (None, [CELL_LENGTHS_POINTER]),
     "cell_lengths_count": (INT, [CELL_LENGTHS_POINTER, INT_ARRAY]),
     "cell_lengths": (

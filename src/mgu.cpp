@@ -2241,6 +2241,31 @@ int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const do
         });
 }
 
+int mgu_layers_fault_pairs(const MguLayers * layers, int trace_count, const int * point_counts,
+                           const double * point_xyz, MguCellPairs ** cell_pairs)
+{
+    return call(
+        [&]
+        {
+            check_pointer(cell_pairs, "cell pairs");
+            *cell_pairs = nullptr;
+            check_pointer(layers, "layers");
+            check_count(trace_count, "trace");
+            if (trace_count > 0) check_pointer(point_counts, "point count");
+            std::vector<std::vector<mgu::Point3>> traces;
+            std::size_t first = 0;
+            for (int i = 0; i < trace_count; i++)
+            {
+                check_count(point_counts[i], "point");
+                traces.push_back(copy_points3(
+                    point_counts[i], point_counts[i] > 0 ? point_xyz + 3 * first : point_xyz));
+                first += static_cast<std::size_t>(point_counts[i]);
+            }
+            *cell_pairs = store_pairs(mgu::layer_fault_pairs(
+                layers->grid, layers_connections(layers), layers->layers, traces));
+        });
+}
+
 int mgu_layers_disu_connections(const MguLayers * layers, int node_count, int * offsets,
                                 int connection_count, int * nodes, int * directions,
                                 double * distances, double * widths, double * angles)

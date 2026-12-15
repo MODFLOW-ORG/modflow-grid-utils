@@ -168,6 +168,13 @@ Cases:
                          faces with IHC 2, skipping others; a barrier covers
                          each of them across its face, and submodels exchange
                          them; misuse is an error.
+  - test_fault_pairs   : a dipping fault pairs the cells across it in each
+                         layer and above and below where it crosses a layer
+                         bottom, ends at its traces, and is a vertical barrier
+                         where its traces are; reversed traces swap the
+                         sides, and a bent trace changes the dip along the
+                         fault; pairs between layers need DISU, and bad
+                         traces or a center on the fault are an error.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
                          a thinned cell passes through and the first
@@ -1414,6 +1421,96 @@ def test_full_connectivity():
         assert set(full.balanced_submodels(2)) == {0, 1}
     with pytest.raises(ValueError, match='connectivity must be "layered" or "full"'):
         dipping_strip("staggered")
+
+
+def test_fault_pairs():
+    # a fault dipping east at 2 vertical to 1 horizontal, from x = 1 at the
+    # top to x = 3 at the bottom of four layers
+    grid = mgu.structured_grid([1.0] * 4, [1.0], 0.0, 0.0)
+    layers = mgu.grid_layers(grid, 4.0, [3.0, 2.0, 1.0, 0.0])
+    top_trace = [(1.0, -1.0, 4.0), (1.0, 2.0, 4.0)]
+    pairs = layers.fault_pairs([top_trace, [(3.0, -1.0, 0.0), (3.0, 2.0, 0.0)]])
+    # each layer's pair steps east, and the second and third columns pair
+    # vertically where the fault crosses a layer bottom, the cell west of the
+    # fault first
+    assert pairs.layers.tolist() == [[0, 0], [1, 0], [1, 1], [2, 2], [3, 2], [3, 3]]
+    assert pairs.cells.tolist() == [[0, 1], [1, 1], [1, 2], [1, 2], [2, 2], [2, 3]]
+    assert pairs.starts == pytest.approx([1.5] * 6)
+    assert pairs.hfbdata(1e-6, "disu")[1] == ((5,), (1,), 1e-6)
+    with pytest.raises(ValueError, match="disu"):
+        pairs.hfbdata(1e-6)
+    # the fault ends at its bottom trace, between the second and third layers
+    short = layers.fault_pairs([top_trace, [(2.0, -1.0, 2.0), (2.0, 2.0, 2.0)]])
+    assert short.layers.tolist() == [[0, 0], [1, 0], [1, 1]]
+    assert short.cells.tolist() == [[0, 1], [1, 1], [1, 2]]
+    # a vertical fault pairs as a barrier line, also across staggered
+    # connections
+    for connectivity in ("layered", "full"):
+        strip = dipping_strip(connectivity)
+        vertical = strip.fault_pairs(
+            [[(1.0, -1.0, 3.0), (1.0, 2.0, 3.0)], [(1.0, -1.0, -2.0), (1.0, 2.0, -2.0)]]
+        )
+        line = strip.barrier_pairs([(1.0, -1.0), (1.0, 2.0)])
+        assert sorted(vertical.nodes.tolist()) == sorted(line.nodes.tolist())
+        assert vertical.hfbdata(1e-6, "disu") == line.hfbdata(1e-6, "disu")
+    # staggered pairs are between layers, which DISV cannot take
+    with pytest.raises(ValueError, match="disu"):
+        line.hfbdata(1e-6)
+    # traces given the other way swap the sides
+    back = layers.fault_pairs(
+        [[(1.0, 2.0, 4.0), (1.0, -1.0, 4.0)], [(3.0, 2.0, 0.0), (3.0, -1.0, 0.0)]]
+    )
+    assert back.layers.tolist() == pairs.layers[:, ::-1].tolist()
+    assert back.cells.tolist() == pairs.cells[:, ::-1].tolist()
+    # a bottom trace bent so the fault is vertical in the south row (cells 4
+    # to 7) and dips east in the north row
+    grid = mgu.structured_grid([1.0] * 4, [1.0] * 2, 0.0, 0.0)
+    rows = mgu.grid_layers(grid, 4.0, [3.0, 2.0, 1.0, 0.0])
+    bent = rows.fault_pairs(
+        [
+            [(1.0, -1.0, 4.0), (1.0, 3.0, 4.0)],
+            [(1.0, -1.0, 0.0), (1.0, 1.0, 0.0), (3.0, 2.0, 0.0), (3.0, 3.0, 0.0)],
+        ]
+    )
+    # three traces, the middle one of three points, give the pairs of the
+    # two faults they join
+    middle = [(2.0, -1.0, 2.0), (2.0, 0.5, 2.0), (2.0, 2.0, 2.0)]
+    three = layers.fault_pairs([top_trace, middle, [(3.0, -1.0, 0.0), (3.0, 2.0, 0.0)]])
+    assert three.nodes.tolist() == pairs.nodes.tolist()
+    cells = bent.cells.tolist()
+    assert [c for c in cells if min(c) >= 4] == [[4, 5]] * 4
+    assert [1, 1] in cells
+    for traces, match in (
+        ([top_trace], "at least 2"),
+        ([top_trace, [(1.0, -1.0, 5.0), (1.0, 2.0, 5.0)]], "not below"),
+        ([top_trace, [(1.0, -1.0, 0.0)]], "at least 2"),
+        (
+            [[(0.0, -1.0, 4.0), (2.0, 2.0, 4.0)], [(2.0, -1.0, 0.0), (0.0, 2.0, 0.0)]],
+            "cross",
+        ),
+        (
+            [
+                [(0.0, 0.0, 4.0), (2.0, 1.0, 4.0), (2.0, 0.0, 4.0), (0.0, 1.0, 4.0)],
+                [(0.0, 0.0, 0.0), (2.0, 0.0, 0.0)],
+            ],
+            "crosses itself",
+        ),
+        (
+            [[(0.5, -1.0, 4.0), (0.5, 2.0, 4.0)], [(0.5, -1.0, 0.0), (0.5, 2.0, 0.0)]],
+            "center",
+        ),
+        ([top_trace, [(3.0, 2.0, 0.0), (3.0, -1.0, 0.0)]], "twists"),
+        ([top_trace, [(1.0, 2.0, 0.0), (1.0, -1.0, 0.0)]], "twists"),
+        (
+            [top_trace, [(3.0, -1.0, 0.0), (3.0, -1.0, -1.0), (3.0, 2.0, -1.0)]],
+            "above or below",
+        ),
+        ([top_trace, [(1.0, -1.0, np.nan), (1.0, 2.0, 0.0)]], "not finite"),
+    ):
+        with pytest.raises(mgu.Error, match=match):
+            layers.fault_pairs(traces)
+    with pytest.raises(ValueError, match="3 columns"):
+        layers.fault_pairs([[(1.0, -1.0)], top_trace])
 
 
 def test_layers_with_elevations():

@@ -796,6 +796,17 @@ int mgu_layers_cells_along_line(const MguLayers * layers, int point_count, const
 int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const double * point_xy,
                              MguCellPairs ** cell_pairs);
 
+/* The pairs of active cells in the layers (layer * cell_count + cell) that a
+   fault separates, horizontal and vertical: those whose DISU connection
+   crosses it. The fault is trace_count traces from top to bottom, trace i of
+   point_counts[i] points of x, y, and z, one after another in point_xyz, each
+   joined to the next at equal fractions of their plan lengths; it ends at the
+   first and last traces, which run the same way. The cell on the fault's left
+   is first, and the start is along the first trace. *cell_pairs is NULL after
+   a failure. */
+int mgu_layers_fault_pairs(const MguLayers * layers, int trace_count, const int * point_counts,
+                           const double * point_xyz, MguCellPairs ** cell_pairs);
+
 /* The DISU connections of node n are offsets[n] up to offsets[n + 1]
    (offsets has node_count + 1 values), the first to n itself: the other
    node (JA), IHC (2 with full connectivity), CL12, HWVA, and ANGLDEGX. */

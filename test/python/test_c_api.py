@@ -67,7 +67,9 @@ Cases:
                          an internal one; a partial file that cannot be
                          opened is an error and is left in place.
   - test_full_connectivity : MGU_FULL joins overlapping cells with IHC 2 and
-                         makes ghost nodes an error; another value is an error.
+                         makes ghost nodes an error; a barrier and a vertical
+                         fault on a face pair the same cells, and a negative
+                         trace count is an error; another value is an error.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1268,6 +1270,33 @@ def test_full_connectivity(library):
                 assert list(starts) == pytest.approx([0.5] * 3)
             finally:
                 library.mgu_cell_pairs_free(pairs)
+            # a vertical fault on the face pairs the same cells
+            counts = (ctypes.c_int * 2)(2, 2)
+            traces = (ctypes.c_double * 12)(
+                0.5, 0, 11, 0.5, 1, 11, 0.5, 0, -1, 0.5, 1, -1
+            )
+            pairs = not_null(CELL_PAIRS_POINTER)
+            status = library.mgu_layers_fault_pairs(
+                layers, 2, counts, traces, ctypes.byref(pairs)
+            )
+            assert status == OK
+            try:
+                assert library.mgu_cell_pairs(pairs, 3, left, right, starts) == OK
+                assert list(zip(left, right, strict=True)) == [(0, 1), (2, 1), (2, 3)]
+            finally:
+                library.mgu_cell_pairs_free(pairs)
+            pairs = not_null(CELL_PAIRS_POINTER)
+            status = library.mgu_layers_fault_pairs(
+                layers, -1, counts, traces, ctypes.byref(pairs)
+            )
+            assert status == INVALID_ARGUMENT
+            assert not pairs
+            for bad_counts in (None, (ctypes.c_int * 2)(2, -1)):
+                status = library.mgu_layers_fault_pairs(
+                    layers, 2, bad_counts, traces, ctypes.byref(pairs)
+                )
+                assert status == INVALID_ARGUMENT
+                assert not pairs
             top = (ctypes.c_double * 2)(10.0, 10.0)
             bottoms = (ctypes.c_double * 4)(5, 4, 0, 0)
             moved = not_null(LAYERS_POINTER)
