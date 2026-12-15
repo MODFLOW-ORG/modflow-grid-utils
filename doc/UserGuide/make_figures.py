@@ -3348,8 +3348,8 @@ def dipping_fault_figure(results):
                 linewidth=0.8,
             )
             faces = fault_faces(pairs)
-            between = pairs.cells[:, 0] == pairs.cells[:, 1]
-            for face, vertical in zip(faces, between, strict=True):
+            stacked = pairs.cells[:, 0] == pairs.cells[:, 1]
+            for face, vertical in zip(faces, stacked, strict=True):
                 (x0, z0), (x1, z1) = face
                 barrier = vertical_pairs or not vertical
                 ax.plot(

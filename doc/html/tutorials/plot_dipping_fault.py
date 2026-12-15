@@ -101,8 +101,8 @@ def run(workspace, name, vertical_pairs=True):
 # %%
 # The heads
 # ---------
-# The dipping fault passes a little more water than the vertical one, since
-# its barrier is longer. Without its vertical pairs, water goes around each
+# The dipping fault passes more than twice as much water as the vertical
+# one, since its barrier is longer. Without its vertical pairs, water goes around each
 # barrier face through the tops and bottoms of the cells beside it, and more
 # than a hundred times as much crosses the fault.
 

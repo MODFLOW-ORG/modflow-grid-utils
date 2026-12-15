@@ -167,8 +167,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   dipping 30 degrees run with layered and full connectivity, which runs
   MODFLOW 6 too; `dipping_fault.py`, a cross section with a fault that
   flattens with depth, run with and without its vertical barrier pairs and
-  with a vertical fault, which runs MODFLOW 6 too; `valley_model.py`, a steady model of the valley, run
-  again with its mesh refined by its heads and land surface; `basins.py`,
+  with a vertical fault, which runs MODFLOW 6 too; `valley_model.py`, a
+  steady model of the valley, run again with its mesh refined by its heads
+  and land surface; `basins.py`,
   two basins meshed separately and joined;
   `gallery.py`, the grids of the gallery appendix; and `make_figures.py`,
   which writes the figures from these scripts, and `values.tex`, the

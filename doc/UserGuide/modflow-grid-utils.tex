@@ -761,7 +761,7 @@ The script dipping\_fault.py (appendix~\ref{appendix:listings}) builds a cross s
 \begin{figure}[htbp]
   \centering
   \includegraphics{dipping_fault.pdf}
-  \caption{Simulated head in a cross section with heads fixed at its west and east ends, crossed by a fault of low hydraulic characteristic, with the faces of the fault's HFB pairs. \textit{A}, a vertical fault. \textit{B}, a fault that flattens with depth. \textit{C}, the same fault with only the pairs in each layer as barriers, through whose open faces above and below water crosses the fault}
+  \caption{Simulated head in a cross section with heads fixed at its west and east ends, crossed by a fault of low hydraulic characteristic, with the faces of the fault's HFB pairs. \textit{A}, a vertical fault. \textit{B}, a fault that flattens with depth. \textit{C}, the same fault with only the pairs in each layer as barriers, so that water crosses the fault through the open faces above and below them}
   \label{fig:dippingfault}
 \end{figure}
 
@@ -1021,7 +1021,7 @@ Triangle generates triangular meshes in which no angle is smaller than a specifi
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py, well\_flow.py, and dipping\_flow.py run the examples of uniform flow, of a pumping well, and of a dipping aquifer in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py, well\_flow.py, dipping\_flow.py, and dipping\_fault.py run the examples of uniform flow, of a pumping well, of a dipping aquifer, and of a dipping fault in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
 
 \subsection*{valley.py}
 

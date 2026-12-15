@@ -49,7 +49,7 @@ Cases:
   - test_dipping_flow : full connectivity reduces the dipping aquifer's head
                    errors, below 0.05 m with XT3D (skipped without mf6).
   - test_dipping_fault : a dipping fault's barrier pairs, vertical ones among
-                   them, pass about as little water as a vertical fault's,
+                   them, pass less than 3 times a vertical fault's flow,
                    and without its vertical pairs over 100 times as much
                    crosses it (skipped without mf6).
   - test_valley_model : the water table of the valley's model is below the
