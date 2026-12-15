@@ -801,8 +801,9 @@ int mgu_layers_barrier_pairs(const MguLayers * layers, int point_count, const do
    crosses it. The fault is trace_count traces from top to bottom, trace i of
    point_counts[i] points of x, y, and z, one after another in point_xyz, each
    joined to the next at equal fractions of their plan lengths; it ends at the
-   first and last traces. The cell on the fault's left is first, and the start
-   is along the first trace. *cell_pairs is NULL after a failure. */
+   first and last traces, which run the same way. The cell on the fault's left
+   is first, and the start is along the first trace. *cell_pairs is NULL after
+   a failure. */
 int mgu_layers_fault_pairs(const MguLayers * layers, int trace_count, const int * point_counts,
                            const double * point_xyz, MguCellPairs ** cell_pairs);
 

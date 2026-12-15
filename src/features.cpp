@@ -1156,6 +1156,9 @@ Trace plan_trace(const std::vector<Point3> & points, std::size_t index)
             throw Error(message("point ", i, " of trace ", index, " is not finite"));
         const double length =
             std::hypot(points[i].x - trace.points.back().x, points[i].y - trace.points.back().y);
+        if (i > 0 && length == 0.0 && points[i].z != trace.points.back().z)
+            throw Error(message("point ", i, " of trace ", index,
+                                " is above or below the point before it"));
         if (i > 0 && length > 0.0)
         {
             trace.lengths.push_back(trace.lengths.back() + length);
@@ -1245,6 +1248,12 @@ std::vector<FaultTriangle> fault_triangles(const std::vector<std::vector<Point3>
                                     std::round(fraction * 1000.0) / 10.0,
                                     " percent of their lengths"));
         }
+        // lines joining the traces that cross in plan view, as where the
+        // traces run in opposite directions, twist the panel over itself
+        for (std::size_t i = 0; i + 1 < breaks.size(); i++)
+            if (plan_cross(tops[i], bottoms[i], tops[i + 1], bottoms[i + 1], tolerance))
+                throw Error(message("the panel between traces ", k, " and ", k + 1,
+                                    " twists; do the traces run the same way?"));
         // where each break is along the first trace, the panels joined at
         // equal fractions of length all the way down
         auto start_of = [&](double fraction) { return fraction * top_length; };

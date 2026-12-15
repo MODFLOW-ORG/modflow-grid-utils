@@ -1291,6 +1291,12 @@ def test_full_connectivity(library):
             )
             assert status == INVALID_ARGUMENT
             assert not pairs
+            for bad_counts in (None, (ctypes.c_int * 2)(2, -1)):
+                status = library.mgu_layers_fault_pairs(
+                    layers, 2, bad_counts, traces, ctypes.byref(pairs)
+                )
+                assert status == INVALID_ARGUMENT
+                assert not pairs
             top = (ctypes.c_double * 2)(10.0, 10.0)
             bottoms = (ctypes.c_double * 4)(5, 4, 0, 0)
             moved = not_null(LAYERS_POINTER)

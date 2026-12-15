@@ -1472,6 +1472,11 @@ def test_fault_pairs():
             [(1.0, -1.0, 0.0), (1.0, 1.0, 0.0), (3.0, 2.0, 0.0), (3.0, 3.0, 0.0)],
         ]
     )
+    # three traces, the middle one of three points, give the pairs of the
+    # two faults they join
+    middle = [(2.0, -1.0, 2.0), (2.0, 0.5, 2.0), (2.0, 2.0, 2.0)]
+    three = layers.fault_pairs([top_trace, middle, [(3.0, -1.0, 0.0), (3.0, 2.0, 0.0)]])
+    assert three.nodes.tolist() == pairs.nodes.tolist()
     cells = bent.cells.tolist()
     assert [c for c in cells if min(c) >= 4] == [[4, 5]] * 4
     assert [1, 1] in cells
@@ -1493,6 +1498,11 @@ def test_fault_pairs():
         (
             [[(0.5, -1.0, 4.0), (0.5, 2.0, 4.0)], [(0.5, -1.0, 0.0), (0.5, 2.0, 0.0)]],
             "center",
+        ),
+        ([top_trace, [(3.0, 2.0, 0.0), (3.0, -1.0, 0.0)]], "twists"),
+        (
+            [top_trace, [(3.0, -1.0, 0.0), (3.0, -1.0, -1.0), (3.0, 2.0, -1.0)]],
+            "above or below",
         ),
         ([top_trace, [(1.0, -1.0, np.nan), (1.0, 2.0, 0.0)]], "not finite"),
     ):
