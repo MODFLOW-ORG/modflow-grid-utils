@@ -165,7 +165,9 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   `well_flow.py`, the example of a pumping well in a triangle grid and a
   hybrid grid, which runs MODFLOW 6 too; `dipping_flow.py`, an aquifer
   dipping 30 degrees run with layered and full connectivity, which runs
-  MODFLOW 6 too; `valley_model.py`, a steady model of the valley, run
+  MODFLOW 6 too; `dipping_fault.py`, a cross section with a fault that
+  flattens with depth, run with and without its vertical barrier pairs and
+  with a vertical fault, which runs MODFLOW 6 too; `valley_model.py`, a steady model of the valley, run
   again with its mesh refined by its heads and land surface; `basins.py`,
   two basins meshed separately and joined;
   `gallery.py`, the grids of the gallery appendix; and `make_figures.py`,
@@ -178,7 +180,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   geopandas), of the installed package (`test_package.py`), of the user
   guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
   `valley_gis.py`, `basins.py`, `gallery.py`, `uniform_flow.py`,
-  `well_flow.py`, `dipping_flow.py`, and `valley_model.py`), and of the
+  `well_flow.py`, `dipping_flow.py`, `dipping_fault.py`, and
+  `valley_model.py`), and of the
   program (`test_command_line.py`, which also runs the guide's commands),
   which `meson test` runs except under the sanitizers; the wheels run all
   but the program's and MODFLOW 6's.

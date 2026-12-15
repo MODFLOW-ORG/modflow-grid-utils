@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "python"))
 
 import basins  # noqa: E402
+import dipping_fault  # noqa: E402
 import dipping_flow  # noqa: E402
 import gallery  # noqa: E402
 import mgu  # noqa: E402
@@ -230,6 +231,8 @@ EXCERPTS = {
     "uniformrun": ("uniform_flow.py", "def run(", "def run("),
     "dipgrid": ("dipping_flow.py", "rise = np.tan(", "layers = {"),
     "diprun": ("dipping_flow.py", "def run(", "def run("),
+    "faultgrid": ("dipping_fault.py", "grid = mgu.structured_grid(", "faults = {"),
+    "faultrun": ("dipping_fault.py", "def run(", "def run("),
     "wellgrids": ("well_flow.py", "grids = {", "grids = {"),
     "wellrun": ("well_flow.py", "def run(", "def run("),
     "fieldrefine": ("well_flow.py", "def refine_by_heads(", "def refine_by_heads("),
@@ -3283,6 +3286,123 @@ def dipping_flow_figure(results):
     return values
 
 
+# the cases of dipping_fault.run(): the fault and whether its vertical pairs
+# are barriers
+FAULT_CASES = [("vertical", True), ("dipping", True), ("dipping", False)]
+
+
+def fault_faces(pairs):
+    """The face of each barrier pair in the cross section, as its two ends."""
+    disu = dipping_fault.layers.disu
+    width = dipping_fault.WIDTH
+    faces = []
+    for (a, b), (ca, cb) in zip(pairs.nodes, pairs.cells, strict=True):
+        if ca == cb:
+            # the bottom of the upper cell
+            z = max(disu.bot[a], disu.bot[b])
+            faces.append([(ca * width, z), ((ca + 1) * width, z)])
+        else:
+            x = max(ca, cb) * width
+            top = min(disu.top[a], disu.top[b])
+            bottom = max(disu.bot[a], disu.bot[b])
+            faces.append([(x, bottom), (x, top)])
+    return faces
+
+
+def dipping_fault_figure(results):
+    """The cross section in each case of the dipping fault, its cells shaded
+    by head, with the fault and the faces of its barriers, and the values the
+    text quotes of it."""
+    disu = dipping_fault.layers.disu
+    width = dipping_fault.WIDTH
+    west = dipping_fault.grid.centers[disu.cells, 0] - 0.5 * width
+    boxes = [
+        [(a, b), (a + width, b), (a + width, t), (a, t)]
+        for a, b, t in zip(west, disu.bot, disu.top, strict=True)
+    ]
+    headings = {
+        ("vertical", True): "Vertical fault",
+        ("dipping", True): "Fault flattening with depth",
+        ("dipping", False): "Fault flattening with depth, without its vertical pairs",
+    }
+    with styles.USGSPlot():
+        fig, axd = plt.subplot_mosaic(
+            [["A"], ["B"], ["C"]], figsize=(6.5, 5.6), layout="constrained"
+        )
+        for letter, case, (pairs, head, _) in zip(
+            "ABC", FAULT_CASES, results, strict=True
+        ):
+            fault, vertical_pairs = case
+            ax = axd[letter]
+            shading = PolyCollection(
+                boxes, array=head, cmap="viridis", edgecolors="0.7", linewidths=0.3
+            )
+            shading.set_clim(dipping_fault.EAST_HEAD, dipping_fault.WEST_HEAD)
+            ax.add_collection(shading)
+            traces = dipping_fault.faults[fault]
+            ax.plot(
+                [t[0][0] for t in traces],
+                [t[0][2] for t in traces],
+                color="black",
+                linestyle="--",
+                linewidth=0.8,
+            )
+            faces = fault_faces(pairs)
+            between = pairs.cells[:, 0] == pairs.cells[:, 1]
+            for face, vertical in zip(faces, between, strict=True):
+                (x0, z0), (x1, z1) = face
+                barrier = vertical_pairs or not vertical
+                ax.plot(
+                    [x0, x1],
+                    [z0, z1],
+                    color="red" if barrier else "orange",
+                    linestyle="-" if barrier else ":",
+                    linewidth=2.0,
+                    solid_capstyle="butt",
+                )
+            ax.set_xlim(0, dipping_fault.COLUMNS * width)
+            ax.set_ylim(
+                dipping_fault.TOP - 5.0 * dipping_fault.LAYERS, dipping_fault.TOP
+            )
+            ax.set_aspect("equal")
+            styles.heading(ax=ax, letter=letter, heading=headings[case])
+            styles.ylabel(ax=ax, label="Elevation, in meters")
+        styles.xlabel(ax=axd["C"], label="Distance, in meters")
+        bar = fig.colorbar(
+            shading, ax=list(axd.values()), location="bottom", shrink=0.6, pad=0.02
+        )
+        bar.set_label("Simulated head, in meters")
+        handles = [
+            plt.Line2D([], [], color="black", linestyle="--", label="Fault"),
+            plt.Line2D([], [], color="red", linewidth=2.0, label="Barrier face"),
+            plt.Line2D(
+                [], [], color="orange", linestyle=":", linewidth=2.0, label="Open face"
+            ),
+        ]
+        explanation(fig, handles)
+        save(fig, "dipping_fault.pdf")
+        plt.close(fig)
+    flows = {
+        case: flow for case, (_, _, flow) in zip(FAULT_CASES, results, strict=True)
+    }
+    pairs = results[1][0]
+    vertical = int((pairs.cells[:, 0] == pairs.cells[:, 1]).sum())
+    return {
+        "dfcolumns": f"{dipping_fault.COLUMNS}",
+        "dfwidth": f"{dipping_fault.WIDTH:g}",
+        "dflayers": f"{dipping_fault.LAYERS}",
+        "dfhydchr": f"{dipping_fault.HYDCHR:g}",
+        "dfk": f"{dipping_fault.K:g}",
+        "dfpairs": f"{len(pairs.cells)}",
+        "dfverticalpairs": f"{vertical}",
+        "dfverticalfaultpairs": f"{len(results[0][0].cells)}",
+        "dfflowvertical": f"{flows['vertical', True]:.2f}",
+        "dfflowdipping": f"{flows['dipping', True]:.2f}",
+        "dfflowopen": f"{flows['dipping', False]:.1f}",
+        "dfleakratio": f"{flows['dipping', False] / flows['dipping', True]:.0f}",
+    }
+
+
 def uniform_flow_values(results, direction_limit):
     """The values the text quotes of the aquifer of uniform flow."""
     interior = np.setdiff1d(np.arange(len(uniform_flow.grid.cells)), uniform_flow.ends)
@@ -3979,6 +4099,10 @@ def main():
             dipping_flow.run(Path(workspace) / f"dip {c} {x}", c, x)
             for c, x in DIPPING_CASES
         ]
+        faulted = [
+            dipping_fault.run(Path(workspace) / f"fault {f} {v}", f, v)
+            for f, v in FAULT_CASES
+        ]
         valley_runs = valley_model.refine_by_heads(Path(workspace) / "valley")
         split_results = valley_split.compare(Path(workspace) / "split")
         field_meshes = well_flow.refine_by_heads(Path(workspace) / "field")
@@ -4174,6 +4298,7 @@ def main():
         **well_flow_values(wells, well_errors),
         **correction_cost_values(costs),
         **dipping_flow_figure(dipping),
+        **dipping_fault_figure(faulted),
         "sectiony": f"{SECTION_Y:,.0f}",
         "mguversion": mgu.version()[0],
         "triangleversion": mgu.version()[1],

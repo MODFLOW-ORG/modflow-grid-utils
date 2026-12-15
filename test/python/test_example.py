@@ -1,7 +1,7 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
 basins.py, gallery.py, uniform_flow.py, well_flow.py, dipping_flow.py,
-valley_model.py, and valley_split.py.
+dipping_fault.py, valley_model.py, and valley_split.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -48,6 +48,10 @@ Cases:
                    without mf6).
   - test_dipping_flow : full connectivity reduces the dipping aquifer's head
                    errors, below 0.05 m with XT3D (skipped without mf6).
+  - test_dipping_fault : a dipping fault's barrier pairs, vertical ones among
+                   them, pass about as little water as a vertical fault's,
+                   and without its vertical pairs over 100 times as much
+                   crosses it (skipped without mf6).
   - test_valley_model : the water table of the valley's model is below the
                    land surface away from the lake; its mesh refined by its
                    heads and land surface has more cells, each field limits
@@ -213,6 +217,25 @@ def test_dipping_flow(tmp_path):
     assert errors["layered", True] > 0.4
     assert errors["full", False] < errors["layered", False] / 2
     assert errors["full", True] < 0.05
+
+
+def test_dipping_fault(tmp_path):
+    if shutil.which("mf6") is None:
+        pytest.skip("mf6 is not installed")
+    example = runpy.run_path(str(GUIDE / "dipping_fault.py"))
+    flows = {}
+    for fault, vertical_pairs in (
+        ("vertical", True),
+        ("dipping", True),
+        ("dipping", False),
+    ):
+        pairs, _, flows[fault, vertical_pairs] = example["run"](
+            tmp_path / f"{fault}{int(vertical_pairs)}", fault, vertical_pairs
+        )
+        if fault == "dipping":
+            assert (pairs.cells[:, 0] == pairs.cells[:, 1]).sum() > 0
+    assert flows["dipping", True] < 3.0 * flows["vertical", True]
+    assert flows["dipping", False] > 100.0 * flows["dipping", True]
 
 
 def test_well_flow(tmp_path):
