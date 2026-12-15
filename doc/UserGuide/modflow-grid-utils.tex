@@ -743,6 +743,28 @@ The script dipping\_flow.py (appendix~\ref{appendix:listings}) builds the cross 
   \label{fig:dippingflow}
 \end{figure}
 
+\subsection*{Dipping Faults}
+
+A fault given as a line in plan view (The Valley's Fault and Lake Shore) is vertical: its HFB pairs are the same in every layer. A fault that dips crosses a different face in each layer and steps from one column to the next across the tops and bottoms of cells, so its barrier also needs the vertical connections where it does. \texttt{Layers.fault\_pairs} takes a fault as two or more traces of points with elevations, from top to bottom, all running the same way; each trace is joined to the next at equal fractions of their lengths in plan view, so a fault can be steep near the land surface and flatten with depth, or the reverse, and more traces give a smoother change in dip. A pair is two connected cells whose centers are on opposite sides of the fault: in one layer, in different layers with full connectivity (Layers That Follow Dipping Units), or one above the other. The fault ends at its first and last traces, so a fault that reaches the land surface or the base of the model needs a trace there. HFB in DISV takes only pairs in one layer, so a fault whose pairs include vertical ones needs DISU; \texttt{hfbdata} raises an error for DISV when a pair is between layers. In the C API the pairs are given by \texttt{mgu\_layers\_fault\_pairs}.
+
+\codelead
+The script dipping\_fault.py (appendix~\ref{appendix:listings}) builds a cross section of \dfcolumns\ columns \dfwidth~m wide and \dflayers\ layers 5~m thick, with a hydraulic conductivity of \dfk~m/d, and a fault that dips 45 degrees from the land surface to a depth of 25~m and about 27 degrees below it, given as three traces:
+
+\excerpt{faultgrid}{dipping_fault.py}
+
+\noindent Heads are fixed at 10~m at the west end and 0~m at the east end, and the fault's barriers have a hydraulic characteristic of \dfhydchr~per day (\excerptlines{faultrun} of dipping\_fault.py):
+
+\excerpt{faultrun}{dipping_fault.py}
+
+\noindent A vertical fault at the top of the dipping one has \dfverticalfaultpairs\ pairs and passes \dfflowvertical~m$^3$/d (fig.~\ref{fig:dippingfault}\textit{A}). The dipping fault has \dfpairs\ pairs, \dfverticalpairs\ of them one cell above another, and passes \dfflowdipping~m$^3$/d, more because its barrier is longer (fig.~\ref{fig:dippingfault}\textit{B}). With only its pairs in each layer as barriers, water moves around each barrier face through the tops and bottoms of the cells beside it, and \dfflowopen~m$^3$/d, \dfleakratio\ times as much, crosses the fault (fig.~\ref{fig:dippingfault}\textit{C}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{dipping_fault.pdf}
+  \caption{Simulated head in a cross section with heads fixed at its west and east ends, crossed by a fault of low hydraulic characteristic, with the faces of the fault's HFB pairs. \textit{A}, a vertical fault. \textit{B}, a fault that flattens with depth. \textit{C}, the same fault with only the pairs in each layer as barriers, so that water crosses the fault through the open faces above and below them}
+  \label{fig:dippingfault}
+\end{figure}
+
 \subsection*{Example: Uniform Flow Through Triangles}
 Uniform flow has an exact solution, so any difference in the simulated heads or flow directions comes from the grid and shows what the ghost-node correction changes. An aquifer \uflength~m long, \ufwidth~m wide, and \ufthickness~m thick has a hydraulic conductivity of \ufconductivity~meters per day (m/d). The aquifer is held at heads of \ufwesthead~m at its west end and \ufeasthead~m at its east end. The exact heads fall linearly from west to east, the flow is everywhere parallel to the x axis, and \ufexactinflow~cubic meters per day (m$^3$/d) enter at the west end. Its mesh, with triangles of no more than \ufarea~m$^2$, is refined to a maximum angle of \ufrefineangle\ degrees and improved toward \ufimproveangle\ degrees, and its \uftriangles\ triangles, centered on their centroids, are the cells of a MODFLOW~6 model; the triangles with a side on either end are held at the exact head at their centers. The script uniform\_flow.py (appendix~\ref{appendix:listings}) builds the grid and its ghost nodes:
 
@@ -999,7 +1021,7 @@ Triangle generates triangular meshes in which no angle is smaller than a specifi
 \APPENDIX{Listings of the Example}{}
 \label{appendix:listings}
 
-The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py, well\_flow.py, and dipping\_flow.py run the examples of uniform flow, of a pumping well, and of a dipping aquifer in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
+The examples of this guide are Python scripts in the doc/UserGuide folder of the repository. valley.py builds the valley's meshes, grid, connections, cells of its features, and layers; the excerpts in the text are numbered by its lines. valley\_gis.py builds the valley's geometry from shapefiles, and valley\_files.py writes the files of the command-line example. basins.py joins the meshes of two basins along their divide, and gallery.py builds the grids of appendix~\ref{appendix:gallery}. uniform\_flow.py, well\_flow.py, dipping\_flow.py, and dipping\_fault.py run the examples of uniform flow, of a pumping well, of a dipping aquifer, and of a dipping fault in MODFLOW~6, and valley\_model.py runs the valley's model and refines its mesh by the heads and the land surface.
 
 \subsection*{valley.py}
 
@@ -1032,6 +1054,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{dipping\_flow.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{dipping_flow.py}
+
+\subsection*{dipping\_fault.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{dipping_fault.py}
 
 \subsection*{valley\_model.py}
 
