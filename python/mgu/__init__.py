@@ -2142,9 +2142,9 @@ class Layers:
         between their centers, crosses it. The fault is two or more traces of
         (x, y, z) points from top to bottom, each joined to the next at equal
         fractions of their plan lengths, and ends at its first and last
-        traces, which run the same way. The cell on the fault's left, facing along the traces, is
-        first, and starts are along the first trace. Pairs between layers
-        need "disu" in hfbdata()."""
+        traces, which run the same way. The cell on the fault's left, facing
+        along the traces, is first, and starts are along the first trace.
+        Pairs between layers need "disu" in hfbdata()."""
         rows = [_rows(trace, 3, "trace", np.float64) for trace in traces]
         _counts, count_pointer = _ints([len(r) for r in rows])
         # the arrays are kept until the call that reads them returns
