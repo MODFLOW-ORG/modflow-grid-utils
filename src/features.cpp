@@ -1205,19 +1205,24 @@ std::vector<FaultTriangle> fault_triangles(const std::vector<std::vector<Point3>
         for (const Point3 & point : traces.back().points)
             scale = std::max({scale, std::abs(point.x), std::abs(point.y)});
     }
+    // traces that cross in plan view, or a trace that crosses itself, fold the
+    // fault over itself
+    const double tolerance = COORDINATE_FRACTION * scale * scale;
+    for (std::size_t k = 0; k < traces.size(); k++)
+        for (std::size_t l = k; l < traces.size(); l++)
+            for (std::size_t i = 1; i < traces[k].points.size(); i++)
+                for (std::size_t j = l == k ? i + 2 : 1; j < traces[l].points.size(); j++)
+                    if (plan_cross(traces[k].points[i - 1], traces[k].points[i],
+                                   traces[l].points[j - 1], traces[l].points[j], tolerance))
+                        throw Error(l == k
+                                        ? message("trace ", k, " crosses itself in plan view")
+                                        : message("traces ", k, " and ", l, " cross in plan view"));
     const double top_length = traces.front().lengths.back();
     std::vector<FaultTriangle> triangles;
     for (std::size_t k = 0; k + 1 < traces.size(); k++)
     {
         const Trace & upper = traces[k];
         const Trace & lower = traces[k + 1];
-        // consecutive traces that cross in plan view fold the panel over itself
-        const double tolerance = COORDINATE_FRACTION * scale * scale;
-        for (std::size_t i = 1; i < upper.points.size(); i++)
-            for (std::size_t j = 1; j < lower.points.size(); j++)
-                if (plan_cross(upper.points[i - 1], upper.points[i], lower.points[j - 1],
-                               lower.points[j], tolerance))
-                    throw Error(message("traces ", k, " and ", k + 1, " cross in plan view"));
         // the fractions of length at the points of both traces
         std::vector<double> fractions;
         for (const double length : upper.lengths)

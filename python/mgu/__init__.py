@@ -1619,11 +1619,11 @@ class LayerCellPairs:
         """The stress_period_data of FloPy's ModflowGwfhfb: for each pair,
         the cellids of its two cells, (layer, cell) for "disv" or (node,)
         for "disu", and the barrier's hydraulic characteristic, one value or
-        one for each pair. ValueError for "disv" if a pair is vertical."""
-        if discretization == "disv" and np.any(self.cells[:, 0] == self.cells[:, 1]):
+        one for each pair. ValueError for "disv" if a pair is between layers."""
+        if discretization == "disv" and np.any(self.layers[:, 0] != self.layers[:, 1]):
             raise ValueError(
-                'HFB in DISV takes only horizontal pairs; use "disu" for '
-                "the vertical pairs of a dipping fault"
+                'HFB in DISV takes only pairs in one layer; use "disu" for '
+                "vertical and staggered pairs"
             )
         values = np.asarray(hydchr, dtype=float)
         if values.ndim == 0:
@@ -2143,8 +2143,8 @@ class Layers:
         (x, y, z) points from top to bottom, each joined to the next at equal
         fractions of their plan lengths, and ends at its first and last
         traces. The cell on the fault's left, facing along the traces, is
-        first, and starts are along the first trace. Vertical pairs need
-        "disu" in hfbdata()."""
+        first, and starts are along the first trace. Pairs between layers
+        need "disu" in hfbdata()."""
         rows = [_rows(trace, 3, "trace", np.float64) for trace in traces]
         _counts, count_pointer = _ints([len(r) for r in rows])
         # the arrays are kept until the call that reads them returns

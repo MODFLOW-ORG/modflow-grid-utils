@@ -171,8 +171,10 @@ Cases:
   - test_fault_pairs   : a dipping fault pairs the cells across it in each
                          layer and above and below where it crosses a layer
                          bottom, ends at its traces, and is a vertical barrier
-                         where its traces are; vertical pairs need DISU, and
-                         bad traces are an error.
+                         where its traces are; reversed traces swap the
+                         sides, and a bent trace changes the dip along the
+                         fault; pairs between layers need DISU, and bad
+                         traces or a center on the fault are an error.
   - test_layers_with_elevations : new elevations give the layers built with
                          them, with the given idomain and minimum thickness:
                          a thinned cell passes through and the first
@@ -1450,7 +1452,29 @@ def test_fault_pairs():
         )
         line = strip.barrier_pairs([(1.0, -1.0), (1.0, 2.0)])
         assert sorted(vertical.nodes.tolist()) == sorted(line.nodes.tolist())
-        assert vertical.hfbdata(1e-6) == line.hfbdata(1e-6)
+        assert vertical.hfbdata(1e-6, "disu") == line.hfbdata(1e-6, "disu")
+    # staggered pairs are between layers, which DISV cannot take
+    with pytest.raises(ValueError, match="disu"):
+        line.hfbdata(1e-6)
+    # traces given the other way swap the sides
+    back = layers.fault_pairs(
+        [[(1.0, 2.0, 4.0), (1.0, -1.0, 4.0)], [(3.0, 2.0, 0.0), (3.0, -1.0, 0.0)]]
+    )
+    assert back.layers.tolist() == pairs.layers[:, ::-1].tolist()
+    assert back.cells.tolist() == pairs.cells[:, ::-1].tolist()
+    # a bottom trace bent so the fault is vertical in the south row (cells 4
+    # to 7) and dips east in the north row
+    grid = mgu.structured_grid([1.0] * 4, [1.0] * 2, 0.0, 0.0)
+    rows = mgu.grid_layers(grid, 4.0, [3.0, 2.0, 1.0, 0.0])
+    bent = rows.fault_pairs(
+        [
+            [(1.0, -1.0, 4.0), (1.0, 3.0, 4.0)],
+            [(1.0, -1.0, 0.0), (1.0, 1.0, 0.0), (3.0, 2.0, 0.0), (3.0, 3.0, 0.0)],
+        ]
+    )
+    cells = bent.cells.tolist()
+    assert [c for c in cells if min(c) >= 4] == [[4, 5]] * 4
+    assert [1, 1] in cells
     for traces, match in (
         ([top_trace], "at least 2"),
         ([top_trace, [(1.0, -1.0, 5.0), (1.0, 2.0, 5.0)]], "not below"),
@@ -1458,6 +1482,17 @@ def test_fault_pairs():
         (
             [[(0.0, -1.0, 4.0), (2.0, 2.0, 4.0)], [(2.0, -1.0, 0.0), (0.0, 2.0, 0.0)]],
             "cross",
+        ),
+        (
+            [
+                [(0.0, 0.0, 4.0), (2.0, 1.0, 4.0), (2.0, 0.0, 4.0), (0.0, 1.0, 4.0)],
+                [(0.0, 0.0, 0.0), (2.0, 0.0, 0.0)],
+            ],
+            "crosses itself",
+        ),
+        (
+            [[(0.5, -1.0, 4.0), (0.5, 2.0, 4.0)], [(0.5, -1.0, 0.0), (0.5, 2.0, 0.0)]],
+            "center",
         ),
         ([top_trace, [(1.0, -1.0, np.nan), (1.0, 2.0, 0.0)]], "not finite"),
     ):

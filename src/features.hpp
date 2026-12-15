@@ -125,8 +125,8 @@ std::vector<CellPair> layer_barrier_pairs(const Grid & grid, const Connections &
 // cell on the fault's left, facing along the traces, is first; start is where
 // the crossing is along the first trace. Throws Error if a trace has fewer
 // than 2 points, a point is not finite, a trace is not below the one above
-// it, consecutive traces cross in plan view, a center is on the fault, or the
-// layers are not of the grid.
+// it, traces cross in plan view, a center is on the fault, or the layers are
+// not of the grid.
 std::vector<CellPair> layer_fault_pairs(const Grid & grid, const Connections & connections,
                                         const Layers & layers,
                                         const std::vector<std::vector<Point3>> & traces);
