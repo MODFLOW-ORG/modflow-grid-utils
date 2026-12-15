@@ -1619,7 +1619,12 @@ class LayerCellPairs:
         """The stress_period_data of FloPy's ModflowGwfhfb: for each pair,
         the cellids of its two cells, (layer, cell) for "disv" or (node,)
         for "disu", and the barrier's hydraulic characteristic, one value or
-        one for each pair."""
+        one for each pair. ValueError for "disv" if a pair is vertical."""
+        if discretization == "disv" and np.any(self.cells[:, 0] == self.cells[:, 1]):
+            raise ValueError(
+                'HFB in DISV takes only horizontal pairs; use "disu" for '
+                "the vertical pairs of a dipping fault"
+            )
         values = np.asarray(hydchr, dtype=float)
         if values.ndim == 0:
             values = np.full(len(self.cells), float(values))
@@ -2122,6 +2127,36 @@ class Layers:
             found, starts = _cell_pairs(
                 lambda result: api.mgu_layers_barrier_pairs(
                     handle, len(points), point_pointer, result
+                )
+            )
+        finally:
+            api.mgu_layers_free(handle)
+        layers, cells, nodes = (
+            a.reshape(-1, 2) for a in self._layer_cells(found.ravel())
+        )
+        return LayerCellPairs(layers, cells, nodes, starts)
+
+    def fault_pairs(self, traces):
+        """The pairs of active cells in the layers that a dipping fault
+        separates, horizontal and vertical: those whose connection, the line
+        between their centers, crosses it. The fault is two or more traces of
+        (x, y, z) points from top to bottom, each joined to the next at equal
+        fractions of their plan lengths, and ends at its first and last
+        traces. The cell on the fault's left, facing along the traces, is
+        first, and starts are along the first trace. Vertical pairs need
+        "disu" in hfbdata()."""
+        rows = [_rows(trace, 3, "trace", np.float64) for trace in traces]
+        _counts, count_pointer = _ints([len(r) for r in rows])
+        # the arrays are kept until the call that reads them returns
+        _points, point_pointer = _doubles(
+            np.concatenate(rows) if rows else np.zeros((0, 3))
+        )
+        api = _api()
+        handle = self._handle()
+        try:
+            found, starts = _cell_pairs(
+                lambda result: api.mgu_layers_fault_pairs(
+                    handle, len(rows), count_pointer, point_pointer, result
                 )
             )
         finally:

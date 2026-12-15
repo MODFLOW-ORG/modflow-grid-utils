@@ -150,3 +150,4 @@ _mgu_cell_pairs_free
 _mgu_cell_pairs_count
 _mgu_cell_pairs
 _mgu_layers_barrier_pairs
+_mgu_layers_fault_pairs

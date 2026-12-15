@@ -152,6 +152,7 @@
     mgu_cell_pairs_count;
     mgu_cell_pairs;
     mgu_layers_barrier_pairs;
+    mgu_layers_fault_pairs;
   local:
     *;
 };
