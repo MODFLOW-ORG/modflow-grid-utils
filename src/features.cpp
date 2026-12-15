@@ -1248,10 +1248,14 @@ std::vector<FaultTriangle> fault_triangles(const std::vector<std::vector<Point3>
                                     std::round(fraction * 1000.0) / 10.0,
                                     " percent of their lengths"));
         }
-        // lines joining the traces that cross in plan view, as where the
-        // traces run in opposite directions, twist the panel over itself
+        // lines joining the traces that cross in plan view, or matched pieces
+        // of the traces that run in opposite directions, twist the panel over
+        // itself
         for (std::size_t i = 0; i + 1 < breaks.size(); i++)
-            if (plan_cross(tops[i], bottoms[i], tops[i + 1], bottoms[i + 1], tolerance))
+            if (plan_cross(tops[i], bottoms[i], tops[i + 1], bottoms[i + 1], tolerance) ||
+                (tops[i + 1].x - tops[i].x) * (bottoms[i + 1].x - bottoms[i].x) +
+                        (tops[i + 1].y - tops[i].y) * (bottoms[i + 1].y - bottoms[i].y) <
+                    -tolerance)
                 throw Error(message("the panel between traces ", k, " and ", k + 1,
                                     " twists; do the traces run the same way?"));
         // where each break is along the first trace, the panels joined at
