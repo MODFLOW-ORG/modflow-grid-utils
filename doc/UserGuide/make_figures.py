@@ -1508,14 +1508,15 @@ GALLERY_FIGURES = {
         "B": ("face_joined_grid", "Basins joined, on faces"),
         "C": ("split_cells", "Split around the well"),
         "D": ("field_grid", "Refined by drawdown"),
-        "E": ("merged_voronoi_grid", "Structured, merged"),
-        "F": ("boundary_grid", "Nodes moved to the boundary"),
+        "E": ("boundary_grid", "Nodes moved to the boundary"),
     },
     "gallery_rows.pdf": {
         "A": ("graded_grid", "Graded rows and columns"),
         "B": ("quadtree_grid", "Quadtree"),
         "C": ("turned_grid", "Aligned with flow, uniform"),
         "D": ("turned_graded_grid", "Aligned with flow, graded"),
+        "E": ("merged_grid", "Merged, triangles"),
+        "F": ("merged_voronoi_grid", "Merged, Voronoi cells"),
     },
 }
 # the panels whose fault is on cell faces
