@@ -1674,6 +1674,22 @@ MERGED_WINDOW = 160.0
 MERGED_COLORS = ("#c6dbef", "#fdd0a2")
 
 
+def hole_offset():
+    """The mean centroid offset of the Voronoi cells that fill the gallery's
+    hole: the distance from each center to its centroid over the square root
+    of its area."""
+    grid = gallery.patch_cells.select(gallery.in_hole)
+    offsets = []
+    for center, cell in zip(grid.centers, grid.cells, strict=True):
+        x, y = grid.vertices[cell].T
+        cross = x * np.roll(y, -1) - np.roll(x, -1) * y
+        area = 0.5 * cross.sum()
+        cx = ((x + np.roll(x, -1)) * cross).sum() / (6.0 * area)
+        cy = ((y + np.roll(y, -1)) * cross).sum() / (6.0 * area)
+        offsets.append(np.hypot(cx - center[0], cy - center[1]) / np.sqrt(abs(area)))
+    return float(np.mean(offsets))
+
+
 def merged_figure():
     """The gallery's structured rectangles merged with a finer grid around the
     well, of triangles and of smoothed Voronoi cells, near the well, and the
@@ -1734,7 +1750,7 @@ def merged_figure():
         "mergedghostnodes": f"{ghost['A']:,}",
         "mergedvoronoicells": f"{int(gallery.in_hole.sum()):,}",
         "mergedvoronoighostnodes": f"{ghost['B']:,}",
-        "mergedvoronoioffset": f"{mgu.centroid_offsets(gallery.face_mesh)[0]:.3f}",
+        "mergedvoronoioffset": f"{hole_offset():.3f}",
         "mergedwindow": f"{0.5 * MERGED_WINDOW:g}",
     }
 
