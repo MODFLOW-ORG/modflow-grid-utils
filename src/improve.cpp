@@ -199,7 +199,7 @@ public:
                         empty = false;
                 }
             }
-            if (!empty) continue;
+            if (!empty || !std::isfinite(radius)) continue;
             circles_.push_back({center, radius});
             width_ = std::max(width_, 2.0 * radius);
         }
