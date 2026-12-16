@@ -1508,7 +1508,7 @@ GALLERY_FIGURES = {
         "B": ("face_joined_grid", "Basins joined, on faces"),
         "C": ("split_cells", "Split around the well"),
         "D": ("field_grid", "Refined by drawdown"),
-        "E": ("merged_grid", "Structured, merged"),
+        "E": ("merged_voronoi_grid", "Structured, merged"),
         "F": ("boundary_grid", "Nodes moved to the boundary"),
     },
     "gallery_rows.pdf": {
