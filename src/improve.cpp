@@ -35,8 +35,8 @@ constexpr double OBTUSE_MARGIN = 1e-7;
 // the fractions of the way to its target a vertex is tried at, in turn
 constexpr std::array<double, 3> STEP_FRACTIONS = {1.0, 0.5, 0.25};
 
-// the fraction of its radius by which a point must be inside a fixed circle
-// to count as inside, so a point on it by rounding does not
+// the fraction of its radius beyond a fixed circle within which a point
+// still counts as inside it
 constexpr double CIRCLE_MARGIN = 1e-9;
 
 // the steps, as fractions of the mean length of a vertex's edges, of the
@@ -173,17 +173,33 @@ bool same_values(const Mesh & mesh, int first, int second)
 class FixedCircles
 {
 public:
-    explicit FixedCircles(const Mesh & mesh)
+    FixedCircles(const Mesh & mesh, const std::vector<std::array<int, 3>> & neighbors)
     {
         std::vector<bool> chosen(mesh.vertices.size(), false);
         for (const int vertex : mesh.fixed_vertices) chosen[vertex] = true;
-        for (const auto & corners : mesh.triangles)
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
         {
+            const auto & corners = mesh.triangles[triangle];
             if (!chosen[corners[0]] || !chosen[corners[1]] || !chosen[corners[2]]) continue;
             const Point & a = mesh.vertices[corners[0]];
             const Point center =
                 circumcenter(a, mesh.vertices[corners[1]], mesh.vertices[corners[2]]);
             const double radius = std::hypot(a.x - center.x, a.y - center.y);
+            // a circle that already holds a neighbor's far corner, as across
+            // a segment of a mesh that is not Delaunay, keeps nothing
+            bool empty = true;
+            for (const int next : neighbors[triangle])
+            {
+                if (next == NO_NEIGHBOR) continue;
+                for (const int other : mesh.triangles[next])
+                {
+                    const Point & at = mesh.vertices[other];
+                    if (other != corners[0] && other != corners[1] && other != corners[2] &&
+                        std::hypot(at.x - center.x, at.y - center.y) < radius)
+                        empty = false;
+                }
+            }
+            if (!empty) continue;
             circles_.push_back({center, radius});
             width_ = std::max(width_, 2.0 * radius);
         }
@@ -204,10 +220,10 @@ public:
                 for (const int circle : found->second)
                 {
                     const auto & [center, radius] = circles_[circle];
-                    // a point on a circle, as a corner of its triangle, is
-                    // not inside it
+                    // a point on a circle counts as inside, so no rounding
+                    // leaves a flip that drops the circle's triangle
                     if (std::hypot(at.x - center.x, at.y - center.y) <
-                        radius * (1.0 - CIRCLE_MARGIN))
+                        radius * (1.0 + CIRCLE_MARGIN))
                         return true;
                 }
             }
@@ -556,11 +572,12 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     const double floor = options.minimum_angle > 0.0 ? options.minimum_angle : whole.smallest;
     const double target = options.maximum_angle;
     const bool voronoi = options.smoothing == Smoothing::VORONOI;
-    const FixedCircles fixed_circles(result);
 
     for (int iteration = 0; iteration < options.iterations; iteration++)
     {
         flip_to_delaunay(result, segments, neighbors);
+        // after the flips, which can change the triangles of fixed vertices
+        const FixedCircles fixed_circles(result, neighbors);
         // the triangles around each vertex, and the mean edge length
         const Around around(result);
         double total_length = 0.0;

@@ -89,7 +89,8 @@ Cases:
   - test_smoothing_face_corners : 100 passes of Voronoi smoothing with the
                          full step keep a face polygon's corners and a face
                          line's ends and bend on cell corners, so the cells
-                         inside the polygon fill it.
+                         inside the polygon fill it, and with either step the
+                         whole line stays on faces.
   - test_face_line_junction : three face lines that share an end, as three
                          zones meet, each lie on faces for their whole
                          length, shared by the cells on either side, and so
@@ -583,13 +584,17 @@ def test_face_line_and_polygon():
 
 
 def test_smoothing_face_corners():
-    def smoothed_grid(geometry):
+    def smoothed_grid(geometry, damping=1.0):
         mesh = mgu.generate(
             geometry, maximum_area=30, minimum_angle=30, conforming_delaunay=True
         )
         return mgu.voronoi_grid(
             mgu.improve(
-                mesh, smoothing="voronoi", iterations=100, tolerance=0.0, damping=1.0
+                mesh,
+                smoothing="voronoi",
+                iterations=100,
+                tolerance=0.0,
+                damping=damping,
             )
         )
 
@@ -614,7 +619,15 @@ def test_smoothing_face_corners():
     geometry = mgu.Geometry()
     geometry.add_polygon([(0, 0), (150, 0), (150, 120), (0, 120)], spacing=10)
     geometry.add_face_line(line, 8)
-    on_corners(smoothed_grid(geometry), line)
+    for damping in (1.0, 0.2):
+        grid = smoothed_grid(geometry, damping)
+        on_corners(grid, line)
+        # the whole line is on faces, shared by the cells on either side
+        parts = mgu.cells_along_line(grid, line, both_sides=True)
+        assert parts.shared.all()
+        assert parts.lengths.sum() == pytest.approx(
+            2 * (np.hypot(40, 40) + np.hypot(50, 20))
+        )
 
 
 def test_face_line_junction():
