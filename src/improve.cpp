@@ -35,6 +35,10 @@ constexpr double OBTUSE_MARGIN = 1e-7;
 // the fractions of the way to its target a vertex is tried at, in turn
 constexpr std::array<double, 3> STEP_FRACTIONS = {1.0, 0.5, 0.25};
 
+// the fraction of its radius beyond a fixed circle within which a point
+// still counts as inside it
+constexpr double CIRCLE_MARGIN = 1e-9;
+
 // the steps, as fractions of the mean length of a vertex's edges, of the
 // search around a vertex whose triangles exceed the target angle
 constexpr std::array<double, 4> SEARCH_STEPS = {0.2, 0.1, 0.05, 0.02};
@@ -161,6 +165,88 @@ bool same_values(const Mesh & mesh, int first, int second)
     return mesh.triangle_area_limits.empty() ||
            mesh.triangle_area_limits[first] == mesh.triangle_area_limits[second];
 }
+
+// The circles through the corners of the triangles whose corners are all
+// given as fixed, such as those of a face line or face polygon, bucketed by
+// a square as wide as the largest; a vertex kept out of each keeps its center
+// a corner of the Voronoi cells.
+class FixedCircles
+{
+public:
+    FixedCircles(const Mesh & mesh, const std::vector<std::array<int, 3>> & neighbors)
+    {
+        std::vector<bool> chosen(mesh.vertices.size(), false);
+        for (const int vertex : mesh.fixed_vertices) chosen[vertex] = true;
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        {
+            const auto & corners = mesh.triangles[triangle];
+            if (!chosen[corners[0]] || !chosen[corners[1]] || !chosen[corners[2]]) continue;
+            const Point & a = mesh.vertices[corners[0]];
+            const Point center =
+                circumcenter(a, mesh.vertices[corners[1]], mesh.vertices[corners[2]]);
+            const double radius = std::hypot(a.x - center.x, a.y - center.y);
+            // a circle that already holds a neighbor's far corner, as across
+            // a segment of a mesh that is not Delaunay, keeps nothing
+            bool empty = true;
+            for (const int next : neighbors[triangle])
+            {
+                if (next == NO_NEIGHBOR) continue;
+                for (const int other : mesh.triangles[next])
+                {
+                    const Point & at = mesh.vertices[other];
+                    if (other != corners[0] && other != corners[1] && other != corners[2] &&
+                        std::hypot(at.x - center.x, at.y - center.y) < radius)
+                        empty = false;
+                }
+            }
+            if (!empty || !std::isfinite(radius)) continue;
+            circles_.push_back({center, radius});
+            width_ = std::max(width_, 2.0 * radius);
+        }
+        for (std::size_t circle = 0; circle < circles_.size(); circle++)
+            buckets_[key(circles_[circle].center)].push_back(static_cast<int>(circle));
+    }
+
+    // whether a point is inside one of the circles
+    bool inside(const Point & at) const
+    {
+        if (circles_.empty()) return false;
+        const auto [i, j] = key(at);
+        for (long long di = -1; di <= 1; di++)
+            for (long long dj = -1; dj <= 1; dj++)
+            {
+                const auto found = buckets_.find({i + di, j + dj});
+                if (found == buckets_.end()) continue;
+                for (const int circle : found->second)
+                {
+                    const auto & [center, radius] = circles_[circle];
+                    // a point on a circle counts as inside, so no rounding
+                    // leaves a flip that drops the circle's triangle
+                    if (std::hypot(at.x - center.x, at.y - center.y) <
+                        radius * (1.0 + CIRCLE_MARGIN))
+                        return true;
+                }
+            }
+        return false;
+    }
+
+private:
+    struct Circle
+    {
+        Point center;
+        double radius;
+    };
+
+    std::pair<long long, long long> key(const Point & at) const
+    {
+        return {static_cast<long long>(std::floor(at.x / width_)),
+                static_cast<long long>(std::floor(at.y / width_))};
+    }
+
+    std::vector<Circle> circles_;
+    double width_ = 0.0;
+    std::map<std::pair<long long, long long>, std::vector<int>> buckets_;
+};
 
 // The vertices that stay: on segments, given as fixed, or where triangles
 // with different attributes or area limits meet, which marks the edge of a
@@ -490,6 +576,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
     for (int iteration = 0; iteration < options.iterations; iteration++)
     {
         flip_to_delaunay(result, segments, neighbors);
+        // after the flips, which can change the triangles of fixed vertices
+        const FixedCircles fixed_circles(result, neighbors);
         // the triangles around each vertex, and the mean edge length
         const Around around(result);
         double total_length = 0.0;
@@ -653,7 +741,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                 // lower, so a vertex beside a triangle below the floor can
                 // still move without making it worse
                 const double local_floor = std::min(floor, now.smallest);
-                if (!shape_with(at, then) || then.smallest < local_floor - ANGLE_MARGIN)
+                if (fixed_circles.inside(at) || !shape_with(at, then) ||
+                    then.smallest < local_floor - ANGLE_MARGIN)
                     return false;
                 // a move toward the cell's centroid need only not worsen the
                 // excess over the target

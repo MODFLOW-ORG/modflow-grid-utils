@@ -86,6 +86,11 @@ Cases:
                          on Voronoi faces, so every part of each is shared by
                          two cells, the HFB's barrier pairs; no spacing is
                          an error.
+  - test_smoothing_face_corners : 100 passes of Voronoi smoothing with the
+                         full step keep a face polygon's corners and a face
+                         line's ends and bend on cell corners, so the cells
+                         inside the polygon fill it, and with either step the
+                         whole line stays on faces.
   - test_face_line_junction : three face lines that share an end, as three
                          zones meet, each lie on faces for their whole
                          length, shared by the cells on either side, and so
@@ -576,6 +581,53 @@ def test_face_line_and_polygon():
         bad.add_polygon([(0, 0), (10, 0), (10, 10)])
         bad.add_face_line([(1, 1), (5, 5)], 0)
         mgu.generate(bad)
+
+
+def test_smoothing_face_corners():
+    def smoothed_grid(geometry, damping=1.0):
+        mesh = mgu.generate(
+            geometry, maximum_area=30, minimum_angle=30, conforming_delaunay=True
+        )
+        return mgu.voronoi_grid(
+            mgu.improve(
+                mesh,
+                smoothing="voronoi",
+                iterations=100,
+                tolerance=0.0,
+                damping=damping,
+            )
+        )
+
+    def on_corners(grid, points):
+        for point in points:
+            assert np.hypot(*(grid.vertices - point).T).min() < 1e-6
+
+    outer = [(20, 240), (140, 240), (140, 360), (20, 360)]
+    hole = [(40, 260), (120, 260), (120, 340), (40, 340)]
+    geometry = mgu.Geometry()
+    geometry.add_polygon(outer, spacing=10)
+    geometry.add_face_polygon(hole, 10)
+    grid = smoothed_grid(geometry)
+    on_corners(grid, hole)
+    area = 0.0
+    for cell, polygon in zip(grid.cells, mgu.cell_polygons(grid, [hole, outer])):
+        if polygon == 0:
+            x, y = grid.vertices[cell].T
+            area += 0.5 * abs((x * np.roll(y, -1) - np.roll(x, -1) * y).sum())
+    assert area == pytest.approx(6400.0)
+    line = [(30, 40), (70, 80), (120, 60)]
+    geometry = mgu.Geometry()
+    geometry.add_polygon([(0, 0), (150, 0), (150, 120), (0, 120)], spacing=10)
+    geometry.add_face_line(line, 8)
+    for damping in (1.0, 0.2):
+        grid = smoothed_grid(geometry, damping)
+        on_corners(grid, line)
+        # the whole line is on faces, shared by the cells on either side
+        parts = mgu.cells_along_line(grid, line, both_sides=True)
+        assert parts.shared.all()
+        assert parts.lengths.sum() == pytest.approx(
+            2 * (np.hypot(40, 40) + np.hypot(50, 20))
+        )
 
 
 def test_face_line_junction():

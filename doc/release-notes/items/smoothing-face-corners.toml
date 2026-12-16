@@ -1,0 +1,2 @@
+section = "fixes"
+description = "Smoothing in improve() no longer moves a vertex into the circle through three fixed vertices that are corners of one triangle. Voronoi smoothing did, which after many passes took the corners of a face polygon and the ends and bends of a face line off the corners of the cells, so the cells inside a face polygon no longer filled it."
