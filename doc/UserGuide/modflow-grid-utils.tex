@@ -333,11 +333,11 @@ The spacing of a feature's points sets the size of the triangles along the featu
 
 \section{Refining a Mesh}
 
-Refining splits the triangles of an existing mesh, keeping its boundary and its polygons and lines, to give smaller cells where heads change rapidly or to remove triangles whose shape distorts the flow between cells. A mesh is refined so that each triangle is no larger than an area given for it, so that every triangle is no larger than a largest area, or so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from the heads of an earlier simulation, so cells are smallest where the hydraulic gradient is steepest (Refining Where the Hydraulic Gradient Is Steepest).
+Refining splits the triangles of an existing mesh and keeps the mesh's boundary, polygons, and lines. It gives smaller cells where heads change rapidly. It also removes triangles whose shape distorts the flow between cells. A mesh can be refined so that each triangle is no larger than an area given for that triangle. It can be refined so that every triangle is no larger than a largest area. It can also be refined so that no angle is smaller than a minimum angle or larger than a maximum angle. The area of each triangle can be set from the heads of an earlier simulation, so that cells are smallest where the hydraulic gradient is steepest (Refining Where the Hydraulic Gradient Is Steepest).
 
-Refining by a maximum angle reduces the obtuse triangles of a mesh, which, centered on their circumcenters, would have their heads calculated at points outside their cells. Triangle can reduce the largest angle to about 95 to 100 degrees, but a limit of 90 degrees cannot be met, and refining would not end. Refining by a maximum angle stops after a given number of triangles have been split, and the triangles left with an angle over the limit can be counted. The attributes and area limits of regions are kept exactly only where polygons or lines bound them; elsewhere they are averaged with those of neighboring triangles.
+Refining by a maximum angle reduces the number of obtuse triangles in a mesh. An obtuse triangle centered on its circumcenter has its head calculated at a point outside its cell. Triangle can reduce the largest angle to about 95 to 100 degrees. A limit of 90 degrees cannot be met, and refining to it would not end. Refining by a maximum angle stops after a given number of triangles have been split. The triangles left with an angle over the limit can be counted. The attributes and area limits of regions are kept exactly only where polygons or lines bound the regions. Elsewhere, they are averaged with those of neighboring triangles.
 
-Figure~\ref{fig:refined} shows the mesh of figure~\ref{fig:generated} refined to a maximum angle of \maximumangle\ degrees. In the generated mesh, \generatedover\ triangles have an angle over \maximumangle\ degrees, the largest \generatedlargest\ degrees. The refined mesh has \refinedtriangles\ triangles, of which \refinedover\ have an angle over \maximumangle\ degrees, the largest \refinedlargest\ degrees.
+Figure~\ref{fig:refined} shows the mesh of figure~\ref{fig:generated} refined to a maximum angle of \maximumangle\ degrees. In the generated mesh, \generatedover\ triangles have an angle over \maximumangle\ degrees, and the largest angle is \generatedlargest\ degrees. The refined mesh has \refinedtriangles\ triangles. Of these, \refinedover\ have an angle over \maximumangle\ degrees, and the largest angle is \refinedlargest\ degrees.
 
 \codelead
 The generated mesh is refined with the same smallest angle and a largest angle of \maximumangle\ degrees:
@@ -351,7 +351,7 @@ The generated mesh is refined with the same smallest angle and a largest angle o
   \label{fig:refined}
 \end{figure}
 
-Figure~\ref{fig:closeups} shows the windows of figure~\ref{fig:generated} before and after refining. In the generated mesh, \wellwindowover\ triangles around the well, \riverwindowover\ at the confluence, and \lakewindowover\ on the lake's shore have an angle over \maximumangle\ degrees; in the refined mesh, \wellwindowrefinedover, \riverwindowrefinedover, and \lakewindowrefinedover.
+Figure~\ref{fig:closeups} shows the windows of figure~\ref{fig:generated} before and after refining. In the generated mesh, \wellwindowover\ triangles around the well, \riverwindowover\ at the confluence, and \lakewindowover\ on the lake's shore have an angle over \maximumangle\ degrees. In the refined mesh, the numbers are \wellwindowrefinedover, \riverwindowrefinedover, and \lakewindowrefinedover.
 
 \begin{figure}[htbp]
   \centering
