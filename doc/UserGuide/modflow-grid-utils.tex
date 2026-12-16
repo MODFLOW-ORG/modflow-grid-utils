@@ -566,19 +566,24 @@ The valley's squares (fig.~\ref{fig:squares}), cut to the boundary and leaving o
 
 \subsection*{Rows and Columns Merged With Finer Cells}
 
-A regional model of rows and columns is often refined around a well or a stream by replacing some of its rectangles with finer cells. \texttt{mgu.structured\_grid} can also give each rectangle divided into two or four triangles. \texttt{mgu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid cannot fill a hole in another grid as it is; triangles centered on their centroids can.
+A regional model of rows and columns is often refined around a well or a stream by replacing some of its rectangles with finer cells. \texttt{mgu.structured\_grid} can also give each rectangle divided into two or four triangles. \texttt{mgu.merge\_grids} joins the cells of several grids into one: their centers are kept, vertices within a tolerance of each other become one, and a vertex of one grid that lies on a side of another grid's cell becomes a corner of that cell, so the two cells share a face. A rectangle beside finer cells then has more than four corners, and is connected to each finer cell beside it. The rectangles and the finer cells do not have their centers on lines normal to their shared faces, so the merged grid needs ghost-node correction. The cells of a Voronoi grid on its boundary are centered on the boundary, so a Voronoi grid of a mesh of the hole cannot fill it; triangles centered on their centroids can, and so can a Voronoi grid of a mesh a little larger than the hole, with the hole's sides as a face polygon (Lines and Polygons on Cell Faces), whose cells inside the hole are merged.
 
-The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallerymore}\textit{E}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. A MODFLOW~6 simulation of uniform flow on such a grid reproduces the exact heads with ghost nodes or XT3D, as for the triangles of Example: Uniform Flow Through Triangles.
+The square of the gallery (appendix~\ref{appendix:gallery}) as rectangles \mergedspacing~m on a side has a square hole around the well filled with the triangles of a mesh with a point every \mergedpatchspacing~m on the hole's sides (fig.~\ref{fig:mergedgrid}; fig.~\ref{fig:gallerymore}\textit{E}). The merged grid has \mergedrectangles\ rectangles and \mergedtriangles\ triangles; the rectangles beside the hole have as many as \mergedlargest\ corners, and the grid has \mergedghostnodes\ ghost nodes. The same hole filled with Voronoi cells, from a mesh one rectangle wider than the hole and smoothed toward a centroidal Voronoi grid with the full step (Centroidal Voronoi Grid), has \mergedvoronoicells\ cells and needs \mergedvoronoighostnodes\ ghost nodes, all beside the rectangles, since the faces between Voronoi cells are perpendicular to the lines between their centers; its mean centroid offset is \mergedvoronoioffset. Smoothing keeps the hole's corners on the corners of the cells, so the cells fill the hole exactly. A MODFLOW~6 simulation of uniform flow on the grid filled with triangles reproduces the exact heads with ghost nodes or XT3D, as for the triangles of Example: Uniform Flow Through Triangles.
 
 \codelead
 The structured grid of the square, with the hole selected out of it and the triangles merged in:
 
 \excerpt{mergedgrid}{gallery.py}
 
+\codelead
+The hole filled with Voronoi cells instead:
+
+\excerpt{mergedvoronoi}{gallery.py}
+
 \begin{figure}[htbp]
   \centering
   \includegraphics{merged_grid.pdf}
-  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with the triangles of a finer mesh in a hole around the well, within \mergedwindow~m of it. The rectangles beside the hole take the triangles' corners on their sides}
+  \caption{The gallery's square as rectangles \mergedspacing~m on a side, merged with a finer grid in a hole around the well, within \mergedwindow~m of it. \textit{A}, the triangles of a mesh of the hole. \textit{B}, the Voronoi cells of a smoothed mesh one rectangle wider than the hole, with the hole's sides on cell faces. The rectangles beside the hole take the finer cells' corners on their sides}
   \label{fig:mergedgrid}
 \end{figure}
 

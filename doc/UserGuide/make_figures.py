@@ -202,6 +202,7 @@ EXCERPTS = {
         "quadtree_ghost_nodes =",
     ),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
+    "mergedvoronoi": ("gallery.py", "outer = [", "merged_voronoi_grid ="),
     "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
     "turned": ("gallery.py", "TURNED_ANGLE = ", "turned_grid = mgu.structured_grid("),
     "turnedgraded": (
@@ -1673,35 +1674,56 @@ MERGED_WINDOW = 160.0
 MERGED_COLORS = ("#c6dbef", "#fdd0a2")
 
 
+def hole_offset():
+    """The mean centroid offset of the Voronoi cells that fill the gallery's
+    hole: the distance from each center to its centroid over the square root
+    of its area."""
+    grid = gallery.patch_cells.select(gallery.in_hole)
+    offsets = []
+    for center, cell in zip(grid.centers, grid.cells, strict=True):
+        x, y = grid.vertices[cell].T
+        cross = x * np.roll(y, -1) - np.roll(x, -1) * y
+        area = 0.5 * cross.sum()
+        cx = ((x + np.roll(x, -1)) * cross).sum() / (6.0 * area)
+        cy = ((y + np.roll(y, -1)) * cross).sum() / (6.0 * area)
+        offsets.append(np.hypot(cx - center[0], cy - center[1]) / np.sqrt(abs(area)))
+    return float(np.mean(offsets))
+
+
 def merged_figure():
-    """The gallery's structured rectangles merged with the triangles of a
-    finer mesh around the well, near the well, and the ghost nodes the
-    merged grid needs."""
-    grid = gallery.merged_grid
+    """The gallery's structured rectangles merged with a finer grid around the
+    well, of triangles and of smoothed Voronoi cells, near the well, and the
+    ghost nodes each merged grid needs."""
     rectangles = int(np.count_nonzero(~gallery.in_patch))
-    is_triangle = grid.sources >= rectangles
-    layers = mgu.grid_layers(grid, 1.0, [0.0])
-    ghost_nodes = layers.ghost_nodes()
+    grids = {
+        "A": (gallery.merged_grid, "Triangles"),
+        "B": (gallery.merged_voronoi_grid, "Voronoi cells, smoothed"),
+    }
+    ghost = {}
     with styles.USGSMap():
-        fig, ax = plt.subplots(figsize=(4.0, 4.2), layout="constrained")
-        ax.add_collection(
-            PolyCollection(
-                [grid.vertices[cell] for cell in grid.cells],
-                facecolors=[MERGED_COLORS[int(t)] for t in is_triangle],
-                edgecolors="0.35",
-                linewidths=0.4,
+        fig, axes = plt.subplots(1, 2, figsize=(7.0, 4.0), layout="constrained")
+        for ax, (letter, (grid, heading)) in zip(axes, grids.items(), strict=True):
+            finer = grid.sources >= rectangles
+            ghost[letter] = len(mgu.grid_layers(grid, 1.0, [0.0]).ghost_nodes().weights)
+            ax.add_collection(
+                PolyCollection(
+                    [grid.vertices[cell] for cell in grid.cells],
+                    facecolors=[MERGED_COLORS[int(f)] for f in finer],
+                    edgecolors="0.35",
+                    linewidths=0.4,
+                )
             )
-        )
-        corners = np.unique(np.concatenate(grid.cells[:rectangles]))
-        ax.plot(*grid.vertices[corners].T, marker=".", color="0.2", ms=1.5, ls="none")
-        ax.plot(*gallery.WELL, marker="o", color="black", ms=3.0, ls="none")
-        zoom(ax, (*gallery.WELL, MERGED_WINDOW))
-        ax.set_aspect("equal")
-        styles.xlabel(ax=ax, label="x, in meters")
-        styles.ylabel(ax=ax, label="y, in meters")
+            corners = np.unique(np.concatenate(grid.cells[:rectangles]))
+            ax.plot(
+                *grid.vertices[corners].T, marker=".", color="0.2", ms=1.5, ls="none"
+            )
+            ax.plot(*gallery.WELL, marker="o", color="black", ms=3.0, ls="none")
+            zoom(ax, (*gallery.WELL, MERGED_WINDOW))
+            ax.set_aspect("equal")
+            styles.heading(ax=ax, letter=letter, heading=heading)
         handles = [
             Patch(facecolor=MERGED_COLORS[0], edgecolor="0.35", label="Rectangle"),
-            Patch(facecolor=MERGED_COLORS[1], edgecolor="0.35", label="Triangle"),
+            Patch(facecolor=MERGED_COLORS[1], edgecolor="0.35", label="Finer cell"),
             plt.Line2D(
                 [],
                 [],
@@ -1713,17 +1735,22 @@ def merged_figure():
             ),
             well_handle(),
         ]
-        explanation(fig, handles, columns=2)
+        explanation(fig, handles)
         plain_axes(fig)
         save(fig, "merged_grid.pdf")
         plt.close(fig)
+    grid = gallery.merged_grid
+    is_triangle = grid.sources >= rectangles
     return {
         "mergedrectangles": f"{rectangles:,}",
         "mergedtriangles": f"{int(is_triangle.sum()):,}",
         "mergedspacing": f"{gallery.STRUCTURED_SPACING:g}",
         "mergedpatchspacing": f"{gallery.PATCH_SPACING:g}",
         "mergedlargest": max(len(cell) for cell in grid.cells),
-        "mergedghostnodes": f"{len(ghost_nodes.weights):,}",
+        "mergedghostnodes": f"{ghost['A']:,}",
+        "mergedvoronoicells": f"{int(gallery.in_hole.sum()):,}",
+        "mergedvoronoighostnodes": f"{ghost['B']:,}",
+        "mergedvoronoioffset": f"{hole_offset():.3f}",
         "mergedwindow": f"{0.5 * MERGED_WINDOW:g}",
     }
 
