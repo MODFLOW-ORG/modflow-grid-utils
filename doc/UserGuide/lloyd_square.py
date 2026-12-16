@@ -12,8 +12,9 @@ import numpy as np
 # triangles of at most 3,000 square meters and at least 20 degrees
 SIDE, SPACING = 1000.0, 62.5
 MAXIMUM_AREA, MINIMUM_ANGLE = 3000.0, 20.0
-# the numbers of passes shown
+# the numbers of passes shown, and a longer run for the cells left
 PASSES = (0, 10, 25, 100)
+LONG_PASSES = 200
 
 geometry = mgu.Geometry()
 geometry.add_polygon([(0, 0), (SIDE, 0), (SIDE, SIDE), (0, SIDE)], spacing=SPACING)
@@ -27,7 +28,7 @@ mesh = mgu.generate(
 # cell's centroid (Lloyd's algorithm)
 smoothed = {
     n: mgu.improve(mesh, smoothing="voronoi", iterations=n, tolerance=0.0, damping=1.0)
-    for n in PASSES
+    for n in (*PASSES, LONG_PASSES)
 }
 grids = {n: mgu.voronoi_grid(m) for n, m in smoothed.items()}
 

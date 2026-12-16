@@ -922,6 +922,7 @@ def lloyd_square_figure():
     first, *_, last = lloyd_square.PASSES
     middle = lloyd_square.PASSES[1:-1]
     before, after = (side_counts(n) for n in (first, last))
+    longer = side_counts(lloyd_square.LONG_PASSES)
     # the text says no cell has fewer than 5 or more than 7 sides at the end
     assert after[4] == after[8] == 0
     # the valley's grid smoothed as long with the full step, for comparison
@@ -953,6 +954,9 @@ def lloyd_square_figure():
         "lsqbeforeother": f"{before[4] + before[8]}",
         "lsqafterfive": f"{after[5]}",
         "lsqafterseven": f"{after[7]}",
+        "lsqlongpasses": f"{lloyd_square.LONG_PASSES}",
+        "lsqlongfive": f"{longer[5]}",
+        "lsqlongseven": f"{longer[7]}",
         "lsqvalleybefore": f"{100 * valley_hexagons[0]:.0f}",
         "lsqvalleyafter": f"{100 * valley_hexagons[1]:.0f}",
     }
