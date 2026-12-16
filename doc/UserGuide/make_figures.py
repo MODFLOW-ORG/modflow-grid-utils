@@ -30,6 +30,7 @@ import basins  # noqa: E402
 import dipping_fault  # noqa: E402
 import dipping_flow  # noqa: E402
 import gallery  # noqa: E402
+import lloyd_square  # noqa: E402
 import mgu  # noqa: E402
 import uniform_flow  # noqa: E402
 import valley  # noqa: E402
@@ -836,6 +837,124 @@ def lloyd_figure(windows):
     save(fig, "lloyd.pdf")
     plt.close(fig)
     return mean, largest, full
+
+
+# the fill of each number of sides in the square smoothed by Lloyd's
+# algorithm, with 4 or fewer and 8 or more sides drawn as 4 and 8
+SIDE_COLORS = {4: "#2166ac", 5: "#92c5de", 6: "white", 7: "#f4a582", 8: "#b2182b"}
+SIDE_LABELS = {
+    4: "4 or fewer sides",
+    5: "5 sides",
+    6: "6 sides (hexagon)",
+    7: "7 sides",
+    8: "8 or more sides",
+}
+
+
+def side_counts(n):
+    """The number of the square's cells off the boundary with 4 or fewer, 5,
+    6, 7, and 8 or more sides after n passes."""
+    grid_n = lloyd_square.grids[n]
+    sides = np.clip([len(cell) for cell in grid_n.cells], 4, 8)
+    sides = sides[lloyd_square.inside(lloyd_square.smoothed[n])]
+    return {k: int((sides == k).sum()) for k in SIDE_COLORS}
+
+
+def lloyd_square_figure():
+    """The Voronoi grid of a square shaded by each cell's number of sides
+    after several numbers of passes of Lloyd's algorithm."""
+    fractions = {}
+    offsets = {}
+    with styles.USGSMap():
+        fig = plt.figure(figsize=(6.5, 7.0), layout="constrained")
+        axd = fig.subplot_mosaic([["A", "B"], ["C", "D"]])
+        for letter, n in zip("ABCD", lloyd_square.PASSES, strict=True):
+            mesh_n = lloyd_square.smoothed[n]
+            grid_n = lloyd_square.grids[n]
+            inside = lloyd_square.inside(mesh_n)
+            sides = np.clip([len(cell) for cell in grid_n.cells], 4, 8)
+            colors = [
+                SIDE_COLORS[k] if keep else "0.85"
+                for k, keep in zip(sides, inside, strict=True)
+            ]
+            ax = axd[letter]
+            ax.add_collection(
+                PolyCollection(
+                    [grid_n.vertices[cell] for cell in grid_n.cells],
+                    facecolors=colors,
+                    edgecolors="0.25",
+                    linewidths=0.4,
+                )
+            )
+            ax.plot(
+                *grid_n.centers[inside].T, marker=".", color="black", ms=1.5, ls="none"
+            )
+            ax.set_aspect("equal")
+            ax.set_xlim(0.0, lloyd_square.SIDE)
+            ax.set_ylim(0.0, lloyd_square.SIDE)
+            fractions[n] = lloyd_square.hexagons(grid_n, mesh_n)
+            offsets[n] = mgu.centroid_offsets(mesh_n)[0]
+            heading = (
+                "Not smoothed" if n == 0 else f"{n} pass" + ("es" if n > 1 else "")
+            )
+            styles.heading(
+                ax=ax,
+                letter=letter,
+                heading=f"{heading}, {100 * fractions[n]:.0f} percent hexagons",
+            )
+            if letter in "CD":
+                styles.xlabel(ax=ax, label="x, in meters")
+            else:
+                ax.set_xticklabels([])
+            if letter in "AC":
+                styles.ylabel(ax=ax, label="y, in meters")
+            else:
+                ax.set_yticklabels([])
+        handles = [
+            Patch(fc=SIDE_COLORS[k], ec="0.25", lw=0.4, label=SIDE_LABELS[k])
+            for k in SIDE_COLORS
+        ]
+        handles.append(Patch(fc="0.85", ec="0.25", lw=0.4, label="On the boundary"))
+        explanation(fig, handles, columns=3)
+        save(fig, "lloyd_square.pdf")
+        plt.close(fig)
+    first, *_, last = lloyd_square.PASSES
+    middle = lloyd_square.PASSES[1:-1]
+    before, after = (side_counts(n) for n in (first, last))
+    # the text says no cell has fewer than 5 or more than 7 sides at the end
+    assert after[4] == after[8] == 0
+    # the valley's grid smoothed as long with the full step, for comparison
+    valley_hexagons = []
+    for n in (first, last):
+        mesh_n = mgu.improve(
+            delaunay_refined,
+            smoothing="voronoi",
+            iterations=n,
+            tolerance=0.0,
+            damping=1.0,
+        )
+        valley_hexagons.append(lloyd_square.hexagons(mgu.voronoi_grid(mesh_n), mesh_n))
+    return {
+        "lsqside": f"{lloyd_square.SIDE:,.0f}",
+        "lsqspacing": f"{lloyd_square.SPACING:g}",
+        "lsqcells": f"{int(lloyd_square.inside(lloyd_square.smoothed[0]).sum())}",
+        "lsqpasses": f"{last}",
+        "lsqhexbefore": f"{100 * fractions[first]:.0f}",
+        "lsqhexone": f"{100 * fractions[middle[0]]:.0f}",
+        "lsqpassone": f"{middle[0]}",
+        "lsqhextwo": f"{100 * fractions[middle[1]]:.0f}",
+        "lsqpasstwo": f"{middle[1]}",
+        "lsqhexafter": f"{100 * fractions[last]:.0f}",
+        "lsqoffsetbefore": f"{offsets[first]:.3f}",
+        "lsqoffsetafter": f"{offsets[last]:.4f}",
+        "lsqbeforefive": f"{before[5]}",
+        "lsqbeforeseven": f"{before[7]}",
+        "lsqbeforeother": f"{before[4] + before[8]}",
+        "lsqafterfive": f"{after[5]}",
+        "lsqafterseven": f"{after[7]}",
+        "lsqvalleybefore": f"{100 * valley_hexagons[0]:.0f}",
+        "lsqvalleyafter": f"{100 * valley_hexagons[1]:.0f}",
+    }
 
 
 # the close-ups of the grid with the fault and the lake's shore on its faces
@@ -4299,6 +4418,7 @@ def main():
         **correction_cost_values(costs),
         **dipping_flow_figure(dipping),
         **dipping_fault_figure(faulted),
+        **lloyd_square_figure(),
         "sectiony": f"{SECTION_Y:,.0f}",
         "mguversion": mgu.version()[0],
         "triangleversion": mgu.version()[1],

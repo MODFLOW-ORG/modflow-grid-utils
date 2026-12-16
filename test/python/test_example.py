@@ -1,7 +1,7 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
 basins.py, gallery.py, uniform_flow.py, well_flow.py, dipping_flow.py,
-dipping_fault.py, valley_model.py, and valley_split.py.
+dipping_fault.py, lloyd_square.py, valley_model.py, and valley_split.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -52,6 +52,9 @@ Cases:
                    them, pass less than 3 times a vertical fault's flow,
                    and without its vertical pairs over 100 times as much
                    crosses it (skipped without mf6).
+  - test_lloyd_square : smoothing the square raises the share of hexagons
+                   off the boundary and lowers the mean centroid offset with
+                   each number of passes shown.
   - test_valley_model : the water table of the valley's model is below the
                    land surface away from the lake; its mesh refined by its
                    heads and land surface has more cells, each field limits
@@ -236,6 +239,19 @@ def test_dipping_fault(tmp_path):
             assert (pairs.cells[:, 0] == pairs.cells[:, 1]).sum() > 0
     assert flows["dipping", True] < 3.0 * flows["vertical", True]
     assert flows["dipping", False] > 100.0 * flows["dipping", True]
+
+
+def test_lloyd_square():
+    example = runpy.run_path(str(GUIDE / "lloyd_square.py"))
+    hexagons = [
+        example["hexagons"](example["grids"][n], example["smoothed"][n])
+        for n in example["PASSES"]
+    ]
+    offsets = [
+        mgu.centroid_offsets(example["smoothed"][n])[0] for n in example["PASSES"]
+    ]
+    assert np.all(np.diff(hexagons) > 0.0)
+    assert np.all(np.diff(offsets) < 0.0)
 
 
 def test_well_flow(tmp_path):
