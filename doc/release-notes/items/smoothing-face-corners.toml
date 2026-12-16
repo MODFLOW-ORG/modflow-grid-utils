@@ -1,0 +1,2 @@
+section = "fixes"
+description = "Voronoi smoothing (improve() with smoothing=\"voronoi\") no longer moves a vertex into the circle through the fixed vertices of a face line or face polygon, which took the corners of a face polygon and the ends and bends of a face line off the corners of the Voronoi cells after many passes, so the cells inside a face polygon no longer filled it."
