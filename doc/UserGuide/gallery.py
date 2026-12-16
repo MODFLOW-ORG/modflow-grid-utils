@@ -4,7 +4,8 @@ A square is divided into three basins by divides that meet at a junction,
 with a pumping well in the northwest basin, a fault in the southwest basin,
 and a stream in the east basin; three layers of it are split, or refined as
 Voronoi grids, around the well, its structured rectangles are merged with a
-finer grid around the well, and it is meshed with hole polygons.
+finer grid around the well, of triangles or of Voronoi cells, and it is meshed
+with hole polygons.
 """
 
 import itertools
@@ -354,6 +355,38 @@ patch_mesh = mgu.generate(
 )
 merged_grid = mgu.merge_grids(
     [structured.select(~in_patch), mgu.triangle_grid(patch_mesh, "centroid")]
+)
+
+# the same hole filled with Voronoi cells: a mesh one rectangle wider than the
+# hole, with the hole's sides on cell faces, smoothed with the full step, and
+# its cells inside the hole merged with the rectangles
+outer = [
+    (x0 - STRUCTURED_SPACING, y0 - STRUCTURED_SPACING),
+    (x1 + STRUCTURED_SPACING, y0 - STRUCTURED_SPACING),
+    (x1 + STRUCTURED_SPACING, y1 + STRUCTURED_SPACING),
+    (x0 - STRUCTURED_SPACING, y1 + STRUCTURED_SPACING),
+]
+hole = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+face_geometry = mgu.Geometry()
+face_geometry.add_polygon(outer, spacing=PATCH_SPACING)
+face_geometry.add_face_polygon(hole, PATCH_SPACING)
+face_geometry.add_points([WELL])
+face_mesh = mgu.improve(
+    mgu.generate(
+        face_geometry,
+        maximum_area=PATCH_AREA,
+        minimum_angle=MINIMUM_ANGLE,
+        conforming_delaunay=True,
+    ),
+    smoothing="voronoi",
+    iterations=LLOYD_SWEEPS,
+    tolerance=0.0,
+    damping=1.0,
+)
+patch_cells = mgu.voronoi_grid(face_mesh)
+in_hole = mgu.cell_polygons(patch_cells, [hole, outer]) == 0
+merged_voronoi_grid = mgu.merge_grids(
+    [structured.select(~in_patch), patch_cells.select(in_hole)]
 )
 
 # the side of the square's largest rectangles, graded and unsplit

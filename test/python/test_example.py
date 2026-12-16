@@ -36,7 +36,9 @@ Cases:
                    the Voronoi layers vertical ghost nodes only; the grid
                    refined by the well's drawdown has a smaller cell at
                    the well than the plain grid; the merged grid has
-                   rectangles with the triangles' corners on their sides.
+                   rectangles with the triangles' corners on their sides,
+                   and the hole filled with smoothed Voronoi cells is filled
+                   exactly, with fewer ghost nodes, all beside rectangles.
   - test_uniform_flow : the aquifer of uniform flow misses the exact heads,
                    direction, and inflow without ghost nodes and gives them
                    with them (skipped without mf6).
@@ -368,6 +370,21 @@ def test_gallery():
             assert np.hypot(*(b - a)[on].T).sum() == pytest.approx(length(line))
             for point in (start, end):
                 assert np.hypot(*(grid.vertices - point).T).min() < 1e-9
+    # the hole filled with smoothed Voronoi cells: they fill it exactly, and
+    # the merged grid needs ghost nodes only beside the rectangles, fewer
+    # than with triangles
+    rectangles = int(np.count_nonzero(~gallery["in_patch"]))
+    merged = gallery["merged_voronoi_grid"]
+    area = 0.0
+    for cell in merged.cells[rectangles:]:
+        x, y = merged.vertices[cell].T
+        area += 0.5 * abs((x * np.roll(y, -1) - np.roll(x, -1) * y).sum())
+    (x0, y0), (x1, y1) = gallery["PATCH"]
+    assert area == pytest.approx((x1 - x0) * (y1 - y0))
+    voronoi = mgu.grid_layers(merged, 1.0, [0.0]).ghost_nodes()
+    triangles = mgu.grid_layers(gallery["merged_grid"], 1.0, [0.0]).ghost_nodes()
+    assert (voronoi.cells[:, :2] < rectangles).any(axis=1).all()
+    assert len(voronoi.weights) < len(triangles.weights)
 
 
 def test_valley_model(tmp_path, monkeypatch):
