@@ -362,11 +362,11 @@ Figure~\ref{fig:closeups} shows the windows of figure~\ref{fig:generated} before
 
 \section{Improving a Mesh}
 
-Improving removes obtuse triangles that refining leaves without adding cells: it moves vertices, and it redraws the edge that two triangles share wherever that makes their smallest angles larger. Vertices on the boundary, polygons, and lines, vertices of point features and wells, and vertices between regions stay in place. A vertex is moved toward the average of its neighboring vertices, or toward the centroids of its triangles, only where (1) no triangle around the vertex is turned inside out or exceeds its area limit; (2) no angle falls below the smallest angle of the mesh; and (3) the largest angle around the vertex decreases toward a given maximum angle. An obtuse angle at a point on the boundary where only two triangles meet cannot be removed by moving vertices, because the two angles there sum to 180 degrees. Refining that part of the boundary adds triangles with angles that moving vertices can remove.
+Improving removes obtuse triangles that refining leaves, without adding cells. It moves vertices. It also redraws the edge that two triangles share wherever the new edge makes their smallest angles larger. Some vertices stay in place: vertices on the boundary, polygons, and lines, vertices of point features and wells, and vertices between regions. A vertex is moved toward the average of its neighboring vertices, or toward the centroids of its triangles, only where three conditions hold. (1) No triangle around the vertex is turned inside out or exceeds its area limit. (2) No angle falls below the smallest angle of the mesh. (3) The largest angle around the vertex decreases toward a given maximum angle. Moving vertices cannot remove an obtuse angle at a point on the boundary where only two triangles meet. The two angles at that point sum to 180 degrees. Refining that part of the boundary adds triangles whose angles moving vertices can remove.
 
-By default, improving never reduces the smallest angle of the mesh. Some obtuse triangles can be removed only by reducing an angle below the mesh's smallest angle, and a smaller minimum angle can be given to allow those moves.
+By default, improving never reduces the smallest angle of the mesh. Some obtuse triangles can be removed only by reducing an angle below the mesh's smallest angle. A smaller minimum angle can be given to allow those moves.
 
-Figure~\ref{fig:improved} shows the refined mesh of figure~\ref{fig:refined} improved toward a maximum angle of \improveangle\ degrees. The refined mesh has \refinedoverninety\ triangles with an angle over \improveangle\ degrees and a smallest angle of \refinedsmallest\ degrees. Improved with that smallest angle kept, the mesh has \improvedoverninety\ triangles over \improveangle\ degrees: \improvedboundaryover\ with the angle at a point on the boundary where two triangles meet, \improvedfixedover\ at another point that does not move (on the river, the lake, or a ring), and \improvedfreeover\ at a vertex that moves. Improved with a minimum angle of \tradedangle\ degrees, the mesh has \tradedoverninety\ triangles over \improveangle\ degrees, \tradedfreeover\ of them at a vertex that moves, and a smallest angle of \tradedsmallest\ degrees. The \improvedfreeover\ obtuse triangles at vertices that move remain because the smallest angle is kept.
+Figure~\ref{fig:improved} shows the refined mesh of figure~\ref{fig:refined} improved toward a maximum angle of \improveangle\ degrees. The refined mesh has \refinedoverninety\ triangles with an angle over \improveangle\ degrees and a smallest angle of \refinedsmallest\ degrees. Improved with that smallest angle kept, the mesh has \improvedoverninety\ triangles over \improveangle\ degrees. Of these, \improvedboundaryover\ have the angle at a point on the boundary where two triangles meet. Another \improvedfixedover\ have it at another point that does not move (on the river, the lake, or a ring). The remaining \improvedfreeover\ have it at a vertex that moves. Improved with a minimum angle of \tradedangle\ degrees, the mesh has \tradedoverninety\ triangles over \improveangle\ degrees and a smallest angle of \tradedsmallest\ degrees. Of these triangles, \tradedfreeover\ have the angle at a vertex that moves. The \improvedfreeover\ obtuse triangles at vertices that move remain because the smallest angle is kept.
 
 \codelead
 The refined mesh is improved toward a largest angle of \improveangle\ degrees:
@@ -380,7 +380,7 @@ The refined mesh is improved toward a largest angle of \improveangle\ degrees:
   \label{fig:improved}
 \end{figure}
 
-Figure~\ref{fig:improvedcloseups} shows the windows of figure~\ref{fig:generated} before and after improving. In the refined mesh, \wellwindowrefinedoverninety\ triangles around the well, \riverwindowrefinedoverninety\ at the confluence, and \lakewindowrefinedoverninety\ on the lake's shore have an angle over \improveangle\ degrees; in the improved mesh, \wellwindowimprovedover, \riverwindowimprovedover, and \lakewindowimprovedover, although the vertices on the shore do not move.
+Figure~\ref{fig:improvedcloseups} shows the windows of figure~\ref{fig:generated} before and after improving. In the refined mesh, \wellwindowrefinedoverninety\ triangles around the well, \riverwindowrefinedoverninety\ at the confluence, and \lakewindowrefinedoverninety\ on the lake's shore have an angle over \improveangle\ degrees. In the improved mesh, the numbers are \wellwindowimprovedover, \riverwindowimprovedover, and \lakewindowimprovedover. The angles on the shore are reduced although the vertices on the shore do not move.
 
 \begin{figure}[htbp]
   \centering
@@ -389,7 +389,7 @@ Figure~\ref{fig:improvedcloseups} shows the windows of figure~\ref{fig:generated
   \label{fig:improvedcloseups}
 \end{figure}
 
-Figure~\ref{fig:angles} shows how each step reduces the largest angles of the valley's triangles. Of the generated mesh's triangles, \anglesgenerated\ percent have an angle over 90 degrees; of the refined mesh's, \anglesrefined\ percent; and of the improved mesh's, \anglesimproved\ percent.
+Figure~\ref{fig:angles} shows how each step reduces the largest angles of the valley's triangles. In the generated mesh, \anglesgenerated\ percent of the triangles have an angle over 90 degrees. In the refined mesh, \anglesrefined\ percent do. In the improved mesh, \anglesimproved\ percent do.
 
 \begin{figure}[htbp]
   \centering
