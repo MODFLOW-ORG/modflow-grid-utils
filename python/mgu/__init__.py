@@ -1508,10 +1508,10 @@ def grid_from_arrays(vertices, cell2d, one_based=False):
     and cell2d, rows of icell2d, xc, yc, ncvert, and ncvert vertex numbers,
     with cells in order; numbers count from 1 if one_based. Raises ValueError
     if the vertices are not numbered without a gap, a row of cell2d is out of
-    order or has the wrong length, and Error if a cell has fewer than 3
-    vertices, a vertex number is out of range, or a cell has no area. For
+    order, has the wrong length, or names a vertex not listed, and Error if a
+    cell has fewer than 3 vertices or no area. For
     coordinates rounded in a file, give grid_layers() a ghost_node_tolerance
-    of about 1e-4."""
+    of about 1e-4 for a Voronoi grid."""
     vertices = np.asarray(vertices, dtype=np.float64)
     if vertices.ndim != 2 or vertices.shape[1] != 3:
         raise ValueError("each row of vertices must be iv, x, and y")
@@ -1534,7 +1534,12 @@ def grid_from_arrays(vertices, cell2d, one_based=False):
                 "ncvert vertex numbers"
             )
         centers[cell] = row[1:3]
-        cells.append(np.asarray(row[4:], dtype=np.intp) - (1 if one_based else 0))
+        corners = np.asarray(row[4:], dtype=np.float64)
+        if np.any(corners != np.round(corners)) or np.any(
+            (corners < first) | (corners >= first + len(vertices))
+        ):
+            raise ValueError(f"row {cell} of cell2d names a vertex that is not listed")
+        cells.append(corners.astype(np.intp) - first)
     return _checked_grid(vertices[:, 1:], cells, centers)
 
 
@@ -1544,8 +1549,8 @@ def grid_from_modelgrid(modelgrid):
     its coordinates. Each cell of an UnstructuredGrid is a cell of the grid,
     so a layered DISU gives a cell for each node. Its coordinates are as
     rounded in the files, so give grid_layers() a ghost_node_tolerance of
-    about 1e-4. Raises ValueError if the model grid has no cell vertices or is of
-    another type."""
+    about 1e-4 for a Voronoi grid. Raises ValueError if the model grid has
+    no cell vertices or centers or is of another type."""
     grid_type = getattr(modelgrid, "grid_type", None)
     if grid_type == "structured":
         return structured_grid(
@@ -1563,6 +1568,8 @@ def grid_from_modelgrid(modelgrid):
         raise ValueError(
             "the model grid has no cell vertices (DISU without VERTICES and CELL2D)"
         )
+    if any(center is None for center in np.ravel(modelgrid.xcellcenters)):
+        raise ValueError("the model grid has no cell centers")
     centers = np.column_stack(
         (np.ravel(modelgrid.xcellcenters), np.ravel(modelgrid.ycellcenters))
     )
@@ -2589,8 +2596,10 @@ def grid_layers(
     XT3D in a vertically offset grid; such layers have no ghost nodes. A face
     needs no ghost node where the line between its cells' centers is tilted
     from its normal by no more than ghost_node_tolerance, the angle's sine;
-    about 1e-4 suits a grid read from files. Raises Error if an active cell is not
-    thicker than 0, the grid's cells cannot be connected, or
+    about 1e-4 suits a Voronoi grid read from files, and leaves the ghost
+    nodes of other grids, such as a quadtree, as they are. Raises Error if
+    an active cell is not thicker than 0, the grid's cells cannot be
+    connected, or
     ghost_node_tolerance is not from 0 to below 1."""
     if connectivity not in _CONNECTIVITY:
         raise ValueError(

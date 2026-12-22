@@ -456,9 +456,10 @@ def test_valley_existing(tmp_path, monkeypatch):
     built = runpy.run_path(str(GUIDE / "valley.py"))["grid"]
     assert len(grid.cells) == len(built.cells)
     assert len(rounded.ghost_nodes().cells) > 0
-    assert len(layers.ghost_nodes().cells) == 0
+    assert len(layers.ghost_nodes().cells) == layers.ghost_nodes().left_out == 0
     assert len(set(submodels)) == example["SUBMODELS"]
     split = layers.split(submodels)
+    assert split.exchanges
     assert all(
         not np.any([row[-2:] for row in exchange.gncdata()])
         for exchange in split.exchanges

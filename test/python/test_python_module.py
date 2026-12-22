@@ -82,7 +82,9 @@ Cases:
                          FloPy's cell centers and splits into two
                          submodels; a DISU grid without cell vertices, a
                          bad cell2d row,
-                         vertices or cells out of numbering, or another
+                         vertices or cells out of numbering, a vertex
+                         number not listed, a DISU grid without
+                         centers, or another
                          object is an error.
   - test_triangle_grid : a triangle grid has a cell per triangle with its
                          attributes; a bad center raises ValueError.
@@ -536,12 +538,16 @@ def test_grid_from_modelgrid(tmp_path):
     read = mgu.grid_layers(grid, 1.0, [0.0])
     assert len(read.ghost_nodes().cells) > 0
     read = mgu.grid_layers(grid, 1.0, [0.0], ghost_node_tolerance=1e-4)
-    assert len(read.ghost_nodes().cells) == 0
+    assert len(read.ghost_nodes().cells) == read.ghost_nodes().left_out == 0
     assert read.with_elevations(2.0, [0.0]).ghost_node_tolerance == 1e-4
     if mgu.has_metis():
         submodels = read.split(read.balanced_submodels(2))
+        assert submodels.exchanges
         assert all(m.ghost_node_tolerance == 1e-4 for m in submodels.models)
-        assert all(len(m.ghost_nodes().cells) == 0 for m in submodels.models)
+        assert all(
+            len(m.ghost_nodes().cells) == m.ghost_nodes().left_out == 0
+            for m in submodels.models
+        )
         assert all(
             not np.any([row[-2:] for row in e.gncdata()]) for e in submodels.exchanges
         )
@@ -608,6 +614,17 @@ def test_grid_from_modelgrid(tmp_path):
         mgu.grid_from_arrays(vertices, [[0, 0.5, 0.5, 4, 0, 1, 2]])
     with pytest.raises(ValueError):
         mgu.grid_from_arrays(vertices[1:], cell2d)
+    for corner in (-1, len(vertices), 1.5):
+        with pytest.raises(ValueError):
+            mgu.grid_from_arrays(vertices, [[0, 0.5, 0.5, 3, 0, 1, corner]])
+    with pytest.raises(ValueError):
+        mgu.grid_from_modelgrid(
+            flopy.discretization.UnstructuredGrid(
+                vertices=vertices,
+                iverts=[list(cell) for cell in voronoi.cells],
+                ncpl=[count],
+            )
+        )
     with pytest.raises(ValueError):
         mgu.grid_from_arrays(vertices, cell2d[::-1])
     with pytest.raises(ValueError):
