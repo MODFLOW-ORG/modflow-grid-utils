@@ -166,7 +166,7 @@ std::optional<GhostNode> connection_ghost_node(const Grid & grid, const Connecti
     const double apart = (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
     const double between = connections.distances[connection] + connections.distances[back];
     if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[connection] ||
-        std::abs(apart) <= tolerance * between)
+        std::abs(apart) <= tolerance * std::hypot(apart, between))
         return std::nullopt;
     // on the line through the other center normal to the face, as far from it
     // as the cell's own center
@@ -219,7 +219,7 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
                 (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
             const double between = connections.distances[c] + connections.distances[back];
             if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[c] ||
-                std::abs(apart) <= layers.ghost_node_tolerance * between)
+                std::abs(apart) <= layers.ghost_node_tolerance * std::hypot(apart, between))
                 continue;
             Corrected connection;
             connection.cell = static_cast<int>(cell);

@@ -34,8 +34,8 @@ struct Layers
     // cell in its layer
     bool full_connectivity = false;
     // the largest sine of the angle between the line joining two centers and
-    // their face's normal at which the face needs no ghost node, besides
-    // those on the normal within OFFSET_FRACTION of the face's width
+    // their face's normal at which a face between cells of a layer needs no
+    // ghost node; faces between layers with their own grids do not use it
     double ghost_node_tolerance = 0.0;
 };
 

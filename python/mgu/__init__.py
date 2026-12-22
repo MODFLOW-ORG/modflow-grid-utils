@@ -1505,19 +1505,29 @@ def _checked_grid(vertices, cells, centers):
 
 def grid_from_arrays(vertices, cell2d, one_based=False):
     """The grid of an existing model's DISV vertices, rows of iv, x, and y,
-    and cell2d, rows of icell2d, xc, yc, ncvert, and ncvert vertex numbers;
-    vertex numbers count from 1 if one_based. Raises ValueError if a row of
-    cell2d has the wrong length, and Error if a cell has fewer than 3
+    and cell2d, rows of icell2d, xc, yc, ncvert, and ncvert vertex numbers,
+    with cells in order; numbers count from 1 if one_based. Raises ValueError
+    if the vertices are not numbered without a gap, a row of cell2d is out of
+    order or has the wrong length, and Error if a cell has fewer than 3
     vertices, a vertex number is out of range, or a cell has no area. For
     coordinates rounded in a file, give grid_layers() a ghost_node_tolerance
     of about 1e-4."""
     vertices = np.asarray(vertices, dtype=np.float64)
     if vertices.ndim != 2 or vertices.shape[1] != 3:
         raise ValueError("each row of vertices must be iv, x, and y")
+    first = 1 if one_based else 0
+    order = np.argsort(vertices[:, 0], kind="stable")
+    vertices = vertices[order]
+    if not np.array_equal(vertices[:, 0], np.arange(first, first + len(vertices))):
+        raise ValueError(
+            f"the vertices must be numbered {first} to {first + len(vertices) - 1}"
+        )
     centers = np.zeros((len(cell2d), 2))
     cells = []
     for cell, row in enumerate(cell2d):
         row = list(row)
+        if int(row[0]) != cell + first:
+            raise ValueError(f"row {cell} of cell2d must be cell {cell + first}")
         if len(row) < 4 or len(row) != 4 + int(row[3]):
             raise ValueError(
                 f"row {cell} of cell2d must be icell2d, xc, yc, ncvert, and "
