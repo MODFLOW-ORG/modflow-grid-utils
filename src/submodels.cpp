@@ -79,6 +79,7 @@ Layers sub_layers(const Layers & layers, const std::vector<int> & cells)
     sub.cell_count = static_cast<int>(cells.size());
     sub.minimum_thickness = layers.minimum_thickness;
     sub.full_connectivity = layers.full_connectivity;
+    sub.ghost_node_tolerance = layers.ghost_node_tolerance;
     for (const int cell : cells) sub.top.push_back(layers.top[cell]);
     for (int layer = 0; layer < layers.layer_count; layer++)
         for (const int cell : cells)
@@ -205,9 +206,10 @@ Submodels split_layers(const Grid & grid, const Connections & connections, const
                     // full connectivity has no ghost nodes
                     std::optional<GhostNode> ghost;
                     if (!layers.full_connectivity)
-                        ghost = connection_ghost_node(grid, connections, static_cast<int>(cell), i,
-                                                      usable[cell], [&](int around)
-                                                      { return layers.idomain[at + around] > 0; });
+                        ghost = connection_ghost_node(
+                            grid, connections, static_cast<int>(cell), i, usable[cell],
+                            [&](int around) { return layers.idomain[at + around] > 0; },
+                            layers.ghost_node_tolerance);
                     std::array<int, 2> ghost_cells{-1, -1};
                     std::array<double, 2> ghost_weights{0.0, 0.0};
                     if (ghost && ghost->contributors[0] >= 0)

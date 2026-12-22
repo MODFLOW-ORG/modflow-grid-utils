@@ -1,0 +1,2 @@
+section = "features"
+description = "`grid_from_arrays()` and `grid_from_modelgrid()` build a grid from an existing model's DISV vertices and cell2d or its FloPy model grid (DIS, DISV, or DISU with cell vertices), so the model can be given layers, ghost nodes, and a split for a parallel run. A new `ghost_node_tolerance` of `grid_layers()` and `mgu_layers_set_ghost_node_tolerance()` leaves out the ghost nodes that coordinates rounded in the files would otherwise add to a Voronoi grid."

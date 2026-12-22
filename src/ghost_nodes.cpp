@@ -20,8 +20,9 @@ namespace mgu
 namespace
 {
 
-// the distance of a center from the perpendicular bisector of a face, as a
-// fraction of the face's width, within which it is on the bisector
+// the distance of a center from the perpendicular bisector of a face, or
+// between the centers of two cells that overlap vertically, as a fraction of
+// the face's or overlap's width, within which it needs no ghost node
 constexpr double OFFSET_FRACTION = 1e-9;
 
 // how far below 0 a weight can round and its triangle still hold the ghost
@@ -149,7 +150,8 @@ std::vector<Pair> connection_pairs(const Grid & grid, const std::vector<std::vec
 std::optional<GhostNode> connection_ghost_node(const Grid & grid, const Connections & connections,
                                                int cell, int connection,
                                                const std::vector<int> & usable,
-                                               const std::function<bool(int)> & active)
+                                               const std::function<bool(int)> & active,
+                                               double tolerance)
 {
     const int other = connections.cells[connection];
     int back = connections.offsets[other];
@@ -162,8 +164,10 @@ std::optional<GhostNode> connection_ghost_node(const Grid & grid, const Connecti
     const Point & center = grid.centers[cell];
     const Point & other_center = grid.centers[other];
     const double apart = (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
-    if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[connection]) return std::nullopt;
     const double between = connections.distances[connection] + connections.distances[back];
+    if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[connection] ||
+        std::abs(apart) <= tolerance * between)
+        return std::nullopt;
     // on the line through the other center normal to the face, as far from it
     // as the cell's own center
     const Point ghost{other_center.x - between * nx, other_center.y - between * ny};
@@ -213,8 +217,10 @@ GhostNodes layer_ghost_nodes(const Grid & grid, const Connections & connections,
             // how far apart the centers are along the face
             const double apart =
                 (other_center.x - center.x) * -ny + (other_center.y - center.y) * nx;
-            if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[c]) continue;
             const double between = connections.distances[c] + connections.distances[back];
+            if (std::abs(apart) <= OFFSET_FRACTION * connections.widths[c] ||
+                std::abs(apart) <= layers.ghost_node_tolerance * between)
+                continue;
             Corrected connection;
             connection.cell = static_cast<int>(cell);
             connection.other = other;

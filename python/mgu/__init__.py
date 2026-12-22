@@ -70,6 +70,8 @@ __all__ = [
     "field_area_limits",
     "generate",
     "graded_spacing",
+    "grid_from_arrays",
+    "grid_from_modelgrid",
     "grid_layers",
     "grid_quality",
     "has_metis",
@@ -1479,6 +1481,84 @@ def write_disv(path, grid, top, botm, idomain=None):
         _api().mgu_grid_free(grid_handle)
 
 
+def _checked_grid(vertices, cells, centers):
+    """The Grid of vertices, cells, and centers, as the library checks and
+    orders it."""
+    cells = [np.asarray(cell, dtype=np.intp) for cell in cells]
+    # a cell listed with its first vertex again at the end
+    cells = [
+        cell[:-1] if len(cell) > 3 and cell[0] == cell[-1] else cell for cell in cells
+    ]
+    grid = Grid(
+        _rows(vertices, 2, "vertices", np.float64),
+        cells,
+        _rows(centers, 2, "centers", np.float64),
+        np.full(len(cells), -1),
+        np.zeros((len(cells), 0)),
+    )
+    handle = _grid_handle(grid)
+    try:
+        return _grid_from_handle(handle)
+    finally:
+        _api().mgu_grid_free(handle)
+
+
+def grid_from_arrays(vertices, cell2d, one_based=False):
+    """The grid of an existing model's DISV vertices, rows of iv, x, and y,
+    and cell2d, rows of icell2d, xc, yc, ncvert, and ncvert vertex numbers;
+    vertex numbers count from 1 if one_based. Raises ValueError if a row of
+    cell2d has the wrong length, and Error if a cell has fewer than 3
+    vertices, a vertex number is out of range, or a cell has no area. For
+    coordinates rounded in a file, give grid_layers() a ghost_node_tolerance
+    of about 1e-4."""
+    vertices = np.asarray(vertices, dtype=np.float64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3:
+        raise ValueError("each row of vertices must be iv, x, and y")
+    centers = np.zeros((len(cell2d), 2))
+    cells = []
+    for cell, row in enumerate(cell2d):
+        row = list(row)
+        if len(row) < 4 or len(row) != 4 + int(row[3]):
+            raise ValueError(
+                f"row {cell} of cell2d must be icell2d, xc, yc, ncvert, and "
+                "ncvert vertex numbers"
+            )
+        centers[cell] = row[1:3]
+        cells.append(np.asarray(row[4:], dtype=np.intp) - (1 if one_based else 0))
+    return _checked_grid(vertices[:, 1:], cells, centers)
+
+
+def grid_from_modelgrid(modelgrid):
+    """The grid of an existing model's FloPy model grid: the rectangles of a
+    StructuredGrid, or the cells of a VertexGrid or an UnstructuredGrid, in
+    its coordinates. Each cell of an UnstructuredGrid is a cell of the grid,
+    so a layered DISU gives a cell for each node. Its coordinates are as
+    rounded in the files, so give grid_layers() a ghost_node_tolerance of
+    about 1e-4. Raises ValueError if the model grid has no cell vertices or is of
+    another type."""
+    grid_type = getattr(modelgrid, "grid_type", None)
+    if grid_type == "structured":
+        return structured_grid(
+            modelgrid.delr,
+            modelgrid.delc,
+            modelgrid.xoffset,
+            modelgrid.yoffset,
+            angle=modelgrid.angrot,
+        )
+    if grid_type not in ("vertex", "unstructured"):
+        raise ValueError(
+            "modelgrid must be a FloPy StructuredGrid, VertexGrid, or UnstructuredGrid"
+        )
+    if modelgrid.iverts is None or modelgrid.verts is None:
+        raise ValueError(
+            "the model grid has no cell vertices (DISU without VERTICES and CELL2D)"
+        )
+    centers = np.column_stack(
+        (np.ravel(modelgrid.xcellcenters), np.ravel(modelgrid.ycellcenters))
+    )
+    return _checked_grid(modelgrid.verts, modelgrid.iverts, centers)
+
+
 def values_at_centers(grid, mesh, vertex_values):
     """The value at each cell's center, such as an elevation, interpolated
     linearly from a value at each of the mesh's vertices; a center on a
@@ -1805,11 +1885,14 @@ class Layers:
     minimum_thickness: float
     # "layered" or "full", how the DISU nodes connect horizontally
     connectivity: str = "layered"
+    # the largest tilt of the line between two centers from their face's
+    # normal, as a sine, at which the face needs no ghost node
+    ghost_node_tolerance: float = 0.0
 
     def with_elevations(self, top, botm):
         """Layers of the same grid with a new top and botm, given as for
-        grid_layers(), and the idomain, minimum thickness, and connectivity
-        given to grid_layers()."""
+        grid_layers(), and the idomain, minimum thickness, connectivity, and
+        ghost-node tolerance given to grid_layers()."""
         layer_count = _layer_count(botm)
         if layer_count != len(self.given_idomain):
             raise ValueError(
@@ -1823,6 +1906,7 @@ class Layers:
             self.given_idomain,
             self.minimum_thickness,
             self.connectivity,
+            self.ghost_node_tolerance,
         )
 
     def balanced_submodels(self, count, together=None, weights=None):
@@ -1995,6 +2079,7 @@ class Layers:
                         self.given_idomain[:, cells],
                         self.minimum_thickness,
                         self.connectivity,
+                        self.ghost_node_tolerance,
                     )
                 )
             for exchange in range(exchange_count.value):
@@ -2216,6 +2301,11 @@ class Layers:
             _check(
                 api.mgu_layers_set_connectivity(
                     handle, _CONNECTIVITY[self.connectivity]
+                )
+            )
+            _check(
+                api.mgu_layers_set_ghost_node_tolerance(
+                    handle, self.ghost_node_tolerance
                 )
             )
         except BaseException:
@@ -2471,7 +2561,13 @@ _CONNECTIVITY = {"layered": 0, "full": 1}
 
 
 def grid_layers(
-    grid, top, botm, idomain=None, minimum_thickness=0.0, connectivity="layered"
+    grid,
+    top,
+    botm,
+    idomain=None,
+    minimum_thickness=0.0,
+    connectivity="layered",
+    ghost_node_tolerance=0.0,
 ):
     """Layers of a grid from top, a number or a value for each cell, and botm,
     a number or a value for each cell for each layer; idomain, if given, is as
@@ -2480,9 +2576,12 @@ def grid_layers(
     An active cell thinner than minimum_thickness, if positive, becomes
     pass-through (idomain -1). connectivity "full" connects each DISU node to
     every cell across a face whose elevations overlap its own (IHC 2), for
-    XT3D in a vertically offset grid; such layers have no ghost nodes.
-    Raises Error if an active cell is not thicker than 0 or the grid's cells
-    cannot be connected."""
+    XT3D in a vertically offset grid; such layers have no ghost nodes. A face
+    needs no ghost node where the line between its cells' centers is tilted
+    from its normal by no more than ghost_node_tolerance, the angle's sine;
+    about 1e-4 suits a grid read from files. Raises Error if an active cell is not
+    thicker than 0, the grid's cells cannot be connected, or
+    ghost_node_tolerance is not from 0 to below 1."""
     if connectivity not in _CONNECTIVITY:
         raise ValueError(
             f'connectivity must be "layered" or "full", not {connectivity!r}'
@@ -2531,6 +2630,9 @@ def grid_layers(
         api.mgu_grid_free(grid_handle)
     try:
         _check(api.mgu_layers_set_connectivity(handle, _CONNECTIVITY[connectivity]))
+        _check(
+            api.mgu_layers_set_ghost_node_tolerance(handle, float(ghost_node_tolerance))
+        )
         result, result_pointer = _ints(np.zeros((layer_count, cell_count)))
         _check(api.mgu_layers_idomain(handle, result.size, result_pointer))
         bottoms, bottom_pointer = _doubles(np.zeros((layer_count, cell_count)))
@@ -2556,6 +2658,7 @@ def grid_layers(
         given.reshape(layer_count, cell_count),
         float(minimum_thickness),
         connectivity,
+        float(ghost_node_tolerance),
     )
 
 

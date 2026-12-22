@@ -33,6 +33,10 @@ struct Layers
     // overlap its own, as vertically staggered connections, not only to the
     // cell in its layer
     bool full_connectivity = false;
+    // the largest sine of the angle between the line joining two centers and
+    // their face's normal at which the face needs no ghost node, besides
+    // those on the normal within OFFSET_FRACTION of the face's width
+    double ghost_node_tolerance = 0.0;
 };
 
 // DISU data of layers: a node for each active cell, numbered layer by layer.

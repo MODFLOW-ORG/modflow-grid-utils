@@ -2134,6 +2134,31 @@ int mgu_layers_connectivity(const MguLayers * layers, int * connectivity)
         });
 }
 
+int mgu_layers_set_ghost_node_tolerance(MguLayers * layers, double tolerance)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            if (!(tolerance >= 0.0 && tolerance < 1.0))
+                throw mgu::Error(mgu::message("the ghost-node tolerance ", tolerance,
+                                              " is not from 0 to below 1"));
+            layers->layers.ghost_node_tolerance = tolerance;
+            layers->ghost_nodes.reset();
+        });
+}
+
+int mgu_layers_ghost_node_tolerance(const MguLayers * layers, double * tolerance)
+{
+    return call(
+        [&]
+        {
+            check_pointer(layers, "layers");
+            check_pointer(tolerance, "tolerance");
+            *tolerance = layers->layers.ghost_node_tolerance;
+        });
+}
+
 int mgu_layers_idomain(const MguLayers * layers, int value_count, int * idomain)
 {
     return call(

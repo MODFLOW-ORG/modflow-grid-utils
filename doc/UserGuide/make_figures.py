@@ -34,6 +34,7 @@ import lloyd_square  # noqa: E402
 import mgu  # noqa: E402
 import uniform_flow  # noqa: E402
 import valley  # noqa: E402
+import valley_existing  # noqa: E402
 import valley_model  # noqa: E402
 import valley_split  # noqa: E402
 import well_flow  # noqa: E402
@@ -241,6 +242,7 @@ EXCERPTS = {
     "vmrun": ("valley_model.py", "def run(", "def run("),
     "vmrefine": ("valley_model.py", "def refine_by_heads(", "def refine_by_heads("),
     "vssplit": ("valley_split.py", "def far_weights(", "def splits("),
+    "existing": ("valley_existing.py", "def read(", "def read("),
     "basins": ("basins.py", "def join_basins(", "grid = mgu.voronoi_grid("),
     "basinfaces": (
         "gallery.py",
@@ -3755,6 +3757,102 @@ def valley_model_figure(runs):
     }
 
 
+def existing_figure():
+    """The valley's grid read from a DISV file, with the faces that need a
+    ghost node only because the file rounds its coordinates, and the grid
+    split into submodels."""
+    with tempfile.TemporaryDirectory() as workspace:
+        valley_existing.write(workspace)
+        grid, rounded, layers, submodels = valley_existing.read(workspace)
+    built = valley_model.build(valley.delaunay_refined)[1].ghost_nodes()
+    ghost = rounded.ghost_nodes()
+    upper = ghost.layers[:, 0] == 0
+    faces = []
+    for cell, other in ghost.cells[upper, :2]:
+        shared = sorted(set(grid.cells[cell]) & set(grid.cells[other]))
+        faces.append(grid.vertices[shared].mean(axis=0))
+    faces = np.array(faces)
+    counts = {
+        "built": len(built.cells),
+        "rounded": len(ghost.cells),
+        "tilted": len(layers.ghost_nodes().cells),
+    }
+    # the grid as built gets a few, on very short faces, from rounding in
+    # its own arithmetic
+    if not (
+        counts["tilted"] == 0
+        and counts["built"] < counts["rounded"] / 100
+        and (counts["built"] == 0 or np.abs(built.weights).max() < 1e-9)
+    ):
+        raise ValueError(
+            "the read grid's ghost nodes no longer compare as the guide says"
+        )
+    colors = plt.get_cmap("Pastel1").colors
+    with styles.USGSMap():
+        fig, axd = plt.subplot_mosaic(
+            [["A", "B"]], figsize=(6.5, 3.6), layout="constrained"
+        )
+        cells = [grid.vertices[cell] for cell in grid.cells]
+        axd["A"].add_collection(
+            PolyCollection(cells, facecolors="white", edgecolors="0.7", linewidths=0.2)
+        )
+        axd["A"].plot(*faces.T, marker="o", color="#d7301f", ms=1.6, ls="none")
+        axd["B"].add_collection(
+            PolyCollection(
+                cells,
+                facecolors=[colors[part % len(colors)] for part in submodels],
+                edgecolors="0.6",
+                linewidths=0.2,
+            )
+        )
+        for letter, heading in zip(
+            "AB",
+            (
+                f"Upper layer, {int(upper.sum()):,} ghost nodes from rounding",
+                f"{valley_existing.SUBMODELS} submodels",
+            ),
+            strict=True,
+        ):
+            ax = axd[letter]
+            ax.set_aspect("equal")
+            ax.set_xlim(*X_LIMITS)
+            ax.set_ylim(*Y_LIMITS)
+            ax.xaxis.set_major_formatter(THOUSANDS)
+            ax.yaxis.set_major_formatter(THOUSANDS)
+            styles.heading(ax=ax, letter=letter, heading=heading)
+            styles.xlabel(ax=ax, label="x, in meters")
+        axd["B"].tick_params(labelleft=False)
+        styles.ylabel(ax=axd["A"], label="y, in meters")
+        handles = [
+            plt.Line2D(
+                [],
+                [],
+                marker="o",
+                color="#d7301f",
+                ms=3.0,
+                ls="none",
+                label="Face given a ghost node by rounding",
+            ),
+            *[
+                Patch(fc=colors[part], ec="0.6", lw=0.2, label=f"Submodel {part + 1}")
+                for part in range(valley_existing.SUBMODELS)
+            ],
+        ]
+        explanation(fig, handles, columns=3)
+        save(fig, "valley_existing.pdf")
+        plt.close(fig)
+    return {
+        "existingcells": f"{len(grid.cells):,}",
+        "existingghostnodes": f"{counts['rounded']:,}",
+        "existingupper": f"{int(upper.sum()):,}",
+        "existingbuilt": f"{counts['built']:,}",
+        # the power of 10 the largest weight is under
+        "existingweightpower": int(np.ceil(np.log10(np.abs(ghost.weights).max()))),
+        "existingtilt": f"{valley_existing.TILT:g}",
+        "existingsubmodels": f"{valley_existing.SUBMODELS}",
+    }
+
+
 def split_figure(results):
     """The valley's grid split into submodels by METIS for balance alone, the
     error in head that the fault's barrier lost between submodels makes, and
@@ -4451,6 +4549,7 @@ def main():
         **dipping_flow_figure(dipping),
         **dipping_fault_figure(faulted),
         **lloyd_square_figure(),
+        **existing_figure(),
         "sectiony": f"{SECTION_Y:,.0f}",
         "mguversion": mgu.version()[0],
         "triangleversion": mgu.version()[1],

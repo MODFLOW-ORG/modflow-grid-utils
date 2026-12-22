@@ -298,6 +298,8 @@ SIGNATURES = {
     "layers_idomain": (INT, [LAYERS_POINTER, INT, INT_ARRAY]),
     "layers_set_connectivity": (INT, [LAYERS_POINTER, INT]),
     "layers_connectivity": (INT, [LAYERS_POINTER, INT_ARRAY]),
+    "layers_set_ghost_node_tolerance": (INT, [LAYERS_POINTER, DOUBLE]),
+    "layers_ghost_node_tolerance": (INT, [LAYERS_POINTER, DOUBLE_ARRAY]),
     "layers_bottoms": (INT, [LAYERS_POINTER, INT, DOUBLE_ARRAY]),
     "layers_disu_count": (INT, [LAYERS_POINTER, INT_ARRAY, INT_ARRAY]),
     "layers_disu_nodes": (

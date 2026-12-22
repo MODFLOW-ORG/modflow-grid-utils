@@ -68,6 +68,16 @@ Cases:
                          given, every cell active without idomain, from a
                          grid of either kind of cells; a bad top raises
                          ValueError and a bad path Error, leaving no file.
+  - test_grid_from_modelgrid : a Voronoi grid written to DISV files by FloPy
+                         and loaded again, and the same arrays given
+                         directly, from 0 or 1, give its cells and centers,
+                         and with a ghost-node tolerance of 1e-4 no ghost
+                         nodes, which the rounded coordinates otherwise
+                         give, nor do its two submodels' exchanges; a
+                         quadtree keeps its ghost nodes; a rotated DIS grid gives
+                         FloPy's cell centers and splits into two
+                         submodels; a DISU grid without cell vertices, a
+                         bad cell2d row, or another object is an error.
   - test_triangle_grid : a triangle grid has a cell per triangle with its
                          attributes; a bad center raises ValueError.
   - test_hybrid_grid   : the river's vertices, and those near it, get Voronoi
@@ -461,6 +471,113 @@ def test_write_disv(tmp_path):
     with pytest.raises(mgu.Error, match="could not be opened"):
         mgu.write_disv(missing, grid, 10.0, 0.0)
     assert not missing.parent.exists()
+
+
+def test_grid_from_modelgrid(tmp_path):
+    flopy = pytest.importorskip("flopy")
+    mesh = mgu.generate(
+        square_geometry(), maximum_area=0.5, minimum_angle=25, conforming_delaunay=True
+    )
+    voronoi = mgu.voronoi_grid(mesh)
+    count = len(voronoi.cells)
+    vertices = [[i, x, y] for i, (x, y) in enumerate(voronoi.vertices)]
+    cell2d = [
+        [i, *voronoi.centers[i], len(cell), *cell]
+        for i, cell in enumerate(voronoi.cells)
+    ]
+    simulation = flopy.mf6.MFSimulation(sim_ws=tmp_path)
+    flopy.mf6.ModflowTdis(simulation)
+    flopy.mf6.ModflowIms(simulation)
+    model = flopy.mf6.ModflowGwf(simulation, modelname="square")
+    flopy.mf6.ModflowGwfdisv(
+        model,
+        nlay=1,
+        ncpl=count,
+        nvert=len(vertices),
+        top=1.0,
+        botm=[0.0],
+        vertices=vertices,
+        cell2d=cell2d,
+    )
+    simulation.write_simulation(silent=True)
+    loaded = flopy.mf6.MFSimulation.load(sim_ws=tmp_path, verbosity_level=0)
+    modelgrid = loaded.get_model("square").modelgrid
+    one_based = [[*row[:4], *(np.asarray(row[4:]) + 1)] for row in cell2d]
+    for grid in (
+        mgu.grid_from_modelgrid(modelgrid),
+        mgu.grid_from_arrays(vertices, cell2d),
+        mgu.grid_from_arrays(vertices, one_based, one_based=True),
+    ):
+        assert len(grid.cells) == count
+        for cell, expected in zip(grid.cells, voronoi.cells, strict=True):
+            np.testing.assert_allclose(
+                grid.vertices[cell], voronoi.vertices[expected], atol=1e-9
+            )
+        np.testing.assert_allclose(grid.centers, voronoi.centers, atol=1e-9)
+    grid = mgu.grid_from_modelgrid(modelgrid)
+    read = mgu.grid_layers(grid, 1.0, [0.0])
+    assert len(read.ghost_nodes().cells) > 0
+    read = mgu.grid_layers(grid, 1.0, [0.0], ghost_node_tolerance=1e-4)
+    assert len(read.ghost_nodes().cells) == 0
+    assert read.with_elevations(2.0, [0.0]).ghost_node_tolerance == 1e-4
+    if mgu.has_metis():
+        submodels = read.split(read.balanced_submodels(2))
+        assert all(m.ghost_node_tolerance == 1e-4 for m in submodels.models)
+        assert all(len(m.ghost_nodes().cells) == 0 for m in submodels.models)
+        assert all(
+            not np.any([row[-2:] for row in e.gncdata()]) for e in submodels.exchanges
+        )
+    built = mgu.quadtree_grid(
+        [2.0] * 4, [2.0] * 4, features=[("point", [(3.0, 3.0)], 2)]
+    )
+    quadtree = mgu.grid_from_arrays(
+        [[i, x, y] for i, (x, y) in enumerate(built.vertices)],
+        [
+            [i, *built.centers[i], len(cell), *cell]
+            for i, cell in enumerate(built.cells)
+        ],
+    )
+    assert (
+        len(
+            mgu.grid_layers(quadtree, 1.0, [0.0], ghost_node_tolerance=1e-4)
+            .ghost_nodes()
+            .cells
+        )
+        == len(mgu.grid_layers(quadtree, 1.0, [0.0]).ghost_nodes().cells)
+        > 0
+    )
+    with pytest.raises(mgu.Error):
+        mgu.grid_layers(grid, 1.0, [0.0], ghost_node_tolerance=1.0)
+
+    structured = flopy.discretization.StructuredGrid(
+        delr=np.array([10.0, 20.0, 30.0, 20.0]),
+        delc=np.array([5.0, 15.0, 10.0]),
+        xoff=100.0,
+        yoff=50.0,
+        angrot=30.0,
+    )
+    grid = mgu.grid_from_modelgrid(structured)
+    np.testing.assert_allclose(
+        grid.centers,
+        np.column_stack(
+            (structured.xcellcenters.ravel(), structured.ycellcenters.ravel())
+        ),
+        atol=1e-9,
+    )
+    if mgu.has_metis():
+        layers = mgu.grid_layers(grid, 1.0, [0.0])
+        submodels = layers.split(layers.balanced_submodels(2))
+        assert sorted(np.concatenate(submodels.cells).tolist()) == list(range(12))
+
+    no_vertices = flopy.discretization.UnstructuredGrid(
+        ncpl=[4], top=np.ones(4), botm=np.zeros(4)
+    )
+    with pytest.raises(ValueError):
+        mgu.grid_from_modelgrid(no_vertices)
+    with pytest.raises(ValueError):
+        mgu.grid_from_arrays(vertices, [[0, 0.5, 0.5, 4, 0, 1, 2]])
+    with pytest.raises(ValueError):
+        mgu.grid_from_modelgrid(voronoi)
 
 
 def test_triangle_grid():

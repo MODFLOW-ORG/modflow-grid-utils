@@ -70,6 +70,9 @@ Cases:
                          makes ghost nodes an error; a barrier and a vertical
                          fault on a face pair the same cells, and a negative
                          trace count is an error; another value is an error.
+  - test_ghost_node_tolerance : the tolerance is 0 by default and reads
+                         back as set; a negative, 1, or NaN tolerance is an
+                         error that keeps it.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1222,6 +1225,32 @@ def test_write_file_errors(library, tmp_path):
         status = library.mgu_grid_write_geojson(grid, path, 0, None, 0, None)
         assert status == ERROR
         assert partial.is_dir()
+    finally:
+        library.mgu_grid_free(grid)
+
+
+def test_ghost_node_tolerance(library):
+    grid = two_cells(library)
+    try:
+        status, layers = make_layers(library, grid, (5, 4, 0, 0))
+        assert status == OK
+        try:
+            tolerance = ctypes.c_double(-1.0)
+            assert (
+                library.mgu_layers_ghost_node_tolerance(layers, ctypes.byref(tolerance))
+                == OK
+            )
+            assert tolerance.value == 0.0
+            assert library.mgu_layers_set_ghost_node_tolerance(layers, 1e-4) == OK
+            for bad in (-1e-4, 1.0, float("nan")):
+                assert library.mgu_layers_set_ghost_node_tolerance(layers, bad) == ERROR
+            assert (
+                library.mgu_layers_ghost_node_tolerance(layers, ctypes.byref(tolerance))
+                == OK
+            )
+            assert tolerance.value == 1e-4
+        finally:
+            library.mgu_layers_free(layers)
     finally:
         library.mgu_grid_free(grid)
 

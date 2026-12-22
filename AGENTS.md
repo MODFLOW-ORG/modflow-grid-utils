@@ -170,7 +170,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   with a vertical fault, which runs MODFLOW 6 too; `lloyd_square.py`, a
   square smoothed by Lloyd's algorithm; `valley_model.py`, a
   steady model of the valley, run again with its mesh refined by its heads
-  and land surface; `basins.py`,
+  and land surface; `valley_existing.py`, the valley's grid read from a
+  DISV file with FloPy and split into submodels; `basins.py`,
   two basins meshed separately and joined;
   `gallery.py`, the grids of the gallery appendix; and `make_figures.py`,
   which writes the figures from these scripts, and `values.tex`, the
@@ -183,7 +184,8 @@ MODFLOW-ORG/triangle and MODFLOW-ORG/gridgen.
   guide's examples (`test_example.py`, which runs `doc/UserGuide/valley.py`,
   `valley_gis.py`, `basins.py`, `gallery.py`, `uniform_flow.py`,
   `well_flow.py`, `dipping_flow.py`, `dipping_fault.py`,
-  `lloyd_square.py`, and `valley_model.py`), and of the
+  `lloyd_square.py`, `valley_model.py`, and `valley_existing.py`), and of
+  the
   program (`test_command_line.py`, which also runs the guide's commands),
   which `meson test` runs except under the sanitizers; the wheels run all
   but the program's and MODFLOW 6's.
