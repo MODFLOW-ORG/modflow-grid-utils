@@ -36,14 +36,10 @@ struct DomainPolygon
 
 // The rectangles of DIS column and row widths in a domain, inside its
 // polygons and outside its holes, numbered row by row from the top, each
-// its rectangle's source: those whose center is in it, or with clip, those
-// with over minimum_fraction of their area in it, cut to it. Throws Error if
-// a polygon has under 3 points, the domain holds no rectangle, or with clip
-// one polygon crosses a rectangle more than once, two cross one, or one
-// lies inside one.
+// its rectangle's source: those whose center is in it. Throws Error if a
+// polygon has under 3 points or the domain holds no rectangle.
 Grid domain_grid(const std::vector<double> & delr, const std::vector<double> & delc,
-                 double x_origin, double y_origin, const std::vector<DomainPolygon> & rings,
-                 bool clip, double minimum_fraction);
+                 double x_origin, double y_origin, const std::vector<DomainPolygon> & rings);
 
 // A feature a quadtree grid is refined at: a point, a line, or a polygon,
 // and the level its cells are split to.
@@ -68,7 +64,7 @@ struct QuadtreeFeature
 // or if a level is under 0 or over 20.
 Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> & delc,
                    double x_origin, double y_origin, const std::vector<QuadtreeFeature> & features,
-                   const std::vector<DomainPolygon> & rings, bool clip, double minimum_fraction);
+                   const std::vector<DomainPolygon> & rings);
 
 // The quadtree grids of layers of the same rectangles, each split where its
 // layer's features are, cells sharing a face in a layer or with the layers
@@ -77,7 +73,7 @@ std::vector<Grid>
 quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double> & delc,
                      double x_origin, double y_origin,
                      const std::vector<std::vector<QuadtreeFeature>> & layer_features,
-                     const std::vector<DomainPolygon> & rings, bool clip, double minimum_fraction);
+                     const std::vector<DomainPolygon> & rings);
 
 // Widths of DIS columns or rows from start to end, the smallest width over
 // each feature, a point (low equal to high) on a cell's center or a line's

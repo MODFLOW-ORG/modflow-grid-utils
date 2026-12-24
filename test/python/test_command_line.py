@@ -120,10 +120,10 @@ Cases:
                          rectangles with no mesh, each cell's row and column
                          in .cells; --domain, a file of points or a
                          shapefile of one polygon, keeps the rectangles
-                         centered in it, and --clip cuts them to it; a file
-                         of one value for each rectangle gives the layers;
-                         cells, layer-cells, and quality find the cells of a
-                         point and a line, a point's layer, and the quality.
+                         centered in it; a file of one value for each
+                         rectangle gives the layers; cells, layer-cells,
+                         and quality find the cells of a point and a line,
+                         a point's layer, and the quality.
   - test_dis           : dis writes graded rows and columns that fill the
                          extent, a north-running river refining columns only;
                          IDOMAIN 0 outside the domain and in a hole; and DIS
@@ -143,8 +143,8 @@ Cases:
                          features from shapefiles; disu with
                          --quadtree-layers gives each layer its own grid, a
                          level apart vertically, with ghost nodes and each
-                         layer's .cells, and with a domain cut alike in every
-                         layer, an idomain for each rectangle, MODFLOW-USG,
+                         layer's .cells, and with a domain split alike in
+                         every layer, an idomain for each rectangle, MODFLOW-USG,
                          and a hole; a bottom file that fits another layer
                          exits 1 naming the layer; disv with it, a reversed
                          or malformed range, or no file after it exits 2,
@@ -152,15 +152,13 @@ Cases:
                          quadtree exits 2, and a shapefile with no lines for
                          --quadtree-lines exits 1.
   - test_rectangle_errors : --delr without --delc, a malformed width,
-                         --clip without --domain or out of range, or with -g,
-                         -s, -L, or cells -m, dis with no grid, with --clip,
+                         or with -g, -s, -L, or cells -m, dis with no grid,
                          with --delr and --smallest, graded spacing with no
                          extent or the largest below the smallest, --hole
                          without --domain, or --refine-points with --delr
-                         exits 2; a domain crossing a cell twice, or a layer
-                         file of the wrong length, exits 1; a shapefile of
-                         two polygons is one domain, and a polygon's hole is
-                         left out.
+                         exits 2; a layer file of the wrong length exits 1;
+                         a shapefile of two polygons is one domain, and a
+                         polygon's hole is left out.
   - test_ghost_nodes   : disv and disu with -n write no GNC file for a Voronoi
                          grid; for a triangle grid on centroids, a MODFLOW 6
                          GNC file of active cells, the same ghost nodes as
@@ -1475,11 +1473,8 @@ def test_rectangles(tmp_path):
     status, out, _ = run("disv", *options, output)
     assert status == 0
     assert "6 cells" in out
-    status, out, _ = run("disv", *options, "--clip", "0", output)
-    assert status == 0
-    assert "10 cells" in out
     rows = Path(f"{output}.cells").read_text().splitlines()[2:]
-    assert [row.split()[1:] for row in rows][:2] == [["1", "1"], ["2", "1"]]
+    assert [row.split()[1:] for row in rows][:2] == [["2", "1"], ["3", "1"]]
     # bottoms of each rectangle, taken for its cell
     bottoms = tmp_path / "bottoms.txt"
     bottoms.write_text(" ".join(str(-k) for k in range(16)))
@@ -1809,7 +1804,7 @@ def test_quadtree(tmp_path):
     )
     assert status == 1
     assert "layer 3: " in errors and "has 14 values" in errors
-    # a domain the layers are cut to alike, and a range reset to all layers
+    # a domain the layers are split alike in, and a range reset to all layers
     (tmp_path / "domain.txt").write_text("0.2 0.1\n3.8 0.3\n3.6 1.9\n0.3 1.8\n")
     status, out, _ = run(
         "disu",
@@ -1822,8 +1817,6 @@ def test_quadtree(tmp_path):
         str(tmp_path / "river.txt"),
         "--domain",
         str(tmp_path / "domain.txt"),
-        "--clip",
-        "0.1",
         *layers,
         "-n",
         output,
@@ -1909,15 +1902,12 @@ def test_rectangle_errors(tmp_path):
     rectangles = ["--delr", "2x1", "--delc", "2x1"]
     for command, options in (
         ("disv", ["--delr", "2x1"]),
-        ("disv", [*rectangles, "--clip", "0"]),
-        ("disv", [*rectangles, "--domain", str(domain), "--clip", "1"]),
         ("disv", [*rectangles, "-g", "centroid"]),
         ("disv", ["--delr", "2x", "--delc", "2x1"]),
         ("disu", [*rectangles, "-s", "0"]),
         ("disu", [*rectangles, "-L", output]),
         ("cells", [*rectangles, "-m", "1"]),
         ("dis", []),
-        ("dis", [*rectangles, "--domain", str(domain), "--clip", "0"]),
         ("dis", [*rectangles, "--smallest", "1", "--largest", "2"]),
         ("dis", ["--smallest", "1", "--largest", "2"]),
         (
@@ -1930,14 +1920,6 @@ def test_rectangle_errors(tmp_path):
         status, _, errors = run(command, *options, output)
         assert status == 2, options
         assert "usage" in errors.lower() or "Run 'mgu -h'" in errors
-    # a notch splits the upper right square in two
-    notched = tmp_path / "notched.txt"
-    notched.write_text("0 0\n0 2\n1.4 2\n1.4 0.8\n1.6 0.8\n1.6 2\n2 2\n2 0\n")
-    status, _, errors = run(
-        "disv", *rectangles, "--domain", str(notched), "--clip", "0", output
-    )
-    assert status == 1
-    assert "row 1, column 2 more than once" in errors
     (tmp_path / "three.txt").write_text("0 0 0")
     status, _, errors = run(
         "disv", *rectangles, "-b", str(tmp_path / "three.txt"), output

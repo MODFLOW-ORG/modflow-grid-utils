@@ -1,0 +1,2 @@
+section = "fixes"
+description = "The option that cut rows and columns to the model boundary is removed: `clip` of `mgu.structured_grid`, `mgu.quadtree_grid`, and `mgu.quadtree_layer_grids`, `--clip` of `disv` and `disu`, and the `clip` and `minimum_fraction` arguments of `mgu_grid_structured_domain`, `mgu_grid_quadtree`, and `mgu_grid_quadtree_layers`. A boundary polygon keeps the rectangles centered inside it. A model that cut its cells to the boundary can merge its rows and columns with the triangles of a mesh instead."

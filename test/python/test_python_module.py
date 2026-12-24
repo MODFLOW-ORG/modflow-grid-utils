@@ -140,14 +140,11 @@ Cases:
                          along the rows of turned DIS submodels.
   - test_structured_and_merged : a structured grid's rectangles and triangles
                          tile it, numbered from the top row; a domain keeps
-                         the rectangles centered in it, or cut to it, a
-                         wavy ring of many points cut to it keeping its area,
-                         holes left out, and a domain holding none raises
-                         Error; a quadtree splits at a point to its level,
-                         cut to a domain keeps its area, cut out of a hole
-                         loses it, and two polygons across a cell raise
-                         Error; quadtrees by layer stay a level apart
-                         vertically and stack for DISU, and a flat list of
+                         the rectangles centered in it, holes left out, and
+                         a domain holding none raises Error; a quadtree
+                         splits at a point to its level and keeps the cells
+                         centered in a domain; quadtrees by layer stay a
+                         level apart vertically and stack for DISU, and a flat list of
                          features for them raises ValueError; graded spacing
                          fill the extent from the
                          smallest, grow by at most the growth, and warn above
@@ -1013,15 +1010,10 @@ def test_structured_and_merged():
     with pytest.raises(ValueError, match="delr and delc"):
         mgu.structured_grid([[1.0, 2.0]], [1.0])
 
-    # a triangle below the diagonal of 4 by 4 squares, kept or cut to it
+    # a triangle below the diagonal of 4 by 4 squares
     triangle = [(0.0, 0.0), (0.0, 4.0), (4.0, 0.0)]
     kept = mgu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle)
     np.testing.assert_array_equal(kept.sources, [4, 8, 9, 12, 13, 14])
-    cut = mgu.structured_grid([1.0] * 4, [1.0] * 4, domain=triangle, clip=0.0)
-    assert len(cut.cells) == 10
-    np.testing.assert_allclose(cut.centers[0], [1 / 3, 3 + 1 / 3])
-    with pytest.raises(ValueError, match="clip is for a grid with a domain"):
-        mgu.structured_grid([1.0], [1.0], clip=0.5)
     with pytest.raises(ValueError, match="parts=1"):
         mgu.structured_grid([1.0], [1.0], parts=2, domain=triangle)
     with pytest.raises(mgu.Error, match="holds no cell"):
@@ -1040,42 +1032,13 @@ def test_structured_and_merged():
         [1.0] * 4, [1.0] * 2, features=[("point", [(0.3, 1.7)], 2)]
     )
     assert quad.attributes[:, 0].max() == 2 and quad.sources[0] == 0
-    cut = mgu.quadtree_grid(
+    in_domain = mgu.quadtree_grid(
         [1.0] * 4,
         [1.0] * 2,
         features=[("point", [(0.3, 1.7)], 2)],
         domain=[(0, 0), (0, 2), (3, 0)],
-        clip=0.0,
     )
-    assert sum(
-        0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
-        for x, y in (cut.vertices[c].T for c in cut.cells)
-    ) == pytest.approx(3.0)
-    # a hole cut out of the quadtree, cells under a tenth inside left out
-    holed = mgu.quadtree_grid(
-        [1.0] * 4,
-        [1.0] * 4,
-        features=[("point", [(0.3, 3.7)], 2)],
-        domain=[(0, 0), (0, 4), (4, 4), (4, 0)],
-        holes=[[(1.5, 1.5), (1.5, 2.5), (2.5, 2.5), (2.5, 1.5)]],
-        clip=0.3,
-    )
-    holed_area = sum(
-        0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
-        for x, y in (holed.vertices[c].T for c in holed.cells)
-    )
-    assert holed_area == pytest.approx(15.0)
-    with pytest.raises(mgu.Error, match="two of the domain's polygons cross the cell"):
-        mgu.quadtree_grid(
-            [4.0],
-            [4.0],
-            domain=[(0, 0), (0, 4), (4, 4), (4, 0)],
-            holes=[
-                [(1, 0.5), (1, 3), (3, 3), (3, 0.5)],
-                [(0.5, 3.2), (0.5, 3.6), (3.5, 3.4)],
-            ],
-            clip=0.0,
-        )
+    assert 0 < len(in_domain.cells) < len(quad.cells)
     # quadtrees by layer, a level apart vertically, stacked for DISU
     layer_grids = mgu.quadtree_layer_grids(
         [1.0] * 4, [1.0] * 4, layer_features=[[], [("point", [(1.3, 2.7)], 2)]]
@@ -1105,19 +1068,6 @@ def test_structured_and_merged():
         mgu.graded_spacing(0, 100, [50], 1, 2, 10)
     with pytest.raises(mgu.Error, match="growth"):
         mgu.graded_spacing(0, 100, [50], 1, 0.5, 10)
-    # a wavy ring of many points, cut, keeps its area: clipping leaves
-    # spikes along the squares' sides that are not pieces
-    t = np.linspace(0, 2 * np.pi, 4000, endpoint=False)
-    radius = 230 * (1 + 0.05 * np.sin(40 * t))
-    ring = np.c_[250 + radius * np.cos(t), 250 + radius * np.sin(t)]
-    wavy = mgu.structured_grid([1.0] * 500, [1.0] * 500, domain=ring, clip=0.0)
-    area = sum(
-        0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
-        for x, y in (wavy.vertices[corners].T for corners in wavy.cells)
-    )
-    x, y = ring.T
-    exact = 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
-    assert area == pytest.approx(exact, rel=1e-9)
 
     # a 4 by 4 grid with its middle 2 by 2 filled by 4 by 4 finer squares
     coarse = mgu.structured_grid([1.0] * 4, [1.0] * 4)
