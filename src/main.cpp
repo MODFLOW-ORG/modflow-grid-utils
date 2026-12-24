@@ -305,18 +305,18 @@ for dis, and turned with --angle as for dis; the vertices written are
 turned, so the file has no ANGROT. With --domain, a file of x and y or a
 shapefile of polygons, only the rectangles whose centers are inside a
 polygon and in none of its holes, or of the polygons of --hole, are cells,
-so no inactive cells are needed outside the model. With --quadtree-points, --quadtree-lines, or
---quadtree-polygons, files of x and y or shapefiles, each rectangle is
-split into four, level by level, where a point is, a line runs, or a
-polygon shares area, to the --quadtree-level given before the file
-(default 1; a polygon's holes are split too), and cells sharing a face are
-kept at most one level apart; the cells of different levels need ghost
-nodes (-n). --quadtree-layers <first>-<last> or <layer> limits the files
-after it to those layers, numbered from 1, until another (all for every
-layer), for disu: each layer is then its own quadtree, its cells kept a
-level from those above and below as well, the cells a --domain or --hole
-crosses split alike in every layer, and connected to the cells above and
-below that share area with them; each layer's cells go to
+so no inactive cells are needed outside the model. With --quadtree-points,
+--quadtree-lines, or --quadtree-polygons, files of x and y or shapefiles,
+each rectangle is split into four, level by level, where a point is, a
+line runs, or a polygon shares area, to the --quadtree-level given before
+the file (default 1; a polygon's holes are split too), and cells sharing a
+face are kept at most one level apart; the cells of different levels need
+ghost nodes (-n). --quadtree-layers <first>-<last> or <layer> limits the
+files after it to those layers, numbered from 1, until another (all for
+every layer), for disu: each layer is then its own quadtree, its cells
+kept a level from those above and below as well, the cells a --domain or
+--hole crosses split alike in every layer, and connected to the cells
+above and below that share area with them; each layer's cells go to
 <output>.<layer>.cells. Each cell's row and column, and a quadtree cell's
 level, go to <output>.cells, and a top, bottom, or idomain file may have
 one value for each rectangle, row by row, in place of one for each cell.

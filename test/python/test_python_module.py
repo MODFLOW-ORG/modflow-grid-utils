@@ -143,8 +143,8 @@ Cases:
                          the rectangles centered in it, holes left out, and
                          a domain holding none raises Error; a quadtree
                          splits at a point to its level and keeps the cells
-                         centered in a domain; quadtrees by layer stay a level apart
-                         vertically and stack for DISU, and a flat list of
+                         centered in a domain; quadtrees by layer stay a
+                         level apart vertically and stack for DISU, and a flat list of
                          features for them raises ValueError; graded spacing
                          fill the extent from the
                          smallest, grow by at most the growth, and warn above
