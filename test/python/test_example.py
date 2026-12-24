@@ -1,7 +1,8 @@
 """
 Tests the user guide's examples, doc/UserGuide/valley.py, valley_gis.py,
 basins.py, gallery.py, uniform_flow.py, well_flow.py, dipping_flow.py,
-dipping_fault.py, lloyd_square.py, valley_model.py, and valley_split.py.
+dipping_fault.py, lloyd_square.py, valley_model.py, valley_split.py, and
+valley_existing.py.
 
 It runs from geometry to grid, connections, features, and layers, as a
 user of the package would, and runs against each wheel.
@@ -67,6 +68,11 @@ Cases:
                    pairs and the lake kept whole has every pair and the lake
                    in one submodel and gives the whole model's heads; a
                    split pair changes them (skipped without mf6 or METIS).
+  - test_valley_existing : the valley's grid read from its DISV file has the
+                         grid's cells, gets ghost nodes from the rounded
+                         coordinates without a tolerance and none with it,
+                         and splits into its submodels with none on the
+                         exchanges.
 """
 
 import runpy
@@ -438,3 +444,23 @@ def test_valley_split(tmp_path, monkeypatch):
     balanced = found["balanced"]
     assert np.any(balanced[pairs[:, 0]] != balanced[pairs[:, 1]])
     assert np.nanmax(np.abs(heads["balanced"] - heads["whole"])) > 0.5
+
+
+def test_valley_existing(tmp_path, monkeypatch):
+    if not mgu.has_metis():
+        pytest.skip("built without METIS")
+    monkeypatch.syspath_prepend(str(GUIDE))
+    example = runpy.run_path(str(GUIDE / "valley_existing.py"))
+    example["write"](tmp_path)
+    grid, rounded, layers, submodels = example["read"](tmp_path)
+    built = runpy.run_path(str(GUIDE / "valley.py"))["grid"]
+    assert len(grid.cells) == len(built.cells)
+    assert len(rounded.ghost_nodes().cells) > 0
+    assert len(layers.ghost_nodes().cells) == layers.ghost_nodes().left_out == 0
+    assert len(set(submodels)) == example["SUBMODELS"]
+    split = layers.split(submodels)
+    assert split.exchanges
+    assert all(
+        not np.any([row[-2:] for row in exchange.gncdata()])
+        for exchange in split.exchanges
+    )

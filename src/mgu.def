@@ -109,6 +109,8 @@ EXPORTS
   mgu_layers_idomain
   mgu_layers_set_connectivity
   mgu_layers_connectivity
+  mgu_layers_set_ghost_node_tolerance
+  mgu_layers_ghost_node_tolerance
   mgu_layers_bottoms
   mgu_layers_disu_count
   mgu_layers_disu_nodes

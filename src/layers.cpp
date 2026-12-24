@@ -128,6 +128,7 @@ Layers layers_with_elevations(const Grid & grid, const Layers & layers,
     Layers result = layer_grid(grid, layers.layer_count, top, bottoms, layers.given_idomain,
                                layers.minimum_thickness);
     result.full_connectivity = layers.full_connectivity;
+    result.ghost_node_tolerance = layers.ghost_node_tolerance;
     return result;
 }
 

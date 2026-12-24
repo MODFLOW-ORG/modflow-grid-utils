@@ -971,6 +971,25 @@ A model of the whole valley shows where its hydraulic gradient is steepest, whic
   \label{fig:valleymodel}
 \end{figure}
 
+\section{Grids of an Existing Model}
+
+An existing MODFLOW~6 model can be given ghost nodes, or split for a parallel run, without rebuilding its grid. FloPy reads the model's DIS, DISV, or DISU file into a model grid. \texttt{grid\_from\_modelgrid} builds the grid from that model grid. \texttt{grid\_from\_arrays} builds it from the DISV vertices and cell2d. A DIS grid gives a rectangle for each cell. A DISU file must list the cells' vertices (VERTICES and CELL2D), since without them the cells have no shapes. A DISU grid gives a cell for each node, so the grid of a DISU model with several layers holds the cells of every layer. Where every layer has the same cells, the cells of one layer (\texttt{Grid.select}) are the grid to give layers. The grid's layers are then built from the model's top, bottoms, and idomain (\texttt{grid\_layers}).
+
+A model file rounds each coordinate to the digits it writes. FloPy writes 8 decimal places. Rounding moves each cell center and each face slightly. In a Voronoi grid, the line between two cell centers is then no longer exactly normal to their shared face. modflow-grid-utils treats the line as normal only where it is within $10^{-9}$ of the face's width of the normal, so a Voronoi grid read from a file gets ghost nodes it does not need. A short face is tilted most, because its direction is set by two rounded vertices close together. \texttt{ghost\_node\_tolerance} leaves out the ghost node of a face where the line between the centers is tilted from the face's normal by no more than that value, the sine of the angle. A tilt of $10^{-4}$ is about 0.006 degrees. It leaves the ghost nodes of a quadtree, a grid of triangles, or a cut or merged grid as they are, since their lines between centers are tilted far more.
+
+In the following example, the valley's Voronoi grid and layers (Grids of a Mesh) are written to a DISV file, read again, and split into \existingsubmodels\ submodels:
+
+\excerpt{existing}{valley_existing.py}
+
+\noindent The grid read from the file has the \existingcells\ cells of the grid as built. The grid as built gets \existingbuilt\ ghost nodes, from rounding in the calculation itself, all with weights below $10^{-9}$. Without a tolerance, the layers of the grid read from the file get \existingghostnodes\ ghost nodes, \existingupper\ of them in the upper layer (fig.~\ref{fig:valleyexisting}\textit{A}). A ghost node's head is its cell's head plus each weight times the head difference between a contributing cell and its cell. These weights are at most $10^{\existingweightpower}$, so each ghost node's head differs from its cell's head by no more than that fraction of the two head differences combined. With a tilt of \existingtilt, the grid read from the file gets no ghost nodes. Its submodels have none on their exchanges either (fig.~\ref{fig:valleyexisting}\textit{B}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{valley_existing.pdf}
+  \caption{The example valley's Voronoi grid read from a MODFLOW~6 DISV file. \textit{A}, the faces of the upper layer that get a ghost node only because the file rounds the coordinates, with no tolerance. \textit{B}, the grid split into \existingsubmodels\ submodels by METIS, each a color, with a tilt of \existingtilt, which leaves out those ghost nodes}
+  \label{fig:valleyexisting}
+\end{figure}
+
 \section{Splitting the Model for a Parallel Run}
 
 A large model runs faster when MODFLOW~6 solves it in parallel as submodels, one for each processor. Each submodel covers part of the model area, in every layer. The water that crosses from one submodel to the next is passed between them, as it would flow between those cells in the whole model. The submodels can follow basins, with each cell in the basin that contains its center (\texttt{mgu.cell\_polygons}). They can instead be drawn by METIS \citep{karypis1998metis} (\texttt{balanced\_submodels}). METIS gives each submodel about the same number of active cells, so the processors share the work evenly. It draws the boundaries across few cell faces. Where no barrier or lake is split and no ghost nodes are needed, as in a Voronoi grid, the submodels give the heads of the whole model. With XT3D, MODFLOW~6 (version~6.9.0.dev0) gives the whole model's heads across a boundary between submodels only where the cells' thickness does not vary along it. MODFLOW~6 takes ghost nodes on an exchange only in a serial run without XT3D. In version~6.9.0.dev0, ghost nodes on an exchange give a linear flow exactly only when EXPLICIT.
@@ -1098,6 +1117,10 @@ The examples of this guide are Python scripts in the doc/UserGuide folder of the
 \subsection*{valley\_split.py}
 
 \VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_split.py}
+
+\subsection*{valley\_existing.py}
+
+\VerbatimInput[fontsize=\small,numbers=left,numbersep=6pt]{valley_existing.py}
 \end{appendix}
 
 \end{document}

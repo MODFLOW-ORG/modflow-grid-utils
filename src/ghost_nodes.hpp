@@ -43,11 +43,14 @@ std::vector<std::vector<int>> cells_around(const Grid & grid);
 // The ghost node of a cell's connection, the index connection of its
 // connections, in the cell, interpolated from two of the usable cells, in
 // increasing order, that active accepts: none if the line between the centers
-// is normal to the face, and contributors of -1 if no two can interpolate it.
+// is normal to the face, or tilted from it by no more than tolerance (as
+// Layers::ghost_node_tolerance), and contributors of -1 if no two can
+// interpolate it.
 std::optional<GhostNode> connection_ghost_node(const Grid & grid, const Connections & connections,
                                                int cell, int connection,
                                                const std::vector<int> & usable,
-                                               const std::function<bool(int)> & active);
+                                               const std::function<bool(int)> & active,
+                                               double tolerance);
 
 // The ghost nodes of the horizontal connections between active cells whose
 // centers are not on a line normal to their face, one for each. Throws Error

@@ -70,6 +70,14 @@ Cases:
                          makes ghost nodes an error; a barrier and a vertical
                          fault on a face pair the same cells, and a negative
                          trace count is an error; another value is an error.
+  - test_ghost_node_tolerance : the tolerance is 0 by default and reads
+                         back as set; two cells whose centers' line is
+                         tilted by a sine of 0.02 need a ghost node (left
+                         out, with no cells to interpolate it) in each of
+                         two layers at 0.01 and
+                         none at 0.03, counted again after each change; a
+                         negative, 1, or NaN tolerance is an error that
+                         keeps it.
   - test_layers        : two layers of two cells give four DISU nodes with
                          their horizontal and vertical connections; a
                          minimum thickness makes a thin cell pass-through, a
@@ -1222,6 +1230,43 @@ def test_write_file_errors(library, tmp_path):
         status = library.mgu_grid_write_geojson(grid, path, 0, None, 0, None)
         assert status == ERROR
         assert partial.is_dir()
+    finally:
+        library.mgu_grid_free(grid)
+
+
+def test_ghost_node_tolerance(library):
+    # the line between the centers is tilted by 0.01 / hypot(0.01, 0.5)
+    grid = two_cells(library, (0.25, 0.5, 0.75, 0.51))
+    try:
+        status, layers = make_layers(library, grid, (5, 4, 0, 0))
+        assert status == OK
+        try:
+            tolerance = ctypes.c_double(-1.0)
+            assert (
+                library.mgu_layers_ghost_node_tolerance(layers, ctypes.byref(tolerance))
+                == OK
+            )
+            assert tolerance.value == 0.0
+            count, left_out = ctypes.c_int(), ctypes.c_int()
+            for value, needed in ((0.0, 2), (0.01, 2), (0.03, 0)):
+                assert library.mgu_layers_set_ghost_node_tolerance(layers, value) == OK
+                assert (
+                    library.mgu_layers_ghost_node_count(
+                        layers, ctypes.byref(count), ctypes.byref(left_out)
+                    )
+                    == OK
+                )
+                assert count.value + left_out.value == needed
+            assert library.mgu_layers_set_ghost_node_tolerance(layers, 1e-4) == OK
+            for bad in (-1e-4, 1.0, float("nan")):
+                assert library.mgu_layers_set_ghost_node_tolerance(layers, bad) == ERROR
+            assert (
+                library.mgu_layers_ghost_node_tolerance(layers, ctypes.byref(tolerance))
+                == OK
+            )
+            assert tolerance.value == 1e-4
+        finally:
+            library.mgu_layers_free(layers)
     finally:
         library.mgu_grid_free(grid)
 

@@ -745,6 +745,15 @@ int mgu_layers_set_connectivity(MguLayers * layers, int connectivity);
 /* The layers' connectivity, MGU_LAYERED or MGU_FULL. */
 int mgu_layers_connectivity(const MguLayers * layers, int * connectivity);
 
+/* Set the largest tilt, the sine of the angle between the line joining two
+   cell centers and their face's normal, at which the face needs no ghost
+   node; 0 by default, and about 1e-4 for a Voronoi grid whose coordinates
+   were rounded in a file. An error unless it is from 0 to below 1. */
+int mgu_layers_set_ghost_node_tolerance(MguLayers * layers, double tolerance);
+
+/* The layers' ghost-node tolerance. */
+int mgu_layers_ghost_node_tolerance(const MguLayers * layers, double * tolerance);
+
 /* The idomain of each cell in each layer, with the pass-through cells the
    minimum thickness made; value_count must be the layer count times the
    cell count. */
