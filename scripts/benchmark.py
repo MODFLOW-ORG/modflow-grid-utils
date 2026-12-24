@@ -343,10 +343,6 @@ STEPS = {
         ("widths", "boundary"),
         lambda m: mgu.structured_grid(m.widths, m.widths, domain=m.boundary),
     ),
-    "structured cut": (
-        ("widths", "boundary"),
-        lambda m: mgu.structured_grid(m.widths, m.widths, domain=m.boundary, clip=0.1),
-    ),
     "merged grid": (
         ("structured", "patch"),
         lambda m: mgu.merge_grids([m.structured.select(~m.patch[0]), m.patch[1]]),

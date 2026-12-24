@@ -163,128 +163,37 @@ TEST(Structured, DomainKeepsTheRectanglesCenteredInIt)
 {
     // a triangle, clockwise, over 4 by 4 unit squares
     const std::vector<Point> domain{{0.0, 0.0}, {0.0, 4.0}, {4.0, 0.0}};
-    const Grid grid = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                  rings_of(domain), false, 0.0);
+    const Grid grid =
+        domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0, rings_of(domain));
     // the squares below the diagonal, numbered from the top row
     EXPECT_EQ(grid.sources, (std::vector<int>{4, 8, 9, 12, 13, 14}));
     for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
         EXPECT_NEAR(area(grid, cell), -1.0, TOLERANCE);
 }
 
-TEST(Structured, CutCellsTileTheDomain)
-{
-    const std::vector<Point> domain{{0.0, 0.0}, {0.0, 4.0}, {4.0, 0.0}};
-    const Grid grid = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                  rings_of(domain), true, 0.0);
-    // the 6 squares below the diagonal and the 4 halves on it
-    EXPECT_EQ(grid.sources, (std::vector<int>{0, 4, 5, 8, 9, 10, 12, 13, 14, 15}));
-    double total = 0.0;
-    for (std::size_t cell = 0; cell < grid.cells.size(); cell++)
-    {
-        // clockwise
-        EXPECT_LT(area(grid, cell), 0.0);
-        total += area(grid, cell);
-    }
-    EXPECT_NEAR(total, -8.0, TOLERANCE);
-    // the same cells from the domain counterclockwise
-    const Grid reversed = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                      rings_of({{0.0, 0.0}, {4.0, 0.0}, {0.0, 4.0}}), true, 0.0);
-    EXPECT_EQ(reversed.sources, grid.sources);
-    // the half on the diagonal is centered on its centroid
-    EXPECT_NEAR(grid.centers[0].x, 1.0 / 3.0, TOLERANCE);
-    EXPECT_NEAR(grid.centers[0].y, 3.0 + 1.0 / 3.0, TOLERANCE);
-    const Connections connections = connect_cells(grid);
-    // 3 faces in each of the 4 rows and columns of the staircase, less the
-    // outer ones: 6 between squares and 6 between squares and halves
-    EXPECT_EQ(connections.cells.size(), 2u * 12u);
-}
-
-TEST(Structured, CutCellsBelowTheFractionAreLeftOut)
-{
-    // 0.1 of the top row's squares
-    const std::vector<Point> domain{{0.0, 0.0}, {0.0, 1.1}, {2.0, 1.1}, {2.0, 0.0}};
-    const Grid kept = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, rings_of(domain), true, 0.0);
-    EXPECT_EQ(kept.cells.size(), 4u);
-    const Grid left = domain_grid({1.0, 1.0}, {1.0, 1.0}, 0.0, 0.0, rings_of(domain), true, 0.5);
-    EXPECT_EQ(left.sources, (std::vector<int>{2, 3}));
-}
-
-TEST(Structured, DomainPointsByCornersAreCorners)
-{
-    // a domain point 1e-12 from a corner is the corner, so the cut cell is
-    // in one piece and its neighbors take the same corner
-    const Grid one = domain_grid({1.0, 1.0, 1.0, 1.0}, {1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                 rings_of({{2.999999999999, 1.999999999999},
-                                           {1.5, 1.5},
-                                           {3.500000000001, 6.500000000001},
-                                           {-1e-12, 1.000000000001},
-                                           {4.0, 1.499999999999},
-                                           {4.0, 2.499999999999}}),
-                                 true, 0.0);
-    EXPECT_FALSE(one.cells.empty());
-    const Grid two = domain_grid({1.0, 1.0}, {1.0, 1.0, 1.0, 1.0}, 0.0, 0.0,
-                                 rings_of({{0.999999999999, 3.0},
-                                           {1.499999999999, 7.0},
-                                           {0.499999999999, 6.000000000001},
-                                           {0.499999999999, 5.500000000001}}),
-                                 true, 0.0);
-    for (const auto & corners : two.cells)
-        for (std::size_t i = 0; i < corners.size(); i++)
-            for (std::size_t j = i + 1; j < corners.size(); j++) EXPECT_NE(corners[i], corners[j]);
-}
-
 TEST(Structured, DomainErrors)
 {
     const std::vector<double> widths{1.0, 1.0};
-    EXPECT_THROW(
-        domain_grid(widths, widths, 0.0, 0.0, rings_of({{0.0, 0.0}, {1.0, 1.0}}), false, 0.0),
-        Error);
+    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, rings_of({{0.0, 0.0}, {1.0, 1.0}})), Error);
     // far from the grid
-    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0,
-                             rings_of({{10.0, 10.0}, {10.0, 11.0}, {11.0, 10.0}}), false, 0.0),
-                 Error);
-    const std::vector<Point> square{{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 0.0}};
-    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, rings_of(square), true, 1.0), Error);
-    // a notch that splits the upper right square in two
-    const std::vector<Point> notched{{0.0, 0.0}, {0.0, 2.0}, {1.4, 2.0}, {1.4, 0.8},
-                                     {1.6, 0.8}, {1.6, 2.0}, {2.0, 2.0}, {2.0, 0.0}};
-    try
-    {
-        domain_grid(widths, widths, 0.0, 0.0, rings_of(notched), true, 0.0);
-        FAIL() << "no error";
-    }
-    catch (const Error & error)
-    {
-        EXPECT_NE(std::string(error.what()).find("row 1, column 2 more than once"),
-                  std::string::npos);
-    }
+    EXPECT_THROW(
+        domain_grid(widths, widths, 0.0, 0.0, rings_of({{10.0, 10.0}, {10.0, 11.0}, {11.0, 10.0}})),
+        Error);
 }
 
 TEST(Structured, HolesAreLeftOut)
 {
-    // a 4 by 4 square with a hole over the middle 2 by 2 squares, and one
-    // crossing the upper left square's corner
+    // a 4 by 4 square with a hole over the middle 2 by 2 squares
     const std::vector<DomainPolygon> domain{
         {{{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}, false},
         {{{1.0, 1.0}, {1.0, 3.0}, {3.0, 3.0}, {3.0, 1.0}}, true}};
     const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
-    const Grid kept = domain_grid(widths, widths, 0.0, 0.0, domain, false, 0.0);
+    const Grid kept = domain_grid(widths, widths, 0.0, 0.0, domain);
     EXPECT_EQ(kept.cells.size(), 12u);
-    std::vector<DomainPolygon> corner = domain;
-    corner[1].points = {{1.5, 2.5}, {1.5, 3.5}, {2.5, 3.5}, {2.5, 2.5}};
-    const Grid cut = domain_grid(widths, widths, 0.0, 0.0, corner, true, 0.0);
-    // the four squares around the hole lose a quarter each
-    double total = 0.0;
-    for (std::size_t cell = 0; cell < cut.cells.size(); cell++) total += area(cut, cell);
-    EXPECT_EQ(cut.cells.size(), 16u);
-    EXPECT_NEAR(total, -15.0, TOLERANCE);
-    // a hole inside one square would leave it with a hole
-    corner[1].points = {{1.2, 1.2}, {1.2, 1.8}, {1.8, 1.8}, {1.8, 1.2}};
-    EXPECT_THROW(domain_grid(widths, widths, 0.0, 0.0, corner, true, 0.0), Error);
     // overlapping holes leave out both
     std::vector<DomainPolygon> overlapping = domain;
     overlapping.push_back({{{2.0, 1.0}, {2.0, 3.0}, {3.6, 3.0}, {3.6, 1.0}}, true});
-    EXPECT_EQ(domain_grid(widths, widths, 0.0, 0.0, overlapping, false, 0.0).cells.size(), 10u);
+    EXPECT_EQ(domain_grid(widths, widths, 0.0, 0.0, overlapping).cells.size(), 10u);
 }
 
 TEST(Structured, GradedWidthsGrowFromTheFeatures)
@@ -367,7 +276,7 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
     // a 4 by 2 grid of unit squares, a point split to level 2
     const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
     const Grid grid = quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0,
-                                    {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}}, {}, false, 0.0);
+                                    {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}}, {});
     // the upper left square in 4 squares, its upper left in 4 more, and its
     // neighbors split once to keep them a level apart
     double total = 0.0;
@@ -395,8 +304,7 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
     // corner is two segments ending there
     const auto line_cells = [&](const Point & a, const Point & b)
     {
-        return quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {a, b}, 1}}, {},
-                             false, 0.0)
+        return quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {a, b}, 1}}, {})
             .cells.size();
     };
     EXPECT_EQ(line_cells({1.0, 0.0}, {1.0, 2.0}), 20u);
@@ -404,8 +312,7 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
     EXPECT_EQ(line_cells({1.0, 1.0}, {1.5, 1.6}), 11u);
     EXPECT_EQ(line_cells({0.2, 0.5}, {1.0, 0.5}), 11u);
     EXPECT_EQ(quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0,
-                            {{QuadtreeFeature::LINE, {{0.5, 0.5}, {1.0, 1.0}, {1.5, 1.5}}, 1}}, {},
-                            false, 0.0)
+                            {{QuadtreeFeature::LINE, {{0.5, 0.5}, {1.0, 1.0}, {1.5, 1.5}}, 1}}, {})
                   .cells.size(),
               14u);
     // a line or a point off a side by rounding is on it, with coordinates
@@ -416,11 +323,11 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
         const auto at = [&](double x, double y) { return Point{origin + x, origin + y}; };
         EXPECT_EQ(quadtree_grid(tenths, tenths, origin, origin,
                                 {{QuadtreeFeature::LINE, {at(0.1 * 7, 0.0), at(0.1 * 7, 1.0)}, 1}},
-                                {}, false, 0.0)
+                                {})
                       .cells.size(),
                   160u);
         EXPECT_EQ(quadtree_grid(tenths, tenths, origin, origin,
-                                {{QuadtreeFeature::POINT, {at(0.1 * 7, 0.55)}, 1}}, {}, false, 0.0)
+                                {{QuadtreeFeature::POINT, {at(0.1 * 7, 0.55)}, 1}}, {})
                       .cells.size(),
                   106u);
         // just past the grid's east and south edges, on them, in one cell
@@ -428,60 +335,55 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
         const Point south{origin + 0.55, std::nextafter(origin, -INFINITY)};
         for (const Point & edge : {east, south})
             EXPECT_EQ(quadtree_grid(tenths, tenths, origin, origin,
-                                    {{QuadtreeFeature::POINT, {edge}, 1}}, {}, false, 0.0)
+                                    {{QuadtreeFeature::POINT, {edge}, 1}}, {})
                           .cells.size(),
                       103u);
     }
     // a polygon splits the cells it shares area with
     const Grid pond = quadtree_grid(
         widths, {1.0, 1.0}, 0.0, 0.0,
-        {{QuadtreeFeature::POLYGON, {{1.2, 0.2}, {1.2, 0.8}, {1.8, 0.8}, {1.8, 0.2}}, 1}}, {},
-        false, 0.0);
+        {{QuadtreeFeature::POLYGON, {{1.2, 0.2}, {1.2, 0.8}, {1.8, 0.8}, {1.8, 0.2}}, 1}}, {});
     EXPECT_EQ(pond.cells.size(), 11u);
     // a point on a rectangle's side, or the grid's east or south edge, splits
     // the cells it touches
-    const Grid on_side =
-        quadtree_grid({1.0, 1.5, 2.0}, {1.5}, 0.0, 0.0,
-                      {{QuadtreeFeature::POINT, {{1.0, 0.68}}, 1}}, {}, false, 0.0);
+    const Grid on_side = quadtree_grid({1.0, 1.5, 2.0}, {1.5}, 0.0, 0.0,
+                                       {{QuadtreeFeature::POINT, {{1.0, 0.68}}, 1}}, {});
     EXPECT_EQ(on_side.cells.size(), 9u);
     for (const Point & edge : {Point{0.5, 0.0}, Point{1.0, 0.5}})
-        EXPECT_EQ(quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {edge}, 1}}, {},
-                                false, 0.0)
+        EXPECT_EQ(quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {edge}, 1}}, {})
                       .cells.size(),
                   4u);
-    // with clip as without, a feature outside the domain splits nothing
+    // a feature outside the domain splits nothing
     const std::vector<double> twos{2.0, 2.0, 2.0, 2.0};
-    for (const bool clip : {false, true})
-        EXPECT_EQ(
-            quadtree_grid(twos, {2.0, 2.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{5.5, 3.5}}, 3}},
-                          rings_of({{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}), clip, 0.0)
-                .cells.size(),
-            4u);
+    EXPECT_EQ(quadtree_grid(twos, {2.0, 2.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{5.5, 3.5}}, 3}},
+                            rings_of({{0.0, 0.0}, {0.0, 4.0}, {4.0, 4.0}, {4.0, 0.0}}))
+                  .cells.size(),
+              4u);
     // a cell kept by its center keeps the parts the domain reaches when
     // split, though their centers are outside it: the triangle is in the
     // upper two
     const Grid sliver =
         quadtree_grid({1.0}, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.5, 0.5}}, 1}},
-                      rings_of({{0.1, 0.5}, {0.9, 0.5}, {0.5, 0.55}}), false, 0.0);
+                      rings_of({{0.1, 0.5}, {0.9, 0.5}, {0.5, 0.55}}));
     EXPECT_EQ(sliver.cells.size(), 2u);
     // and split further, only the parts the domain reaches stay, not every
     // part of the cell
     const Grid small = quadtree_grid(
         {1.0}, {1.0}, 0.0, 0.0,
         {{QuadtreeFeature::POLYGON, {{-1.0, -1.0}, {2.0, -1.0}, {2.0, 2.0}, {-1.0, 2.0}}, 3}},
-        rings_of({{0.45, 0.45}, {0.55, 0.45}, {0.5, 0.55}}), false, 0.0);
+        rings_of({{0.45, 0.45}, {0.55, 0.45}, {0.5, 0.55}}));
     EXPECT_LE(small.cells.size(), 16u);
     // left out by the domain, and errors
     const Grid half =
         quadtree_grid(widths, {1.0, 1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.3, 1.7}}, 2}},
-                      rings_of({{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 0.0}}), false, 0.0);
+                      rings_of({{0.0, 0.0}, {0.0, 2.0}, {2.0, 2.0}, {2.0, 0.0}}));
     EXPECT_LT(half.cells.size(), grid.cells.size());
-    EXPECT_THROW(quadtree_grid(widths, {1.0}, 0.0, 0.0,
-                               {{QuadtreeFeature::POINT, {{0.5, 0.5}}, 21}}, {}, false, 0.0),
-                 Error);
-    EXPECT_THROW(quadtree_grid(widths, {1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {{0.5, 0.5}}, 1}},
-                               {}, false, 0.0),
-                 Error);
+    EXPECT_THROW(
+        quadtree_grid(widths, {1.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{0.5, 0.5}}, 21}}, {}),
+        Error);
+    EXPECT_THROW(
+        quadtree_grid(widths, {1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {{0.5, 0.5}}, 1}}, {}),
+        Error);
 }
 
 TEST(Structured, QuadtreeLayersStayALevelApart)
@@ -489,9 +391,8 @@ TEST(Structured, QuadtreeLayersStayALevelApart)
     // a point split to level 3 in the lowest of three layers: the layers
     // above split to levels 2 and 1 over it
     const std::vector<double> widths{1.0, 1.0, 1.0, 1.0};
-    const std::vector<Grid> grids =
-        quadtree_layer_grids(widths, widths, 0.0, 0.0,
-                             {{}, {}, {{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}}}, {}, false, 0.0);
+    const std::vector<Grid> grids = quadtree_layer_grids(
+        widths, widths, 0.0, 0.0, {{}, {}, {{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}}}, {});
     ASSERT_EQ(grids.size(), 3u);
     for (std::size_t layer = 0; layer < 3; layer++)
     {
@@ -504,24 +405,21 @@ TEST(Structured, QuadtreeLayersStayALevelApart)
         EXPECT_EQ(deepest, static_cast<double>(layer + 1));
         EXPECT_NEAR(total, -16.0, TOLERANCE);
     }
-    EXPECT_THROW(quadtree_layer_grids(widths, widths, 0.0, 0.0, {}, {}, false, 0.0), Error);
+    EXPECT_THROW(quadtree_layer_grids(widths, widths, 0.0, 0.0, {}, {}), Error);
     // with a domain, the cells its sides reach are split alike in every
-    // layer, so each layer covers the same area, cut or not
+    // layer, so each layer covers the same area
     const auto domain = rings_of({{0.5, 0.5}, {3.6, 0.9}, {3.4, 3.75}, {0.5, 3.45}});
-    for (const bool clip : {false, true})
+    const std::vector<Grid> layered =
+        quadtree_layer_grids(widths, widths, 0.0, 0.0,
+                             {{{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}},
+                              {{QuadtreeFeature::LINE, {{0.0, 0.0}, {4.0, 4.0}}, 2}}},
+                             domain);
+    std::vector<double> areas;
+    for (const Grid & grid : layered)
     {
-        const std::vector<Grid> cut =
-            quadtree_layer_grids(widths, widths, 0.0, 0.0,
-                                 {{{QuadtreeFeature::POINT, {{1.3, 2.7}}, 3}},
-                                  {{QuadtreeFeature::LINE, {{0.0, 0.0}, {4.0, 4.0}}, 2}}},
-                                 domain, clip, 0.1);
-        std::vector<double> areas;
-        for (const Grid & grid : cut)
-        {
-            double total = 0.0;
-            for (std::size_t cell = 0; cell < grid.cells.size(); cell++) total += area(grid, cell);
-            areas.push_back(total);
-        }
-        EXPECT_NEAR(areas[0], areas[1], 1e-12);
+        double total = 0.0;
+        for (std::size_t cell = 0; cell < grid.cells.size(); cell++) total += area(grid, cell);
+        areas.push_back(total);
     }
+    EXPECT_NEAR(areas[0], areas[1], 1e-12);
 }

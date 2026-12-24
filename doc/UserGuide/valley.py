@@ -94,11 +94,8 @@ LAKEBED_LEAKANCE = 0.1
 HYBRID_DISTANCE = 100.0
 # a revision of the geologic model that raises the clay's base
 CLAY_RAISE = 1.0
-# the side of the squares of a structured model of the valley, in meters,
-# and the smallest fraction of a square inside the boundary that is kept
-# when the squares are cut to it
+# the side of the squares of a structured model of the valley, in meters
 SQUARE_SIDE = 200.0
-CUT_FRACTION = 0.1
 # the spacing of a structured model graded from the wells and streams: the
 # smallest over them, the largest, and the most a width grows from the one
 # beside it, in meters and as a ratio
@@ -186,13 +183,11 @@ features = mgu.feature_vertices(
 hybrid = mgu.hybrid_grid(delaunay_improved, features)
 
 # the valley as the squares of a structured model, its lower left corner at
-# the origin: those centered inside the boundary, and those with over a
-# tenth of their area inside, cut to it
+# the origin: those centered inside the boundary
 square_columns = round(max(x for x, _ in BOUNDARY) / SQUARE_SIDE)
 square_rows = round(max(y for _, y in BOUNDARY) / SQUARE_SIDE)
 delr, delc = [SQUARE_SIDE] * square_columns, [SQUARE_SIDE] * square_rows
 kept_squares = mgu.structured_grid(delr, delc, domain=BOUNDARY)
-cut_squares = mgu.structured_grid(delr, delc, domain=BOUNDARY, clip=CUT_FRACTION)
 
 
 def spans_across(lines, axis):

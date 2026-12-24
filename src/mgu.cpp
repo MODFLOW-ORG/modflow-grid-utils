@@ -2596,8 +2596,7 @@ int mgu_grid_structured(int column_count, const double * delr, int row_count, co
 int mgu_grid_structured_domain(int column_count, const double * delr, int row_count,
                                const double * delc, double x_origin, double y_origin,
                                int polygon_count, const int * offsets, const double * xy,
-                               const int * holes, int clip, double minimum_fraction,
-                               MguGrid ** grid)
+                               const int * holes, MguGrid ** grid)
 {
     return call(
         [&]
@@ -2631,7 +2630,7 @@ int mgu_grid_structured_domain(int column_count, const double * delr, int row_co
             auto stored = std::make_unique<MguGrid>();
             stored->grid = mgu::domain_grid(std::vector<double>(delr, delr + column_count),
                                             std::vector<double>(delc, delc + row_count), x_origin,
-                                            y_origin, domain, clip != 0, minimum_fraction);
+                                            y_origin, domain);
             *grid = stored.release();
         });
 }
@@ -2640,7 +2639,7 @@ int mgu_grid_quadtree(int column_count, const double * delr, int row_count, cons
                       double x_origin, double y_origin, int feature_count, const int * kinds,
                       const int * levels, const int * feature_offsets, const double * feature_xy,
                       int polygon_count, const int * offsets, const double * xy, const int * holes,
-                      int clip, double minimum_fraction, MguGrid ** grid)
+                      MguGrid ** grid)
 {
     return call(
         [&]
@@ -2702,10 +2701,9 @@ int mgu_grid_quadtree(int column_count, const double * delr, int row_count, cons
                     throw mgu::Error(
                         mgu::message("polygon ", i, " of the domain has under 3 points"));
             auto stored = std::make_unique<MguGrid>();
-            stored->grid =
-                mgu::quadtree_grid(std::vector<double>(delr, delr + column_count),
-                                   std::vector<double>(delc, delc + row_count), x_origin, y_origin,
-                                   features, domain, clip != 0, minimum_fraction);
+            stored->grid = mgu::quadtree_grid(std::vector<double>(delr, delr + column_count),
+                                              std::vector<double>(delc, delc + row_count), x_origin,
+                                              y_origin, features, domain);
             *grid = stored.release();
         });
 }
@@ -2715,8 +2713,7 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
                              int feature_count, const int * feature_layers, const int * kinds,
                              const int * levels, const int * feature_offsets,
                              const double * feature_xy, int polygon_count, const int * offsets,
-                             const double * xy, const int * holes, int clip,
-                             double minimum_fraction, MguGrid ** grids)
+                             const double * xy, const int * holes, MguGrid ** grids)
 {
     return call(
         [&]
@@ -2786,10 +2783,9 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
                 if (domain[i].points.size() < 3)
                     throw mgu::Error(
                         mgu::message("polygon ", i, " of the domain has under 3 points"));
-            auto built =
-                mgu::quadtree_layer_grids(std::vector<double>(delr, delr + column_count),
-                                          std::vector<double>(delc, delc + row_count), x_origin,
-                                          y_origin, features, domain, clip != 0, minimum_fraction);
+            auto built = mgu::quadtree_layer_grids(std::vector<double>(delr, delr + column_count),
+                                                   std::vector<double>(delc, delc + row_count),
+                                                   x_origin, y_origin, features, domain);
             std::vector<std::unique_ptr<MguGrid>> stored;
             for (auto & layer_grid : built)
             {

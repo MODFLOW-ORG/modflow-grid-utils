@@ -203,7 +203,7 @@ EXCERPTS = {
     ),
     "mergedgrid": ("gallery.py", "columns = round(", "merged_grid ="),
     "mergedvoronoi": ("gallery.py", "outer = [", "merged_voronoi_grid ="),
-    "squares": ("valley.py", "square_columns = round(", "cut_squares ="),
+    "squares": ("valley.py", "square_columns = round(", "kept_squares ="),
     "turned": ("gallery.py", "TURNED_ANGLE = ", "turned_grid = mgu.structured_grid("),
     "turnedgraded": (
         "gallery.py",
@@ -1771,62 +1771,78 @@ def polygon_areas(grid):
     return np.array([polygon_area(grid.vertices[cell]) for cell in grid.cells])
 
 
+def area_in_rectangle(points, west, south, east, north):
+    """The area of a polygon inside a rectangle, in square meters."""
+    part = [tuple(p) for p in np.asarray(points, dtype=float)]
+    for axis, value, above in (
+        (0, west, True),
+        (0, east, False),
+        (1, south, True),
+        (1, north, False),
+    ):
+        kept = []
+        for i, a in enumerate(part):
+            b = part[(i + 1) % len(part)]
+            a_in = a[axis] >= value if above else a[axis] <= value
+            b_in = b[axis] >= value if above else b[axis] <= value
+            if a_in:
+                kept.append(a)
+            if a_in != b_in:
+                t = (value - a[axis]) / (b[axis] - a[axis])
+                kept.append(tuple(a[k] + t * (b[k] - a[k]) for k in range(2)))
+        part = kept
+        if len(part) < 3:
+            return 0.0
+    return polygon_area(part)
+
+
 def squares_figure():
-    """The valley as squares centered inside its boundary, and as squares
-    cut to it."""
-    square = valley.SQUARE_SIDE**2
+    """The valley as squares centered inside its boundary."""
+    side = valley.SQUARE_SIDE
+    square = side**2
     boundary = np.array(valley.BOUNDARY, dtype=float)
     valley_area = polygon_area(boundary)
-    cut_areas = polygon_areas(valley.cut_squares)
-    # the area of each square inside the valley, from every square cut to it
-    whole_cut = mgu.structured_grid(
-        [valley.SQUARE_SIDE] * valley.square_columns,
-        [valley.SQUARE_SIDE] * valley.square_rows,
-        domain=valley.BOUNDARY,
-        clip=0.0,
+    # the area of each square inside the valley, row by row from the top
+    top = side * valley.square_rows
+    inside = np.array(
+        [
+            area_in_rectangle(
+                boundary,
+                side * column,
+                top - side * (row + 1),
+                side * (column + 1),
+                top - side * row,
+            )
+            for row in range(valley.square_rows)
+            for column in range(valley.square_columns)
+        ]
     )
-    inside = np.zeros(valley.square_columns * valley.square_rows)
-    inside[whole_cut.sources] = polygon_areas(whole_cut)
     # the area of the cells outside the valley and of the valley outside the
     # cells
     kept = np.isin(np.arange(len(inside)), valley.kept_squares.sources)
     kept_misplaced = (square - inside[kept]).sum() + inside[~kept].sum()
-    cut_kept = np.isin(np.arange(len(inside)), valley.cut_squares.sources)
-    cut_misplaced = inside[~cut_kept].sum()
-    is_cut = cut_areas < square * (1.0 - 1e-9)
-    ghost_nodes = mgu.grid_layers(valley.cut_squares, 1.0, [0.0]).ghost_nodes()
+    grid = valley.kept_squares
     with styles.USGSMap():
-        fig, axes = plt.subplots(1, 2, figsize=(6.5, 5.6), layout="constrained")
-        whole = np.zeros(len(valley.kept_squares.cells), dtype=bool)
-        for ax, grid, cut, letter, heading in (
-            (axes[0], valley.kept_squares, whole, "A", "Centered inside"),
-            (axes[1], valley.cut_squares, is_cut, "B", "Cut to the boundary"),
-        ):
-            ax.add_collection(
-                PolyCollection(
-                    [grid.vertices[cell] for cell in grid.cells],
-                    facecolors=[MERGED_COLORS[int(c)] for c in cut],
-                    edgecolors="0.35",
-                    linewidths=0.3,
-                )
+        fig, ax = plt.subplots(figsize=(4.6, 6.4), layout="constrained")
+        ax.add_collection(
+            PolyCollection(
+                [grid.vertices[cell] for cell in grid.cells],
+                facecolors=MERGED_COLORS[0],
+                edgecolors="0.35",
+                linewidths=0.3,
             )
-            ax.plot(*np.vstack([boundary, boundary[:1]]).T, color="black", lw=1.0)
-            ax.set_xlim(-200.0, 4800.0)
-            ax.set_ylim(-200.0, 8200.0)
-            ax.set_aspect("equal")
-            styles.heading(ax=ax, letter=letter, heading=heading)
-            styles.xlabel(ax=ax, label="x, in meters")
-        styles.ylabel(ax=axes[0], label="y, in meters")
+        )
+        ax.plot(*np.vstack([boundary, boundary[:1]]).T, color="black", lw=1.0)
+        ax.set_xlim(-200.0, 4800.0)
+        ax.set_ylim(-200.0, 8200.0)
+        ax.set_aspect("equal")
+        styles.xlabel(ax=ax, label="x, in meters")
+        styles.ylabel(ax=ax, label="y, in meters")
         handles = [
-            Patch(facecolor=MERGED_COLORS[0], edgecolor="0.35", label="Whole square"),
-            Patch(
-                facecolor=MERGED_COLORS[1],
-                edgecolor="0.35",
-                label="Square cut to the boundary",
-            ),
+            Patch(facecolor=MERGED_COLORS[0], edgecolor="0.35", label="Square"),
             plt.Line2D([], [], color="black", lw=1.0, label="Valley boundary"),
         ]
-        explanation(fig, handles, columns=3)
+        explanation(fig, handles, columns=2)
         plain_axes(fig)
         save(fig, "squares.pdf")
         plt.close(fig)
@@ -1835,12 +1851,7 @@ def squares_figure():
         "squarecolumns": valley.square_columns,
         "squarerows": valley.square_rows,
         "squarekept": f"{len(valley.kept_squares.cells):,}",
-        "squarecells": f"{len(valley.cut_squares.cells):,}",
-        "squarecut": f"{int(is_cut.sum()):,}",
-        "squarefraction": f"{valley.CUT_FRACTION:g}",
         "squarekeptmisplaced": f"{100.0 * kept_misplaced / valley_area:.1f}",
-        "squarecutmisplaced": f"{100.0 * cut_misplaced / valley_area:.2f}",
-        "squareghostnodes": f"{len(ghost_nodes.weights):,}",
     }
 
 
@@ -2854,8 +2865,8 @@ WORKFLOW_ROWS = (
     ),
     ("Quadtree", "mgu.quadtree_grid", "disv --quadtree-points"),
 )
-# rows and columns cut to the boundary, or merged with a mesh's triangles
-WORKFLOW_CUT = ("Cut or merged", "clip=, mgu.merge_grids", "disv --clip")
+# rows and columns merged with a mesh's triangles
+WORKFLOW_MERGED = ("Merged", "mgu.merge_grids", "")
 WORKFLOW_MESH = (
     ("Generate a mesh", "mgu.generate", "generate"),
     ("Refine the mesh", "mgu.refine, mgu.refine_by_field", "refine"),
@@ -3072,7 +3083,7 @@ def workflow_figure():
             "No",
         )
         workflow_arrow(ax, (left, split - gap - half), (left, fit + tip))
-        workflow_decision(ax, left, fit, "Cut or\nmerge?")
+        workflow_decision(ax, left, fit, "Merge with\na mesh?")
         # the mesh, generated, refined, improved, and made a grid
         for k, step in enumerate(WORKFLOW_MESH):
             y = top - k * gap
@@ -3083,20 +3094,22 @@ def workflow_figure():
         fill = fit - gap
         workflow_arrow(ax, (right, mesh_end - half), (right, fill + tip))
         workflow_decision(ax, right, fill, "Merge with\nrows and\ncolumns?", 2.0, 1.1)
-        # rows and columns cut or merged, between the two paths
-        cut = fill
-        workflow_box(ax, middle, cut, 2.8, WORKFLOW_CUT)
-        workflow_path(ax, [(left, fit - tip), (left, cut), (middle - 1.4, cut)], "Yes")
+        # rows and columns merged, between the two paths
+        merged = fill
+        workflow_box(ax, middle, merged, 2.8, WORKFLOW_MERGED)
+        workflow_path(
+            ax, [(left, fit - tip), (left, merged), (middle - 1.4, merged)], "Yes"
+        )
         workflow_path(ax, [(right - 1.0, fill), (middle + 1.4, fill)], "Yes", ls=":")
         # steps 3 to 6, which every grid takes
-        first = cut - gap - 0.2
+        first = merged - gap - 0.2
         workflow_path(
             ax,
             [(left - 1.2, fit), (edge, fit), (edge, first), (middle - 3.0, first)],
             "No",
         )
         workflow_path(ax, [(right, fill - 0.55), (right, first + half)], "No")
-        workflow_arrow(ax, (middle, cut - half), (middle, first + half))
+        workflow_arrow(ax, (middle, merged - half), (middle, first + half))
         for k, step in enumerate(WORKFLOW_LAST[:-1]):
             y = first - k * gap
             workflow_box(ax, middle, y, 6.0, step)

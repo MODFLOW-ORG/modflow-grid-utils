@@ -305,11 +305,7 @@ for dis, and turned with --angle as for dis; the vertices written are
 turned, so the file has no ANGROT. With --domain, a file of x and y or a
 shapefile of polygons, only the rectangles whose centers are inside a
 polygon and in none of its holes, or of the polygons of --hole, are cells,
-so no inactive cells are needed outside the model; with --clip, those with
-over that fraction of their area in the model are cells, cut to it and
-centered on the centroid of the part in it, an error where the cut leaves
-a rectangle in pieces or with a hole, or two polygons cross one. Cut cells
-need ghost nodes (-n). With --quadtree-points, --quadtree-lines, or
+so no inactive cells are needed outside the model. With --quadtree-points, --quadtree-lines, or
 --quadtree-polygons, files of x and y or shapefiles, each rectangle is
 split into four, level by level, where a point is, a line runs, or a
 polygon shares area, to the --quadtree-level given before the file
@@ -383,8 +379,6 @@ Options:
   --domain <file>         keep the rectangles centered in its polygons, a
                           file of x and y or a shapefile
   --hole <file>           leave out those centered in its polygons
-  --clip <f>              keep those with over the fraction f of their area
-                          in the model, cut to it
   --quadtree-level <n>    the level of the quadtree files after it
   --quadtree-layers <l>   the layers of the quadtree files after it, for disu
   --quadtree-points <file>, --quadtree-lines <file>,
@@ -472,7 +466,7 @@ Options:
                           voronoi
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --domain, --hole, --quadtree-level, --quadtree-layers,
   --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -f, --format <f>        mf6 (default) for MODFLOW 6, or usg for
@@ -524,7 +518,7 @@ Options:
   -o, --output <output>   write each cell's quality to <output>.quality
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --domain, --hole, --quadtree-level, --quadtree-layers,
   --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid or circumcenter for
@@ -566,7 +560,7 @@ Options:
   -s, --both-sides        a line or segments along a face in both cells
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --domain, --hole, --quadtree-level, --quadtree-layers,
   --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
@@ -604,7 +598,7 @@ Options:
   -h, --help              show this help
   --delr, --delc, --smallest, --largest, --growth, --refine-points,
   --refine-lines, --x-length, --y-length, --x-origin, --y-origin, --angle,
-  --domain, --hole, --clip, --quadtree-level, --quadtree-layers,
+  --domain, --hole, --quadtree-level, --quadtree-layers,
   --quadtree-points, --quadtree-lines, --quadtree-polygons
                           a grid of rectangles or a quadtree, as for disv
   -g, --grid <g>          voronoi (default), centroid, circumcenter, or
@@ -1872,8 +1866,6 @@ struct RectangleOptions
     }
     std::string domain;
     std::vector<std::string> holes;
-    bool clip = false;
-    double minimum_fraction = 0.0;
 
     // Take the option if it is one of these; true if it was.
     bool take(Options & options)
@@ -1965,11 +1957,6 @@ struct RectangleOptions
             domain = options.value();
         else if (options.is("--hole", "--hole"))
             holes.push_back(options.value());
-        else if (options.is("--clip", "--clip"))
-        {
-            clip = true;
-            minimum_fraction = options.number();
-        }
         else
             return false;
         given_options = true;
@@ -2008,13 +1995,9 @@ struct RectangleOptions
                  y_length != 0.0)
             throw UsageError(command + ": --refine-points, --refine-lines, --x-length, and "
                                        "--y-length are for graded spacing (--smallest)");
-        if (clip && domain.empty()) throw UsageError(command + ": --clip needs --domain");
         if (!holes.empty() && domain.empty()) throw UsageError(command + ": --hole needs --domain");
         if (quadtree_layers_pending)
             throw UsageError(command + ": give a quadtree file after --quadtree-layers");
-        if (clip && !(minimum_fraction >= 0.0 && minimum_fraction < 1.0))
-            throw UsageError(mgu::message(command, ": the fraction of --clip (", minimum_fraction,
-                                          ") must be at least 0 and below 1"));
         if (grid.name != "voronoi" || !grid.markers.empty() || grid.distance != 0.0 ||
             grid.boundary_nodes)
             throw UsageError(command + ": -g, -V, -d, and -B are for a mesh's grid, not with "
@@ -3594,7 +3577,7 @@ std::vector<GridHandle> quadtree_layer_handles(const RectangleOptions & options,
         layer_count, static_cast<int>(features.kinds.size()), features.layers.data(),
         features.kinds.data(), features.levels.data(), features.offsets.data(), features.xy.data(),
         static_cast<int>(polygons.holes.size()), polygons.offsets.data(), polygons.xy.data(),
-        polygons.holes.data(), options.clip ? 1 : 0, options.minimum_fraction, built.data()));
+        polygons.holes.data(), built.data()));
     std::vector<GridHandle> grids;
     for (MguGrid * grid : built) grids.emplace_back(grid);
     for (const GridHandle & grid : grids) options.place(grid.get());
@@ -3634,8 +3617,7 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
         check_status(mgu_grid_structured_domain(
             static_cast<int>(delr.size()), delr.data(), static_cast<int>(delc.size()), delc.data(),
             layout.x_origin, layout.y_origin, static_cast<int>(polygons.holes.size()),
-            polygons.offsets.data(), polygons.xy.data(), polygons.holes.data(),
-            options.clip ? 1 : 0, options.minimum_fraction, &built));
+            polygons.offsets.data(), polygons.xy.data(), polygons.holes.data(), &built));
     }
     else
     {
@@ -3652,8 +3634,7 @@ GridHandle rectangle_grid(const RectangleOptions & options, Rectangles & rectang
             layout.x_origin, layout.y_origin, static_cast<int>(features.kinds.size()),
             features.kinds.data(), features.levels.data(), features.offsets.data(),
             features.xy.data(), static_cast<int>(polygons.holes.size()), polygons.offsets.data(),
-            polygons.xy.data(), polygons.holes.data(), options.clip ? 1 : 0,
-            options.minimum_fraction, &built));
+            polygons.xy.data(), polygons.holes.data(), &built));
     }
     GridHandle grid(built);
     options.place(grid.get());
@@ -3739,8 +3720,6 @@ int dis_command(const std::vector<std::string> & arguments)
     if (!rectangle_options.given())
         throw UsageError("dis: give --delr and --delc, or --smallest and --largest");
     rectangle_options.check("dis", GridOptions{});
-    if (rectangle_options.clip)
-        throw UsageError("dis: --clip is for disv and disu; DIS cells are whole rectangles");
     if (!rectangle_options.quadtree.empty())
         throw UsageError("dis: a quadtree is for disv and disu; DIS cells are rows and columns");
     layer_options.check("dis");
@@ -3772,7 +3751,7 @@ int dis_command(const std::vector<std::string> & arguments)
         check_status(mgu_grid_structured_domain(
             columns, layout.delr.data(), rows, layout.delc.data(), layout.x_origin, layout.y_origin,
             static_cast<int>(polygons.holes.size()), polygons.offsets.data(), polygons.xy.data(),
-            polygons.holes.data(), 0, 0.0, &in_domain));
+            polygons.holes.data(), &in_domain));
         const GridHandle domain_grid(in_domain);
         int vertex_count = 0, kept_count = 0, corner_count = 0;
         check_status(mgu_grid_counts(domain_grid.get(), &vertex_count, &kept_count, &corner_count));

@@ -511,16 +511,11 @@ int mgu_grid_structured(int column_count, const double * delr, int row_count, co
 /* The rectangles of DIS column and row widths inside a domain of
    polygon_count polygons (points offsets[i] up to offsets[i + 1] of xy),
    each a hole where holes[i] is not 0 (none if holes is NULL): those
-   centered in the domain, or, with clip not 0, those with over
-   minimum_fraction of their area in it, cut to it. An error, when
-   clipping, if a rectangle is left in pieces, two polygons cross it, or a
-   hole is inside it. *grid is NULL after a
-   failure. */
+   centered in the domain. *grid is NULL after a failure. */
 int mgu_grid_structured_domain(int column_count, const double * delr, int row_count,
                                const double * delc, double x_origin, double y_origin,
                                int polygon_count, const int * offsets, const double * xy,
-                               const int * holes, int clip, double minimum_fraction,
-                               MguGrid ** grid);
+                               const int * holes, MguGrid ** grid);
 
 /* Feature kinds of mgu_grid_quadtree() */
 #define MGU_QUADTREE_POINT 0
@@ -537,7 +532,7 @@ int mgu_grid_quadtree(int column_count, const double * delr, int row_count, cons
                       double x_origin, double y_origin, int feature_count, const int * kinds,
                       const int * levels, const int * feature_offsets, const double * feature_xy,
                       int polygon_count, const int * offsets, const double * xy, const int * holes,
-                      int clip, double minimum_fraction, MguGrid ** grid);
+                      MguGrid ** grid);
 
 /* The quadtree grids of layer_count layers, as mgu_grid_quadtree() builds
    one, feature i refining layer feature_layers[i], cells sharing a face in
@@ -548,8 +543,7 @@ int mgu_grid_quadtree_layers(int column_count, const double * delr, int row_coun
                              int feature_count, const int * feature_layers, const int * kinds,
                              const int * levels, const int * feature_offsets,
                              const double * feature_xy, int polygon_count, const int * offsets,
-                             const double * xy, const int * holes, int clip,
-                             double minimum_fraction, MguGrid ** grids);
+                             const double * xy, const int * holes, MguGrid ** grids);
 
 /* The DIS column or row widths from start to end, smallest over each
    feature (lows[i] to highs[i]) and growing by at most growth (over 1) up

@@ -2874,15 +2874,13 @@ def structured_grid(
     y_origin=0.0,
     parts=1,
     domain=None,
-    clip=None,
     holes=(),
     angle=0.0,
 ):
     """The grid of the rectangles of DIS column spacing (delr) and row spacing
     (delc), its lower left corner at the origin, numbered row by row from the
     top; parts is 1, 2, or 4 cells for each rectangle. With domain and holes,
-    polygons of x and y, only rectangles centered in the domain are kept, or,
-    with clip, those with over that fraction of their area in it, cut to it.
+    polygons of x and y, only rectangles centered in the domain are kept.
     angle turns the grid counterclockwise about the origin, as ANGROT does."""
     _turn(angle)  # a ValueError if it is not finite
     delr = np.atleast_1d(np.asarray(delr, dtype=np.float64))
@@ -2929,8 +2927,6 @@ def structured_grid(
                 offset_pointer,
                 xy_pointer,
                 hole_pointer,
-                0 if clip is None else 1,
-                0.0 if clip is None else float(clip),
                 ctypes.byref(handle),
             )
         )
@@ -2938,8 +2934,6 @@ def structured_grid(
             return _rotated(api, handle, x_origin, y_origin, angle)
         finally:
             api.mgu_grid_free(handle)
-    if clip is not None:
-        raise ValueError("clip is for a grid with a domain")
     _check(
         api.mgu_grid_structured(
             len(delr),
@@ -2966,16 +2960,15 @@ def quadtree_grid(
     features=(),
     domain=None,
     holes=(),
-    clip=None,
     angle=0.0,
 ):
     """The quadtree grid of the rectangles of DIS column and row spacing,
     split into four to each feature's level, cells sharing a face at most one
     level apart. Each feature is (kind, points, level), kind "point", "line",
-    or "polygon"; domain, holes, clip, and angle are as for structured_grid.
+    or "polygon"; domain, holes, and angle are as for structured_grid.
     Each cell's attribute is its level."""
     return quadtree_layer_grids(
-        delr, delc, x_origin, y_origin, [features], domain, holes, clip, angle
+        delr, delc, x_origin, y_origin, [features], domain, holes, angle
     )[0]
 
 
@@ -2987,7 +2980,6 @@ def quadtree_layer_grids(
     layer_features=((),),
     domain=None,
     holes=(),
-    clip=None,
     angle=0.0,
 ):
     """The quadtree grids of layers of the same rectangles, each split where
@@ -3037,8 +3029,6 @@ def quadtree_layer_grids(
         polygons = [domain] if first.ndim == 1 else list(domain)
     elif holes:
         raise ValueError("holes are for a grid with a domain")
-    if clip is not None and domain is None:
-        raise ValueError("clip is for a grid with a domain")
     arrays = [
         _to_frame(np.asarray(p, dtype=np.float64), x_origin, y_origin, angle)
         for p in [*polygons, *holes]
@@ -3067,8 +3057,6 @@ def quadtree_layer_grids(
             offset_pointer,
             xy_pointer,
             hole_pointer,
-            0 if clip is None else 1,
-            0.0 if clip is None else float(clip),
             handles,
         )
     )
