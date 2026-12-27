@@ -1,0 +1,2 @@
+section = "documentation"
+description = "A tutorial builds a Voronoi grid from GeoDataFrames of a boundary, streams, and wells passed directly to read_features, and finds the cells of the wells and the streams from the same frames."
