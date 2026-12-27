@@ -24,9 +24,10 @@ X0, Y0 = 500000.0, 4400000.0
 # %%
 # The features
 # ------------
-# Each frame holds its marker, which identifies its cells later, and its
-# spacing, the length of the segments along it. A spacing of 0 keeps a
-# line's own points.
+# The boundary and stream frames hold each feature's marker, which
+# identifies its segments in the mesh, and its spacing, the length of the
+# segments along it. The well frame holds the radius of the ring of points
+# around each well.
 
 boundary = geopandas.GeoDataFrame(
     {"marker": [1], "spacing": [50.0]},
@@ -71,7 +72,7 @@ geometry.add_features(mgu.read_features(boundary, **columns))
 geometry.add_features(mgu.read_features(streams, **columns))
 for well, radius in zip(mgu.read_features(wells), wells["radius"], strict=True):
     x, y = well.points[0]
-    geometry.add_ring(x, y, radius=radius, point_count=8, marker=4)
+    geometry.add_ring(x, y, radius=radius, point_count=8)
 
 mesh = mgu.generate(
     geometry, maximum_area=5000.0, minimum_angle=30.0, conforming_delaunay=True
@@ -95,8 +96,20 @@ for name, line in zip(streams["name"], streams.geometry, strict=True):
     print(f"{name}: {len(stream_cells[name].cells)} cells")
 
 # %%
-# A frame in geographic coordinates (longitude and latitude) raises an error;
-# project it first, for example ``mgu.read_features(frame.to_crs(CRS))``.
+# Coordinate system
+# -----------------
+# Lengths and areas are in the frame's units, so a frame in geographic
+# coordinates (longitude and latitude) raises an error. Project it first.
+
+geographic = wells.to_crs("EPSG:4326")
+try:
+    mgu.read_features(geographic)
+except ValueError as error:
+    print(f"error: {error}")
+print(f"{len(mgu.read_features(geographic.to_crs(CRS)))} wells after projecting")
+
+# %%
+# The grid, with the cells of the wells (red) and the streams (blue).
 
 fig, ax = plt.subplots(figsize=(6.5, 5.5), layout="constrained")
 ax.add_collection(
