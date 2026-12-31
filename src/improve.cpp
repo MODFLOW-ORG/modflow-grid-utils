@@ -600,16 +600,15 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
 
         // the corners of the triangles with a constrained edge, so only a
         // vertex beside one looks for those edges
-        std::vector<bool> beside_constrained(voronoi ? result.vertices.size() : 0, false);
-        if (voronoi)
-            for (const auto & corners : result.triangles)
-                for (int corner = 0; corner < 3; corner++)
-                {
-                    const int a = corners[corner], b = corners[(corner + 1) % 3];
-                    if (constrained_end[a] && constrained_end[b] &&
-                        constrained.contains(std::minmax(a, b)))
-                        for (const int c : corners) beside_constrained[c] = true;
-                }
+        std::vector<bool> beside_constrained(result.vertices.size(), false);
+        for (const auto & corners : result.triangles)
+            for (int corner = 0; corner < 3; corner++)
+            {
+                const int a = corners[corner], b = corners[(corner + 1) % 3];
+                if (constrained_end[a] && constrained_end[b] &&
+                    constrained.contains(std::minmax(a, b)))
+                    for (const int c : corners) beside_constrained[c] = true;
+            }
         // move a vertex and return how far it moved; it reads only its own
         // triangles and the fixed ends of constrained edges near it
         const auto move_vertex = [&](std::size_t vertex) -> double
@@ -663,10 +662,9 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             // edge's opposite angle
             std::set<std::pair<int, int>> near_edges;
             bool near_constrained = false;
-            if (voronoi)
-                for (const int triangle : around[vertex])
-                    for (const int neighbor : result.triangles[triangle])
-                        near_constrained = near_constrained || beside_constrained[neighbor];
+            for (const int triangle : around[vertex])
+                for (const int neighbor : result.triangles[triangle])
+                    near_constrained = near_constrained || beside_constrained[neighbor];
             if (near_constrained)
                 for (const int triangle : around[vertex])
                     for (const int neighbor : result.triangles[triangle])
@@ -741,14 +739,15 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                 // lower, so a vertex beside a triangle below the floor can
                 // still move without making it worse
                 const double local_floor = std::min(floor, now.smallest);
+                // nor may it open an angle opposite a constrained edge past
+                // 90 degrees, or further past it, since a flip cannot remove it
                 if (fixed_circles.inside(at) || !shape_with(at, then) ||
-                    then.smallest < local_floor - ANGLE_MARGIN)
+                    then.smallest < local_floor - ANGLE_MARGIN ||
+                    opposite_excess(at) > opposite_excess(here) + ANGLE_MARGIN)
                     return false;
                 // a move toward the cell's centroid need only not worsen the
                 // excess over the target
-                if (voronoi)
-                    return excess(then) <= excess(now) + ANGLE_MARGIN &&
-                           opposite_excess(at) <= opposite_excess(here) + ANGLE_MARGIN;
+                if (voronoi) return excess(then) <= excess(now) + ANGLE_MARGIN;
                 return excess(then) < excess(now) - ANGLE_MARGIN ||
                        (excess(then) <= excess(now) + ANGLE_MARGIN &&
                         then.smallest > now.smallest + ANGLE_MARGIN);
