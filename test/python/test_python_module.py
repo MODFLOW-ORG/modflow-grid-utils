@@ -51,6 +51,9 @@ Cases:
                          few angles over a maximum angle, and with
                          fix_neighbors does not move the ring center's
                          neighbors.
+  - test_smoothing_keeps_delaunay : Laplacian, centroidal, and Voronoi
+                         smoothing of a mesh graded away from a line keep a
+                         mesh that makes a Voronoi grid.
   - test_threads       : the threads set are reported, 0 is every core, and a
                          negative number is an error.
   - test_voronoi       : the Voronoi grid of a conforming Delaunay mesh has a
@@ -368,6 +371,30 @@ def test_voronoi_smoothing():
     beside = np.unique(mesh.triangles[(mesh.triangles == center).any(axis=1)])
     np.testing.assert_array_equal(fixed.vertices[beside], mesh.vertices[beside])
     assert not np.array_equal(smoothed.vertices[beside], mesh.vertices[beside])
+
+
+def test_smoothing_keeps_delaunay():
+    geometry = mgu.Geometry()
+    geometry.add_polygon([(0, 0), (0, 1000), (1000, 1000), (1000, 0)], spacing=100.0)
+    geometry.add_line([(500, 200), (500, 800)], spacing=20.0, marker=10)
+    mesh = mgu.generate(
+        geometry, maximum_area=1e4, minimum_angle=30, conforming_delaunay=True
+    )
+    # triangles 20 wide at the line, growing to 100 away from it
+    centers = mesh.vertices[mesh.triangles].mean(axis=1)
+    distance = np.hypot(
+        centers[:, 0] - 500.0, np.clip(centers[:, 1], 200.0, 800.0) - centers[:, 1]
+    )
+    size = np.minimum(20.0 + 0.25 * distance, 100.0)
+    limits = np.sqrt(3.0) / 4.0 * size**2
+    mesh = mgu.refine(
+        dataclasses.replace(mesh, area_limits=limits),
+        minimum_angle=30,
+        conforming_delaunay=True,
+    )
+    for smoothing in ("laplacian", "centroidal", "voronoi"):
+        smoothed = mgu.improve(mesh, smoothing=smoothing)
+        assert len(mgu.voronoi_grid(smoothed).cells) == len(smoothed.vertices)
 
 
 def test_threads():

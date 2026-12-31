@@ -1,0 +1,2 @@
+section = "fixes"
+description = "Laplacian and centroidal smoothing no longer move a vertex so that the angle opposite a segment or boundary edge opens past 90 degrees. The smoothed conforming Delaunay mesh stays Delaunay and makes a Voronoi grid, and Laplacian and centroidal meshes near those edges can differ from before."
