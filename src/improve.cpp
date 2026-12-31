@@ -739,8 +739,8 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                 // lower, so a vertex beside a triangle below the floor can
                 // still move without making it worse
                 const double local_floor = std::min(floor, now.smallest);
-                // nor may it open an angle over a constrained edge past 90
-                // degrees, or further, since a flip cannot remove it
+                // nor may it open an angle opposite a constrained edge past
+                // 90 degrees, or further past it, since a flip cannot remove it
                 if (fixed_circles.inside(at) || !shape_with(at, then) ||
                     then.smallest < local_floor - ANGLE_MARGIN ||
                     opposite_excess(at) > opposite_excess(here) + ANGLE_MARGIN)
