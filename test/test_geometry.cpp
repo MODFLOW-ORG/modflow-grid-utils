@@ -847,6 +847,14 @@ TEST(Geometry, IgnoredFeaturesWarn)
                               "region 0 near (3, 3)" + ignored, "region 1 near (20, 5)" + ignored,
                               "hole 0 near (30, 30) is outside the polygons, and is ignored"}));
     EXPECT_NEAR(total_area(mesh), 64.0, 1e-9);
+    // a polygon crossing the hole, with its edge middles inside it, does not warn
+    Geometry crossing;
+    crossing.hole_polygons.push_back(square(0.0, 10.0));
+    crossing.polygons.push_back({{{-1.0, 1.0}, {11.0, 1.0}, {5.0, 12.0}}});
+    warnings().clear();
+    generate_mesh(crossing, {});
+    for (const std::string & text : warnings())
+        EXPECT_EQ(text.find("is inside hole polygon"), std::string::npos) << text;
 }
 
 TEST(Geometry, NearFeaturesWarn)

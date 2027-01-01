@@ -1215,9 +1215,12 @@ std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
             if (!overlap(points, around)) continue;
             const auto on = [&](const Point & at)
             { return distance_to(at, around, true) <= tolerance; };
-            if (std::all_of(middle.begin(), middle.end(),
-                            [&](const Point & at) { return on(at) || inside(at, around); }) &&
-                !std::all_of(middle.begin(), middle.end(), on))
+            const auto within = [&](const Point & at) { return on(at) || inside(at, around); };
+            if (std::all_of(middle.begin(), middle.end(), within) &&
+                std::all_of(points.begin(), points.end(), within) &&
+                !std::all_of(middle.begin(), middle.end(), on) &&
+                !crossing(points, around,
+                          [](const Point &, const Point &, const Point &) { return true; }))
             {
                 warn("polygon ", polygon, " is inside hole polygon ", hole,
                      ", and is left out of the mesh");
@@ -1328,7 +1331,9 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
             {
                 const Point & a = mesh.vertices[corners[k]];
                 const Point & b = mesh.vertices[corners[(k + 1) % 3]];
-                in = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x) >= 0.0;
+                // within the tolerance of the edge counts as inside
+                in = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x) >=
+                     -tolerance * std::hypot(b.x - a.x, b.y - a.y);
             }
             if (in) return true;
         }
