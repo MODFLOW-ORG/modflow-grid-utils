@@ -78,10 +78,10 @@ Mesh the geometry in <base>.poly (with its vertices in <base>.node if the
 .poly file has none): its segments, which the mesh follows, its vertices,
 holes, and regions; and the features of shapefiles. Write the mesh to
 <output>.node, .ele, .neigh, and .poly, without vertex attributes, and the
-area limits of regions and the maximum area to <output>.area, which
-improving keeps; the vertices of the .poly file and the shapefiles' points, such as wells, have
-marker 1, so improving keeps them in place, and the vertices Triangle adds
-have 0. With a shapefile, <base>.poly is read only if it exists.
+area limits of regions, rings, and the maximum area to <output>.area,
+which improving keeps; the vertices of the .poly file and the shapefiles'
+points, such as wells, have marker 1, so improving keeps them in place,
+and the vertices Triangle adds have 0. With a shapefile, <base>.poly is read only if it exists.
 
 A shapefile's polygons are boundaries or internal boundaries the mesh
 follows, its polygons' holes are not meshed, and its lines, such as rivers,

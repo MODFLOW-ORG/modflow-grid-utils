@@ -175,8 +175,9 @@ class Mesh:
     # segments, shape (segment count, 2), and their markers
     segments: np.ndarray = None
     segment_markers: np.ndarray = None
-    # an area limit for each triangle, which refine() and improve() keep, or
-    # None; generate() sets those of regions, rings, and maximum_area
+    # an area limit for each triangle, which improve() keeps and refine()
+    # uses, or None; generate() sets those of regions, rings, and
+    # maximum_area, and a refined mesh has none
     area_limits: np.ndarray = None
     # vertices improve() must not move, besides those on segments and the
     # boundary, such as wells; generate() sets its points and ring centers

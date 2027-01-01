@@ -27,7 +27,8 @@ Cases:
   - test_generate      : a closed box with a square hole, given in a .poly
                          file numbered from 1, meshes to its area within the
                          maximum area, writes that limit for each triangle to
-                         the .area file, and check accepts the mesh.
+                         the .area file, which meshing again without limits
+                         removes, and check accepts the mesh.
   - test_generate_options : -s, -D, -m, and -o mesh to the same area, -s adds
                          points, and a .poly without vertices, numbered from
                          0, takes them from the .node file.
@@ -464,6 +465,9 @@ def test_generate(tmp_path):
     triangles = int(open(f"{base}.1.ele").read().split()[0])
     assert limits[0] == str(triangles)
     assert {float(v) for v in limits[2::2]} == {0.1}
+    # meshed again without limits, the old .area file is removed
+    assert run("generate", "--minimum-angle=25", base)[0] == 0
+    assert not (tmp_path / "box.1.area").exists()
     status, output, _ = run("check", f"{base}.1")
     assert status == 0
     assert output.endswith("with neighbors; the mesh is valid\n")

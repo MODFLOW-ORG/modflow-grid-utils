@@ -163,9 +163,9 @@ int mgu_mesh_set_segments(MguMesh * mesh, int segment_count, const int * ends, c
 int mgu_mesh_set_triangle_attributes(MguMesh * mesh, int triangle_count, int attribute_count,
                                      const double * attributes);
 
-/* Set an area limit for each of a mesh's triangle_count triangles, for
-   mgu_mesh_refine() and mgu_mesh_improve(); a limit that is not positive
-   is no limit.
+/* Set an area limit for each of a mesh's triangle_count triangles, which
+   mgu_mesh_refine() uses and mgu_mesh_improve() keeps; a limit that is not
+   positive is no limit.
    The array is copied, and the mesh is unchanged after a failure. */
 int mgu_mesh_set_area_limits(MguMesh * mesh, int triangle_count, const double * area_limits);
 
