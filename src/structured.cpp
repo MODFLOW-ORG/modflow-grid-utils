@@ -929,8 +929,8 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
                 stack.pop_back();
                 const auto [ul, lr] = corners(cell);
                 if (!meets(ul, lr)) continue;
-                met = true;
                 State & state = cells[cell];
+                met = met || state != OUT;
                 if (state != SPLIT)
                 {
                     if (cell.level >= feature.level || state == OUT) continue;
@@ -942,10 +942,9 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
             {
                 if (layer_count > 1)
                     warn("feature ", item, " of layer ", layer,
-                         " splits no cell, as one outside the grid, and is left out");
+                         " is outside the grid or the domain, and is left out");
                 else
-                    warn("feature ", item,
-                         " splits no cell, as one outside the grid, and is left out");
+                    warn("feature ", item, " is outside the grid or the domain, and is left out");
             }
         }
 

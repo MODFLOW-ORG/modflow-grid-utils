@@ -393,10 +393,15 @@ TEST(Structured, QuadtreeFeaturesOutsideTheGridWarn)
     const Grid grid = quadtree_grid(
         {2.0, 2.0}, {2.0, 2.0}, 0.0, 0.0,
         {{QuadtreeFeature::POINT, {{1.0, 1.0}}, 1}, {QuadtreeFeature::POINT, {{5.0, 5.0}}, 1}}, {});
-    EXPECT_EQ(warnings(),
-              (std::vector<std::string>{
-                  "feature 1 splits no cell, as one outside the grid, and is left out"}));
+    EXPECT_EQ(warnings(), (std::vector<std::string>{
+                              "feature 1 is outside the grid or the domain, and is left out"}));
     EXPECT_EQ(grid.cells.size(), 7u);
+    // a point in a rectangle outside the domain
+    warnings().clear();
+    quadtree_grid({2.0, 2.0}, {2.0, 2.0}, 0.0, 0.0, {{QuadtreeFeature::POINT, {{3.0, 3.0}}, 1}},
+                  {{{{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {0.0, 2.0}}, false}});
+    EXPECT_EQ(warnings(), (std::vector<std::string>{
+                              "feature 0 is outside the grid or the domain, and is left out"}));
 }
 
 TEST(Structured, QuadtreeLayersStayALevelApart)

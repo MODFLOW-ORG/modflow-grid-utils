@@ -799,8 +799,8 @@ TEST(Geometry, RingsCrossedByALineKeepTheirRegion)
 {
     Geometry geometry;
     geometry.polygons.push_back(square(0.0, 10.0));
-    // a line across the ring, off its center
-    geometry.lines.push_back({{{0.0, 5.3}, {10.0, 5.3}}});
+    // a line across the ring's outer part
+    geometry.lines.push_back({{{0.0, 5.8}, {10.0, 5.8}}});
     geometry.rings.push_back({{5.0, 5.0}, 1.0, 12, 7.0, 0.01, 0});
     const Mesh mesh = generate_mesh(geometry, {});
     check_mesh(mesh, 100.0);
@@ -811,9 +811,20 @@ TEST(Geometry, RingsCrossedByALineKeepTheirRegion)
         if (std::hypot(c.x - 5.0, c.y - 5.0) >= 0.9) continue;
         EXPECT_EQ(mesh.triangle_attributes[triangle], 7.0);
         EXPECT_LE(signed_area(mesh, triangle), 0.01 + TOLERANCE);
-        if (c.y > 5.3) beyond++;
+        if (c.y > 5.8) beyond++;
     }
-    EXPECT_GT(beyond, 10);
+    EXPECT_GT(beyond, 3);
+    // a ring of three points keeps its region inside it
+    Geometry three;
+    three.polygons.push_back(square(0.0, 10.0));
+    three.rings.push_back({{5.0, 5.0}, 1.0, 3, 7.0, 0.01, 0});
+    const Mesh small = generate_mesh(three, {});
+    for (std::size_t triangle = 0; triangle < small.triangles.size(); triangle++)
+    {
+        const Point c = centroid(small, triangle);
+        if (std::hypot(c.x - 5.0, c.y - 5.0) > 1.0)
+            EXPECT_EQ(small.triangle_attributes[triangle], 0.0);
+    }
 }
 
 TEST(Geometry, IgnoredFeaturesWarn)
@@ -847,8 +858,8 @@ TEST(Geometry, NearFeaturesWarn)
     warnings().clear();
     generate_mesh(geometry, {});
     ASSERT_EQ(warnings().size(), 1u);
-    EXPECT_EQ(warnings()[0].rfind("a vertex of the features is 1e-06 from a segment near "
-                                  "(5.000001, 5), less than 0.001 of its length;",
+    EXPECT_EQ(warnings()[0].rfind("a vertex of the features near (5.000001, 5) is 1e-06 from a "
+                                  "segment, less than 0.001 of the spacing there;",
                                   0),
               0u)
         << warnings()[0];

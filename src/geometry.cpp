@@ -371,8 +371,8 @@ public:
         near << std::setprecision(12) << "(" << at.x << ", " << at.y << ")";
         const std::string more =
             count > 1 ? message(", and ", count - 1, " more are nearer than that fraction") : "";
-        warn("a vertex of the features is ", gap, " from a segment near ", near.str(),
-             ", less than ", NEAR_FRACTION, " of its length", more,
+        warn("a vertex of the features near ", near.str(), " is ", gap,
+             " from a segment, less than ", NEAR_FRACTION, " of the spacing there", more,
              "; the cells there are far smaller than those around them");
     }
 
@@ -1315,7 +1315,9 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
         }
     const auto in_mesh = [&](const Point & point)
     {
-        if (!(size > 0.0)) return false;
+        if (!(size > 0.0) ||
+            !(point.x >= low_x && point.x <= high_x && point.y >= low_y && point.y <= high_y))
+            return false;
         const auto found = cells.find({cell_of(point.x, low_x), cell_of(point.y, low_y)});
         if (found == cells.end()) return false;
         for (const std::size_t triangle : found->second)
@@ -1714,27 +1716,30 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         builder.add_chain(circle, true, item.marker);
         circles.push_back(circle);
         fixed.push_back(builder.add_vertex(item.center));
-        // the region's points are the center and a point halfway out in each
-        // sector, those inside the domain, so the region fills the ring where
-        // the center is on the boundary or a segment crosses the ring
+        // the region's points are the center and points at fractions of the
+        // inscribed radius in each sector, those inside the domain, so the
+        // region fills the ring where the center is on the boundary or a
+        // segment crosses the ring
         bool on_boundary = false;
         for (const auto * chains : {&geometry.polygons, &geometry.hole_polygons})
             for (const Chain & chain : *chains)
                 on_boundary = on_boundary || distance_to(item.center, chain.points, true) <=
                                                  std::max(tolerance, 1e-9 * item.radius);
         if (!on_boundary) regions.push_back({item.center, item.attribute, item.area_limit});
+        const double inscribed = item.radius * std::cos(std::numbers::pi / item.point_count);
         for (int point = 0; point < item.point_count; point++)
-        {
-            const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
-            const Point at{item.center.x + 0.5 * item.radius * std::cos(angle),
-                           item.center.y + 0.5 * item.radius * std::sin(angle)};
-            bool in_domain = geometry.polygons.empty();
-            for (const Chain & polygon : geometry.polygons)
-                in_domain = in_domain || inside(at, polygon.points);
-            for (const Chain & hole : geometry.hole_polygons)
-                in_domain = in_domain && !inside(at, hole.points);
-            if (in_domain) regions.push_back({at, item.attribute, item.area_limit});
-        }
+            for (const double fraction : {0.25, 0.5, 0.75, 0.95})
+            {
+                const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
+                const Point at{item.center.x + fraction * inscribed * std::cos(angle),
+                               item.center.y + fraction * inscribed * std::sin(angle)};
+                bool in_domain = geometry.polygons.empty();
+                for (const Chain & polygon : geometry.polygons)
+                    in_domain = in_domain || inside(at, polygon.points);
+                for (const Chain & hole : geometry.hole_polygons)
+                    in_domain = in_domain && !inside(at, hole.points);
+                if (in_domain) regions.push_back({at, item.attribute, item.area_limit});
+            }
     }
     for (std::size_t point = 0; point < geometry.points.size(); point++)
     {
