@@ -1,0 +1,2 @@
+section = "features"
+description = "Submodels give the submodel and submodel cell of each whole-grid cell, the maps between whole-model and submodel DISU nodes, and gather(), which puts one array from each submodel, such as heads, back together as a whole-model array."

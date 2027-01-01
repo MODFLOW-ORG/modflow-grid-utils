@@ -19,6 +19,11 @@ Cases:
                          split in two out of the middle; a count of 0, a
                          group too large, or the wrong number of weights is
                          an error; without METIS, the split is an error.
+  - test_submodel_maps : a split's maps from whole cells and nodes to
+                         submodel cells and nodes and back agree, and gather
+                         rebuilds a whole array from cell or node arrays with
+                         inactive cells filled; a wrong count or size is an
+                         error.
   - test_convergence_weights : an IMS CSV file's largest-change nodes, in DISV
                          and DISU numbering, weight their cells largest and
                          the cells around them by rings, and node 0, no
@@ -2170,6 +2175,43 @@ def test_balanced_submodels():
         layers.balanced_submodels(2, together=[np.arange(len(grid.cells) * 3 // 4)])
     with pytest.raises(ValueError, match="weights must have"):
         layers.balanced_submodels(2, weights=[1, 1])
+
+
+def test_submodel_maps():
+    grid = mgu.voronoi_grid(
+        mgu.generate(square_geometry(), maximum_area=0.5, conforming_delaunay=True)
+    )
+    x, y = np.asarray(grid.centers).T
+    # two layers, the lower with a corner out of the model, split east-west
+    idomain = np.ones((2, len(grid.cells)), dtype=int)
+    idomain[1, (x < 3.0) & (y < 3.0)] = 0
+    layers = mgu.grid_layers(grid, 1.0, [0.0, -1.0], idomain)
+    models = (x > 5.0).astype(int)
+    submodels = layers.split(models)
+    np.testing.assert_array_equal(submodels.model_of_cell, models)
+    for model, cells in enumerate(submodels.cells):
+        np.testing.assert_array_equal(
+            submodels.local_cell[cells], np.arange(len(cells))
+        )
+    # the node maps are inverses of each other
+    node_models, local = submodels.node_models()
+    assert len(node_models) == len(layers.disu.cells)
+    for model in range(2):
+        whole = submodels.whole_nodes(model)
+        np.testing.assert_array_equal(node_models[whole], model)
+        np.testing.assert_array_equal(local[whole], np.arange(len(whole)))
+    # gather rebuilds a whole array from cell arrays or node arrays
+    value = np.arange(layers.idomain.size, dtype=float).reshape(layers.idomain.shape)
+    expected = np.where(layers.idomain > 0, value, -1.0)
+    by_cell = [value[:, cells] for cells in submodels.cells]
+    np.testing.assert_array_equal(submodels.gather(by_cell, fill=-1.0), expected)
+    node_value = value[layers.disu.layers, layers.disu.cells]
+    by_node = [node_value[submodels.whole_nodes(model)] for model in range(2)]
+    np.testing.assert_array_equal(submodels.gather(by_node, fill=-1.0), expected)
+    with pytest.raises(ValueError, match="there must be 2 arrays"):
+        submodels.gather(by_cell[:1])
+    with pytest.raises(ValueError, match="the array of submodel 0 must have"):
+        submodels.gather([[1.0], by_cell[1]])
 
 
 def test_geometry_identity():

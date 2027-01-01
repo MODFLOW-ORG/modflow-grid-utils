@@ -1876,6 +1876,62 @@ class Submodels:
     cells: list
     # one for each pair of submodels with connected active cells
     exchanges: list
+    # the submodel of each whole-grid cell and its cell in that submodel
+    model_of_cell: np.ndarray = None
+    local_cell: np.ndarray = None
+    # the whole layers' DISU node of each cell in each layer, or -1
+    nodes: np.ndarray = None
+
+    def node_models(self):
+        """The submodel of each whole-model DISU node and its node in that
+        submodel."""
+        layers, cells = np.nonzero(self.nodes >= 0)
+        order = np.argsort(self.nodes[layers, cells])
+        layers, cells = layers[order], cells[order]
+        models = self.model_of_cell[cells]
+        local = np.empty(len(cells), dtype=int)
+        for model, sub in enumerate(self.models):
+            here = models == model
+            local[here] = sub.nodes[layers[here], self.local_cell[cells[here]]]
+        return models, local
+
+    def whole_nodes(self, model):
+        """The whole-model DISU node of each node of a submodel."""
+        sub = self.models[model].nodes
+        layers, cells = np.nonzero(sub >= 0)
+        result = np.empty(int(sub.max()) + 1, dtype=int)
+        result[sub[layers, cells]] = self.nodes[layers, self.cells[model][cells]]
+        return result
+
+    def gather(self, arrays, fill=np.nan):
+        """A whole-model array, one row for each layer, from one array for each
+        submodel, such as its heads; each is for every cell of every layer or
+        for each DISU node. Inactive cells get fill. Raises ValueError if the
+        count of arrays or the size of one does not match."""
+        if len(arrays) != len(self.models):
+            raise ValueError(
+                f"there must be {len(self.models)} arrays, one for each "
+                f"submodel, not {len(arrays)}"
+            )
+        result = np.full(self.nodes.shape, fill, dtype=float)
+        for model, (sub, cells, array) in enumerate(
+            zip(self.models, self.cells, arrays, strict=True)
+        ):
+            values = np.ravel(np.asarray(array, dtype=float))
+            layers, local = np.nonzero(sub.idomain > 0)
+            if values.size == sub.idomain.size:
+                values = values.reshape(sub.idomain.shape)[layers, local]
+            elif values.size == int(sub.nodes.max()) + 1:
+                values = values[sub.nodes[layers, local]]
+            else:
+                raise ValueError(
+                    f"the array of submodel {model} must have "
+                    f"{sub.idomain.size} values, one for each cell of each "
+                    f"layer, or {int(sub.nodes.max()) + 1}, one for each "
+                    f"node, not {values.size}"
+                )
+            result[layers, cells[local]] = values
+        return result
 
 
 @dataclass(eq=False)
@@ -2069,7 +2125,10 @@ class Layers:
                     result, ctypes.byref(model_count), ctypes.byref(exchange_count)
                 )
             )
-            submodels = Submodels([], [], [])
+            submodels = Submodels([], [], [], nodes=self.nodes.copy())
+            cell_count = len(self.grid.cells)
+            submodels.model_of_cell = np.full(cell_count, -1, dtype=int)
+            submodels.local_cell = np.full(cell_count, -1, dtype=int)
             for model in range(model_count.value):
                 count = ctypes.c_int()
                 _check(
@@ -2088,6 +2147,8 @@ class Layers:
                 finally:
                     api.mgu_grid_free(grid)
                 submodels.cells.append(cells)
+                submodels.model_of_cell[cells] = model
+                submodels.local_cell[cells] = np.arange(len(cells))
                 submodels.models.append(
                     grid_layers(
                         sub_grid,

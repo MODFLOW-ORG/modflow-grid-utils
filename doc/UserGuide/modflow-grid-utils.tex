@@ -1011,6 +1011,8 @@ The script valley\_split.py (appendix~\ref{appendix:listings}) runs the model of
   \label{fig:valleysplit}
 \end{figure}
 
+Each submodel's results are for its own cells. The submodels give the whole grid's cell of each submodel cell (\texttt{cells}), and the submodel and submodel cell of each whole-grid cell (\texttt{model\_of\_cell}, \texttt{local\_cell}). A cell is in the same layer in the whole model and in its submodel. For DISU, the submodel and submodel node of each whole-model node come from \texttt{node\_models}, and the whole-model node of each submodel node comes from \texttt{whole\_nodes}. The heads of the submodels, or any other array with a value for each cell, are put back together as one whole-model array (\texttt{gather}). Cells that are not active are given a no-data value.
+
 The commands \texttt{dis}, \texttt{disv}, and \texttt{disu} split the model with \texttt{-P}, which gives a file of each cell's submodel or a shapefile of polygons. They can instead split it with \texttt{-M}, which gives the number of submodels for METIS. The commands write each submodel's discretization file, its cells in the whole grid, and each exchange. With \texttt{-M}, \texttt{-{}-together} gives a file of lines or of polygons. Each pair of cells across a line is kept in one submodel, as for a fault. The cells of each polygon are kept in one submodel, as for a lake. With \texttt{-M}, \texttt{-{}-split-weights} gives a file of each cell's weight.
 
 \REFSECTION
