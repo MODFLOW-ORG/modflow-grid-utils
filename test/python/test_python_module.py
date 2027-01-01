@@ -19,11 +19,11 @@ Cases:
                          split in two out of the middle; a count of 0, a
                          group too large, or the wrong number of weights is
                          an error; without METIS, the split is an error.
-  - test_submodel_maps : a split's maps from whole cells and nodes to
-                         submodel cells and nodes and back agree, and gather
-                         rebuilds a whole array from cell or node arrays with
-                         inactive cells filled; a wrong count or size is an
-                         error.
+  - test_submodel_maps : with inactive cells in both submodels, a split's
+                         maps from whole cells and nodes to submodel cells
+                         and nodes and back agree, and gather rebuilds a
+                         whole array from cell or node arrays with inactive
+                         cells filled; a wrong count or size is an error.
   - test_convergence_weights : an IMS CSV file's largest-change nodes, in DISV
                          and DISU numbering, weight their cells largest and
                          the cells around them by rings, and node 0, no
@@ -2182,14 +2182,15 @@ def test_submodel_maps():
         mgu.generate(square_geometry(), maximum_area=0.5, conforming_delaunay=True)
     )
     x, y = np.asarray(grid.centers).T
-    # two layers, the lower with a corner out of the model, split east-west
+    # two layers, the lower with its south edge out of the model, split
+    # east-west so both submodels have inactive cells
     idomain = np.ones((2, len(grid.cells)), dtype=int)
-    idomain[1, (x < 3.0) & (y < 3.0)] = 0
+    idomain[1, y < 3.0] = 0
     layers = mgu.grid_layers(grid, 1.0, [0.0, -1.0], idomain)
     models = (x > 5.0).astype(int)
     submodels = layers.split(models)
     np.testing.assert_array_equal(submodels.model_of_cell, models)
-    for model, cells in enumerate(submodels.cells):
+    for cells in submodels.cells:
         np.testing.assert_array_equal(
             submodels.local_cell[cells], np.arange(len(cells))
         )
