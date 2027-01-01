@@ -798,8 +798,9 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
     // split the cells where each feature is to its level, descending from
     // the rectangles its box overlaps
     for (int layer = 0; layer < layer_count; layer++)
-        for (const QuadtreeFeature & given : layer_features[layer])
+        for (std::size_t item = 0; item < layer_features[layer].size(); item++)
         {
+            const QuadtreeFeature & given = layer_features[layer][item];
             // a point or a line's vertex within rounding of a cell's side at
             // the feature's level is put on it, so it is on that side exactly
             QuadtreeFeature feature = given;
@@ -921,12 +922,14 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
             std::vector<Cell> stack;
             for (std::int64_t r = r0; r <= r1; r++)
                 for (std::int64_t c = c0; c <= c1; c++) stack.push_back({0, c, r, layer});
+            bool met = false;
             while (!stack.empty())
             {
                 const Cell cell = stack.back();
                 stack.pop_back();
                 const auto [ul, lr] = corners(cell);
                 if (!meets(ul, lr)) continue;
+                met = true;
                 State & state = cells[cell];
                 if (state != SPLIT)
                 {
@@ -934,6 +937,14 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
                     split(cell);
                 }
                 for (const Cell & child : children(cell)) stack.push_back(child);
+            }
+            if (!met)
+            {
+                if (layer_count > 1)
+                    warn("feature ", item, " of layer ", layer,
+                         " is outside the grid, and is left out");
+                else
+                    warn("feature ", item, " is outside the grid, and is left out");
             }
         }
 

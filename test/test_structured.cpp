@@ -2,7 +2,8 @@
 // divided into two or four triangles that tile them, and grids merged so a
 // vertex on another cell's side becomes its corner and the cells connect,
 // with vertices within the tolerance made one; rectangles in a domain, kept
-// by their centers or cut to it, tile the domain.
+// by their centers or cut to it, tile the domain; a quadtree feature outside
+// the grid warns.
 
 #include <cmath>
 #include <vector>
@@ -384,6 +385,17 @@ TEST(Structured, QuadtreeSplitsAtItsFeatures)
     EXPECT_THROW(
         quadtree_grid(widths, {1.0}, 0.0, 0.0, {{QuadtreeFeature::LINE, {{0.5, 0.5}}, 1}}, {}),
         Error);
+}
+
+TEST(Structured, QuadtreeFeaturesOutsideTheGridWarn)
+{
+    warnings().clear();
+    const Grid grid = quadtree_grid(
+        {2.0, 2.0}, {2.0, 2.0}, 0.0, 0.0,
+        {{QuadtreeFeature::POINT, {{1.0, 1.0}}, 1}, {QuadtreeFeature::POINT, {{5.0, 5.0}}, 1}}, {});
+    EXPECT_EQ(warnings(),
+              (std::vector<std::string>{"feature 1 is outside the grid, and is left out"}));
+    EXPECT_EQ(grid.cells.size(), 7u);
 }
 
 TEST(Structured, QuadtreeLayersStayALevelApart)

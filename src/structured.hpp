@@ -60,8 +60,9 @@ struct QuadtreeFeature
 // cells sharing a face at most one level apart, in a domain as domain_grid()
 // keeps them (no domain if rings is empty). Cells are numbered by rectangle,
 // row by row, then NW, NE, SW, and SE within it; each cell's source is its
-// rectangle and its attribute its level. Throws Error as domain_grid() does,
-// or if a level is under 0 or over 20.
+// rectangle and its attribute its level. Warns of each feature outside the
+// grid. Throws Error as domain_grid() does, or if a level is under 0 or over
+// 20.
 Grid quadtree_grid(const std::vector<double> & delr, const std::vector<double> & delc,
                    double x_origin, double y_origin, const std::vector<QuadtreeFeature> & features,
                    const std::vector<DomainPolygon> & rings);

@@ -3,7 +3,9 @@
 // a face line or polygon with no spacing, a repeated point, corners too close
 // together, or a divide's faces with a bad radius or corner, or a vertex near
 // a corner, is an error; a face line ends on the boundary at any length, and
-// without boundary points keeps the boundary's given points.
+// without boundary points keeps the boundary's given points. A polygon inside a
+// hole polygon, region and hole points ignored, and near features warn; a
+// ring crossed by a line keeps its region on both sides.
 
 #include <algorithm>
 #include <cmath>
@@ -791,6 +793,70 @@ TEST(Geometry, RingsCenteredOnTheBoundaryKeepTheirRegion)
         ring_triangles++;
     }
     EXPECT_GT(ring_triangles, 50);
+}
+
+TEST(Geometry, RingsCrossedByALineKeepTheirRegion)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    // a line across the ring, off its center
+    geometry.lines.push_back({{{0.0, 5.3}, {10.0, 5.3}}});
+    geometry.rings.push_back({{5.0, 5.0}, 1.0, 12, 7.0, 0.01, 0});
+    const Mesh mesh = generate_mesh(geometry, {});
+    check_mesh(mesh, 100.0);
+    int beyond = 0;
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+    {
+        const Point c = centroid(mesh, triangle);
+        if (std::hypot(c.x - 5.0, c.y - 5.0) >= 0.9) continue;
+        EXPECT_EQ(mesh.triangle_attributes[triangle], 7.0);
+        EXPECT_LE(signed_area(mesh, triangle), 0.01 + TOLERANCE);
+        if (c.y > 5.3) beyond++;
+    }
+    EXPECT_GT(beyond, 10);
+}
+
+TEST(Geometry, IgnoredFeaturesWarn)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.hole_polygons.push_back(square(2.0, 8.0));
+    // an island in the hole, a region in the hole and one outside, and a
+    // hole point outside
+    geometry.polygons.push_back(square(4.0, 6.0));
+    geometry.regions.push_back({{3.0, 3.0}, 1.0, 0.0});
+    geometry.regions.push_back({{20.0, 5.0}, 2.0, 0.0});
+    geometry.regions.push_back({{1.0, 1.0}, 3.0, 0.0});
+    geometry.holes.push_back({30.0, 30.0});
+    warnings().clear();
+    const Mesh mesh = generate_mesh(geometry, {});
+    const std::string ignored = " is outside the polygons or inside a hole, and is ignored";
+    EXPECT_EQ(warnings(), (std::vector<std::string>{
+                              "polygon 1 is inside hole polygon 0, and is left out of the mesh",
+                              "region 0 near (3, 3)" + ignored, "region 1 near (20, 5)" + ignored,
+                              "hole 0 near (30, 30) is outside the polygons, and is ignored"}));
+    EXPECT_NEAR(total_area(mesh), 64.0, 1e-9);
+}
+
+TEST(Geometry, NearFeaturesWarn)
+{
+    Geometry geometry;
+    geometry.polygons.push_back(square(0.0, 10.0));
+    geometry.lines.push_back({{{5.0, 0.0}, {5.0, 10.0}}});
+    geometry.points.push_back({5.000001, 5.0});
+    warnings().clear();
+    generate_mesh(geometry, {});
+    ASSERT_EQ(warnings().size(), 1u);
+    EXPECT_EQ(warnings()[0].rfind("a vertex of the features is 1e-06 from a segment near "
+                                  "(5.000001, 5), less than 0.001 of its length;",
+                                  0),
+              0u)
+        << warnings()[0];
+    // a point a hundredth of the line's length away does not warn
+    geometry.points[0].x = 5.1;
+    warnings().clear();
+    generate_mesh(geometry, {});
+    EXPECT_TRUE(warnings().empty());
 }
 
 TEST(Geometry, RingValuesAndRepeatedFacePointsNameTheirItem)
