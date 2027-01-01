@@ -417,7 +417,9 @@ int mgu_mesh_join(int mesh_count, const MguMesh * const * meshes, double merge_d
    degrees (up to 60; 0 for the mesh's smallest) and working toward
    maximum_angle (over 60 and under 180; 0 for none). smoothing is
    MGU_LAPLACIAN, MGU_CENTROIDAL, or MGU_VORONOI, plus MGU_FIX_NEIGHBORS;
-   damping (over 0, up to 1) is used only by MGU_VORONOI. Sweeps stop after
+   damping (over 0, up to 1) is used only by MGU_VORONOI, which with a
+   maximum_angle moves a vertex beside a larger angle to reduce it where it
+   cannot move toward its cell's centroid. Sweeps stop after
    iterations or when moves fall below tolerance. The triangles must not
    overlap. *improved is NULL after a
    failure. */

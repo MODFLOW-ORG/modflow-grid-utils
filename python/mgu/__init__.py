@@ -795,8 +795,10 @@ def improve(
 ):
     """Improve a mesh by moving the vertices that are not fixed and flipping
     edges; smoothing is "laplacian", "centroidal", or "voronoi", damping is
-    used only by "voronoi", a minimum angle of 0 keeps the mesh's smallest
-    angle, and fix_neighbors also fixes the neighbors of fixed vertices."""
+    used only by "voronoi", which with a maximum angle moves a vertex beside
+    a larger angle to reduce it where it cannot move toward its cell's
+    centroid, a minimum angle of 0 keeps the mesh's smallest angle, and
+    fix_neighbors also fixes the neighbors of fixed vertices."""
     choices = {"laplacian": 0, "centroidal": 1, "voronoi": 2}
     if smoothing not in choices:
         raise ValueError(

@@ -55,9 +55,10 @@ Cases:
                          offset, keeps the area and a valid Voronoi grid,
                          stops at the first sweep within the tolerance,
                          converges faster with the full step, adds
-                         few angles over a maximum angle, and with
-                         fix_neighbors does not move the ring center's
-                         neighbors.
+                         few angles over a maximum angle, leaves fewer
+                         triangles over it than without one or before in a
+                         mesh graded from streams, and with fix_neighbors
+                         does not move the ring center's neighbors.
   - test_smoothing_keeps_delaunay : Laplacian, centroidal, and Voronoi
                          smoothing of a mesh graded away from a line keep a
                          mesh that makes a Voronoi grid.
@@ -386,6 +387,28 @@ def test_voronoi_smoothing():
     )
     assert mgu.count_angles_over(kept, 90) <= 1.1 * mgu.count_angles_over(improved, 90)
     assert mgu.centroid_offsets(kept)[0] < mgu.centroid_offsets(improved)[0]
+    # with a maximum angle, fewer triangles end over it than without one,
+    # in a mesh graded from streams, a hole, and wells
+    graded = mgu.Geometry()
+    graded.add_polygon(
+        [(0, 0), (2000, 0), (2000, 1500), (0, 1500)], spacing=80.0, marker=1
+    )
+    graded.add_hole_polygon(
+        [(1400, 1000), (1600, 1000), (1600, 1200), (1400, 1200)],
+        spacing=80.0,
+        marker=1,
+    )
+    graded.add_line([(100, 1400), (800, 900), (1200, 300)], spacing=30.0, marker=3)
+    graded.add_line([(1900, 1400), (1700, 700), (1200, 300)], spacing=30.0, marker=3)
+    graded.add_points([(500, 400), (1000, 1000)])
+    streams = mgu.generate(
+        graded, maximum_area=8000, minimum_angle=30, conforming_delaunay=True
+    )
+    free = mgu.improve(streams, smoothing="voronoi")
+    limited = mgu.improve(streams, smoothing="voronoi", maximum_angle=100)
+    assert mgu.count_angles_over(limited, 100) < mgu.count_angles_over(free, 100)
+    assert mgu.count_angles_over(limited, 100) < mgu.count_angles_over(streams, 100)
+    assert len(mgu.voronoi_grid(limited).cells) == len(limited.vertices)
     # the ring's center and, with fix_neighbors, its neighbors stay
     fixed = mgu.improve(mesh, smoothing="voronoi", iterations=30, fix_neighbors=True)
     center = mesh.fixed_vertices[0]
