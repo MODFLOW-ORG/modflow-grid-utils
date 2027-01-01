@@ -1906,8 +1906,8 @@ class Submodels:
     def gather(self, arrays, fill=np.nan):
         """A whole-model array, one row for each layer, from one array for each
         submodel, such as its heads; each is for every cell of every layer or
-        for each DISU node. Inactive cells get fill, NaN by default. Raises ValueError if the
-        count of arrays or the size of one does not match."""
+        for each DISU node. Inactive cells get fill, NaN by default. Raises
+        ValueError if the count of arrays or the size of one does not match."""
         if len(arrays) != len(self.models):
             raise ValueError(
                 f"there must be {len(self.models)} arrays, one for each "
