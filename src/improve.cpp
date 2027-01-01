@@ -133,6 +133,7 @@ struct Shape
 {
     double smallest = 180.0;
     double largest = 0.0;
+    std::vector<double> angles;
 };
 
 void add_triangle(Shape & shape, const Point & a, const Point & b, const Point & c)
@@ -141,6 +142,7 @@ void add_triangle(Shape & shape, const Point & a, const Point & b, const Point &
     {
         shape.smallest = std::min(shape.smallest, angle);
         shape.largest = std::max(shape.largest, angle);
+        shape.angles.push_back(angle);
     }
 }
 
@@ -656,6 +658,14 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             // then the smallest angle
             auto excess = [&](const Shape & shape)
             { return target > 0.0 ? std::max(shape.largest, target) : 0.0; };
+            // the sum of every angle's excess over the target
+            auto total_excess = [&](const Shape & shape)
+            {
+                double total = 0.0;
+                if (target > 0.0)
+                    for (const double angle : shape.angles) total += std::max(angle - target, 0.0);
+                return total;
+            };
 
             // the largest angle over 90 degrees the vertex at a point subtends
             // over a constrained edge near it, which a flip could make the
@@ -746,8 +756,11 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
                     opposite_excess(at) > opposite_excess(here) + ANGLE_MARGIN)
                     return false;
                 // a move toward the cell's centroid need only not worsen the
-                // excess over the target
-                if (voronoi) return excess(then) <= excess(now) + ANGLE_MARGIN;
+                // excess over the target, of the largest angle or in all,
+                // so no other angle opens past it
+                if (voronoi)
+                    return excess(then) <= excess(now) + ANGLE_MARGIN &&
+                           total_excess(then) <= total_excess(now) + ANGLE_MARGIN;
                 return excess(then) < excess(now) - ANGLE_MARGIN ||
                        (excess(then) <= excess(now) + ANGLE_MARGIN &&
                         then.smallest > now.smallest + ANGLE_MARGIN);
@@ -766,8 +779,7 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
             }
             // over the target, the smoothing may not reduce the largest angle,
             // so search steps in eight directions, shrinking, for the best move
-            // (not for Voronoi smoothing, where the angles only limit the moves)
-            if (!moved && !voronoi && target > 0.0 && now.largest > target + ANGLE_MARGIN)
+            if (!moved && target > 0.0 && now.largest > target + ANGLE_MARGIN)
             {
                 Shape best_shape = now;
                 for (const double size : SEARCH_STEPS)

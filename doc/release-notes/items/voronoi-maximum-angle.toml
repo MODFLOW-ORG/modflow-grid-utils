@@ -1,0 +1,2 @@
+section = "fixes"
+description = "Voronoi smoothing with a maximum angle no longer ends with more triangles over that angle than it started with. A move may no longer open another angle past the maximum, and a vertex beside an angle over it that cannot move toward its cell's centroid moves to reduce that angle."
