@@ -942,9 +942,10 @@ quadtree_layer_grids(const std::vector<double> & delr, const std::vector<double>
             {
                 if (layer_count > 1)
                     warn("feature ", item, " of layer ", layer,
-                         " is outside the grid, and is left out");
+                         " splits no cell, as one outside the grid, and is left out");
                 else
-                    warn("feature ", item, " is outside the grid, and is left out");
+                    warn("feature ", item,
+                         " splits no cell, as one outside the grid, and is left out");
             }
         }
 

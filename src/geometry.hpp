@@ -148,7 +148,7 @@ struct MeshOptions
 // and segments, and one triangle attribute, its region's, when there are
 // regions or rings. Warns of each line, hole polygon, ring, and point the mesh
 // leaves out, of each polygon inside a hole polygon, of each region and hole
-// point ignored, of vertices nearer a segment than a thousandth of its length,
+// point ignored, of vertices nearer a segment than a thousandth of the spacing,
 // of hole polygons that cross the boundary or each other or lie inside one
 // another, and of face lines and polygons simplified. Throws Error
 // if the geometry or options are not valid, Triangle cannot mesh them, or no

@@ -299,7 +299,34 @@ public:
         for (std::size_t vertex = 0; vertex < m_vertices.size(); vertex++)
             cells[{cell_of(m_vertices[vertex].x, low_x), cell_of(m_vertices[vertex].y, low_y)}]
                 .push_back(static_cast<int>(vertex));
-        std::size_t count = 0;
+        // a vertex's shortest segment sets the spacing there
+        std::vector<double> spacing(m_vertices.size(), HUGE_VAL);
+        for (const auto & [start, end] : m_segments)
+        {
+            const double length = std::hypot(m_vertices[end].x - m_vertices[start].x,
+                                             m_vertices[end].y - m_vertices[start].y);
+            spacing[start] = std::min(spacing[start], length);
+            spacing[end] = std::min(spacing[end], length);
+        }
+        // or, for a point on no segment, its nearest vertex in the cells around
+        for (std::size_t vertex = 0; vertex < m_vertices.size(); vertex++)
+        {
+            if (spacing[vertex] < HUGE_VAL) continue;
+            const Point & point = m_vertices[vertex];
+            const std::int64_t cx = cell_of(point.x, low_x), cy = cell_of(point.y, low_y);
+            for (std::int64_t i = cx - 1; i <= cx + 1; i++)
+                for (std::int64_t j = cy - 1; j <= cy + 1; j++)
+                {
+                    const auto found = cells.find({i, j});
+                    if (found == cells.end()) continue;
+                    for (const int other : found->second)
+                        if (other != static_cast<int>(vertex))
+                            spacing[vertex] = std::min(spacing[vertex],
+                                                       std::hypot(m_vertices[other].x - point.x,
+                                                                  m_vertices[other].y - point.y));
+                }
+        }
+        std::vector<bool> near_vertex(m_vertices.size(), false);
         double nearest = NEAR_FRACTION, gap = 0.0;
         Point at;
         for (const auto & [start, end] : m_segments)
@@ -325,17 +352,20 @@ public:
                                                     0.0, 1.0);
                         const double off =
                             std::hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
-                        if (!(off < reach)) continue;
-                        count++;
-                        if (off / length < nearest)
+                        const double scale = std::min(length, spacing[vertex]);
+                        if (!(off < NEAR_FRACTION * scale)) continue;
+                        near_vertex[vertex] = true;
+                        if (off / scale < nearest)
                         {
-                            nearest = off / length;
+                            nearest = off / scale;
                             gap = off;
                             at = point;
                         }
                     }
                 }
         }
+        const auto count =
+            static_cast<std::size_t>(std::count(near_vertex.begin(), near_vertex.end(), true));
         if (count == 0) return;
         std::ostringstream near;
         near << std::setprecision(12) << "(" << at.x << ", " << at.y << ")";
@@ -1256,10 +1286,41 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
             warn_chain("ring", ring, geometry.rings[ring].center);
     for (std::size_t point = 0; point < geometry.points.size(); point++)
         if (!kept(geometry.points[point])) warn_chain("point", point, geometry.points[point]);
+    // the triangles in square cells by their extents, so a point tests only
+    // those near it
+    double low_x = HUGE_VAL, low_y = HUGE_VAL, high_x = -HUGE_VAL, high_y = -HUGE_VAL;
+    for (const Point & vertex : mesh.vertices)
+    {
+        low_x = std::min(low_x, vertex.x);
+        high_x = std::max(high_x, vertex.x);
+        low_y = std::min(low_y, vertex.y);
+        high_y = std::max(high_y, vertex.y);
+    }
+    const double size =
+        std::max(high_x - low_x, high_y - low_y) /
+        std::sqrt(static_cast<double>(std::max<std::size_t>(mesh.triangles.size(), 1)));
+    const auto cell_of = [&](double value, double low)
+    { return static_cast<std::int64_t>(std::floor((value - low) / size)); };
+    std::map<std::pair<std::int64_t, std::int64_t>, std::vector<std::size_t>> cells;
+    if (!geometry.regions.empty() && size > 0.0)
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        {
+            std::vector<Point> corners;
+            for (const int corner : mesh.triangles[triangle])
+                corners.push_back(mesh.vertices[corner]);
+            const auto [low, high] = bounds(corners);
+            for (std::int64_t cx = cell_of(low.x, low_x); cx <= cell_of(high.x, low_x); cx++)
+                for (std::int64_t cy = cell_of(low.y, low_y); cy <= cell_of(high.y, low_y); cy++)
+                    cells[{cx, cy}].push_back(triangle);
+        }
     const auto in_mesh = [&](const Point & point)
     {
-        for (const auto & corners : mesh.triangles)
+        if (!(size > 0.0)) return false;
+        const auto found = cells.find({cell_of(point.x, low_x), cell_of(point.y, low_y)});
+        if (found == cells.end()) return false;
+        for (const std::size_t triangle : found->second)
         {
+            const auto & corners = mesh.triangles[triangle];
             bool in = true;
             for (int k = 0; k < 3 && in; k++)
             {
@@ -1280,7 +1341,7 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
     for (std::size_t region = 0; region < geometry.regions.size(); region++)
         if (!in_mesh(geometry.regions[region].point))
             warn("region ", region, " near ", near(geometry.regions[region].point),
-                 " is outside the polygons or inside a hole, and is ignored");
+                 " is in no triangle of the mesh, and is ignored");
     for (std::size_t hole = 0; hole < geometry.holes.size(); hole++)
         if (!geometry.polygons.empty() &&
             std::none_of(geometry.polygons.begin(), geometry.polygons.end(),

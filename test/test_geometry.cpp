@@ -830,7 +830,7 @@ TEST(Geometry, IgnoredFeaturesWarn)
     geometry.holes.push_back({30.0, 30.0});
     warnings().clear();
     const Mesh mesh = generate_mesh(geometry, {});
-    const std::string ignored = " is outside the polygons or inside a hole, and is ignored";
+    const std::string ignored = " is in no triangle of the mesh, and is ignored";
     EXPECT_EQ(warnings(), (std::vector<std::string>{
                               "polygon 1 is inside hole polygon 0, and is left out of the mesh",
                               "region 0 near (3, 3)" + ignored, "region 1 near (20, 5)" + ignored,
@@ -856,6 +856,13 @@ TEST(Geometry, NearFeaturesWarn)
     geometry.points[0].x = 5.1;
     warnings().clear();
     generate_mesh(geometry, {});
+    EXPECT_TRUE(warnings().empty());
+    // nor a ring near a long edge given no spacing
+    Geometry wide;
+    wide.polygons.push_back(square(0.0, 10000.0));
+    wide.rings.push_back({{5000.0, 9.0}, 1.0, 12, 1.0, 0.1, 0});
+    warnings().clear();
+    generate_mesh(wide, {});
     EXPECT_TRUE(warnings().empty());
 }
 

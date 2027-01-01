@@ -394,7 +394,8 @@ TEST(Structured, QuadtreeFeaturesOutsideTheGridWarn)
         {2.0, 2.0}, {2.0, 2.0}, 0.0, 0.0,
         {{QuadtreeFeature::POINT, {{1.0, 1.0}}, 1}, {QuadtreeFeature::POINT, {{5.0, 5.0}}, 1}}, {});
     EXPECT_EQ(warnings(),
-              (std::vector<std::string>{"feature 1 is outside the grid, and is left out"}));
+              (std::vector<std::string>{
+                  "feature 1 splits no cell, as one outside the grid, and is left out"}));
     EXPECT_EQ(grid.cells.size(), 7u);
 }
 
