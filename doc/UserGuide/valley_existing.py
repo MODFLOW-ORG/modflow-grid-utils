@@ -33,8 +33,9 @@ def write(workspace):
 
 
 def read(workspace):
-    """The grid of the model in the workspace, its layers with and without a
-    tilt within which faces need no ghost node, and its submodels."""
+    """The grid of the model in the workspace, its layers with the default
+    tilt and with a larger one within which faces need no ghost node, and its
+    submodels."""
     simulation = flopy.mf6.MFSimulation.load(sim_ws=workspace, verbosity_level=0)
     model = simulation.get_model("valley")
     grid = mgu.grid_from_modelgrid(model.modelgrid)

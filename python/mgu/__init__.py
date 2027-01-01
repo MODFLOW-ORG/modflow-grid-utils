@@ -1960,7 +1960,7 @@ class Layers:
     connectivity: str = "layered"
     # the largest tilt of the line between two centers from their face's
     # normal, as a sine, at which the face needs no ghost node
-    ghost_node_tolerance: float = 0.0
+    ghost_node_tolerance: float = 1e-9
 
     def with_elevations(self, top, botm):
         """Layers of the same grid with a new top and botm, given as for
@@ -2645,7 +2645,7 @@ def grid_layers(
     idomain=None,
     minimum_thickness=0.0,
     connectivity="layered",
-    ghost_node_tolerance=0.0,
+    ghost_node_tolerance=1e-9,
 ):
     """Layers of a grid from top, a number or a value for each cell, and botm,
     a number or a value for each cell for each layer; idomain, if given, is as
@@ -2657,11 +2657,11 @@ def grid_layers(
     XT3D in a vertically offset grid; such layers have no ghost nodes. A face
     needs no ghost node where the line between its cells' centers is tilted
     from its normal by no more than ghost_node_tolerance, the angle's sine;
-    about 1e-4 suits a Voronoi grid read from files, and leaves the ghost
-    nodes of other grids, such as a quadtree, as they are. Raises Error if
-    an active cell is not thicker than 0, the grid's cells cannot be
-    connected, or
-    ghost_node_tolerance is not from 0 to below 1."""
+    the default of 1e-9 leaves out those from rounding in the grid's own
+    arithmetic, and about 1e-4 suits a Voronoi grid read from files and
+    leaves the ghost nodes of other grids, such as a quadtree, as they are.
+    Raises Error if an active cell is not thicker than 0, the grid's cells
+    cannot be connected, or ghost_node_tolerance is not from 0 to below 1."""
     if connectivity not in _CONNECTIVITY:
         raise ValueError(
             f'connectivity must be "layered" or "full", not {connectivity!r}'

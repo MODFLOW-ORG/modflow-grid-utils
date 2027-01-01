@@ -3790,13 +3790,9 @@ def existing_figure():
         "rounded": len(ghost.cells),
         "tilted": len(layers.ghost_nodes().cells),
     }
-    # the grid as built gets a few, on very short faces, from rounding in
-    # its own arithmetic
-    if not (
-        counts["tilted"] == 0
-        and counts["built"] < counts["rounded"] / 100
-        and (counts["built"] == 0 or np.abs(built.weights).max() < 1e-9)
-    ):
+    # the default tolerance leaves out the ghost nodes from rounding in the
+    # grid's own arithmetic
+    if not (counts["tilted"] == 0 and counts["built"] == 0 and counts["rounded"] > 0):
         raise ValueError(
             "the read grid's ghost nodes no longer compare as the guide says"
         )
@@ -3858,7 +3854,6 @@ def existing_figure():
         "existingcells": f"{len(grid.cells):,}",
         "existingghostnodes": f"{counts['rounded']:,}",
         "existingupper": f"{int(upper.sum()):,}",
-        "existingbuilt": f"{counts['built']:,}",
         # the power of 10 the largest weight is under
         "existingweightpower": int(np.ceil(np.log10(np.abs(ghost.weights).max()))),
         "existingtilt": f"{valley_existing.TILT:g}",

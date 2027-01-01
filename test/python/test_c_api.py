@@ -70,7 +70,7 @@ Cases:
                          makes ghost nodes an error; a barrier and a vertical
                          fault on a face pair the same cells, and a negative
                          trace count is an error; another value is an error.
-  - test_ghost_node_tolerance : the tolerance is 0 by default and reads
+  - test_ghost_node_tolerance : the tolerance is 1e-9 by default and reads
                          back as set; two cells whose centers' line is
                          tilted by a sine of 0.02 need a ghost node (left
                          out, with no cells to interpolate it) in each of
@@ -1246,7 +1246,7 @@ def test_ghost_node_tolerance(library):
                 library.mgu_layers_ghost_node_tolerance(layers, ctypes.byref(tolerance))
                 == OK
             )
-            assert tolerance.value == 0.0
+            assert tolerance.value == 1e-9
             count, left_out = ctypes.c_int(), ctypes.c_int()
             for value, needed in ((0.0, 2), (0.01, 2), (0.03, 0)):
                 assert library.mgu_layers_set_ghost_node_tolerance(layers, value) == OK
