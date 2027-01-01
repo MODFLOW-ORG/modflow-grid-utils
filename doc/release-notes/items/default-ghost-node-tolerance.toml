@@ -1,0 +1,2 @@
+section = "fixes"
+description = "The default ghost-node tolerance is 1e-9 instead of 0, so a Voronoi grid no longer gets ghost nodes on faces whose lines between centers are tilted only by rounding in the grid's own calculation. A tolerance of 0 gives the previous ghost nodes."

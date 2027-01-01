@@ -59,6 +59,9 @@ Cases:
   - test_smoothing_keeps_delaunay : Laplacian, centroidal, and Voronoi
                          smoothing of a mesh graded away from a line keep a
                          mesh that makes a Voronoi grid.
+  - test_default_ghost_node_tolerance : a Voronoi grid with a few ghost
+                         nodes from rounding at a tolerance of 0 has none at
+                         the default of 1e-9.
   - test_threads       : the threads set are reported, 0 is every core, and a
                          negative number is an error.
   - test_voronoi       : the Voronoi grid of a conforming Delaunay mesh has a
@@ -400,6 +403,23 @@ def test_smoothing_keeps_delaunay():
     for smoothing in ("laplacian", "centroidal", "voronoi"):
         smoothed = mgu.improve(mesh, smoothing=smoothing)
         assert len(mgu.voronoi_grid(smoothed).cells) == len(smoothed.vertices)
+
+
+def test_default_ghost_node_tolerance():
+    geometry = mgu.Geometry()
+    geometry.add_polygon([(0, 0), (0, 10), (10, 10), (10, 0)], spacing=1.0)
+    geometry.add_line([(2, 3), (7, 8)], spacing=0.2, marker=2)
+    grid = mgu.voronoi_grid(
+        mgu.generate(
+            geometry, maximum_area=0.1, minimum_angle=30, conforming_delaunay=True
+        )
+    )
+    # rounding in the grid's own arithmetic tilts a few lines between centers
+    exact = mgu.grid_layers(grid, 1.0, [0.0], ghost_node_tolerance=0.0)
+    assert len(exact.ghost_nodes().cells) > 0
+    layers = mgu.grid_layers(grid, 1.0, [0.0])
+    assert layers.ghost_node_tolerance == 1e-9
+    assert len(layers.ghost_nodes().cells) == 0
 
 
 def test_threads():
