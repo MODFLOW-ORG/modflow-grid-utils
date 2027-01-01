@@ -77,10 +77,11 @@ constexpr const char * GENERATE_USAGE = R"(usage: mgu generate [options] <base>
 Mesh the geometry in <base>.poly (with its vertices in <base>.node if the
 .poly file has none): its segments, which the mesh follows, its vertices,
 holes, and regions; and the features of shapefiles. Write the mesh to
-<output>.node, .ele, .neigh, and .poly, without vertex attributes; the
-vertices of the .poly file and the shapefiles' points, such as wells, have
-marker 1, so improving keeps them in place, and the vertices Triangle adds
-have 0. With a shapefile, <base>.poly is read only if it exists.
+<output>.node, .ele, .neigh, and .poly, without vertex attributes, and the
+area limits of regions, rings, and the maximum area to <output>.area,
+which improving keeps; the vertices of the .poly file and the shapefiles'
+points, such as wells, have marker 1, so improving keeps them in place,
+and the vertices Triangle adds have 0. With a shapefile, <base>.poly is read only if it exists.
 
 A shapefile's polygons are boundaries or internal boundaries the mesh
 follows, its polygons' holes are not meshed, and its lines, such as rivers,
@@ -159,7 +160,8 @@ flipping edges, keeping in place the vertices on the segments of <base>.poly
 if it exists, on the boundary, where triangles of different attributes or
 area limits meet, and with a nonzero marker in <base>.node, such as wells;
 no triangle grows beyond its limit in <base>.area if it exists. Write the
-mesh to <output>.node, .ele, .neigh, and .poly.
+mesh to <output>.node, .ele, .neigh, and .poly, and its limits to
+<output>.area.
 
 Options:
   -h, --help                show this help
@@ -943,6 +945,24 @@ void write_mesh(const MguMesh * mesh, const std::string & base, int first_number
     mgu::write_neigh(neigh_file, neighbors, first_number);
     std::ofstream poly_file = open_output(base + ".poly");
     mgu::write_poly(poly_file, poly, first_number);
+
+    // the area limits, or no .area file, so an old one is not read with the
+    // mesh
+    int limit_count = 0;
+    check_status(mgu_mesh_area_limit_count(mesh, &limit_count));
+    const std::string area_name = base + ".area";
+    if (limit_count > 0)
+    {
+        std::vector<double> limits(static_cast<std::size_t>(limit_count));
+        check_status(mgu_mesh_area_limits(mesh, limit_count, limits.data()));
+        std::ofstream area_file = open_output(area_name);
+        mgu::write_area(area_file, limits, first_number);
+    }
+    else
+    {
+        std::error_code remove_error;
+        std::filesystem::remove(area_name, remove_error);
+    }
 }
 
 // The mesh in <base>.node and <base>.ele, with the segments of <base>.poly

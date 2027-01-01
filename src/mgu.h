@@ -163,8 +163,9 @@ int mgu_mesh_set_segments(MguMesh * mesh, int segment_count, const int * ends, c
 int mgu_mesh_set_triangle_attributes(MguMesh * mesh, int triangle_count, int attribute_count,
                                      const double * attributes);
 
-/* Set an area limit for each of a mesh's triangle_count triangles, for
-   mgu_mesh_refine(); a limit that is not positive is no limit.
+/* Set an area limit for each of a mesh's triangle_count triangles, which
+   mgu_mesh_refine() uses and mgu_mesh_improve() keeps; a limit that is not
+   positive is no limit.
    The array is copied, and the mesh is unchanged after a failure. */
 int mgu_mesh_set_area_limits(MguMesh * mesh, int triangle_count, const double * area_limits);
 
@@ -195,6 +196,14 @@ int mgu_mesh_triangle_attribute_count(const MguMesh * mesh, int * attribute_coun
 /* The triangles' attributes, attribute_count of each in turn; value_count is
    the attribute count times the triangle count. */
 int mgu_mesh_triangle_attributes(const MguMesh * mesh, int value_count, double * attributes);
+
+/* The number of the mesh's area limits: its triangle count, or 0 if it has
+   none. */
+int mgu_mesh_area_limit_count(const MguMesh * mesh, int * limit_count);
+
+/* The mesh's area limits, one for each triangle; a limit that is not
+   positive is no limit. */
+int mgu_mesh_area_limits(const MguMesh * mesh, int limit_count, double * area_limits);
 
 /* The mesh's neighbors (the triangle opposite each corner in turn, or -1);
    an error if the mesh has none. */
@@ -340,8 +349,9 @@ int mgu_geometry_add_features(MguGeometry * geometry, const MguFeatures * featur
    angle under minimum_angle degrees (at most 34), 0 for no limit; points
    closer than merge_distance are merged. conforming_delaunay is 0 or
    MGU_CONFORMING_DELAUNAY, plus MGU_NO_BOUNDARY_POINTS; another value is an
-   error. A warning for each feature the mesh leaves out. *mesh is NULL
-   after a failure. */
+   error. Each triangle's area limit is the smaller of its region's and
+   maximum_area, where either is given. A warning for each feature the
+   mesh leaves out. *mesh is NULL after a failure. */
 int mgu_mesh_generate(const MguGeometry * geometry, double maximum_area, double minimum_angle,
                       double merge_distance, int conforming_delaunay, MguMesh ** mesh);
 

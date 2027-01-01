@@ -468,6 +468,28 @@ int mgu_mesh_triangle_attributes(const MguMesh * mesh, int value_count, double *
         });
 }
 
+int mgu_mesh_area_limit_count(const MguMesh * mesh, int * limit_count)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            check_pointer(limit_count, "limit count");
+            *limit_count = static_cast<int>(mesh->mesh.triangle_area_limits.size());
+        });
+}
+
+int mgu_mesh_area_limits(const MguMesh * mesh, int limit_count, double * area_limits)
+{
+    return call(
+        [&]
+        {
+            check_pointer(mesh, "mesh");
+            put_values(mesh->mesh.triangle_area_limits, limit_count, area_limits, "area limit",
+                       "area limit", "mesh");
+        });
+}
+
 int mgu_mesh_neighbors(const MguMesh * mesh, int triangle_count, int * neighbors)
 {
     return call(

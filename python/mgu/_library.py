@@ -109,6 +109,8 @@ SIGNATURES = {
     "mesh_triangles": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_triangle_attribute_count": (INT, [MESH_POINTER, INT_ARRAY]),
     "mesh_triangle_attributes": (INT, [MESH_POINTER, INT, DOUBLE_ARRAY]),
+    "mesh_area_limit_count": (INT, [MESH_POINTER, INT_ARRAY]),
+    "mesh_area_limits": (INT, [MESH_POINTER, INT, DOUBLE_ARRAY]),
     "mesh_neighbors": (INT, [MESH_POINTER, INT, INT_ARRAY]),
     "mesh_segment_count": (INT, [MESH_POINTER, INT_ARRAY]),
     "mesh_segments": (INT, [MESH_POINTER, INT, INT_ARRAY, INT_ARRAY]),
