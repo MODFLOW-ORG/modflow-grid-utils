@@ -41,7 +41,9 @@ Cases:
                          only is an error.
   - test_generate      : a square with a hole, a river, regions, and a well
                          meshes to the domain's area, with each region's
-                         attribute and the well's area limit.
+                         attribute and the well's area limit, keeps each
+                         triangle's limit, and smoothing of each kind
+                         enlarges no triangle past it.
   - test_refine        : refining the mesh by area limits and a maximum angle
                          keeps its area and segments, and counts what is left.
   - test_refine_by_field : a field steep near one corner refines the mesh
@@ -274,6 +276,13 @@ def test_generate():
     assert areas[mesh.attributes[:, 0] == 3.0].max() <= 0.01 + 1e-12
     assert set(np.unique(mesh.segment_markers)) >= {1, 2}
     assert mesh.neighbors.shape == mesh.triangles.shape
+    # each triangle keeps its limit, the ring's or the maximum area, and
+    # smoothing enlarges no triangle past it
+    ring = mesh.attributes[:, 0] == 3.0
+    np.testing.assert_array_equal(mesh.area_limits, np.where(ring, 0.01, 0.5))
+    for smoothing in ("laplacian", "centroidal", "voronoi"):
+        smoothed = mgu.improve(mesh, smoothing=smoothing)
+        assert (smoothed.triangle_areas() <= smoothed.area_limits + 1e-12).all()
 
 
 def test_refine_by_field():
@@ -295,8 +304,9 @@ def test_refine_by_field():
         refined.triangle_areas()[near].mean()
         < 0.25 * refined.triangle_areas()[~near].mean()
     )
+    # a flat field keeps the mesh's own limits, those of its regions
     flat = mgu.field_area_limits(mesh, np.ones(len(mesh.vertices)), 0.1)
-    assert (flat == 0.0).all()
+    np.testing.assert_array_equal(flat, mesh.area_limits)
     with pytest.raises(mgu.Error, match="the change is 0"):
         mgu.field_area_limits(mesh, field(mesh.vertices), 0.0)
 

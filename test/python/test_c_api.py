@@ -129,7 +129,9 @@ Cases:
                          divide derived from the shared edge gives two
                          handles, and a spacing of 0 is an error.
   - test_mesh_generate_flags : meshing flags 3 are accepted, and 4 and -1 are
-                         invalid arguments with the mesh NULL.
+                         invalid arguments with the mesh NULL; a maximum
+                         area is each triangle's limit, none gives no limits,
+                         and the wrong count is an invalid argument.
   - test_checked_values : a grid given counterclockwise is returned
                          clockwise; offsets that rise past the corners, a top
                          or vertex that is not finite, and refining flags
@@ -1932,6 +1934,39 @@ def test_mesh_generate_flags(library):
             try:
                 assert status == expected
                 assert bool(mesh) == (expected == OK)
+            finally:
+                library.mgu_mesh_free(mesh)
+        # the maximum area is each triangle's limit, and without one there
+        # are no limits
+        for maximum_area in (0.5, 0.0):
+            mesh = MESH_POINTER()
+            assert (
+                library.mgu_mesh_generate(
+                    geometry, maximum_area, 0.0, 0.0, 1, ctypes.byref(mesh)
+                )
+                == OK
+            )
+            try:
+                vertex_count, triangle_count = ctypes.c_int(), ctypes.c_int()
+                assert (
+                    library.mgu_mesh_counts(
+                        mesh, ctypes.byref(vertex_count), ctypes.byref(triangle_count)
+                    )
+                    == OK
+                )
+                count = ctypes.c_int(-1)
+                assert (
+                    library.mgu_mesh_area_limit_count(mesh, ctypes.byref(count)) == OK
+                )
+                expected = triangle_count.value if maximum_area else 0
+                assert count.value == expected
+                limits = (ctypes.c_double * max(expected, 1))()
+                assert library.mgu_mesh_area_limits(mesh, expected, limits) == OK
+                assert list(limits[:expected]) == [maximum_area] * expected
+                assert (
+                    library.mgu_mesh_area_limits(mesh, expected + 1, limits)
+                    == INVALID_ARGUMENT
+                )
             finally:
                 library.mgu_mesh_free(mesh)
     finally:

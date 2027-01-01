@@ -1576,8 +1576,10 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         // Triangle reads a negative area as no limit
         const double area_limit = item.area_limit > 0.0 ? item.area_limit : -1.0;
         has_region_limits = has_region_limits || item.area_limit > 0.0;
-        region_list.insert(region_list.end(),
-                           {item.point.x, item.point.y, item.attribute, area_limit});
+        // the region's number in place of its attribute, so each triangle's
+        // region, and with it its area limit, is known after meshing
+        region_list.insert(region_list.end(), {item.point.x, item.point.y,
+                                               static_cast<double>(region + 1), area_limit});
     }
 
     builder.split_segments_at_vertices(tolerance);
@@ -1743,6 +1745,22 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         for (const int vertex : fixed) moved.push_back(renumbered[vertex]);
         mesh.fixed_vertices = moved;
     }
+
+    // each triangle's attribute and area limit from its region, the smaller
+    // of the region's limit and the maximum area, so improving keeps them
+    const bool has_limits = has_region_limits || options.maximum_area > 0.0;
+    if (has_limits) mesh.triangle_area_limits.assign(mesh.triangles.size(), options.maximum_area);
+    if (!regions.empty())
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        {
+            // 0 outside every region
+            const int number = static_cast<int>(mesh.triangle_attributes[triangle]) - 1;
+            const Region * region = number >= 0 ? &regions[number] : nullptr;
+            mesh.triangle_attributes[triangle] = region ? region->attribute : 0.0;
+            if (region && region->area_limit > 0.0 &&
+                (options.maximum_area <= 0.0 || region->area_limit < options.maximum_area))
+                mesh.triangle_area_limits[triangle] = region->area_limit;
+        }
 
     // Triangle's removal of a hole stops at any segment, and a line or ring
     // that leaves the polygons encloses area outside them, so remove the

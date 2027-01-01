@@ -821,6 +821,9 @@ Mesh improve_mesh(const Mesh & mesh, const ImproveOptions & options)
         if (voronoi ? largest_move == 0.0 : largest_move <= options.tolerance * mean_length) break;
     }
     flip_to_delaunay(result, segments, neighbors);
+    // then any flip still needed, even past a limit, since a Voronoi grid
+    // needs every edge Delaunay
+    flip_to_delaunay(result, segments, neighbors, false);
     result.neighbors = std::move(neighbors);
     return result;
 }

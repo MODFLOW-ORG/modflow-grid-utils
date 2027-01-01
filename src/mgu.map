@@ -19,6 +19,8 @@
     mgu_mesh_triangles;
     mgu_mesh_triangle_attribute_count;
     mgu_mesh_triangle_attributes;
+    mgu_mesh_area_limit_count;
+    mgu_mesh_area_limits;
     mgu_mesh_neighbors;
     mgu_mesh_segment_count;
     mgu_mesh_segments;

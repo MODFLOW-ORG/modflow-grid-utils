@@ -26,7 +26,8 @@ Cases:
   - test_check_missing_file : a missing file exits 1 with the reason.
   - test_generate      : a closed box with a square hole, given in a .poly
                          file numbered from 1, meshes to its area within the
-                         maximum area, and check accepts the mesh.
+                         maximum area, writes that limit for each triangle to
+                         the .area file, and check accepts the mesh.
   - test_generate_options : -s, -D, -m, and -o mesh to the same area, -s adds
                          points, and a .poly without vertices, numbered from
                          0, takes them from the .node file.
@@ -40,9 +41,10 @@ Cases:
   - test_improve_keeps_points : generate, refine, and improve keep a point
                          feature of the .poly file in place, through the
                          marker each writes.
-  - test_improve_command : a refined mesh improves toward 90 degrees to x.3,
-                         keeping its area and a vertex marked in the .node
-                         file, and reports angles over 90 degrees.
+  - test_improve_command : a refined mesh, with no .area file, improves
+                         toward 90 degrees to x.3, keeping its area and a
+                         vertex marked in the .node file, and reports angles
+                         over 90 degrees.
   - test_disv          : a conforming Delaunay mesh of the box writes a
                          Voronoi DISV grid with a cell per vertex covering
                          the box, and a .cells file; the triangle grids have
@@ -457,6 +459,11 @@ def test_generate(tmp_path):
     area, largest = read_mesh_area(f"{base}.1", 1)
     assert area == pytest.approx(8.0)
     assert largest <= 0.1 + 1e-12
+    # the maximum area is each triangle's limit in the .area file
+    limits = open(f"{base}.1.area").read().split()
+    triangles = int(open(f"{base}.1.ele").read().split()[0])
+    assert limits[0] == str(triangles)
+    assert {float(v) for v in limits[2::2]} == {0.1}
     status, output, _ = run("check", f"{base}.1")
     assert status == 0
     assert output.endswith("with neighbors; the mesh is valid\n")
@@ -597,6 +604,8 @@ def test_improve_command(tmp_path):
     base = str(tmp_path / "box")
     assert run("generate", "-q", "30", "-a", "0.1", base)[0] == 0
     assert run("refine", "-q", "30", "-A", "100", f"{base}.1")[0] == 0
+    # a refined mesh has no limits, so it has no .area file
+    assert not (tmp_path / "box.2.area").exists()
     # mark an interior vertex to keep in place
     lines = open(f"{base}.2.node").read().splitlines()
     header = lines[0].split()

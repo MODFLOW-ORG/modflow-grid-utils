@@ -175,7 +175,8 @@ class Mesh:
     # segments, shape (segment count, 2), and their markers
     segments: np.ndarray = None
     segment_markers: np.ndarray = None
-    # an area limit for each triangle, for refine(), or None
+    # an area limit for each triangle, which refine() and improve() keep, or
+    # None; generate() sets those of regions, rings, and maximum_area
     area_limits: np.ndarray = None
     # vertices improve() must not move, besides those on segments and the
     # boundary, such as wells; generate() sets its points and ring centers
@@ -227,6 +228,12 @@ def _mesh_from_handle(handle):
         np.zeros((triangle_count.value, attribute_count.value))
     )
     _check(api.mgu_mesh_triangle_attributes(handle, attributes.size, attribute_pointer))
+    limit_count = ctypes.c_int()
+    _check(api.mgu_mesh_area_limit_count(handle, ctypes.byref(limit_count)))
+    limits = None
+    if limit_count.value:
+        limits, limit_pointer = _doubles(np.zeros(limit_count.value))
+        _check(api.mgu_mesh_area_limits(handle, limit_count, limit_pointer))
     neighbors, neighbor_pointer = _ints(np.zeros((triangle_count.value, 3)))
     _check(api.mgu_mesh_neighbors(handle, triangle_count, neighbor_pointer))
     segment_count = ctypes.c_int()
@@ -253,6 +260,7 @@ def _mesh_from_handle(handle):
         markers,
         fixed_vertices=fixed,
         input_segments=given,
+        area_limits=limits,
     )
 
 
