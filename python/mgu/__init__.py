@@ -626,7 +626,7 @@ def generate(
 ):
     """Mesh the geometry; a limit of 0 is no limit, and without
     boundary_points no point is added on the boundary. Warns of each feature
-    the mesh leaves out."""
+    the mesh leaves out or ignores, and of features that nearly touch."""
     api = _api()
     geometry_handle = geometry._handle()
     mesh_handle = MESH_POINTER()
@@ -3160,7 +3160,8 @@ def quadtree_grid(
     split into four to each feature's level, cells sharing a face at most one
     level apart. Each feature is (kind, points, level), kind "point", "line",
     or "polygon"; domain, holes, and angle are as for structured_grid.
-    Each cell's attribute is its level."""
+    Each cell's attribute is its level. Warns of each feature outside the
+    grid."""
     return quadtree_layer_grids(
         delr, delc, x_origin, y_origin, [features], domain, holes, angle
     )[0]

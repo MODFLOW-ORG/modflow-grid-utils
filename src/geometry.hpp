@@ -35,7 +35,8 @@ struct Chain
 
 // A ring of finer triangles around a point, such as a well: a vertex at the
 // center, a polygon of point_count points at the radius, and a region inside
-// it and the domain, even with the center on the boundary.
+// it and the domain, even with the center on the boundary or a segment
+// across it.
 struct Ring
 {
     Point center;
@@ -141,13 +142,15 @@ struct MeshOptions
 // no other vertex pulls the faces off them. The mesh covers the polygons (or
 // what the segments enclose, without polygons), less everything inside a hole
 // polygon, and has only the vertices its triangles use. A region's attribute
-// and limit, and a ring's, spread only up to segments. A repeated segment
+// and limit spread only up to segments; a ring's fill the ring. A repeated segment
 // keeps the first one's marker, and segments and vertices with marker 0 on the
 // mesh's boundary get marker 1, as Triangle gives them. The mesh has neighbors
 // and segments, and one triangle attribute, its region's, when there are
 // regions or rings. Warns of each line, hole polygon, ring, and point the mesh
-// leaves out, of hole polygons that cross the boundary or each other or lie
-// inside one another, and of face lines and polygons simplified. Throws Error
+// leaves out, of each polygon inside a hole polygon, of each region and hole
+// point ignored, of vertices nearer a segment than a thousandth of the spacing,
+// of hole polygons that cross the boundary or each other or lie inside one
+// another, and of face lines and polygons simplified. Throws Error
 // if the geometry or options are not valid, Triangle cannot mesh them, or no
 // triangle is left.
 Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options);

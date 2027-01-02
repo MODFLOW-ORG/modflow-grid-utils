@@ -1,0 +1,2 @@
+section = "fixes"
+description = "Meshing warns of a polygon inside a hole polygon, which is left out, of a region or hole point that is ignored, and of features that nearly touch, which leave cells far smaller than those around them. A quadtree warns of a feature outside the grid. A ring's region fills the part of the ring inside the domain, where a line crosses it or its center is outside the domain."

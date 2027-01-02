@@ -263,7 +263,7 @@ int mgu_geometry_add_hole(MguGeometry * geometry, double x, double y);
 /* Add a region by a point inside it: its triangles get the attribute and
    are at most area_limit in area, or have no limit if it is not positive.
    A region spreads only up to segments, so a line across a polygon needs a
-   region on each side; so does a ring's region. */
+   region on each side. */
 int mgu_geometry_add_region(MguGeometry * geometry, double x, double y, double attribute,
                             double area_limit);
 
@@ -273,7 +273,7 @@ int mgu_geometry_add_points(MguGeometry * geometry, int point_count, const doubl
 /* Add a ring of finer triangles around a point, such as a well: a vertex at
    (x, y), a polygon of point_count points at the radius with the marker,
    and a region inside it and the domain, even with the center on the
-   boundary, with the attribute and area limit. */
+   boundary or a segment across it, with the attribute and area limit. */
 int mgu_geometry_add_ring(MguGeometry * geometry, double x, double y, double radius,
                           int point_count, double attribute, double area_limit, int marker);
 
@@ -351,7 +351,8 @@ int mgu_geometry_add_features(MguGeometry * geometry, const MguFeatures * featur
    MGU_CONFORMING_DELAUNAY, plus MGU_NO_BOUNDARY_POINTS; another value is an
    error. Each triangle's area limit is the smaller of its region's and
    maximum_area, where either is given. A warning for each feature the
-   mesh leaves out. *mesh is NULL after a failure. */
+   mesh leaves out or ignores, and for features that nearly touch. *mesh is
+   NULL after a failure. */
 int mgu_mesh_generate(const MguGeometry * geometry, double maximum_area, double minimum_angle,
                       double merge_distance, int conforming_delaunay, MguMesh ** mesh);
 
@@ -539,7 +540,8 @@ int mgu_grid_structured_domain(int column_count, const double * delr, int row_co
    points feature_offsets[i] up to feature_offsets[i + 1] of feature_xy),
    cells sharing a face at most one level apart, in a domain as
    mgu_grid_structured_domain() keeps it, or all if polygon_count is 0. Each
-   cell's attribute is its level. *grid is NULL after a failure. */
+   cell's attribute is its level. A warning for each feature outside the
+   grid. *grid is NULL after a failure. */
 int mgu_grid_quadtree(int column_count, const double * delr, int row_count, const double * delc,
                       double x_origin, double y_origin, int feature_count, const int * kinds,
                       const int * levels, const int * feature_offsets, const double * feature_xy,

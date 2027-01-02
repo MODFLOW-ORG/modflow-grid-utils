@@ -44,6 +44,10 @@ constexpr double SPLIT_TOLERANCE = 1e-12;
 // the largest minimum angle; Triangle may not finish above it
 constexpr double MAX_MINIMUM_ANGLE = 34.0;
 
+// a vertex nearer a segment than this fraction of its length leaves cells
+// far smaller than those around them
+constexpr double NEAR_FRACTION = 1e-3;
+
 // lengths, and the cosine of a right angle, equal within round-off
 constexpr double SAME_FRACTION = 1e-9;
 constexpr double SAME_ANGLE = 1e-9;
@@ -270,6 +274,106 @@ public:
         }
         m_segments = std::move(segments);
         m_markers = std::move(markers);
+    }
+
+    // Warn once of the vertices nearer a segment, not their own, than
+    // NEAR_FRACTION of its length, giving the nearest.
+    void warn_near() const
+    {
+        if (m_vertices.empty() || m_segments.empty()) return;
+        double low_x = m_vertices[0].x, high_x = low_x;
+        double low_y = m_vertices[0].y, high_y = low_y;
+        for (const Point & vertex : m_vertices)
+        {
+            low_x = std::min(low_x, vertex.x);
+            high_x = std::max(high_x, vertex.x);
+            low_y = std::min(low_y, vertex.y);
+            high_y = std::max(high_y, vertex.y);
+        }
+        const double extent = std::max(high_x - low_x, high_y - low_y);
+        if (extent == 0.0) return;
+        const double size = extent / std::sqrt(static_cast<double>(m_vertices.size()));
+        auto cell_of = [&](double value, double low)
+        { return static_cast<std::int64_t>(std::floor((value - low) / size)); };
+        std::map<std::pair<std::int64_t, std::int64_t>, std::vector<int>> cells;
+        for (std::size_t vertex = 0; vertex < m_vertices.size(); vertex++)
+            cells[{cell_of(m_vertices[vertex].x, low_x), cell_of(m_vertices[vertex].y, low_y)}]
+                .push_back(static_cast<int>(vertex));
+        // a vertex's shortest segment sets the spacing there
+        std::vector<double> spacing(m_vertices.size(), HUGE_VAL);
+        for (const auto & [start, end] : m_segments)
+        {
+            const double length = std::hypot(m_vertices[end].x - m_vertices[start].x,
+                                             m_vertices[end].y - m_vertices[start].y);
+            spacing[start] = std::min(spacing[start], length);
+            spacing[end] = std::min(spacing[end], length);
+        }
+        // or, for a point on no segment, its nearest vertex in the cells around
+        for (std::size_t vertex = 0; vertex < m_vertices.size(); vertex++)
+        {
+            if (spacing[vertex] < HUGE_VAL) continue;
+            const Point & point = m_vertices[vertex];
+            const std::int64_t cx = cell_of(point.x, low_x), cy = cell_of(point.y, low_y);
+            for (std::int64_t i = cx - 1; i <= cx + 1; i++)
+                for (std::int64_t j = cy - 1; j <= cy + 1; j++)
+                {
+                    const auto found = cells.find({i, j});
+                    if (found == cells.end()) continue;
+                    for (const int other : found->second)
+                        if (other != static_cast<int>(vertex))
+                            spacing[vertex] = std::min(spacing[vertex],
+                                                       std::hypot(m_vertices[other].x - point.x,
+                                                                  m_vertices[other].y - point.y));
+                }
+        }
+        std::vector<bool> near_vertex(m_vertices.size(), false);
+        double nearest = NEAR_FRACTION, gap = 0.0;
+        Point at;
+        for (const auto & [start, end] : m_segments)
+        {
+            const Point & a = m_vertices[start];
+            const Point & b = m_vertices[end];
+            const double dx = b.x - a.x, dy = b.y - a.y;
+            const double length = std::hypot(dx, dy);
+            const double reach = NEAR_FRACTION * length;
+            for (std::int64_t cx = cell_of(std::min(a.x, b.x) - reach, low_x);
+                 cx <= cell_of(std::max(a.x, b.x) + reach, low_x); cx++)
+                for (std::int64_t cy = cell_of(std::min(a.y, b.y) - reach, low_y);
+                     cy <= cell_of(std::max(a.y, b.y) + reach, low_y); cy++)
+                {
+                    const auto found = cells.find({cx, cy});
+                    if (found == cells.end()) continue;
+                    for (const int vertex : found->second)
+                    {
+                        if (vertex == start || vertex == end) continue;
+                        const Point & point = m_vertices[vertex];
+                        const double t = std::clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) /
+                                                        (length * length),
+                                                    0.0, 1.0);
+                        const double off =
+                            std::hypot(point.x - a.x - t * dx, point.y - a.y - t * dy);
+                        const double scale = std::min(length, spacing[vertex]);
+                        if (!(off < NEAR_FRACTION * scale)) continue;
+                        near_vertex[vertex] = true;
+                        if (off / scale < nearest)
+                        {
+                            nearest = off / scale;
+                            gap = off;
+                            at = point;
+                        }
+                    }
+                }
+        }
+        const auto count =
+            static_cast<std::size_t>(std::count(near_vertex.begin(), near_vertex.end(), true));
+        if (count == 0) return;
+        std::ostringstream near;
+        near << std::setprecision(12) << "(" << at.x << ", " << at.y << ")";
+        const std::string more =
+            count > 1 ? message(", and ", count - 1, " more are nearer than that fraction") : "";
+        warn("a vertex of the features near ", near.str(), " is ", gap,
+             " from a segment, less than ", NEAR_FRACTION, " of the spacing there", more,
+             "; the cells there are far smaller than those around them");
     }
 
     std::vector<Point> & vertices() { return m_vertices; }
@@ -1100,6 +1204,30 @@ std::vector<bool> warn_holes(const Geometry & geometry, double tolerance)
             }
         }
     }
+    // a polygon inside a hole polygon is in no part of the domain
+    for (std::size_t polygon = 0; polygon < geometry.polygons.size(); polygon++)
+    {
+        const auto & points = geometry.polygons[polygon].points;
+        const auto middle = middles(points);
+        for (std::size_t hole = 0; hole < holes.size(); hole++)
+        {
+            const auto & around = holes[hole].points;
+            if (!overlap(points, around)) continue;
+            const auto on = [&](const Point & at)
+            { return distance_to(at, around, true) <= tolerance; };
+            const auto within = [&](const Point & at) { return on(at) || inside(at, around); };
+            if (std::all_of(middle.begin(), middle.end(), within) &&
+                std::all_of(points.begin(), points.end(), within) &&
+                !std::all_of(middle.begin(), middle.end(), on) &&
+                !crossing(points, around,
+                          [](const Point &, const Point &, const Point &) { return true; }))
+            {
+                warn("polygon ", polygon, " is inside hole polygon ", hole,
+                     ", and is left out of the mesh");
+                break;
+            }
+        }
+    }
     return nested;
 }
 
@@ -1161,6 +1289,73 @@ void warn_outside(const Geometry & geometry, const std::vector<std::vector<Point
             warn_chain("ring", ring, geometry.rings[ring].center);
     for (std::size_t point = 0; point < geometry.points.size(); point++)
         if (!kept(geometry.points[point])) warn_chain("point", point, geometry.points[point]);
+    // the triangles in square cells by their extents, so a point tests only
+    // those near it
+    double low_x = HUGE_VAL, low_y = HUGE_VAL, high_x = -HUGE_VAL, high_y = -HUGE_VAL;
+    for (const Point & vertex : mesh.vertices)
+    {
+        low_x = std::min(low_x, vertex.x);
+        high_x = std::max(high_x, vertex.x);
+        low_y = std::min(low_y, vertex.y);
+        high_y = std::max(high_y, vertex.y);
+    }
+    const double size =
+        std::max(high_x - low_x, high_y - low_y) /
+        std::sqrt(static_cast<double>(std::max<std::size_t>(mesh.triangles.size(), 1)));
+    const auto cell_of = [&](double value, double low)
+    { return static_cast<std::int64_t>(std::floor((value - low) / size)); };
+    std::map<std::pair<std::int64_t, std::int64_t>, std::vector<std::size_t>> cells;
+    if (!geometry.regions.empty() && size > 0.0)
+        for (std::size_t triangle = 0; triangle < mesh.triangles.size(); triangle++)
+        {
+            std::vector<Point> corners;
+            for (const int corner : mesh.triangles[triangle])
+                corners.push_back(mesh.vertices[corner]);
+            const auto [low, high] = bounds(corners);
+            for (std::int64_t cx = cell_of(low.x, low_x); cx <= cell_of(high.x, low_x); cx++)
+                for (std::int64_t cy = cell_of(low.y, low_y); cy <= cell_of(high.y, low_y); cy++)
+                    cells[{cx, cy}].push_back(triangle);
+        }
+    const auto in_mesh = [&](const Point & point)
+    {
+        if (!(size > 0.0) ||
+            !(point.x >= low_x && point.x <= high_x && point.y >= low_y && point.y <= high_y))
+            return false;
+        const auto found = cells.find({cell_of(point.x, low_x), cell_of(point.y, low_y)});
+        if (found == cells.end()) return false;
+        for (const std::size_t triangle : found->second)
+        {
+            const auto & corners = mesh.triangles[triangle];
+            bool in = true;
+            for (int k = 0; k < 3 && in; k++)
+            {
+                const Point & a = mesh.vertices[corners[k]];
+                const Point & b = mesh.vertices[corners[(k + 1) % 3]];
+                // within the tolerance of the edge counts as inside
+                in = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x) >=
+                     -tolerance * std::hypot(b.x - a.x, b.y - a.y);
+            }
+            if (in) return true;
+        }
+        return false;
+    };
+    const auto near = [](const Point & point)
+    {
+        std::ostringstream text;
+        text << std::setprecision(12) << "(" << point.x << ", " << point.y << ")";
+        return text.str();
+    };
+    for (std::size_t region = 0; region < geometry.regions.size(); region++)
+        if (!in_mesh(geometry.regions[region].point))
+            warn("region ", region, " near ", near(geometry.regions[region].point),
+                 " is in no triangle of the mesh, and is ignored");
+    for (std::size_t hole = 0; hole < geometry.holes.size(); hole++)
+        if (!geometry.polygons.empty() &&
+            std::none_of(geometry.polygons.begin(), geometry.polygons.end(),
+                         [&](const Chain & polygon)
+                         { return inside(geometry.holes[hole], polygon.points); }))
+            warn("hole ", hole, " near ", near(geometry.holes[hole]),
+                 " is outside the polygons, and is ignored");
 }
 
 // Points sorted by x, to visit those within a distance of a point.
@@ -1526,32 +1721,30 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
         builder.add_chain(circle, true, item.marker);
         circles.push_back(circle);
         fixed.push_back(builder.add_vertex(item.center));
-        // the region's point is the center, or, since Triangle spreads no
-        // region from a center on the boundary, a point inside the ring and
-        // the domain
-        Point seed = item.center;
+        // the region's points are the center and points at fractions of the
+        // inscribed radius in each sector, those inside the domain, so the
+        // region fills the ring where the center is on the boundary or a
+        // segment crosses the ring
         bool on_boundary = false;
         for (const auto * chains : {&geometry.polygons, &geometry.hole_polygons})
             for (const Chain & chain : *chains)
                 on_boundary = on_boundary || distance_to(item.center, chain.points, true) <=
                                                  std::max(tolerance, 1e-9 * item.radius);
-        for (int point = 0; on_boundary && point < item.point_count; point++)
-        {
-            const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
-            const Point at{item.center.x + 0.5 * item.radius * std::cos(angle),
-                           item.center.y + 0.5 * item.radius * std::sin(angle)};
-            bool in_domain = geometry.polygons.empty();
-            for (const Chain & polygon : geometry.polygons)
-                in_domain = in_domain || inside(at, polygon.points);
-            for (const Chain & hole : geometry.hole_polygons)
-                in_domain = in_domain && !inside(at, hole.points);
-            if (in_domain)
+        if (!on_boundary) regions.push_back({item.center, item.attribute, item.area_limit});
+        const double inscribed = item.radius * std::cos(std::numbers::pi / item.point_count);
+        for (int point = 0; point < item.point_count; point++)
+            for (const double fraction : {0.25, 0.5, 0.75, 0.95})
             {
-                seed = at;
-                break;
+                const double angle = 2.0 * std::numbers::pi * (point + 0.5) / item.point_count;
+                const Point at{item.center.x + fraction * inscribed * std::cos(angle),
+                               item.center.y + fraction * inscribed * std::sin(angle)};
+                bool in_domain = geometry.polygons.empty();
+                for (const Chain & polygon : geometry.polygons)
+                    in_domain = in_domain || inside(at, polygon.points);
+                for (const Chain & hole : geometry.hole_polygons)
+                    in_domain = in_domain && !inside(at, hole.points);
+                if (in_domain) regions.push_back({at, item.attribute, item.area_limit});
             }
-        }
-        regions.push_back({seed, item.attribute, item.area_limit});
     }
     for (std::size_t point = 0; point < geometry.points.size(); point++)
     {
@@ -1583,6 +1776,7 @@ Mesh generate_mesh(const Geometry & geometry, const MeshOptions & options,
     }
 
     builder.split_segments_at_vertices(tolerance);
+    builder.warn_near();
 
     triangulateio input{};
     input.pointlist = builder.vertices().empty() ? nullptr : &builder.vertices()[0].x;
